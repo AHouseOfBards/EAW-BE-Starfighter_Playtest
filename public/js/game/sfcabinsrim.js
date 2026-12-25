@@ -645,7 +645,7 @@ export function gunboat(k, own = null) {
     k.prism([[-0.25, -0.2], [0.25, -0.2], [0.27, -0.18], [0.27, 0.18], [0.25, 0.2], [-0.25, 0.2], [-0.27, 0.18], [-0.27, -0.18]], 0.03, s.shell, 0.006);
     for (const x of [-0.22, 0.22]) for (const y of [-0.13, 0, 0.13]) k.at(x, y, 0.003, HALF, 0, 0, () => k.cyl(0.013, 0.013, 0.014, raw, 6, 0.0015));
     k.at(0, 0.1, 0.0, () => k.grab(0.2, 0.045, 0.011, s.trim, s.gun));
-    k.at(0, -0.04, 0.004, () => board(k, s, 0.24, 0.1, [[1, [[1, 'guards', '', ['BLOW']], [1.4, 'signs', [['SEALED', 'good', 'panel'], ['DECK', 'on', 'open']], 1]]]], { dots: 18, body: 0.01 }));
+    k.at(0, -0.032, 0.004, () => board(k, s, 0.24, 0.1, [[1, [[1, 'guards', '', ['BLOW']], [1.4, 'signs', [['SEALED', 'good', 'panel'], ['DECK', 'on', 'open']], 1]]]], { dots: 18, body: 0.01 }));
   });
   k.at(0.0, 0.575, 0.35, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => k.lamp(0.05, 0.05, 0.012, 0xffe8c8, 'panel', { round: true, level: 0.8, body: s.gun }));

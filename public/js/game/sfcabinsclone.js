@@ -189,12 +189,12 @@ export function separatist(k, own = null) {
       limb(k, p([0.612, -0.35, 0.3], [0.605, -0.05, 0.31], [0.505, 0.13, 0.31], [0.375, 0.37, 0.31], [0.27, 0.525, 0.31], [0.13, 0.55, 0.31], [0, 0.555, 0.31]), [0.06, 0.044, 0.034, 0.032, 0.036, 0.04, 0.044], bone, { flat: 1.1, to, seg: 24, steps: 9 });
       // the lip of the cast along the glass, a knuckle at each rib
       limb(k, p([0.4, -0.155, -1.12], at.a, [0.565, -0.125, -0.65], at.b, [0.615, -0.075, 0.14], at.c), [0.02, 0.03, 0.022, 0.034, 0.024, 0.034], s.frame, { flat: 0.9, to, seg: 22, steps: 9 });
-      for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.052], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 32 }));
+      for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.047], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 32 }));
       // the light that runs in the lip's groove: it is how the hive marks an edge
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.03], [0.555, -0.106, -0.62], [0.592, -0.082, -0.29])), 0.0032, 0x8cf04c, { level: 0.75, d: 0.0052 });
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.035], [0.555, -0.106, -0.62], [0.592, -0.082, -0.28])), 0.0105, 0x14160e, { level: 0.05, d: 0.004 });
       // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
-      quilt(k, s, flip(e, [[0.584, -0.028, -0.15], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.337, 0.435, 0.0]]), 4, 7, { stud: null, out: 0.006, make: (q, w, h, i, j) => {
+      quilt(k, s, flip(e, [[0.584, -0.028, -0.15], [0.573, -0.012, 0.225], [0.316, 0.47, 0.225], [0.337, 0.435, 0.0]]), 4, 7, { stud: null, out: 0.006, make: (q, w, h, i, j) => {
         const r = Math.min(w, h) * 0.52;
         q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
         if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 0.72, -0.004], [r * 0.715, 0.0035], [r * 0.62, 0.0066], [r * 0.38, 0.0092], [0, 0.0102]], amber, { seg: 6, sharp: 0.1 }));
