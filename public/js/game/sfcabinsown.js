@@ -1093,7 +1093,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     panes: shape?.panes || [['-f', 'f', 'T', '-T'], ['f', 'a', 'S', 'T'], ['a', 'b', 'Q', 'S'], ['-T', 'T', 'R', '-R']],
     skins: shape?.skins?.(s) || [[['T', 'S', 'Q', 'R'], s.shell], [['b', 'c', 'U', 'Q'], s.tub], [['Q', 'U', 'V', 'R'], s.tub], [['-R', 'R', 'V', '-V'], s.tub], [['-c', 'c', 'U', '-U'], s.tub], [['-U', 'U', 'V', '-V'], s.tub], [['-a', '-f', 'f', 'a'], s.dark]]
   });
-  const RIVET = [[0.0068, 0], [0.0062, 0.0018], [0.004, 0.0032], [0, 0.0037]];
+  const RIVET = [[0.0062, 0], [0.0056, 0.0014], [0.0036, 0.0025], [0, 0.0029]];
   // hammered plate over the walls, each lapped on the last and pinned, a corner cut from every one
   const plateOn = (e, quad, mm) => k.on(flip(e, quad), (kit, W, H) => {
     const c = Math.min(W, H) * 0.24;
@@ -1136,8 +1136,8 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
       rim = Math.min(0.036, 0.16 * Math.min(far(p[0], p[1]), far(p[1], p[2])));
     k.at(0, 0, 0.004, () => k.prism(line(0), 0.016, mm, 0.005));
     k.at(0, 0, 0.016, () => k.prism(line(rim), 0.01, mm, 0.004));
-    // (where a corner is cut, half way between the edge there and the second sheet's)
-    const mids = line(rim / 2);
+    // (where a corner is cut, nearer the second sheet than the edge: overhead the plate is seen at a slant, and a head hides what is past it)
+    const mids = line(rim - 0.0085);
     for (const i of [0, 1, 2, 3]) {
       const [a, b] = i % 2 ? mids[i === 1 ? 1 : 4] : [0, 1].map(j => (i ? mids[2][j] + mids[3][j] : mids[0][j] + mids[5][j]) / 2);
       k.at(a, b, 0.0115, HALF, 0, 0, () => k.lathe(RIVET, dark, { seg: 12 }));
