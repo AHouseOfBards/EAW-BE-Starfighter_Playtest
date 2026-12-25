@@ -5,7 +5,7 @@
 // page draws the same one. sfhyperfx.js calls these in place of its own drawing.
 import * as THREE from 'three';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { slipLeft, slipOf, slipspace } from './sfslip.js';
+import { slipLeft, slipLook, slipOf } from './sfslip.js';
 
 const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
 const hash = k => {
@@ -41,7 +41,6 @@ function portalOf(u) {
     S = slipOf(u);
   let q = portals.get(h);
   if (!q) {
-    const looks = slipspace();
     q = {
       x: S.x,
       y: S.y,
@@ -49,7 +48,7 @@ function portalOf(u) {
       fx: S.nx,
       fy: S.ny,
       r: Math.hypot(S.B, S.C) * ROOM + 1,
-      look: looks[String(u.player?.factionName || '').toUpperCase()] || Object.values(looks)[0],
+      look: slipLook(u),
       small: !!u.isFighter,
       seed: hash(h.tx + h.ty * 3.7) * 100,
       open: 0,
@@ -329,6 +328,7 @@ float noiseP(vec2 p, float per) {
 const TUNNEL = `// Slipspace tunnel
 uniform float uTime;
 uniform float uHyper;
+uniform float uEmber;
 uniform float uCap;
 varying vec2 vUv;
 ${NOISE}float band(float x, float z, float t) {
@@ -346,12 +346,14 @@ void main() {
   float wisp = smoothstep(0.55, 0.95, noiseP(vec2(u * 9.0, z * 3.0 - t * 1.3), 9.0));
   vec3 col = vec3(0.004, 0.01, 0.028) + bands * vec3(0.16, 0.5, 0.74) * (0.3 + 0.8 * ahead);
   col += vec3(0.15, 0.1, 0.36) * wisp * (0.4 + 0.5 * ahead) + vec3(0.14, 0.46, 0.66) * pow(max(z, 0.0001), 9.0);
+  col = mix(col, vec3(1.0, 0.27, 0.12) * dot(col, vec3(0.2, 0.5, 0.35)), uEmber);
   float alpha = smoothstep(0.0, 0.08, z);
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), alpha);
 }`;
 // (the tunnel is 38 wide 595 ahead and 125 wide 25 behind: the face fills it as it comes, down to 24 from the view, as
-// the arrival camera shows nothing nearer than 20)
+// the arrival camera shows nothing nearer than 20. It is drawn no nearer than 120, as large in the view: the pilot's own
+// craft is in front of it all the way, and does not go behind it before it parts)
 const TUNNEL_END_VERT = `uniform float uHyper;
 varying vec2 vUv; varying float vTan;
 void main() {
@@ -360,11 +362,12 @@ void main() {
   float r = min((125.0 - 0.1403 * (away + 25.0)) * 1.04, away * 2.6 + 2.0);
   vUv = position.xy / 42.0;
   vTan = position.z < 0.0 ? r / away : -1.0;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(vUv * r, sign(position.z) * away, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(vUv * r, sign(position.z) * away) * max(1.0, 120.0 / away), 1.0);
 }`;
 const TUNNEL_END = `// Slipspace tunnel's end
 uniform float uTime;
 uniform float uHyper;
+uniform float uEmber;
 uniform float uCap;
 varying vec2 vUv; varying float vTan;
 ${NOISE}void main() {
@@ -386,11 +389,16 @@ ${NOISE}void main() {
     if (in1 < 0.0) discard;
     col += vec3(0.3, 0.78, 1.0) * exp(-in1 * 2.2) * smoothstep(0.0, 0.1, exitT);
   }
+  col = mix(col, vec3(1.0, 0.27, 0.12) * dot(col, vec3(0.2, 0.5, 0.35)), uEmber);
   gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), 1.0);
 }`;
-export function slipTunnel(tunnels, end) {
-  if (!slipspace()) return;
-  for (const m of tunnels) m.fragmentShader = TUNNEL;
+// `look`: the pilot's side's (slipLook), or null for hyperspace's own tunnel. Its `ember`: how far the tunnel's blue
+// is turned to a dull ember (0 to 1).
+export function slipTunnel(tunnels, end, look) {
+  if (!look) return;
+  const uEmber = { value: look.ember || 0 };
+  for (const m of tunnels) (m.fragmentShader = TUNNEL), (m.uniforms.uEmber = uEmber);
+  end.uniforms.uEmber = uEmber;
   end.vertexShader = TUNNEL_END_VERT;
   end.fragmentShader = TUNNEL_END;
   end.uniforms.uTime = tunnels[0].uniforms.uTime;

@@ -19,7 +19,7 @@ const MOD = process.argv[2];
 if (!MOD) {
   // one process per mod: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
-  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES];
+  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', '1463042552', ...REMAKES];
   const have = ids.filter(id => hasMod(WORKSHOP, id));
   for (const id of have) execFileSync(process.execPath, [import.meta.filename || new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), id], { stdio: 'inherit' });
   console.log(`sf factions under mods: ok (${have.length ? have.join(', ') : 'none installed, skipped'})`);

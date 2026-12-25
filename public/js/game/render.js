@@ -49,12 +49,13 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { ENGINE_DROP, craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, craftLook, effectPoints, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
-import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
+import { unitTeamColor } from './teamcolor.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
 import { PIT_FOV } from './sfpanels.js';
@@ -1696,7 +1697,8 @@ export class Renderer {
       if (end && u.obj.visible) this.explosion(u.x, u.y, u.z, size, false, this.particleOf(end));
       return;
     }
-    const inst = buildModel(data, { teamColor: u.player && u.player.id >= 0 ? u.player.color : null });
+    const side = u.player?.id >= 0 ? u.player : null,
+      inst = buildModel(data, { teamColor: side && (u.world?.starfighterMode ? unitTeamColor(u.world.colorize !== false, u.type, side.factionName, side.color) : side.color) });
     const holder = new THREE.Group();
     u.syncObj();
     holder.position.copy(u.obj.position);
@@ -1908,7 +1910,7 @@ export class Renderer {
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
-      shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
+      shown = u.world?.starfighterMode ? effectScale(px.name, u.type) : 1;
     const sys = this.fxParticles.spawn(
       px.name,
       f => {
@@ -1965,7 +1967,7 @@ export class Renderer {
       // (a ring sprite in such an effect, which the game trails out behind as a glowing tube, would sit round the
       // nozzle as a ring when carried: Humanity's Retaliation's ships' engines)
       {
-        points: u.proxyPoints(px),
+        points: u.world?.starfighterMode ? effectPoints(px.name, u.type, u.proxyPoints(px)) : u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
         drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_DROP : null
@@ -2440,6 +2442,7 @@ export class Renderer {
         if (p.hidden) continue;
         const P = p.def;
         if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit, this.chase?.inCockpit ? cpos : null);
+        else if (p.from?.sfGround && p.age < 0.2 && hasMouth(p.from.type)) mouthFlash(p, p.speed > 0 ? 1 / p.speed : 0, this.ownSprites, lit);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,

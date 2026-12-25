@@ -1,7 +1,7 @@
 // What a ground base's raid (sflandraid.js) is made of, in the base game and in every mod: a side's own anti-aircraft gun,
 // shield generator, command center and other buildings, the gun's shot, and the kind of thing they are in space.
 import { db } from '../gamedata.js';
-import { sfIdentity } from './sffactions.js';
+import { SF_SOURCES, sfIdentity, sfSource } from './sffactions.js';
 
 // The land models each side's base is built of, best first: its gun, its shield generator, its command center, and what
 // stands about that. By its fleet's name (sffactions.js). They are looked for in the game being played, among what it has
@@ -38,12 +38,13 @@ const REBELS = [
 // Sides whose base is made of what their mod has, by type and not by model: `parts` as above, by name. `made`: types it
 // has not, each from one it has with other properties (a building at another size, or a thing it has only the model of).
 // `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
-// has that its own type does not say. `shot`: what it fires. `fields`: the ground vehicles that fight about it
+// has that its own type does not say (`SF_Mouth`: it is a living thing, with no turret to turn, and spits from its top). `shot`: what it fires. `fields`: the ground vehicles that fight about it
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
 // of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js): by stage,
 // how far it leans (degrees) and how much of its height is under the ground, where not as the others. `sink`:
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
-// where not its shield generator's. `floor`: what its buildings stand on where not on poured concrete: smooth curved plates
+// where not its shield generator's. `grown`: its base is alive: it stands on the bare ground, with no slabs, crates or cables.
+// `floor`: what its buildings stand on where not on poured concrete: smooth curved plates
 // of the metal `color`, with a line of `light` round their edge; `none`: stages whose buildings have a foot of their own and
 // stand on the bare ground; `all`: its guns and vehicles have one too, and those on concrete the map has (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
 // `power`: false where its buildings and guns have none for a hit to drain. Halo's plasma takes a target's power before its
@@ -99,7 +100,8 @@ const OWN = {
     falls: { 2: [16, 0.08] }
   }
 };
-export const ownBase = faction => OWN[sfIdentity(faction)] || null;
+// (a mod's own bases by model, `bases` in its source, can end with the same fields but `parts` and `made`)
+export const ownBase = faction => OWN[sfIdentity(faction)] || SF_SOURCES[sfSource()]?.bases?.[String(faction || '').toUpperCase()]?.[PARTS + 1] || null;
 
 const LIKE = [/^(?!UC_)\w+_Anti_?Air(craft)?_Turret(_[A-Z])?$/i, /^Power_Generator(_[A-Z])?$/i, /^(?!UC_)\w*(Command_Center(_[A-Z])?|Ground_Palace)$/i],
   PARTS = 3;
@@ -117,14 +119,14 @@ export function baseOf(faction) {
     key = F + '|' + (sfIdentity(faction) || '');
   if (found.has(key)) return found.get(key);
   const own = ownBase(faction);
-  if (own) {
+  if (own?.parts) {
     for (const [name, [from, props]] of Object.entries(own.made)) if (db.type(from)) db.derive(name, db.type(from), props);
     const base = own.parts.map(n => (Array.isArray(n) ? n.filter(k => stands(db.type(k))) : stands(db.type(n)) ? n : undefined));
     if (base.slice(0, PARTS).every(Boolean)) found.set(key, base);
     return base;
   }
   const all = [...db.types.values()].filter(isBuilding),
-    parts = BUILT[sfIdentity(faction)] || (F.startsWith('EMPIRE') ? EMPIRE : F.startsWith('UNDERWORLD') ? UNDERWORLD : REBELS),
+    parts = SF_SOURCES[sfSource()]?.bases?.[F] || BUILT[sfIdentity(faction)] || (F.startsWith('EMPIRE') ? EMPIRE : F.startsWith('UNDERWORLD') ? UNDERWORLD : REBELS),
     // the one with that model that is most this side's own
     built = file => {
       const like = all.filter(t => fileOf(t) === file),
@@ -157,11 +159,11 @@ export function stillType() {
 // Its anti-aircraft gun's shot: a small laser bolt, green for the Empire's and those like it, blue for the Republic's where
 // its game has one, else red.
 export function gunShot(faction) {
-  const mine = db.type(ownBase(faction)?.shot || '');
+  const mine = db.type(ownBase(faction)?.shot || SF_SOURCES[sfSource()]?.turretShot?.[String(faction || '').toUpperCase()] || '');
   if (mine) return mine;
   const F = String(faction || '').toUpperCase(),
     lasers = [...db.types.values()].filter(t => /laser/i.test(t.name) && t.num('Max_Speed', 0) > 0 && /laser/i.test(t.str('Projectile_Category')));
-  for (const colour of [sfIdentity(faction) === 'REPUBLIC' ? 'Blue' : null, F.startsWith('EMPIRE') ? 'Green' : 'Red']) {
+  for (const colour of [sfIdentity(faction) === 'REPUBLIC' ? 'Blue' : null, F.startsWith('EMPIRE') || sfIdentity(faction) === 'EMPIRE' ? 'Green' : 'Red']) {
     const own =
       colour &&
       (db.type(`Proj_Ship_Small_Laser_Cannon_${colour}`) ||

@@ -30,7 +30,7 @@ import { padFeel } from './sfrumble.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
-import { slipHides, slipOut } from './sfslip.js';
+import { slipHides, slipLook, slipOut } from './sfslip.js';
 import { isField } from './sfscenery.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
@@ -943,7 +943,7 @@ export const uiMethods = ({ rideFrac }) => ({
       const slipped = slipOut(lead);
       if (slipped && !this.sfSlipped && this.r.chase) this.r.chase.hyperShake = 0.48;
       this.sfSlipped = slipped;
-      if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper, lead);
+      if (this.r.chase) (this.r.chase.hyperFrac = rideFrac(lead.hyper, lead)), (this.r.chase.rideLook = slipLook(lead));
       if (isCockpit && this.r.chase) {
         // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.
         if (this.r.cameraOverride) this.r.cameraOverride = null;
