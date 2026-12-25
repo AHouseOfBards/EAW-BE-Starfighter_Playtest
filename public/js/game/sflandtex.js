@@ -313,11 +313,13 @@ const FRAG = `
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
     // (the sky's light shows no small hill or hollow, and where there is hardly a sun, by night, the ground close by was a smear:
     // more of it comes from the sun's side)
-    vec3 rise = bent - n; soft *= clamp(1.0 + mix(1.3, 0.3, smoothstep(0.25, 0.7, dot(sunColor, vec3(0.3, 0.59, 0.11)))) * (dot(rise.xy, sunDir.xy) / max(length(sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
+    vec3 rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, smoothstep(0.25, 0.7, dot(sunColor, vec3(0.3, 0.59, 0.11)))) * (dot(rise.xy, sunDir.xy) / max(length(sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
     // (in the shade snow is as blue as the sky, and dark enough beside the lit side to tell a slope by)
     float even = dot(soft, vec3(0.3, 0.59, 0.11)); soft = mix(soft, even * (0.19 + 0.56 * fogTint / max(dot(fogTint, vec3(0.3, 0.59, 0.11)), 0.01)), white);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
+    // (and by night no brighter than the game has it)
+    c *= mix(0.87, 1.0, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     float side = clamp(dot(vWorld.xy - cameraPosition.xy, sunDir.xy) / max(length(vWorld.xy - cameraPosition.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
@@ -465,7 +467,7 @@ export function landGround(t) {
       made = await Promise.all(
         files.map((f, i) => {
           const job = forWork(f);
-          return job?.mips.length ? work('picture', { ...job, size, even: !MADE.test(list[i]) && field === 'map' }) : null;
+          return job?.mips.length ? work('picture', { ...job, size, even: !MADE.test(list[i]) && field === 'map', made: MADE.test(list[i]) && field === 'map' }) : null;
         })
       );
     mine.push((U[field].value = stackOf(made, size, blockOf(flat), sharp)));

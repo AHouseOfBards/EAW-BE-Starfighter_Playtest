@@ -273,7 +273,7 @@ function skyOf(params, clouds, heaps, ticks) {
       cover: { value: loadTexture((params.made && params.CloudTexture) || params.BaseTexture || '') },
       puffs: { value: loadTexture('') },
       look: { value: V(kind, powerOf(tint), params.CloudScale ?? 1, kind === 1 && clouds?.stars ? 0.8 : 0.35) },
-      range: { value: clouds ? V(clouds.lo, 1 / clouds.more, clouds.cut ? 1 : 0, clouds.cut ? -0.09 : 0.13) : V(0, 1, 0, 0) },
+      range: { value: clouds ? V(clouds.lo, 1 / clouds.more, clouds.cut ? 1 : 0, clouds.cut ? 0.14 : 0.13) : V(0, 1, 0, 0) },
       over: { value: over },
       bright: { value: new THREE.Color(...['r', 'g', 'b'].map((k, i) => Math.min(0.9, tint[k] * 0.86 + (clouds?.top[i] || 0) * 0.3))) },
       hazeSun,

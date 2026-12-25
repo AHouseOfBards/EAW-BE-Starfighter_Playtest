@@ -347,15 +347,30 @@ export function evened(rgba, n, cells = 32, much = 0.72) {
   return out;
 }
 
+// `rgba`, `n` to a side, with what is fine in it stronger: it was halved or calmed.
+function sharper(rgba, n) {
+  const out = new Uint8Array(rgba);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4,
+        l = (y * n + ((x + n - 1) % n)) * 4,
+        r = (y * n + ((x + 1) % n)) * 4,
+        u = (((y + n - 1) % n) * n + x) * 4,
+        d = (((y + 1) % n) * n + x) * 4;
+      for (let c = 0; c < 3; c++) out[i + c] = clamp(rgba[i + c] * 1.9 - (rgba[l + c] + rgba[r + c] + rgba[u + c] + rgba[d + c]) * 0.225 + 0.5, 0, 255);
+    }
+  return out;
+}
+
 // A ground picture and all its smaller copies as DXT5 blocks, `size` across, and its mean colour. `mips` are the file's
 // own, `kind` how they are packed (1, 3 or 5 for DXT; 0 is plain RGBA). The file's own blocks are kept where they fit. `even`: it is of
-// ground that may be `evened`.
-export function pictureOf({ mips, kind, size, even }) {
+// ground that may be `evened`. `made`: it is of plates, whose thin lines are kept.
+export function pictureOf({ mips, kind, size, even, made }) {
   const out = [];
   let k = mips.findIndex(m => m.width === size && m.height === size),
     rgba = null,
     w = size;
-  if (k >= 0 && (kind === 1 || kind === 5)) {
+  if (k >= 0 && (kind === 1 || kind === 5) && !(made && k > 0)) {
     for (; k < mips.length && mips[k].width === w && mips[k].height === w; k++) {
       out.push(kind === 1 ? dxt5Of(mips[k].data) : mips[k].data);
       if (w === 1) break;
@@ -375,8 +390,13 @@ export function pictureOf({ mips, kind, size, even }) {
       rgba = stretched(rgba, W, H, S, S);
       W = H = S;
     }
-    for (; W > size; W >>= 1) rgba = halved(rgba, W, W);
+    for (; W > size; W >>= 1) {
+      rgba = halved(rgba, W, W);
+      if (made) rgba = sharper(rgba, W >> 1);
+    }
     if (even) rgba = evened(rgba, W);
+    // (a small picture's lines were calmed with its grain)
+    if (made && from.width <= size) rgba = sharper(rgba, W);
     for (; W < size; W *= 2) rgba = doubled(rgba, W, W);
   }
   for (; rgba; w >>= 1) {

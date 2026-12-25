@@ -378,7 +378,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
     if (plant) {
       t.shade = [];
-      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0))), 4);
+      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0, Math.max(...plant.map(p => p.gain))))), 4);
       for (const { geo, material, cut, gain, own: first } of plant) {
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
@@ -460,8 +460,8 @@ function slopeUnder(land, m, box) {
 // What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low
 // plant's own mean colour, which is brought near to that of the ground it grows on: ferns in a bright green lay like
 // plastic on dirt. `leaf`: how light a tree's leaves are: over far darker ground they are less so, or a wood looked lit from
-// within (Far Isle's palms on its black-green grass).
-function shadeOf(x, y, mean, under, leaf = 0) {
+// within (Far Isle's palms on its black-green grass). `gain`: how much lighter its leaves are drawn already.
+function shadeOf(x, y, mean, under, leaf = 0, gain = 1) {
   const a = 0.5 + 0.5 * noise(x * 0.31, y * 0.31),
     b = 0.5 + 0.5 * noise(y * 0.27 + 9, x * 0.27),
     own = [0.96 + 0.08 * a, 1, 0.95 + 0.06 * a].map(v => v * (0.92 + 0.16 * b));
@@ -478,9 +478,10 @@ function shadeOf(x, y, mean, under, leaf = 0) {
     l = Math.max(0.02, lum(mean)),
     // (no stronger in colour than this, and about as light as the ground)
     pale = Math.min(1, 0.46 / Math.max(0.01, (Math.max(...mean) - Math.min(...mean)) / Math.max(...mean, 0.01))),
-    light = Math.min(1.1, Math.max(0.7 * lum(ground), Math.min(lum(ground), l)) / l),
+    // (light comes through its leaves, more than the ground has of it: a fern in the sun was nearly white)
+    light = (0.82 * Math.min(1.1, Math.max(0.7 * lum(ground), Math.min(lum(ground), l)) / l)) / gain,
     k = 0.7 + 0.35 * b;
-  return [a, ...mean.map((v, i) => Math.max(0.1, Math.min(2.5, (((l + (v - l) * pale) * light * 0.7 + ground[i] * 0.3) * k * (i ? 1 : 0.9 + 0.3 * a)) / Math.max(0.03, v))))];
+  return [a, ...mean.map((v, i) => Math.max(0.1, Math.min(2.5, (((l + (v - l) * pale) * light * 0.7 + (ground[i] * 0.25) / gain) * k * (i ? 1 : 0.9 + 0.3 * a)) / Math.max(0.03, v))))];
 }
 
 // Puts the plants of tile `t` in order, the nearest to (x, y) first: in a dense wood each dot was worked out many times over.

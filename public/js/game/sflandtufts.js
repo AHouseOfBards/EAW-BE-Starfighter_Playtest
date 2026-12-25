@@ -160,6 +160,8 @@ const VERT = `
   void main() {
     // (each card on the ground where it stands: on a slope one side of a clump hung in the air, the other was buried)
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz;
+    // (the cards of a clump all lie along the map: each a little out of line, or a patch ends in a ruled edge)
+    at.xy += (fract(sin(vec2(dot(at.xy, vec2(0.129, 0.782)), dot(at.xy, vec2(0.393, 0.235)))) * 43758.5) - 0.5) * 24.0;
     at.z += dot(slope, at.xy - instanceMatrix[3].xy);
     vec3 to = cameraPosition - at;
     // (far off it is let down into the ground, and gone before its tile is)
@@ -204,7 +206,9 @@ const FRAG = `
     if (a < 0.35 || edge < max(1.5 * fwidth(vUv.y), 0.6 / float(textureSize(map, 0).y))) discard;
     // (its foot ends blade by blade: a card met the ground in one straight line)
     float root = vUv.x * 70.0, blade = mix(fract(sin(floor(root) * 78.233) * 43758.5453) * (1.0 - abs(2.0 * fract(root) - 1.0)), 0.2, smoothstep(120.0, 400.0, far));
-    if (vUp < 0.09 + 0.1 * blade) discard;
+    // (and in a slow wave, higher toward its two sides: a tuft is round, and a wide card's foot was a ruled line on bare ground)
+    float around = 0.2 * (0.5 + 0.5 * sin(vUv.x * 19.0 + vGround.r * 400.0)) + 0.5 * smoothstep(0.45, 1.0, abs(2.0 * fract(vUv.x) - 1.0));
+    if (vUp < 0.09 + 0.1 * blade + around * (1.0 - smoothstep(300.0, 700.0, far))) discard;
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.4);
     // (white petals no brighter than the rest of the day)
