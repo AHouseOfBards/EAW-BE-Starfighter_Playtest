@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 // (this first: it gives the panels a canvas to be drawn on)
 const { faultsOf } = await import('./sf-cabin-faults.mjs');
-const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
+const { CABINS, PAINTED, cabinFor } = await import('../public/js/game/sfcockpitcabins.js');
 const { makeCabin } = await import('../public/js/game/sfcockpitmake.js');
 const { geometryOf } = await import('../public/js/game/sfcockpitkit.js');
 const { SCOPES } = await import('../public/js/game/sfcockpitscopes.js');
@@ -86,6 +86,20 @@ for (const id of Object.keys(CABINS)) {
   assert(made.mask.some(v => v > 0), `${id}: no light comes in`);
 }
 assert.deepEqual(bad, []);
+
+// --- a craft in other paint has the same cabin with other colors, and the paint does not get into the cabin made after it
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+for (const [id, [from]] of Object.entries(PAINTED)) {
+  const [was, now, then] = [from, id, from].map(c => makeCabin(c).made.inside);
+  assert(same(was.position, now.position), id + ': the shapes are those of ' + from);
+  assert(!same(was.tint, now.tint), id + ': painted like ' + from);
+  assert(same(was.tint, then.tint), from + ': still has the paint of ' + id);
+  assert(SCOPES[CABINS[id].of], id + ': no targeting computer');
+}
+assert.deepEqual(
+  [['ANAKIN_JEDI_ETA2', 'tie_interceptor'], ['OBI_WAN_JEDI_ETA2', 'tie_interceptor'], ['RAZOR_ONE', 'gen_republic'], ['ARC_170', 'gen_republic'], ['V19_FIGHTER', 'gen_republic'], ['TORRENT', 'gen_republic'], ['CLONE_Z95_FIGHTER', 'rebel_z95'], ['Z95_HEADHUNTER', 'rebel_z95']].map(c => cabinFor(...c)),
+  ['actis_yellow', 'actis', 'arc_blue', 'gen_republic', 'torrent_red', 'torrent', 'z95_red', 'rebel_z95']
+);
 
 // --- one at a time, the last asked for next; two kept; none after the battle
 const posts = [];

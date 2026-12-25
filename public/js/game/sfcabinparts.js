@@ -439,7 +439,18 @@ export function slots(p, x, y, w, rows, seed, color = '#ff2f1c') {
 // and `face` (its panels), `ink` (their print), `keys` (a letter each). `lit`: the colors of its lamps, by what they mean:
 // `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power).
 const LIT = { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff };
+// The same cabin in other paint: `build` with the colors in `c` in place of its own (a squadron's or a pilot's own craft).
+let painted = null;
+export const inPaint = (c, build) => k => {
+  painted = c;
+  try {
+    build(k);
+  } finally {
+    painted = null;
+  }
+};
 export function materials(c) {
+  c = { ...c, ...painted };
   const m = {
     shell: paint(c.shell, c.gloss ?? 0.52),
     frame: paint(c.frame, c.gloss ?? 0.5),
