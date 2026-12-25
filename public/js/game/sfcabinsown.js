@@ -26,6 +26,7 @@ export const torrent = k =>
   republic(k, {
     foils: false,
     alone: true,
+    rear: [0.5, 2.3],
     arms: 'ORDNANCE',
     tint: { trim: 0xa87a18, mark: 0xa87a18, web: 0x8d8a80 },
     frame(k, s) {
@@ -52,6 +53,7 @@ export const torrent = k =>
 export const ntb = k =>
   republic(k, {
     foils: false,
+    rear: [0.46, 2],
     tint: { trim: 0x47613c, mark: 0x47613c, leather: 0x34372c, web: 0x7d7f60 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.46, y: -0.14, z: -0.86, top: 0.42, lean: 0.2, p: 2 }, { x: 0.565, y: -0.09, z: -0.24, top: 0.58, lean: 0.08, p: 2 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.46, p: 2 }], s.frame, { foot: { y: -0.165, z: -1.12 }, arches: [[0, 0.015], [1, 0.017], [2, 0.03]], spine: [0, 2, 0.016], skin: s.tub });
@@ -80,6 +82,7 @@ export const ntb = k =>
 export const actis = k =>
   republic(k, {
     alone: true,
+    rear: [0.5, 2.3],
     arms: 'ORDNANCE',
     tint: { shell: 0x85888a, frame: 0x8f9294, trim: 0x6e2a24, mark: 0x6e2a24, hull: 0xa3a19b, leather: 0x3a2d24, web: 0x8d8371 },
     frame(k, s) {
@@ -693,7 +696,13 @@ export const kimogila = k =>
         quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.028, puff: 0.7, fine: 6 });
       });
       // ribs under the roof plate, and the lamp he reads by: there is no window up there to help
-      for (const z of [-0.45, -0.12]) k.beam([m(-1, [0.4, 0, z]), [0.4, 0, z]].map(([x, , q]) => [x, 0.445 + ((q + 0.6) / 0.58) * 0.08 - 0.008, q]), 0.03, 0.022, s.frame, { to: [0, 0, 0], r: 0.004 });
+      for (const z of [-0.45, -0.12]) {
+        const y = 0.437 + ((z + 0.6) / 0.58) * 0.08,
+          x = 0.46 - ((z + 0.6) / 0.58) * 0.09;
+        k.beam([[-0.4, y, z], [0.4, y, z]], 0.03, 0.022, s.frame, { to: [0, 0, 0], r: 0.004 });
+        // (each end stands in a shoe on the long beam: let straight into its slanted side, it ran out in a point)
+        k.both(e => k.at(e * (x - 0.02), y - 0.001, z, 0.137, 0, 0, () => (k.box(0.074, 0.044, 0.056, bronze, 0.007), k.both(q => k.at(q * 0.012 - e * 0.014, -0.022, 0, HALF, 0, 0, () => k.bolt(0.0045, s.steel))))));
+      }
       k.both(e => k.at(e * 0.19, 0.462, -0.36, HALF - 0.137, 0, 0, () => {
         k.prism(rounded([[-0.09, -0.022, 0], [0.09, -0.022, 0], [0.09, 0.022, 0], [-0.09, 0.022, 0]], 0.014, 4).map(p => [p[0], p[1]]), 0.02, bronze, 0.004);
         k.at(0, 0, 0.011, () => k.lamp(0.15, 0.024, 0.003, 0xffd9a0, 'panel', { level: 0.8 }));
@@ -1111,16 +1120,22 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
       far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
       c = 0.2 * Math.min(far(p[0], p[1]), far(p[1], p[2])),
       go = (a, b, d) => a.map((v, i) => v + ((b[i] - v) * d) / far(a, b)),
-      line = f => {
-        const v = p.map(([a, b]) => [a * f, b * f]);
-        return [go(v[0], v[1], c * f), v[1], go(v[2], v[1], c * f), go(v[2], v[3], c * f), v[3], go(v[0], v[3], c * f)];
-      };
-    k.at(0, 0, 0.004, () => k.prism(line(1), 0.016, mm, 0.005));
-    k.at(0, 0, 0.016, () => k.prism(line(0.8), 0.01, mm, 0.004));
+      // the plate's outline, `d` further in from its edge all round
+      line = d => {
+        const v = p.map((o, i) => {
+            const [a, b] = [p[(i + 3) % 4], p[(i + 1) % 4]].map(n => [(n[0] - o[0]) / far(n, o), (n[1] - o[1]) / far(n, o)]);
+            return [0, 1].map(j => o[j] + ((a[j] + b[j]) * d) / Math.abs(a[0] * b[1] - a[1] * b[0]));
+          }),
+          n = c - d * 0.586;
+        return [go(v[0], v[1], n), v[1], go(v[2], v[1], n), go(v[2], v[3], n), v[3], go(v[0], v[3], n)];
+      },
+      rim = Math.min(0.036, 0.16 * Math.min(far(p[0], p[1]), far(p[1], p[2])));
+    k.at(0, 0, 0.004, () => k.prism(line(0), 0.016, mm, 0.005));
+    k.at(0, 0, 0.016, () => k.prism(line(rim), 0.01, mm, 0.004));
     // (where a corner is cut, half way between the edge there and the second sheet's)
-    const e9 = line(0.9);
+    const mids = line(rim / 2);
     for (const i of [0, 1, 2, 3]) {
-      const [a, b] = i % 2 ? p[i].map(v => v * 0.88) : [0, 1].map(j => (i ? e9[2][j] + e9[3][j] : e9[0][j] + e9[5][j]) / 2);
+      const [a, b] = i % 2 ? mids[i === 1 ? 1 : 4] : [0, 1].map(j => (i ? mids[2][j] + mids[3][j] : mids[0][j] + mids[5][j]) / 2);
       k.at(a, b, 0.013, HALF, 0, 0, () => k.lathe([[0.0085, 0], [0.007, 0.004], [0, 0.0055]], dark, { seg: 10 }));
     }
   });

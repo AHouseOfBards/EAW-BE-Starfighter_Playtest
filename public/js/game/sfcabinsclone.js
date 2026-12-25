@@ -105,7 +105,13 @@ export function republic(k, own = null) {
   // behind the seat: the hatch through to the gunner, dogged shut, with a pane in it, and what each side of it holds. A pilot
   // who flies alone has the way in to the drive there instead, screwed shut, with a slot to feel the heat at
   k.at(0, 0.13, 0.475, 0, Math.PI, 0, () => {
-    k.at(0, 0, -0.006, () => k.box(1.12, 0.36, 0.02, s.tub, 0.004));
+    // (the bulkhead narrows as the hoop over it does: square, its upper corners stood out past the glass)
+    // `rear` in `own`: a round hoop's top and how square its curve is.
+    const half = own?.rear
+        ? y => 0.555 * Math.max(0, 1 - ((y + 0.18) / (own.rear[0] + 0.05)) ** own.rear[1]) ** (1 / own.rear[1]) - 0.012
+        : y => at.c[0] + ((at.v[0] - at.c[0]) * (y + 0.13 - at.c[1])) / (at.v[1] - at.c[1]) - 0.008,
+      edge = (own?.rear ? [-0.18, -0.06, 0.02, 0.1, 0.18] : [-0.18, 0.18]).map(y => [half(y), y]);
+    k.at(0, 0, -0.016, () => k.prism([...edge, ...edge.slice().reverse().map(([x, y]) => [-x, y])], 0.02, s.tub, 0.004));
     k.prism([[-0.19, -0.15], [0.19, -0.15], [0.23, -0.1], [0.23, 0.12], [0.18, 0.17], [-0.18, 0.17], [-0.23, 0.12], [-0.23, -0.1]], 0.024, s.shell, 0.006);
     if (alone) k.at(0, 0.03, 0.024, () => board(k, s, 0.34, 0.2, [[1, [[1, 'text', 'DRIVE ACCESS', 0.9]]], [3, [[1, 'vent', '']]]], { dots: 14, body: 0.01 }));
     else {
@@ -476,7 +482,12 @@ export function droid(k) {
     k.at(0, -0.173, 0, HALF, 0, 0, () => k.lamp(0.07, 0.07, 0.006, 0xff3a26, 'panel', { round: true, level: 0.8, body: s.gun }));
   });
   k.both(e => {
-    loom(k, s, [[e * 0.07, 0.36, 0.06], [e * 0.16, 0.41, -0.14], [e * 0.33, 0.43, -0.4], [e * 0.42, 0.42, -0.72], [e * 0.44, 0.38, Z + 0.08]], [[0.007, s.rubber], [0.005, copper], [0.007, blue], [0.005, s.rubber]], [0.4, 0.75]);
+    // (these go no further than the crown's rear beam, into a box on it: the beams carry the rest, and the fins stand clear)
+    loom(k, s, [[e * 0.07, 0.36, 0.06], [e * 0.13, 0.372, -0.02], [e * 0.18, 0.376, -0.08], [e * 0.19, 0.376, -0.13]], [[0.007, s.rubber], [0.005, copper], [0.007, blue], [0.005, s.rubber]], [0.5]);
+    k.at(e * 0.19, 0.38, -0.131, () => {
+      k.box(0.075, 0.044, 0.03, s.gun, 0.005);
+      for (const x of [-0.027, 0.027]) k.at(x, -0.022, 0, HALF, 0, 0, () => k.bolt(0.0045, s.steel));
+    });
     loom(k, s, [[e * 0.08, 0.36, 0.28], [e * 0.24, 0.36, 0.33], [e * 0.4, 0.3, 0.35], [e * 0.5, 0.25, 0.35]], [[0.006, blue], [0.006, copper], [0.006, s.rubber]], [0.5]);
   });
   // fins on what runs hot: the wall under the racks, and the crown between the slits

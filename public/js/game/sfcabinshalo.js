@@ -392,9 +392,10 @@ export function sabre(k) {
     bars: [
       [['a', 'T'], 0.034, 0.05, { bolts: 0.09 }],
       [['T', 'f', '-f', '-T'], 0.034, 0.05, { bolts: 0.09 }],
-      [['b', 'u'], 0.036, 0.05, { bolts: 0.09 }],
-      [['u', 'g'], 0.036, 0.05, { bolts: 0.09 }],
-      [['T', 'u', 'v'], 0.03, 0.044, { bolts: 0.1 }],
+      // (the hoop goes on over the rail in one piece: two bars that both ended there had their shoes one through the other)
+      [['b', 'u', 'g'], 0.036, 0.05, { bolts: 0.09 }],
+      [['T', 'u'], 0.03, 0.044, { bolts: 0.1 }],
+      [['u', 'v'], 0.03, 0.044, { bolts: 0.1 }],
       [['f', 'g', 'h'], 0.028, 0.05, { bolts: 0.1, gasket: false }],
       [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.11 }],
       [['-a', 'a'], 0.03, 0.03, { bolts: 0 }],

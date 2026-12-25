@@ -109,7 +109,7 @@ export function sekotan(k) {
         [u, v] = [y * Math.cos(UP * D) + z * Math.sin(UP * D), z * Math.cos(UP * D) - y * Math.sin(UP * D)];
       return [Math.atan2(x, v) / D, Math.asin(u) / D];
     };
-  twine(Array.from({ length: 16 }, (_, i) => H.on(...onRing((i / 16) * TURN), 0.965)), 0.0135, 0.0112, 9, [STEM, YOUNG, BARK], true);
+  twine(Array.from({ length: 16 }, (_, i) => H.on(...onRing((i / 16) * TURN), 0.965)), 0.0135, 0.0112, 6, [STEM, YOUNG, BARK], true);
   // (each spoke leaves the ring as two stems that join)
   const spoke = (t, P, r = 1) => {
     const A = [-0.2, 0.2].map(d => H.on(...onRing(t + d), 0.965)),
