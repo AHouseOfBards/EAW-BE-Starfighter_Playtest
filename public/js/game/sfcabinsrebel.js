@@ -1312,8 +1312,8 @@ export function falcon(k) {
   sight(k, s, { x: -0.286, trim: s.trim, grips: true, y: -0.02, arm: [[-0.25, -0.03, -0.575], [-0.46, -0.09, -0.555]], armR: 0.01 });
   // the co-pilot's half: the engines, the hyperdrive, and what keeps breaking
   k.at(0.62, -0.178, -0.537, -0.1, -0.1, 0, () => board(k, s, 0.26, 0.17, [[3, [[1, 'dials', 'SUBLIGHT ENGINES', [['1', 0.5], ['2', 0.6], ['3', 0.4]]]]], [3, [[2, 'keys', '', ['wwrwgb']], [1, 'signs', [['FIRE', 'bad', 'fire'], ['HULL', 'on', 'hull']], 1]]]], { body: 0.02, dots: 20 }));
-  k.at(0.9, -0.195, -0.54, -0.1, -0.16, 0, () => board(k, { ...s, big: 1.6 }, 0.24, 0.17, [[3, [[1, 'readout', 'HYPERDRIVE', 'bad', 11]]], [2, [[1, 'guards', '', ['ENGAGE', 'BYPASS', 'VENT']]]]], { body: 0.02, dots: 18 }));
-  k.at(1.18, -0.195, -0.535, -0.1, -0.3, 0, () => board(k, { ...s, big: 1.6 }, 0.24, 0.17, [[2, [[1, 'speaker', 'INTERCOM']]], [2, [[1, 'studs', [['TOP', 'good', 'comms'], ['BELLY', 'good', 'comms'], ['HOLD', 'on', 'panel']]]]]], { body: 0.03, dots: 16 }));
+  k.at(0.913, -0.195, -0.535, -0.1, -0.16, 0, () => board(k, { ...s, big: 1.6 }, 0.216, 0.17, [[3, [[1, 'readout', 'HYPERDRIVE', 'bad', 11]]], [2, [[1, 'guards', '', ['ENGAGE', 'BYPASS', 'VENT']]]]], { body: 0.02, dots: 18 }));
+  k.at(1.186, -0.195, -0.535, -0.1, -0.3, 0, () => board(k, { ...s, big: 1.6 }, 0.24, 0.17, [[2, [[1, 'speaker', 'INTERCOM']]], [2, [[1, 'studs', [['TOP', 'good', 'comms'], ['BELLY', 'good', 'comms'], ['HOLD', 'on', 'panel']]]]]], { body: 0.03, dots: 16 }));
   // a panel whose cover is lost, with its leads hanging out, clipped to a spare block
   k.at(1.38, -0.2, -0.52, 0, -0.35, 0, () => k.box(0.12, 0.14, 0.02, s.dark, 0.004));
   [[1.34, s.trim], [1.36, s.web], [1.39, s.rubber], [1.42, bare(0x9a6a3c, 0.4)]].forEach(([x, m], i) => k.tube([[x, -0.15, -0.525], [x, -0.158, -0.49], [x, -0.18, -0.462 - i * 0.004], [x, -0.21, -0.452 - i * 0.004], [x, -0.24, -0.462 - i * 0.004], [x, -0.262, -0.49], [x, -0.27, -0.525]], 0.0045, m));

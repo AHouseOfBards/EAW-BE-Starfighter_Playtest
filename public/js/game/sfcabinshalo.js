@@ -667,8 +667,8 @@ export function longsword(k) {
   });
   // ---- overhead: a tray of switches between the two of them
   k.at(CX, CEIL - 0.045, -0.22, HALF - 0.12, 0, 0, () => board(k, { ...s, big: 1.35 }, 0.5, 0.5, [
-    [1, [[1, 'text', 'FIRE HANDLES', 1.4]]],
     [3, [[1, 'guards', '', ['1', '2', '3', '4']]]],
+    [1, [[1, 'text', 'FIRE HANDLES', 1.4]]],
     [3, [[1, 'toggles', [['FUEL 1', 1], ['FUEL 2', 1], ['FUEL 3', 1], ['FUEL 4', 1], ['XFEED', 0], ['PUMP', 1]], 6]]],
     [3, [[1, 'dials', '', [['CABIN', 0.7], ['BUS 1', 0.55], ['BUS 2', 0.55]]]]],
     [3, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26']]]]

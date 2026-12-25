@@ -862,8 +862,8 @@ export function skipray(k) {
     k.at(0, 0.088, 0.02, -0.5, 0, 0, () => k.sign('ION GUNS', 0.1, 0.02, s.lit.cool, 'alt', { size: 0.85 }));
   });
   k.at(0.78, -0.24, -0.525, -0.3, 0, 0, () => board(k, { ...s, big: 1.5 }, 0.36, 0.09, [[1, [[3, 'bars', [['power', 'cool', '1'], ['power', 'cool', '2'], ['power', 'cool', '3']]], [3, 'guards', '', ['SAFE', 'BURST']], [2, 'knob', 'GAIN']]]], { dots: 20 }));
-  k.at(1.14, -0.185, -0.53, -0.1, -0.22, 0, () => board(k, { ...s, big: 1.6 }, 0.28, 0.17, [[3, [[1, 'readout', 'TARGET MASS', 'on', 9]]], [2, [[1, 'keys', '', ['wwrwwb', 'wawwgw']]]]], { body: 0.03, dots: 18 }));
-  k.at(1.38, -0.19, -0.5, -0.1, -0.55, 0, () => board(k, { ...s, big: 1.4 }, 0.2, 0.16, [[1, [[1, 'speaker', 'INTERCOM']]], [1, [[1, 'signs', [['LINK', 'on', 'comms']], 1]]]], { body: 0.03, dots: 18 }));
+  k.at(1.14, -0.185, -0.53, -0.1, -0.22, 0, () => board(k, { ...s, big: 1.6 }, 0.28, 0.17, [[3, [[1, 'speaker', '']]], [2, [[1, 'keys', '', ['wwrwwb', 'wawwgw']]]]], { body: 0.03, dots: 18 }));
+  k.at(1.415, -0.19, -0.475, -0.1, -0.6, 0, () => board(k, { ...s, big: 1.4 }, 0.186, 0.16, [[3, [[1, 'readout', 'TARGET MASS', 'on', 9]]], [1, [[1, 'signs', [['LINK', 'on', 'comms']], 1]]]], { body: 0.03, dots: 18 }));
   // ---- consoles: along the left wall, and between the seats
   const box = (x0, x1, z1) => {
     wall(k, [[x0, -0.325, -0.56], [x1, -0.325, -0.56], [x1, -0.325, z1], [x0, -0.325, z1]], s.shell, [0, 9, 0]);

@@ -498,7 +498,7 @@ Readouts:
 | --- | --- | --- |
 | ahead, left | REACTOR, AFT, TURRET, DECK, VANES, UP, LEVEL, DOWN | SHIELD, LOW, POWER, ION |
 | ahead, middle | ENG L, ENG R, VANE, LTS, SAFE, ARM | LOCK, MISSILE, HEAT, GUNS OUT, ALT |
-| ahead, right | TURRET, ION, SAFE, BURST, GAIN, INTERCOM, LINK, UP, DOWN, GEAR | WARHEADS, FIRE, HULL, ION GUNS, UP, numbers 1 to 3 |
+| ahead, right | TURRET, ION, SAFE, BURST, GAIN, LINK, UP, DOWN, GEAR | WARHEADS, FIRE, HULL, ION GUNS, UP, numbers 1 to 3 |
 | left side console | HYDRAULICS, FUSES, THROTTLE, FULL, STOP, COMMS, CHANNEL, CREW, WING |  |
 | right side console | ION FEED, SHIELDS, TURRET, TRAIN, RAISE, CABIN, SUIT | DOWN, LOCKED |
 | overhead, middle | LAMP, BEACON, WIPE, DE-ICE, TURRET | HATCH |
@@ -507,7 +507,7 @@ Readouts:
 
 Readouts:
 
-- TARGET MASS: Large hull ahead. Use ion cannons first. Turret tracking.
+- TARGET MASS: Large hull ahead. Ion guns first. Turret tracking.
 
 ### ARC-170
 
@@ -538,8 +538,9 @@ Readouts:
 | ahead, left | CABIN, PANEL LIGHT, FLOOD LIGHT | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 
@@ -972,8 +973,9 @@ Readouts:
 | ahead, left | CABIN, FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 
@@ -1027,8 +1029,9 @@ Readouts:
 | ahead, left | CABIN, FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 
@@ -1044,8 +1047,9 @@ Readouts:
 | ahead, left | CABIN, PANEL LIGHT, FLOOD LIGHT | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 

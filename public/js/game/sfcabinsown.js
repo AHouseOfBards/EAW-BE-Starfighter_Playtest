@@ -1191,7 +1191,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     ],
     onRight: [
       [-0.455, 0.16, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]]]],
-      [-0.23, 0.26, [[1, [[1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }], [1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1]]]]],
+      [-0.23, 0.26, [[1, [[1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1], [1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }]]]]],
       [0.05, 0.22, [[1, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['WARM', 1], ['SEAL', 1]]]]]]]
     ],
     skirts: null,
