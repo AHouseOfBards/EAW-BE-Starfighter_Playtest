@@ -48,7 +48,7 @@ export const WORDS = {
       SURVEY: ['SENSOR SWEEP DONE', 'TARGETS SORTED BY RANGE', 'ESCAPE COURSE SET', 'NEXT SWEEP READY']
     }
   },
-  zann_skipray: { lines: { 'TARGET MASS': ['LARGE HULL AHEAD', 'USE ION CANNONS FIRST', 'TURRET TRACKING'] } },
+  zann_skipray: { lines: { 'TARGET MASS': ['LARGE HULL AHEAD', 'ION GUNS FIRST', 'TURRET TRACKING'] } },
   gen_republic: { lines: { 'FLIGHT DROID': [...DROID, 'TAIL GUNNER READY', 'REPUBLIC FLEET LINK OPEN'] } },
   torrent: { words: { 'FLIGHT DROID': 'FLIGHT COMPUTER' }, lines: { 'FLIGHT DROID': [...COMPUTER, 'WING FINS OPEN', 'REPUBLIC FLEET LINK OPEN'] } },
   ntb: { words: BOMBER, lines: BOMBER_SAYS },

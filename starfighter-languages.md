@@ -67,8 +67,8 @@ the text in that tool, and run it.
 
 **Sizes**
 
-- Signs are about a quarter larger than our letters would be, since they are read by their corners.
-- At 3440x1440 a sign in reach is 10 pixels high or more. The least the test allows anywhere is 8.
+- Signs are up to half as large again as our letters would be, since they are read by their corners.
+- At 3440x1440 a sign in reach is 11 pixels high or more. The least the test allows anywhere is 8.
 - A line may be about as long as its English was. If it is longer, find a shorter word: `SENT`, not `ORDER SENT`.
 
 ## Short words
@@ -498,7 +498,7 @@ Readouts:
 | --- | --- | --- |
 | ahead, left | REACTOR, AFT, TURRET, DECK, VANES, UP, LEVEL, DOWN | SHIELD, LOW, POWER, ION |
 | ahead, middle | ENG L, ENG R, VANE, LTS, SAFE, ARM | LOCK, MISSILE, HEAT, GUNS OUT, ALT |
-| ahead, right | TURRET, ION, SAFE, BURST, GAIN, INTERCOM, LINK, UP, DOWN, GEAR | WARHEADS, FIRE, HULL, ION GUNS, UP, numbers 1 to 3 |
+| ahead, right | TURRET, ION, SAFE, BURST, GAIN, LINK, UP, DOWN, GEAR | WARHEADS, FIRE, HULL, ION GUNS, UP, numbers 1 to 3 |
 | left side console | HYDRAULICS, FUSES, THROTTLE, FULL, STOP, COMMS, CHANNEL, CREW, WING |  |
 | right side console | ION FEED, SHIELDS, TURRET, TRAIN, RAISE, CABIN, SUIT | DOWN, LOCKED |
 | overhead, middle | LAMP, BEACON, WIPE, DE-ICE, TURRET | HATCH |
@@ -507,7 +507,7 @@ Readouts:
 
 Readouts:
 
-- TARGET MASS: Large hull ahead. Use ion cannons first. Turret tracking.
+- TARGET MASS: Large hull ahead. Ion guns first. Turret tracking.
 
 ### ARC-170
 
@@ -538,8 +538,9 @@ Readouts:
 | ahead, left | CABIN, PANEL LIGHT, FLOOD LIGHT | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 
@@ -638,7 +639,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS, REACTOR | SHIELD, LOW, POWER, ION |
+| ahead, left | FUEL, TANKS, PUMP 1, PUMP 2, CROSS, REACTOR | SHIELD, LOW, POWER, ION |
 | ahead, middle | MAIN, PUMP, TRIM, LTS, SAFE, ARM, LASER, BEAM | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | SALVO, LAUNCHERS, PORT, STBD, ALL | LAUNCHERS, HULL, FIRE |
 | left side console | THRUST, FULL, STOP, BEAM, FLEET, CH, LINK, CARRIER, CELLS, AIR | LASERS, SHIELD |
@@ -686,7 +687,7 @@ Readouts:
 | ahead, middle | BATT, PUMP, RCS, LTS, ARM, GUN, ALT, IFF, TX, REC, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | MEDUSA, HULL, FIRE, SEEK, DUMP, RIPPLE |
 | left side | ITEM 31 |
-| left side console | ON, THRUST, MAX, CUT, RCS, ANCHOR, NET, SILENT, TALK, AVIONICS, AIR |
+| left side console | OPEN, THRUST, MAX, CUT, RCS, ANCHOR, NET, SILENT, TALK, AVIONICS, AIR |
 | right side | ITEM 32, PINS 7 |
 | right side console | RECORDER, FLIGHT 4, RUNNING, SUIT VOICE, O2, SUIT, DEFOG, AIR |
 | overhead, middle | CANOPY, BLOW, REAR, CREW 2, LAMP, SEALED, LAUNCH |
@@ -915,7 +916,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | HULL, FIRE, ION, PWR |
+| ahead, left | FUEL, TANKS, PUMP 1, PUMP 2, CROSS | HULL, FIRE, ION, PWR |
 | ahead, middle | SILENT, COOL, TRACK, LAMPS | LOCK, MISSILE, HEAT, SHIELD LOW, OVERDRIVE |
 | ahead, right |  | ORDNANCE, GUNS OUT |
 | left side console | DRIVE, FULL, IDLE, CLOAK, FIELD, TUNE |  |
@@ -969,11 +970,12 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | CABIN, FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
+| ahead, left | CABIN, FUEL, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 
@@ -986,7 +988,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
+| ahead, left | FUEL, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | FIELD, COMMS, TRACK | MAIN, ALT, HULL, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right |  | HULL, FIRE |
 | left side console | THRUST, FULL, IDLE, TRIM | BOOST |
@@ -1024,11 +1026,12 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | CABIN, FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
+| ahead, left | CABIN, FUEL, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 
@@ -1044,8 +1047,9 @@ Readouts:
 | ahead, left | CABIN, PANEL LIGHT, FLOOD LIGHT | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
-| left side console | DRIVE, MAX, MIN, FEED, WING, CALL, DROID |  |
+| left side console | DRIVE, MAX, MIN, FEED |  |
 | right side console | CUT, EJECT, PUMP, VENT, TRIM, SUIT AIR, ORDERS |  |
+| behind, left | WING, CALL, DROID |  |
 
 Readouts:
 

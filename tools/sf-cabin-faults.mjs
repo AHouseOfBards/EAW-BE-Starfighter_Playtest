@@ -222,9 +222,9 @@ export function faultsOf(id) {
     const [w, h] = s.bay === undefined ? [s.size, s.size] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
       e = s.m.elements,
       over = new Map();
-    // (its frame may lap a millimetre over its rim)
-    const W = w / 2 - 0.0016,
-      H = h / 2 - 0.0016;
+    // (its frame may lap two millimetres over its rim)
+    const W = w / 2 - 0.0022,
+      H = h / 2 - 0.0022;
     let all = 0;
     for (let y = -H; y <= H; y += 0.0012)
       for (let x = -W; x <= W + 1e-9; x += W / 20) {

@@ -472,9 +472,9 @@ function say(s, p, text, x, y, size, ink = s.ink, { room = 0, own = false, ...o 
   const script = own ? '' : p.s.script;
   size *= s.big || 1;
   if (script && room) {
-    // (its signs are read by their corners: a quarter larger than ours)
+    // (its signs are read by their corners: nearly half as large again as ours)
     const wide = textWide(text, script);
-    size = Math.min(Math.max(size, Math.min(s.read * 1.25, 0.66 * Math.min(s.big || 1, 1.4))), (room - 0.15) / (wide * 0.92));
+    size = Math.min(Math.max(size, Math.min(s.read * 1.45, 0.74 * Math.min(s.big || 1, 1.4))), (room - Math.min(0.75, room * 0.17)) / wide); // (the gap keeps it from its neighbour)
     // (no room for a word is no word: the mark it stood by says enough)
     if (size < 0.2) return;
   } else if (room && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
@@ -496,7 +496,10 @@ export function tell(p, lines = [], x, y, W, H, read, ink) {
     if (size > read * 1.15 || all.length < 2) size *= 0.95;
     else (all = all.slice(0, -1)), (size = most);
   }
-  rows.forEach((l, i) => p.text(l, x, y + H - (i * 1.55 + 0.5) * size, size, ink, { lit: 0.75, align: 'left', script }));
+  // (spread over the pane, and in the middle of it)
+  const step = Math.min(2.1, Math.max(1.55, (H / size + 0.3) / (rows.length || 1))),
+    top = y + H / 2 + ((rows.length - 1) * step * size) / 2;
+  rows.forEach((l, i) => p.text(l, x, top - i * step * size, size, ink, { lit: 0.75, align: 'left', script }));
 }
 // A line of print broken where it must be to fit `most` (for letters one high).
 function broken(text, most, script) {
@@ -543,7 +546,7 @@ const SPARE = [
   [[4, [[3, 'keys', 'COMM CODE', ['wwww', 'wwwr', 'wwwg']], [2, 'knob', 'VOLUME']]], [2.6, [[1, 'toggles', [['RADIO', 1], ['GUARD', 0], ['RELAY', 1], ['TEST', 0]]]]]],
   [[4, [[1, 'knob', 'PANEL LIGHT'], [1, 'knob', 'FLOOD LIGHT']]], [2.6, [[1, 'breakers', '', ['1', '2', '3', '4']]]]],
   [[4, [[1, 'dials', 'CABIN AIR', [['PRESS', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
-  [[4, [[2, 'knob', 'FUEL FROM'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
+  [[4, [[2, 'knob', 'FUEL'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
   [[4, [[2, 'knob', 'COURSE SET'], [3, 'keys', 'NAV CODE', ['wwwwr', 'wwwwg', 'wwwww']]]], [2.6, [[1, 'card', 'CHART']]]]
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
@@ -581,13 +584,15 @@ function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35, edge = 'bl
 // Printing goes on the sheet, and what is raised or moves is set on it. What he must read keeps clear of the view's lower edge
 // and of the minimap by itself. `foot`: a row of cells for the part under the view's lower edge, which he sees only when he
 // turns or looks down; `edge`: what kind stands beside the rows where the minimap lies on a wide screen.
-export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true, foot = null, edge = 'blank' } = {}) {
+export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true, foot = null, edge = 'blank', brow = 0 } = {}) {
   s.load = k.load;
   let see = inView(k.m.elements, w, h);
   // (nine points high on a screen of 1440 lines, however far it is and however slanted he sees it)
   const e = k.m.elements,
     far = Math.hypot(e[12], e[13], e[14]);
   s = { ...s, read: (0.57 * far) / Math.max(0.5, Math.abs(e[12] * e[8] + e[13] * e[9] + e[14] * e[10]) / (far * Math.hypot(e[8], e[9], e[10]) || 1)) };
+  // (how far past what stands up on it his eye is carried, up the panel or down it: under 0 it hides what is printed below it)
+  s.past = (e[12] * e[4] + e[13] * e[5] + e[14] * e[6]) / Math.max(0.05, -(e[12] * e[8] + e[13] * e[9] + e[14] * e[10]));
   // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
   const short = see.side > w * 25 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2.35 - (h * 100 - see.top) : 0;
   if (short > 0) {
@@ -607,9 +612,9 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   k.panel(w, h, p => {
     p.face(s.face).worn(W * 0.6, H * 0.4, Math.min(W, H) * 0.25);
     if (screws) p.corners(Math.min(0.4, W * 0.05), 0.16);
-    let top = H - pad;
+    let top = H - pad - brow;
     rows.forEach((r, j) => {
-      const rh = (r[0] / sum) * (H - pad - low),
+      const rh = (r[0] / sum) * (H - pad - brow - low),
         cells = r[1],
         all = cells.reduce((a, c) => a + c[0], 0);
       let x = pad;
@@ -759,8 +764,9 @@ const KINDS = {
     if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {
       const a = x + ((i + 0.5) * w) / names.length,
-        b = y + h * (h < 3.8 ? 0.62 : 0.52);
-      say(s, p, n, a, Math.max(y + 0.1, b - 1.85), 0.34, s.ink, { room: w / names.length });
+        above = !label && s.past < -0.15 && h > 3.5, // (seen from high over it, its cover hides what is under it)
+        b = y + h * (above ? 0.4 : h < 3.8 ? 0.62 : 0.52);
+      say(s, p, n, a, above ? b + 1.85 : Math.max(y + 0.1, b - 1.85), 0.34, s.ink, { room: w / names.length });
       set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
     });
   },
@@ -783,7 +789,9 @@ const KINDS = {
   },
   // a slot for a data card
   card(p, s, x, y, w, h, set, label, color = '#b9862a') {
-    cards(p, x + 0.3, y + h / 2 - 0.5, w - 0.6, label, color, s.ink);
+    const b = y + Math.max(0.05, h / 2 - 0.75);
+    cards(p, x + 0.3, b, w - 0.6, '', color, s.ink);
+    say(s, p, label, x + w / 2, Math.min(b + 1.2, y + h - 0.2), 0.5, s.ink, { room: w });
   },
   // a small readout: what it says of this craft (`lines`, sfcabinwords.js), one thing to a line, as large as they all fit
   readout(p, s, x, y, w, h, set, label, color = 'cool', seed = 3, name = null) {
@@ -1318,7 +1326,8 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
 // Panels along the consoles' tops: `list` [z of the middle, how long, rows], `x` the middle, `w` wide, turned `tilt` to the pilot.
 export function shelf(k, s, x, w, y, list, { tilt = 0, dots = 22, body = 0.012 } = {}) {
   const e = Math.sign(x);
-  for (const [z, l, rows, o = {}] of list) k.at(x, y + body / 2 + 0.004 + Math.abs(Math.sin(tilt)) * w * 0.5, z, 0, 0, e * tilt, () => k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, w, l, rows, { dots, body, ...o })));
+  // (`brow`: its far end is under the panels by the screens, so its printing starts nearer to him)
+  for (const [z, l, rows, o = {}] of list) k.at(x, y + body / 2 + 0.004 + Math.abs(Math.sin(tilt)) * w * 0.5, z, 0, 0, e * tilt, () => k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, w, l, rows, { dots, body, brow: Math.min(2.2, Math.max(0, (l / 2 - z - 0.515) * 100)), ...o })));
 }
 // A panel on the wall under the sill, lying along it: `drop` its middle's height under the sill, `side` 1 or -1. `lean`: the tub's.
 export function onWall(k, s, sill, side, z, drop, w, h, rows, { lean = 0.02, dots = 24, body = 0.014 } = {}) {

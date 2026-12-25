@@ -228,8 +228,8 @@ export function separatist(k, own = null) {
     onLeft: [
       [-0.45, 0.19, [[2, [[1, 'text', 'CABIN', 0.7]]], [3, [[1, 'dials', '', [['AIR', 0.6], ['HEAT', 0.3]]]]]]],
       [-0.21, 0.25, [[1, [[1, 'lever', 'DRIVE', 'throttle', ['MAX', 'MIN'], KNOBS.ball(s), { long: 0.085, side: 0.4 }], [1, 'knob', 'FEED', 7]]]]],
-      [0.06, 0.2, [[2, [[1, 'speaker', 'WING']]], [2, [[1, 'signs', [['CALL', 'good', 'comms'], ['DROID', 'on', 'droid']]]]]]],
-      [0.31, 0.2, [[1, [[1, 'readout', 'STORES', 'good', 5]]]]]
+      [0.06, 0.2, [[1, [[1, 'readout', 'STORES', 'good', 5]]]]],
+      [0.31, 0.2, [[2, [[1, 'speaker', 'WING']]], [2, [[1, 'signs', [['CALL', 'good', 'comms'], ['DROID', 'on', 'droid']]]]]]]
     ],
     onRight: [
       [-0.45, 0.19, [[3, [[1, 'dials', '', [['FEED', 0.7], ['HEAT', 0.4]]]]], [2, [[1, 'text', 'GUNS', 0.7]]]]],
@@ -583,13 +583,13 @@ export function royal(k) {
     floor: { lean: 0.03, top: wood, lip: gold, side: hide },
     rib: null,
     onLeft: [
-      [-0.393, 0.15, [[1, [[1, 'dials', 'FUEL', [['', 0.7]]]]]]],
+      [-0.393, 0.15, [[3.4, [[1, 'dials', '', [['', 0.7]]]]], [1, [[1, 'text', 'FUEL', 0.6]]]]],
       [-0.19, 0.25, [[1, [[1.5, 'lever', 'SPEED', 'throttle', ['FAST', 'SLOW'], KNOBS.ball({ ...s, trim: hide }), { long: 0.09 }], [1, 'knob', 'TRIM', 11]]]]],
       [0.08, 0.2, [[2.2, [[1, 'speaker', 'BRAVO']]], [2, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1]]]]],
       [0.32, 0.2, [[1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]]]]
     ],
     onRight: [
-      [-0.393, 0.15, [[1, [[1, 'dials', 'CABIN', [['', 0.45]]]]]]],
+      [-0.393, 0.15, [[3.4, [[1, 'dials', '', [['', 0.45]]]]], [1, [[1, 'text', 'CABIN', 0.6]]]]],
       [-0.19, 0.25, [[2.6, [[1, 'readout', 'ASTROMECH', 'cool', 4, 'droid']]], [2, [[1, 'studs', [['CALL', 'cool', 'droid'], ['CHART', 'on', 'panel']]]]]]],
       [0.08, 0.2, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'card', 'THEED', '#c39a48']]]]],
       [0.32, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
