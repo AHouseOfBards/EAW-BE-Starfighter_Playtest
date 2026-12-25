@@ -15,7 +15,7 @@ import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
 import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, sunShut, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
-import { SF_PREFS } from './sfprefs.js';
+import { SF_PREFS, flashLit, powerDips } from './sfprefs.js';
 import { radarMark, sideColour } from './sfcolours.js';
 
 // The lamps that flash fast: quick on and quick off, or they hang half lit between and their words cannot be read.
@@ -1117,11 +1117,11 @@ export class CockpitView {
       now = performance.now() / 1000,
       is = c.is,
       ease = (n, to, rate = 9) => (is[n] = is[n] === undefined ? to : is[n] + (to - is[n]) * Math.min(1, dt * rate)),
-      blink = (on, rate) => (on && (now * rate) % 1 < 0.6 ? 1 : 0);
+      blink = (on, rate) => (on && flashLit(now, rate) ? 1 : 0);
     const starfighter = !!f?.world?.starfighterMode || !!state?.world?.starfighterMode,
       ion = starfighter && f ? ionLeft(f) : 0,
       // (an ion hit takes the power: the lights stumble and come back)
-      power = ion > 0 ? 0.25 + 0.5 * Math.max(0, Math.sin(now * 23) * Math.sin(now * 7.3)) : 1,
+      power = ion > 0 ? 0.25 + 0.5 * powerDips(now) : 1,
       share = (v, m) => (m > 0 ? Math.max(0, Math.min(1, (v || 0) / m)) : 0),
       shield = f && f.maxShield > 0 ? share(f.shield, f.maxShield) : 0,
       hull = f && f.maxHealth > 0 ? share(f.health, f.maxHealth) : 1,
@@ -1129,26 +1129,26 @@ export class CockpitView {
       lock = state?.ordnanceKind === 'missile' ? (ammo > 0 && !(state?.torpReload > 0.05) && state?.target ? 1 : 0) : (state?.torpedoLock || 0) / 2,
       boost = Math.max(0, Math.min(1, this.boostNow || 0)),
       open = state?.hasSFoils === false || state?.sFoils !== false ? 1 : 0,
-      busy = Math.sin(now * 11) + Math.sin(now * 17.3 + 1) + Math.sin(now * 4.1);
+      busy = Math.sin(now * 8) + Math.sin(now * 12.6 + 1) + Math.sin(now * 3);
     const to = {
       power,
       panel: power * 0.55,
       shield: f?.maxShield > 0 && !shieldsJammed(f) ? shield : 0,
       shieldLow: blink(f?.maxShield > 0 && shield < 0.25, 2),
       hull: blink(hull < 0.5, 1.5),
-      fire: blink(hull < 0.25, 4),
+      fire: blink(hull < 0.25, 3),
       ion: ion > 0 ? 1 : 0,
       boost,
       heat: state?.heat >= (state?.heatWarn ?? HEAT.warn) ? 1 : 0,
       gunsLocked: blink(state?.gunsLocked, 3),
-      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 5) : 0,
-      warn: blink(state?.warned, 5),
+      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 3) : 0,
+      warn: blink(state?.warned, 3),
       open,
       shut: 1 - open,
       alt: state?.altFire && !(state.altWait > 0) ? 1 : 0,
       target: state?.target && !state.target.dead ? 1 : 0,
       comms: state?.wingmanMode ? 1 : 0.15,
-      droid: busy > 0.4 ? 1 : 0.35,
+      droid: busy > 0.4 || SF_PREFS.flash < 1 ? 1 : 0.35,
       thrust: Math.max(0, Math.min(1, state?.throttle ?? 0.66)),
       hullLeft: hull,
       heatNow: Math.max(0, Math.min(1, state?.heat || 0)),
