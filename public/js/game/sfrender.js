@@ -6,7 +6,7 @@ import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { SF_SOURCES, fleetGunColours, gunColour, sfSource, shotLight } from './sffactions.js';
 import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
-import { nearBolt } from './sfflightfx.js';
+import { clearOfEye, nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
 import { drawHyper } from './sfhyperfx.js';
 import { layLandView } from './sflandview.js';
@@ -110,6 +110,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       const near = nearBolt(length, width, p.age, p.flown, _near);
       _shape[0] = near.width;
       _shape[1] = near.length;
+      if (this.chase?.inCockpit && !(_shape[1] = clearOfEye(this.camera.position, p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1]))) return;
     } else boltShape(width, length, isDart(p.def), p.speed, p.flown, _shape);
     const c = isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b);
     this.sfFx.dims?.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], c);

@@ -2,7 +2,7 @@
 // reach behind the gun, the flash is gone in time, only badly hit craft near the view smoke, and the hull bars and hit
 // sound come up when they should.
 import assert from 'node:assert/strict';
-import { HurtCraft, drawDust, gunFlash, nearBolt } from '../public/js/game/sfflightfx.js';
+import { HurtCraft, clearOfEye, drawDust, gunFlash, nearBolt } from '../public/js/game/sfflightfx.js';
 import { HitSound, drawHealthTicks } from '../public/js/game/sfreticle.js';
 import { SF_PREFS } from '../public/js/game/sfprefs.js';
 
@@ -14,6 +14,11 @@ for (const [age, flown] of [[0, 0], [0.01, 8], [0.05, 40], [0.12, 96], [0.2, 160
   assert.ok(b.back + b.length / 2 <= flown + 3 + 1e-9, 'it does not reach behind the gun');
 }
 assert.deepEqual([nearBolt(6, 1, 2, 1600, b).length, b.width], [12, 1], 'far off: twice as long, no wider');
+
+// From the cockpit, a bolt from a gun beside the pilot's eye is drawn only where it is small; one from a wing is whole.
+const seen = (x, side) => clearOfEye({ x: 0, y: 0, z: 0 }, x, side, 0, 1, 0, 0, 1.4, 26);
+assert.deepEqual([seen(22, 0.6), seen(150, 0.6), seen(22, 5), seen(-3, 5)], [0, 26, 26, 26]);
+assert.ok(seen(40, 0.6) > 0 && 40 - seen(40, 0.6) > 1.4 * 16, 'its near end is sixteen half widths off or more');
 
 const batch = () => {
   const list = [];

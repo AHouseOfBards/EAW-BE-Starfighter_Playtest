@@ -22,6 +22,21 @@ export function nearBolt(length, width, age, flown, out) {
   return out;
 }
 
+// How much of a bolt is drawn for the pilot in the cockpit it left: its front is at (x, y, z), flying along (dx, dy, dz),
+// `wide` its half width and `long` its length. A gun close to the pilot's line of sight (the Clutch fighter's ion guns)
+// sends its bolts out right before the eye, where one would fill the middle of the view: such a bolt is drawn from where
+// it is small enough, the nearer the line the farther out. One that passes three half widths off is drawn whole.
+const EYE_CLEAR = 8;
+export function clearOfEye(eye, x, y, z, dx, dy, dz, wide, long) {
+  const ox = x - eye.x,
+    oy = y - eye.y,
+    oz = z - eye.z,
+    ahead = ox * dx + oy * dy + oz * dz,
+    off = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - ahead * ahead)),
+    from = EYE_CLEAR * (3 * wide - off);
+  return from > 0 ? Math.max(0, Math.min(long, ahead - from)) : long;
+}
+
 // The flash of a shot `p` the pilot's craft `u` has just fired, and its light on the craft (`lit`, the renderer's feed of
 // bolt lights; null with extra effects off). The flash goes along with the craft, at the gun.
 export function gunFlash(p, u, inv, tint, sprites, lit) {
