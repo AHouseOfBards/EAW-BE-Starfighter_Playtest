@@ -229,6 +229,13 @@ const sfWaterTop = simple({
 fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   return vec2f((at.x * cos(r.y) + at.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * D.time, at.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * D.time);
 }
+fn mirrorOf(at: vec2f, by: f32) -> vec3f {
+  let size = vec2f(textureDimensions(glassT, 0)); let gx = dpdx(at) * size; let gy = dpdy(at) * size;
+  let lod = clamp(max(0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-6)), log2(max(by * size.y, 1.0))) - 0.3, 0.0, 6.0);
+  var c = vec3f(0.0);
+  for (var i = -3; i <= 3; i++) { c += (4.0 - abs(f32(i))) * textureSampleLevel(glassT, glassS, clamp(at + vec2f(0.0, f32(i) * by), vec2f(0.002), vec2f(0.998)), lod).rgb; }
+  return c / 16.0;
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let to = P.cameraPosition - v.vWorld; let far = length(to); let eye = to / far;
   let w = D.wave; let fine = vec4f(w.x * 0.21, w.y + 0.9, w.z * 2.3, w.w + 0.5);
@@ -237,7 +244,7 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   f *= 1.0 / (1.0 + far * far / 810000.0);
   let n = normalize(vec3f(d * 0.09 + f * 0.13, 1.0));
   let F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-  let r = textureSample(glassT, glassS, clamp((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
+  let r = mirrorOf((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w, D.bend * 0.28 / v.vMirror.w);
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
   let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
