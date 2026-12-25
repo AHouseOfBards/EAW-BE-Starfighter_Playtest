@@ -631,6 +631,20 @@ export function longsword(k) {
     [3, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26']]]]
   ], { dots: 13, body: 0.05 }));
   k.at(CX, CEIL - 0.03, 0.4, HALF, 0, 0, () => k.lamp(0.3, 0.06, 0.02, 0xffd9a0, 'panel', { level: 0.5, body: s.gun }));
+  // the roof ahead of the tray: frames across it, the roof hatch's own box, an air duct each side, and what feeds the tray
+  const under = z => 0.56 + (z + 1.1) * 0.03;
+  for (const z of [-0.82, -0.52]) {
+    k.beam([[X(-0.86 - (z + 0.82) * 0.6), under(z) - 0.012, z], [X(0.86 + (z + 0.82) * 0.6), under(z) - 0.012, z]], 0.06, 0.04, s.frame, { to: [CX, -3, z], r: 0.008 });
+    k.bolts([X(-0.8), under(z) - 0.034, z], [X(0.8), under(z) - 0.034, z], 15, 0.006, raw, [0, -1, 0]);
+  }
+  k.at(CX, under(-0.67) - 0.02, -0.67, HALF - 0.03, 0, 0, () => board(k, s, 0.5, 0.2, [
+    [1, [[1, 'text', 'ROOF HATCH', 1.3]]],
+    [2.4, [[1, 'guards', '', ['BLOW', 'OPEN']], [1, 'signs', [['SHUT', 'good', 'shut'], ['FIRE', 'bad', 'fire']], 1], [1, 'dials', '', [['AIR', 0.8]]]]]
+  ], { dots: 14, body: 0.03 }));
+  k.both(e => {
+    k.at(X(e * 0.6), under(-0.67) - 0.012, -0.67, HALF - 0.03, 0, 0, () => board(k, s, 0.34, 0.18, [[1, [[1, 'vent', '']]]], { dots: 14, body: 0.022 }));
+    loom(k, s, [[X(e * 0.3), under(-0.98) - 0.02, -0.99], [X(e * 0.3), under(-0.9) - 0.05, -0.82], [X(e * 0.3), under(-0.6) - 0.055, -0.6], [X(e * 0.29), CEIL - 0.06, -0.45]], [[0.009, s.rubber], [0.009, red], [0.009, s.trim]], [0.12, 0.88]);
+  });
   // ---- behind: the way aft, dogged, a ladder's rails, and a rack for four helmets with one in it
   k.at(CX, -0.1, 0.885, 0, Math.PI, 0, () => {
     k.beam(rounded([[-0.34, -0.66, 0], [0.34, -0.66, 0], [0.34, 0.6, 0], [-0.34, 0.6, 0]], 0.12, 5), 0.06, 0.05, s.frame, { closed: true, to: [0, 0, 1], r: 0.01 });
