@@ -218,6 +218,9 @@ const TAU = Math.PI * 2,
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
+// The most of its distance from the eye a strike is wide: a big ship's shot on the pilot's own craft bursts right before
+// the camera, and must not hide the battle. A strike on a hull far off is as large as its shot makes it.
+const strikeCap = far => far * (0.12 + 0.13 * step(150, 900, far));
 const mix = (a, b, k) => a + (b - a) * k;
 
 // The fire and smoke of the explosions in the battle beyond (sfbackdrop.js `booms`), which is drawn on a layer of its own.
@@ -362,8 +365,10 @@ export class SfFx {
   }
   drawStrike(b, px, eye) {
     // (a little toward the eye, or the hull it lies on would hide half of it)
-    const { size, seed, age, life } = b,
-      near = (size * 0.8) / Math.max(size, len(eye.x - b.x, eye.y - b.y, eye.z - b.z)),
+    const { seed, age, life } = b,
+      far = len(eye.x - b.x, eye.y - b.y, eye.z - b.z),
+      size = Math.min(b.size, strikeCap(far)),
+      near = (size * 0.8) / Math.max(size, far),
       x = b.x + (eye.x - b.x) * near,
       y = b.y + (eye.y - b.y) * near,
       z = b.z + (eye.z - b.z) * near,
@@ -383,12 +388,12 @@ export class SfFx {
       const a = grain(i, 2, seed) * TAU,
         u = grain(i, 3, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        far = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - exp(-age * 7)),
+        out = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - exp(-age * 7)),
         s = size * (0.3 + 0.25 * grain(i, 5, seed)) * (0.6 + 0.7 * t),
         burn = (1 - step(0.15, 0.55, t)) * Math.min(1, age * 25),
-        px1 = x + cos(a) * w * far,
-        py1 = y + sin(a) * w * far,
-        pz1 = z + u * far;
+        px1 = x + cos(a) * w * out,
+        py1 = y + sin(a) * w * out,
+        pz1 = z + u * out;
       const thick = 0.7 * step(0.1, 0.35, t) * (1 - step(0.4, 1, t));
       if (thick > 0.01 && px > 4) smoke.add(px1, py1, pz1, s * 1.3, 0.3, 0.25, 0.21, thick, CELL.smoke + (i & 3), spin + i, 1, 0.9);
       if (burn > 0.01) fire.add(px1, py1, pz1, s, 0.95, mix(0.5, 0.2, t * 1.6), mix(0.17, 0.04, t * 1.6), burn, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, 0.8);
