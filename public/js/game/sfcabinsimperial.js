@@ -126,6 +126,11 @@ function tiePipes(k, T, turn = 0) {
     k.tube(round(0.795, -0.45 + turn, 1.42, -0.795), 0.009, T.red, { steps: 24 });
     k.tube(round(0.806, -0.55 + turn, 1.4, -0.755), 0.0125, T.rubber, { ribs: 95 });
     for (const a of [-0.2, 0.2, 0.6, 1.0].filter(a => a > turn - 0.3)) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
+    // (started so far up, they would hang: they come out of a box on the ball's side)
+    if (turn) k.at(e * Math.cos(turn - 0.52) * 0.795, 0.02 + Math.sin(turn - 0.52) * 0.795, -0.79, 0, 0, e > 0 ? turn - 0.52 : Math.PI - turn + 0.52, () => {
+      k.box(0.075, 0.15, 0.13, T.shell, 0.008);
+      for (const y of [-0.055, 0.055]) for (const z of [-0.045, 0.045]) k.at(-0.0375, y, z, 0, -HALF, 0, () => k.bolt(0.0055, T.steel));
+    });
     // the junction they come from, with its red telltales
     k.at(0, 0, 0, 0, 0, e * turn, () => k.at(e * 0.76, -0.3, -0.53, 0.25, -e * 1.0, 0, () => {
       k.box(0.15, 0.11, 0.07, T.tub, 0.007);
@@ -844,6 +849,11 @@ function phantomWindow(k, T) {
   }
   // (the hull's edge over the glass)
   k.beam(Array.from({ length: 21 }, (_, i) => on((i / 20) * Math.PI, R + 0.025, Z + 0.01)), 0.045, 0.05, T.shell, { to: [0, cy, 0], r: 0.008 });
+  // (and the ribs under it, each in a shoe on the armour's rim)
+  for (let i = 8; i < 16; i += 2) {
+    const a = ((i + 0.5) / 16) * Math.PI * 2;
+    k.at(Math.cos(a) * 0.716, 0.04 + Math.sin(a) * 0.716, -0.945, 0, 0, a, () => k.box(0.05, 0.046, 0.05, T.frame, 0.006));
+  }
   // (where it comes down on the armour, a block holds both)
   k.both(e => k.at(e * (R + 0.02), cy - 0.004, Z + 0.022, () => {
     k.box(0.085, 0.09, 0.07, T.frame, 0.007);
@@ -860,6 +870,11 @@ export function tiePhantom(k, own = null) {
   if (own) {
     tieBall(k, T, [], CONE, null, (j, i) => j < 2 && (i < 7 || i === 15));
     tieWindow(k, T, { spoke: 0.016, bar: T.frame, rim: T.shell });
+    // (the ribs between the panes stand on the window's frame, each in a shoe)
+    for (let i = 1; i < 16; i += 2) {
+      const a = ((i + 1) / 16) * Math.PI * 2;
+      k.at(Math.cos(a) * 0.712, 0.04 + Math.sin(a) * 0.712, -0.905, 0, 0, a, () => k.box(0.05, 0.05, 0.052, T.shell, 0.006));
+    }
   } else phantomWindow(k, T);
   tieDesk(k, T, {
     casting: [[-0.17, -0.33], [0.17, -0.33], [0.32, -0.245], [0.345, -0.16], [0.262, -0.0755], [-0.262, -0.0755], [-0.345, -0.16], [-0.32, -0.245]],
@@ -922,7 +937,11 @@ export function tiePhantom(k, own = null) {
     const spar = paint(0x7a5cff, 0.12);
     for (const [x, z, l, r, t] of [[0, 0, 0.12, 0.016, 0.08], [0.014, 0.01, 0.085, 0.011, -0.25], [-0.015, 0.008, 0.07, 0.01, 0.3], [0.004, -0.016, 0.06, 0.009, 0.1]])
       k.at(x, 0.02, z, t * 0.6, 0.5, -t, () => k.lathe([[r * 0.8, 0], [r, l * 0.2], [r * 0.85, l * 0.75], [0.0005, l]], spar, { seg: 6, sharp: 0.1 }));
-    k.tube([[0.0, 0.175, 0], [0.02, 0.23, 0.02], [0.16, 0.27, 0.04], [0.33, 0.3, 0.02], [0.4, 0.38, -0.02]], 0.012, T.rubber, { ribs: 90 });
+    // (what it gives goes up a hose to the coil beside it, through a gland)
+    const [z, r, y] = COILS[own ? 1 : 2],
+      to = q => [Math.cos(-0.075) * q - 0.45, y + Math.sin(-0.075) * q + 0.413, z];
+    k.tube([[0.0, 0.175, 0], [0.02, 0.23, 0.02], [0.14, 0.27, 0.04], [0.27, 0.3, z + 0.03], to(r - 0.07), to(r - 0.02)], 0.012, T.rubber, { ribs: 90 });
+    k.at(...to(r - 0.027), 0, 0, HALF - 0.075, () => k.cyl(0.021, 0.021, 0.03, T.steel, 6, 0.002));
   });
   // overhead: what the pilot switches when it is time not to be seen
   k.at(0, 0.62, -0.62, 1.0, 0, 0, () => board(k, T, 0.3, 0.09, [[1, [[1, 'text', 'COILS', 0.9]]], [1.6, [[3, 'toggles', [['1', 1], ['2', 1], ['3', 1], ['4', 1]]], [1, 'signs', [['CHARGE', 'on', 'power']]]]]], { body: 0.04, dots: 22 }));
