@@ -387,7 +387,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let vP = v.vP; var N = normalize(v.vN); let V = normalize(-vP); if (dot(N, V) < 0.0 && v.vPart.x < -0.5) { N = -N; }
   let ux = dpdx(v.vUv); let uy = -dpdy(v.vUv); let px = dpdx(vP); let py = -dpdy(vP);
-  let kind = v.vLook.x; var met = v.vLook.y; var rough = v.vLook.z; let edge = v.vLook.w; var emit = 0.0; var base = v.vTint.rgb; var d: vec4f; var glow = vec3f(0.0);
+  let kind = v.vLook.x; var met = v.vLook.y; var rough = v.vLook.z; var edge = v.vLook.w; if (kind < 0.5 && edge >= 1.0) { edge = 1.0 - smoothstep(0.0015, 0.006, (1.0 - abs(edge - 2.0)) * v.vPart.y * select(1.0, 0.4, v.vPart.x < -0.5)); } var emit = 0.0; var base = v.vTint.rgb; var d: vec4f; var glow = vec3f(0.0);
   if (kind < 3.5) {
     if (kind < 0.5) { d = textureSampleGrad(paintT, paintS, v.vUv, ux, uy); } else if (kind < 1.5) { d = textureSampleGrad(metalT, metalS, v.vUv, ux, uy); }
     else if (kind < 2.5) { d = textureSampleGrad(softT, softS, v.vUv, ux, uy); } else { d = textureSampleGrad(treadT, treadS, v.vUv, ux, uy); }
@@ -404,7 +404,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
     if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
     w = mix(w, textureSampleGrad(wearT, wearS, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureSampleGrad(wearT, wearS, o * 0.61, ox * 0.61, oy * 0.61), over); }
   let ao = v.vTint.a;
-  if (kind < 0.5) { var chip = edge * select(0.5, 0.3, v.vPart.x < -0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w; if (chip > -0.2 && met < 0.5) { let w3 = textureSampleGrad(wearT, wearS, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else { chip = 0.0; } base = mix(base, cabin[11].rgb * (0.6 + 0.5 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  if (kind < 0.5) { var chip = edge * select(0.5, 0.3, v.vPart.x < -0.5) + w.r * 0.62 + w2.g * 0.38 - 0.93 + cabin[11].w - 0.6 * (1.0 - smoothstep(0.35, 0.75, ao)); if (chip > -0.2 && met < 0.5) { let w3 = textureSampleGrad(wearT, wearS, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else { chip = 0.0; } base = mix(base, cabin[11].rgb * (0.38 + 0.34 * w.g), chip); met = mix(met, 0.75, chip); rough = mix(rough, 0.5, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
   else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
   if (v.vPart.x < -0.5 && kind < 0.5) { var c = q * vec2f(3.1, 2.3); c.x += floor(c.y) * 0.37; let i = floor(c); let g = abs(fract(c) - 0.5); let o = fract(sin(dot(i, vec2f(12.9, 78.2))) * 437.5); let e = max(abs(qx), abs(qy)) * 3.0 + 0.006;

@@ -406,7 +406,7 @@ export function hutt(k, own = null) {
     left: [
       [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
       [2.7, [[1.2, 'dials', 'BURNERS', [['L', 0.62], ['R', 0.7]]], [1, 'knob', 'MIXTURE']]],
-      [2, [[1, 'toggles', [['STARTER', 1], ['CROSS', 0], ['BILGE', 0]]]]]
+      [2.5, [[1, 'toggles', [['STARTER', 1], ['CROSS', 0], ['BILGE', 0]]]]]
     ],
     right: [
       [3, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],

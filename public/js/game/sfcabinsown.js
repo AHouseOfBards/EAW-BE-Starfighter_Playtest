@@ -489,7 +489,7 @@ export const cutlass = k =>
       quilt(k, s, below(sill, e, -0.21, 0.27, -0.32, -0.245), 5, 1, { d: 0.026 });
       junction(k, s, sill, e, 0.36, -0.225, { h: 0.13, w: 0.1, d: 0.05, m: s.frame });
       for (const [y, r, c] of [[-0.207, 0.008, copper], [-0.227, 0.005, s.steel]]) k.tube([p(-0.66, y, 0.022), p(-0.22, y - 0.004, 0.022), p(0.2, y - 0.006, 0.022), p(0.38, y - 0.006, 0.026)], r, c);
-      for (const z of [-0.4, -0.05, 0.2]) k.at(...p(z, -0.216, 0.017), () => k.box(0.036, 0.046, 0.014, s.dark, 0.003));
+      for (const z of [-0.4, -0.05, 0.2, 0.304]) k.at(...p(z, -0.216, 0.017), () => k.box(0.036, 0.046, 0.014, s.dark, 0.003));
     },
     clear: true, // (glass all the way over: nothing to line)
     frame(k, s) {
@@ -1255,7 +1255,7 @@ export const davaab = k =>
       left: [
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
         [2.7, [[1.2, 'dials', 'TAIL', [['L', 0.52], ['R', 0.5]]], [1, 'knob', 'SWING', 6]]],
-        [2, [[1, 'toggles', [['VENT', 1], ['PUMP', 1], ['TRIM', 0]]]]]
+        [2.5, [[1, 'toggles', [['VENT', 1], ['PUMP', 1], ['TRIM', 0]]]]]
       ]
     }),
     at: { f: [0.2, -0.165, -1.24], T: [0.12, 0.36, -0.74], S: [0.54, 0.24, -0.66], R: [0.13, 0.54, -0.16], V: [0.13, 0.55, 0.49], Q: [0.6, 0.3, -0.12], U: [0.56, 0.32, 0.49] },
@@ -1299,7 +1299,7 @@ export const besuliik = k =>
       left: [
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
         [2.7, [[1, 'knob', 'DAMPER', 6], [1.2, 'dials', 'VENTS', [['FORE', 0.4], ['AFT', 0.62]]]]],
-        [2, [[1, 'toggles', [['SHUT', 0], ['BLEED', 1], ['FAN', 1]]]]]
+        [2.5, [[1, 'toggles', [['SHUT', 0], ['BLEED', 1], ['FAN', 1]]]]]
       ]
     }),
     at: { f: [0.55, -0.155, -1.08], a: [0.64, -0.13, -0.78], T: [0.34, 0.43, -0.44], S: [0.56, 0.3, -0.42], R: [0.3, 0.52, -0.12], Q: [0.6, 0.32, -0.08] },

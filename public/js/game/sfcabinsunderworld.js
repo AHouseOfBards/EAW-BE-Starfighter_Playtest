@@ -523,7 +523,7 @@ export function pirate(k) {
   cheek(k, { ...s, shell: green }, -0.338, -0.166, -0.475, 0.155, 0.15, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
     [2.8, [[1.2, 'dials', 'TANKS', [['L', 0.7], ['R', 0.24]]], [1, 'keys', 'DOOR CODE', ['wrw', 'w.g']]]],
-    [2, [[1, 'toggles', [['CHOKE', 1], ['SMOKE', 0], ['HORN', 0]]]]]
+    [3, [[1, 'toggles', [['CHOKE', 1], ['SMOKE', 0], ['HORN', 0]]]]]
   ], { cut: [[-0.084, -0.082], [0.084, -0.082], [0.084, 0.06], [0.06, 0.083], [-0.084, 0.083]], m: green });
   cheek(k, { ...s, shell: blue }, 0.348, -0.18, -0.47, 0.145, 0.18, [
     [3, [[1, 'arms', 'ROCKETS', { cols: 6, round: true }]]],
@@ -815,10 +815,10 @@ export function skipray(k) {
     R = X(1.12);
   wall(k, [[L, y - 0.012, z], [R, y - 0.012, z], [X(0.94), -0.163, -1.49], [X(-0.94), -0.163, -1.49]], s.roll, [0, 1, 0]);
   k.beam([[L - 0.06, y - 0.0105, z + 0.012], [R + 0.06, y - 0.0105, z + 0.012]], 0.03, 0.014, s.rubber, { to: [CX, 2, z], r: 0.004 });
-  // (its two ends lie in shoes on the sills)
-  for (const x of [L - 0.035, R + 0.035]) k.at(x, y - 0.004, z + 0.012, () => k.box(0.06, 0.036, 0.05, s.frame, 0.005));
+  // (its two ends lie in shoes on the inner faces of the sills)
+  for (const x of [L + 0.04, R - 0.04]) k.at(x, y - 0.008, z + 0.012, () => k.box(0.05, 0.036, 0.052, s.frame, 0.005));
   k.beam([[-0.286, -0.112, z - 0.02], [-0.27, -0.083, z + 0.016], [-0.246, -0.0765, z + 0.026], [0.246, -0.0765, z + 0.026], [0.27, -0.083, z + 0.016], [0.286, -0.112, z - 0.02]], 0.05, 0.01, s.trim, { to: [0, 2, z], r: 0.002 });
-  for (let i = 0; i < 6; i++) k.at(X(-0.75 + i * 0.3), -0.128, -0.98, -0.094, 0, 0, () => k.box(0.02, 0.014, 0.8, s.dark, 0.004));
+  for (let i = 0; i < 6; i++) k.at(X(-0.75 + i * 0.3), -0.128, -0.98, -0.094, 0, 0, () => k.box(0.02, 0.014, 0.8, s.dark, 0));
   wall(k, [[L - 0.1, -0.09, -0.566], [R + 0.1, -0.09, -0.566], [R + 0.1, -0.35, -0.545], [L - 0.1, -0.35, -0.545]], s.tub, [0, 0, 1]);
   wall(k, [[L - 0.1, -0.34, -0.545], [R + 0.1, -0.34, -0.545], [R + 0.1, -0.37, -1.15], [L - 0.1, -0.37, -1.15]], s.dark, [0, -9, 0]);
   wall(k, [[L - 0.1, -0.36, -1.15], [R + 0.1, -0.36, -1.15], [R + 0.1, -0.84, -1.15], [L - 0.1, -0.84, -1.15]], s.dark, [0, -0.6, 0]);
@@ -836,7 +836,7 @@ export function skipray(k) {
   cheek(k, s, -0.348, -0.176, -0.47, 0.15, 0.165, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
     [2.6, [[1, 'dials', 'REACTOR', [['CORE', 0.7], ['BANK', 0.6]]], [1.1, 'keys', 'SHARE', ['wra', 'wwb']]]],
-    [2, [[1, 'toggles', [['AFT', 1], ['TURRET', 1], ['DECK', 0]]]]]
+    [2.5, [[1, 'toggles', [['AFT', 1], ['TURRET', 1], ['DECK', 0]]]]]
   ], { cut });
   cheek(k, s, 0.348, -0.176, -0.47, 0.15, 0.165, [
     [4, [[1, 'arms', 'WARHEADS', { cols: 3 }]]],

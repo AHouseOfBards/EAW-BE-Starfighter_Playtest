@@ -2,7 +2,7 @@
 // sticks and levers, panels laid out from what is on them, the tub, cables, frames. How to use them: starfighter-mods.md,
 // section 12.
 
-import { ACROSS, bare, paint, plate, soft } from './sfcockpitkit.js';
+import { ACROSS, bare, paint, plate, signFits, soft } from './sfcockpitkit.js';
 
 export const HALF = Math.PI / 2;
 const SCREW = bare(0x6a6f75, 0.32);
@@ -646,11 +646,13 @@ const KINDS = {
       ch = Math.min(h / n, 1.9),
       // (a mark under each, clear of the lamp and of the edge)
       tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
-      up = s.glyphs ? 0.17 : 0;
+      up = s.glyphs ? 0.17 : 0,
+      pane = Math.min(cw - 0.7, 3.6),
+      size = Math.min(0.66, tall * 0.55, ...list.map(([label]) => signFits(label, pane))); // (side by side, their letters are all as tall)
     list.forEach(([label, color, name], i) => {
       const a = x + off + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
-      set(a, b + up, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, tall / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, tall * 0.55) }));
+      set(a, b + up, k => k.sign(s.glyphs ? '' : label, pane / 100, tall / 100, s.lit[color] ?? color, name, { size }));
       if (s.glyphs) say(s, p, label, a, b + up - tall / 2 - 0.5, 0.24);
     });
   },
@@ -706,11 +708,16 @@ const KINDS = {
   },
   // switches: [label, up]
   toggles(p, s, x, y, w, h, set, list, cols = list.length) {
-    const rows = Math.ceil(list.length / cols);
+    const rows = Math.ceil(list.length / cols),
+      r = h / rows,
+      // (the label stands clear of the longest lever that points down over it; all of a row on one line)
+      far = list.some(([, up]) => up === 0) ? 1.8 : 1.32,
+      top = Math.min(r * 0.4, Math.max(0.72, r - 0.24 - far)),
+      d = Math.min(far, Math.max(r / 2, r - top - 0.24));
     list.forEach(([label, up], i) => {
       const a = x + (((i % cols) + 0.5) * w) / cols,
-        b = y + h - ((Math.floor(i / cols) + 0.4) * h) / rows;
-      say(s, p, label, a, b - Math.min(1.32, Math.max(h / rows / 2, (h / rows) * 0.6 - 0.24)), 0.36);
+        b = y + h - Math.floor(i / cols) * r - top;
+      say(s, p, label, a, b - d, 0.36);
       set(a, b, k => k.toggle(s.steel, up !== 0));
     });
   },
