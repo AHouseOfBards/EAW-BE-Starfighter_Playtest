@@ -238,11 +238,10 @@ export function broadsword(k) {
         p.face(U_PANEL).corners(0.45, 0.2).text('M1075  35MM', 5.6, 26.4, 0.75, U_INK, U_LIT);
         p.rect(1, 22.6, 9.2, 2.8, { color: '#170b02', high: -0.6, rough: 0.25, r: 0.12 }).text('FEED OK', 5.6, 24, 1.2, '#ffab3d', { lit: 0.9, family: 'Consolas, monospace' });
         p.seam([[0.6, 21.6], [10.6, 21.6]]).text('REACTOR', 5.6, 20.4, 0.75, U_INK, U_LIT);
-        gauge(p, 2, 12.2, 1, 7, 'PWR', U_INK);
-        gauge(p, 5, 12.2, 1, 7, 'HULL', U_INK);
-        gauge(p, 8, 12.2, 1, 7, 'GUN', U_INK);
+        ['PWR', 'HULL', 'GUN'].forEach((n, i) => (gauge(p, 2 + i * 3, 12.2, 1, 7, '', U_INK), p.text(n, 2.5 + i * 3, 11.4, 0.62, U_INK, U_LIT)));
         p.seam([[0.6, 10.6], [10.6, 10.6]]);
-        cards(p, 1.6, 7.4, 8, 'MISSION DATA', '#2c7fb0', U_INK);
+        cards(p, 1.6, 7.3, 8, '', '#2c7fb0', U_INK);
+        p.text('MISSION DATA', 5.6, 8.75, 0.62, U_INK, U_LIT);
         breakers(p, 1.7, 5, 5, 1.95, ['1', '2', '3', '4', '5'], U_INK);
         breakers(p, 1.7, 2.4, 5, 1.95, ['6', '7', '8', '9', '10'], U_INK);
       }, U.gun, { dots: 22 })
@@ -262,12 +261,16 @@ export function broadsword(k) {
       p.text('NOZZLE', 20.4, 24.6, 0.55, U_INK, U_LIT);
       keys(p, 15.8, 20, 1.3, 0.4, ['wwbwb', 'bw.w.'], U_KEYS, { lit: 0.4 });
       p.text('SHIELD EMITTERS', 7, 17, 0.6, U_INK, U_LIT);
-      for (let i = 0; i < 4; i++) gauge(p, 2.2 + i * 3, 8.6, 1, 6.6, ['FWD', 'AFT', 'L', 'R'][i], U_INK);
+      for (let i = 0; i < 4; i++) gauge(p, 2.2 + i * 3, 9, 1, 6.2, '', U_INK), p.text(['FWD', 'AFT', 'L', 'R'][i], 2.7 + i * 3, 8.15, 0.75, U_INK, U_LIT);
       p.text('LIGHTS', 20.4, 17, 0.6, U_INK, U_LIT);
       ['FORM', 'NAV', 'CABIN'].forEach((n, i) => p.text(n, 17 + i * 3.4, 12.2, 0.48, U_INK, U_LIT));
       p.seam([[0.8, 7.2], [26.2, 7.2]]);
-      breakers(p, 2.4, 5.4, 12, 2.02, ['L1', 'L2', 'E1', 'E2', 'SHD', 'NAV', 'COM', 'APU', 'O2', 'GUN', 'MSL', 'HUD'], U_INK);
-      breakers(p, 2.4, 2.8, 12, 2.02, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'HTR', 'FAN', 'CAM', 'JMR', 'EJC'], U_INK);
+      // (one word for each three of them, or it would be too small to read)
+      [[6.1, ['LIGHTS', 'ENGINE', 'SHIELD', 'NAV']], [3.1, ['GUNS', 'COMMS', 'O2', 'HEAT']]].forEach(([y, names]) => {
+        breakers(p, 2.4, y, 12, 2.02, [''], U_INK);
+        names.forEach((n, i) => p.text(n, 4.42 + i * 6.06, y - 1.15, 0.8, U_INK, U_LIT));
+        for (let i = 1; i < 4; i++) p.seam([[1.39 + i * 6.06, y - 1.5], [1.39 + i * 6.06, y + 0.6]], 0.05);
+      });
     }, U.gun, { dots: 22 })
   );
   for (let i = 0; i < 4; i++) k.at(-0.62 + (2.7 + i * 3) / 100, -0.3258, -0.25 + 0.21 - 0.119, -HALF - 0.01, 0, 0, () => k.bar(0.01, 0.066, 0x4cc4ff, 'shield'));
@@ -554,7 +557,7 @@ export function longsword(k) {
   sight(k, s, { x: -0.292, y: -0.0135, m: s.shell, trim: s.trim, arm: [[-0.255, -0.035, -0.575], [-0.34, -0.07, -0.64], [-0.36, -0.13, -0.86]], armR: 0.011, grips: true });
   // ---- the console between the seats: four throttles, the chart under its clip, the bay's doors
   k.at(CX, -0.5, -0.13, () => k.box(0.3, 0.52, 0.86, s.shell, 0.014));
-  shelf(k, s, CX, 0.27, -0.236, [
+  shelf(k, { ...s, big: 1.5 }, CX, 0.27, -0.236, [
     [-0.44, 0.24, [[1, [[1, 'speaker', 'FLEET'], [1, 'knob', 'NET'], [1, 'signs', [['TALK', 'good', 'comms']], 1]]], [1.3, [[1, 'breakers', 'BUS 1   BUS 2', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']]]]]],
     [-0.16, 0.24, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'CUT'], KNOBS.twin(s), { long: 0.08, wide: 0.06 }], [1, 'lever', 'BAY', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.07 }]]]]],
     [0.12, 0.34, [[1, [[1, 'blank']]]]]
@@ -587,7 +590,7 @@ export function longsword(k) {
       });
     });
     // what he would have had in front of him: a bomb sight's hood, and a keyboard under a cloth cover
-    k.at(0, -0.2, -0.505, -0.1, 0, 0, () => board(k, s, 0.4, 0.17, [[3, [[2, 'readout', 'BOMB AIMER', 'on', 5], [1, 'dials', '', [['HGT', 0.4]]]]], [2.4, [[2, 'keys', '', ['wwwwaaww', 'wwrwwwww']], [1, 'guards', '', ['SALVO']]]]], { dots: 16, body: 0.03 }));
+    k.at(0, -0.2, -0.505, -0.1, 0, 0, () => board(k, { ...s, big: 2.3 }, 0.4, 0.17, [[3, [[2, 'readout', 'AIMER', 'on', 5], [1, 'dials', '', [['HGT', 0.4]]]]], [2.4, [[2, 'keys', '', ['wwwwaaww', 'wwrwwwww']], [1, 'guards', '', ['']]]]], { dots: 16, body: 0.03 }));
     k.at(0, -0.05, -0.56, -0.25, 0, 0, () => {
       k.box(0.17, 0.09, 0.16, s.shell, 0.016);
       k.at(0, 0, 0.09, HALF, 0, 0, () => k.lathe([[0.058, -0.02], [0.062, 0.012], [0.054, 0.024], [0.046, 0.014], [0.044, -0.02]], s.rubber, { seg: 24, sharp: 0.4 }));
@@ -595,16 +598,16 @@ export function longsword(k) {
   });
   // ---- the left wall, under his elbow: the consoles, their lids scuffed
   k.at(X(-1.19), -0.6, 0.2, () => k.box(0.5, 0.52, 1.34, s.shell, 0.014));
-  shelf(k, s, -0.62, 0.22, -0.334, [
+  shelf(k, { ...s, big: 1.6 }, -0.62, 0.22, -0.334, [
     [-0.33, 0.24, [[1, [[1, 'dials', 'ENGINES', [['1', 0.66], ['2', 0.63]]]]], [1, [[1, 'dials', '', [['3', 0.65], ['4', 0.4]]]]]]],
     [-0.06, 0.24, [[1, [[1, 'socket', 'SUIT  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['DRY', 0]]]]]]],
-    [0.24, 0.28, [[1, [[1, 'card', 'MISSION', '#b8861e']]], [2, [[1, 'vent', '']]]], { dots: 12 }]
+    [0.24, 0.28, [[1, [[1, 'card', '', '#b8861e']]], [2, [[1, 'vent', '']]]], { dots: 12 }]
   ]);
   const wx = () => X(-1.44) + 0.036,
     onL = (z, y, w, h, rows, o) => k.at(wx(z), y, z, 0, HALF, 0, () => board(k, s, w, h, rows, { dots: 16, body: 0.02, ...o }));
   onL(-0.29, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'BAY DOORS', 1]]], [2.6, [[1, 'guards', '', ['OPEN', 'JAM']], [1, 'signs', [['SHUT', 'good', 'shut'], ['OPEN', 'on', 'open']], 1]]]]);
   onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUNS', 1]]], [1.5, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]], [1.5, [[1, 'breakers', '', ['9', '10', '11', '12', '13', '14', '15', '16']]]]]);
-  onL(0.5, -0.2, 0.3, 0.2, [[1, [[1, 'speaker', 'DECK'], [1, 'grab', true]]]]);
+  k.at(wx(0.5), -0.2, 0.5, 0, HALF, 0, () => board(k, { ...s, big: 1.4 }, 0.3, 0.2, [[1, [[1, 'speaker', 'DECK'], [1, 'grab', true]]]], { dots: 16, body: 0.02 }));
   // blankets laced between the ribs, against the cold and the noise
   const cloth = soft(0x7a7252, 0.92),
     sewn = { m: cloth, d: 0.018, puff: 0.6, make: (k, w, h) => k.pad(w, h, 0.018, cloth, 0.6, 7) };
@@ -630,7 +633,7 @@ export function longsword(k) {
     for (const z of [0.1, 0.5]) k.tube([[X(e * 1.18), 0.47, z], [X(e * 1.18), 0.62, z]], 0.009, s.gun);
   });
   // ---- overhead: a tray of switches between the two of them
-  k.at(CX, CEIL - 0.045, -0.22, HALF - 0.12, 0, 0, () => board(k, s, 0.5, 0.5, [
+  k.at(CX, CEIL - 0.045, -0.22, HALF - 0.12, 0, 0, () => board(k, { ...s, big: 1.35 }, 0.5, 0.5, [
     [1, [[1, 'text', 'FIRE HANDLES', 1.4]]],
     [3, [[1, 'guards', '', ['1', '2', '3', '4']]]],
     [3, [[1, 'toggles', [['FUEL 1', 1], ['FUEL 2', 1], ['FUEL 3', 1], ['FUEL 4', 1], ['XFEED', 0], ['PUMP', 1]], 6]]],
@@ -644,7 +647,7 @@ export function longsword(k) {
     k.beam([[X(-0.985 - (z + 0.82) * 0.98), under(z) - 0.012, z], [X(0.985 + (z + 0.82) * 0.98), under(z) - 0.012, z]], 0.06, 0.04, s.frame, { to: [CX, -3, z], r: 0.008 });
     k.bolts([X(-0.8), under(z) - 0.034, z], [X(0.8), under(z) - 0.034, z], 15, 0.006, raw, [0, -1, 0]);
   }
-  k.at(CX, under(-0.67) - 0.02, -0.67, HALF - 0.03, 0, 0, () => board(k, s, 0.5, 0.2, [
+  k.at(CX, under(-0.67) - 0.02, -0.67, HALF - 0.03, 0, 0, () => board(k, { ...s, big: 1.25 }, 0.5, 0.2, [
     [1, [[1, 'text', 'ROOF HATCH', 1.3]]],
     [2.4, [[1, 'guards', 'BLOW', ['']], [1, 'signs', [['SHUT', 'good', 'shut'], ['FIRE', 'bad', 'fire']], 1], [1, 'dials', '', [['AIR', 0.8]]]]]
   ], { dots: 14, body: 0.03 }));

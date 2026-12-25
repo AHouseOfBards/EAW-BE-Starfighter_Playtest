@@ -594,7 +594,7 @@ export function royal(k) {
     // (small enough that its corners stay well inside the ring from where he sits)
     k.at(0, 0.009, 0, () => board(k, s, 0.106, 0.106, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]]]],
-      [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
+      [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [
       [3, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
       [2.3, [[1, 'dials', 'GUN', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
