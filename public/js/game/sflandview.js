@@ -400,6 +400,27 @@ function pictureOf(land) {
 }
 
 // Puts `world`'s ground into the renderer's scene. Called as the battle loads (sfrender.js readySfBackdrop).
+// Torn cloud, white on nothing, for the whole view.
+function cloudPicture() {
+  const N = 192,
+    c = document.createElement('canvas');
+  c.width = c.height = N;
+  c.style.cssText = 'position:absolute;left:-25%;top:-50%;width:150%;height:200%;opacity:0';
+  const g = c.getContext('2d'),
+    im = g.createImageData(N, N);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const v = 0.5 + noise(x / 34, y / 34) * 0.4 + noise(x / 15 + 40, y / 15) * 0.25 + noise(x / 6, y / 6 + 40) * 0.12,
+        edge = Math.max(0, 1 - Math.hypot(x / N - 0.5, y / N - 0.5) * 2),
+        a = Math.max(0, Math.min(1, (v - 0.4) * 4)),
+        i = (y * N + x) * 4;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = 215 + 40 * v;
+      im.data[i + 3] = 255 * a * Math.min(1, edge * 3);
+    }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
     env = land.source.environment,
@@ -480,7 +501,8 @@ export async function layLandView(renderer, world) {
   };
   // the cloud a pilot dives through as they come in (sflandraid.js arrivalSight)
   const cloud = document.createElement('div');
-  cloud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:49;opacity:0;display:none';
+  cloud.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:49;opacity:0;display:none';
+  const puffs = [0, 1].map(() => cloud.appendChild(cloudPicture()));
   document.body.append(cloud);
   renderer.scene.add(root);
   const { dispose } = renderer;
@@ -492,6 +514,7 @@ export async function layLandView(renderer, world) {
     return dispose.apply(this, a);
   };
   let ridden = 0,
+    streamed = 0,
     warm = false;
   const clear = new ClearView(world.sfLand);
   const view = (renderer.sfLandView = {
@@ -542,9 +565,20 @@ export async function layLandView(renderer, world) {
         const c = lighting.fogTint.value,
           bright = renderer.chase?.hyperTunnel?.userData.mat?.uniforms.uCap?.value ?? 9,
           white = Math.min(bright, 0.45 + 0.45 * Math.max(0, (k - 0.75) * 4));
-        cloud.style.background = `rgb(${[c.r, c.g, c.b].map(v => Math.round(255 * Math.min(1, white + (1 - white) * v))).join()})`;
-        cloud.style.opacity = k > 0.75 ? 1 : k / 0.75;
+        const tone = `rgb(${[c.r, c.g, c.b].map(v => Math.round(255 * Math.min(1, white + (1 - white) * v))).join()})`,
+          clamp01 = v => Math.max(0, Math.min(1, v)),
+          whole = clamp01((k - 0.55) * 4);
+        cloud.style.opacity = 1;
+        cloud.style.background = whole > 0 ? tone.replace(')', `,${whole})`) : 'none';
+        // (its puffs come out of the middle of the view and past the pilot, the thinner the further it is behind them)
+        streamed += dt * 1.1;
+        puffs.forEach((p, i) => {
+          const s = (streamed + i * 0.5) % 1;
+          p.style.transform = `scale(${1 + s * s * 5}) rotate(${i * 2.2}rad)`;
+          p.style.opacity = Math.min(1, k * 1.8) * Math.sin(s * Math.PI);
+        });
       } else if (dark > 0) {
+        for (const p of puffs) p.style.opacity = 0;
         cloud.style.background = '#000';
         cloud.style.opacity = dark;
       }

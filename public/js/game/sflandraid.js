@@ -650,7 +650,8 @@ export const landRaidMethods = {
     let z = -Infinity;
     for (let d = -600; d <= 1500; d += 100) z = Math.max(z, land.floorAt(x + c * d, y + s * d));
     const open = h => [-110, -55, 0, 55, 110].every(o => land.hit(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h) < 0);
-    for (let k = 0; k < 12 && !open(z - 15); k++) z += 45;
+    // (some maps have spires far higher than their hills)
+    for (let k = 0; k < 40 && !open(z - 15); k++) z += 45;
     return z;
   },
 
