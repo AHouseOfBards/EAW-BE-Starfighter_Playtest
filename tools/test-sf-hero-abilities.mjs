@@ -21,7 +21,7 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', '1463042552', ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf hero abilities: ok (${have.join(', ')})`);
   process.exit(0);
@@ -41,6 +41,7 @@ const F = await import('../public/js/game/sffactions.js');
 const { starfighterProfileForType } = await import('../public/js/game/sfdefs.js');
 const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 const H = await import('../public/js/game/sfheroabilities.js');
+const { heroWarning } = await import('../public/js/game/sfherohud.js');
 const { heroKit, kitKeys } = await import('../public/js/game/sfherokits.js');
 const { encodeRef } = await import('../public/js/game/sfnetwire.js');
 const { heroSamples, heroSounds } = await import('../public/js/game/sfherosound.js');
@@ -247,6 +248,12 @@ for (const fac of factions) {
         assert(!u.cloaked, 'and firing ends it');
       }
       if (k === 'HARMONIC_BOMB') {
+        // (its warning always names it and its distance; BOOST CLEAR only where that helps: not to one that flies at it from far off)
+        const told = (x, heading) => {
+          const at = { units: [{ player: A, abilities: [{ def: { kind: k, label: 'Seismic' } }], sfHeroOn: [{ k, at: 0, till: 1, x: 0, y: 0, z: 0 }] }], time: 0 };
+          return heroWarning(H.heroThreat(at, { player: B, x, y: 0, z: 0, heading, pitch: 0, speed: 140, hitRadius: 8 }));
+        };
+        assert.deepEqual([told(-350, 0), told(-60, 0), told(350, 0), told(-350, Math.PI), told(-900, 0)], [['SEISMIC · 350m', ''], ['SEISMIC · 60m', 'BOOST CLEAR'], ['SEISMIC · 350m', 'BOOST CLEAR'], ['SEISMIC · 350m', 'BOOST CLEAR'], null], 'Seismic Charge: what each pilot is told');
         for (let i = 0; i < 90 && foe.health + foe.shield >= foeBefore && !foe.dead; i++) w.update(DT);
         const took = foeBefore - (foe.health + foe.shield);
         assert(foe.dead || (took > 0 && took <= rule.damage * 1.01 + 1), `Seismic Charge: ${took.toFixed(0)} to a craft in reach`);
@@ -264,6 +271,10 @@ for (const fac of factions) {
         assert.deepEqual(blow(rule.radius + 9), [], 'and nothing past it');
         const half = blow(rule.radius / 2 + 8)[0];
         assert(Math.abs(half - (rule.damage + rule.edge) / 2) < 1, `and half way between at half its reach (${half})`);
+        // (a ship takes its own, harder, share)
+        const warship = [];
+        H.seismic({ time: 0, units: [{ isFighter: false, dead: false, targetableUnit: true, hitRadius: 8, player: B, x: u.x, y: u.y, z: u.z || 0 }], modelOpts: { headless: true }, damage: (to, d, o) => warship.push([d, o.damageType]), delayed() {} }, u, u.x, u.y, u.z || 0, rule);
+        assert.deepEqual(warship, [[rule.ship[0], 'Damage_Default']], 'Seismic Charge: a ship takes its own share');
       }
       let hold = null;
       const until = async (done, secs) => {
@@ -283,6 +294,18 @@ for (const fac of factions) {
         assert(!st.active && foe.mods.speed === 1 && foe.mods.turn === 1 && !foe.statuses.some(x => x.kind === rule.hold), `${r.key}: ${k}: behind it, it is free`);
       }
       if (k === 'SF_EVADE') assert(u.mods.turn === rule.turn && u.mods.speed === 1, 'Evasive Maneuvers: it turns faster, and flies no faster');
+      if (k === 'SF_EVADE' || k === 'SENSOR_JAMMING') {
+        // (hard to hit, and the pilot who aims at it is told why; only jamming stops locks)
+        w.update(DT);
+        assert.equal(H.aimSpoil(w, u), rule.miss, `${r.key}: ${k}: hard to hit`);
+        assert.equal(w.jammed(u), k === 'SENSOR_JAMMING', `${r.key}: ${k} and locks`);
+        Object.assign(foe, { x: u.x - 500, y: u.y, z: u.z, heading: 0, pitch: 0 });
+        assert.equal(H.spoiledAhead(w, foe), u, `${r.key}: ${k}: the pilot behind it is told`);
+        assert.match(H.aimSpoiled(w, u), k === 'SF_EVADE' ? /^EVADING/ : /^JAMMED/);
+        // (a ship that jams, as some games' do, stops locks and no more)
+        const by = { isFighter: true, jammedAt: w.time, sfJammedAt: undefined, mods: {} };
+        assert(w.jammed(by) && H.aimSpoil(w, by) === 0, "a ship's own jamming spoils no aim");
+      }
       if (k === 'SF_SHIELD') {
         u.shield = u.maxShield * 0.5;
         for (let i = 0; i < 30; i++) w.update(DT);
@@ -292,6 +315,7 @@ for (const fac of factions) {
         // (a craft that holds still for it)
         hold = { x: k === 'SF_CLOUD' ? u.x : u.x + 500, y: u.y, z: u.z, speed: 0 };
         assert(await until(() => foe.dead || hits(foe, foeBefore), 6), `${r.key}: ${k} hits`);
+        if (k === 'SF_CLOUD' && !foe.dead) assert.equal(H.heroThreat(w, foe)?.kind, k, `${r.key}: ${k} is told to who flies into it`);
         if (k === 'SF_BUZZ') {
           assert(await until(() => foe.statuses.some(x => x.kind === 'SF_BUZZ'), 1), 'Buzz Droids: on its hull');
           await until(() => false, 2);
@@ -322,5 +346,7 @@ for (const fac of factions) {
     console.log(`  ${GAME} ${fac} ${r.key}: ${list.map(st => `${st.def.kind} ${st.def.duration || 0}/${st.def.recharge}s`).join(', ') || 'no ability'}`);
   }
 }
+// (Plot Armor a kit gives to a Hero whose game has none for it: it has to stop damage too)
+assert.equal(H.boundDef({ k: 'INVULNERABILITY', label: 'Plot Armor' }, null).mods.get('TAKE_DAMAGE_MULTIPLIER'), 0, 'Plot Armor of our own stops weapon damage');
 if (!process.env.ONLY) for (const k of kitKeys(source)) if (!kitsSeen.has(k)) console.log(`  ${GAME}: ${k} is listed in sfherokits.js and not in the roster now`);
 console.log(`  ${GAME}: ${fired} Hero abilities fired and held to their rules`);
