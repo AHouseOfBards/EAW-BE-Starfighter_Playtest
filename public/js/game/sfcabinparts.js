@@ -406,14 +406,14 @@ export function keys(p, x, y, size, gap, rows, colors, { lit = 0.55 } = {}) {
   );
 }
 // A row of breakers: black buttons with a white collar, one of them pulled in every so many.
-export function breakers(p, x, y, n, step, labels, ink = INK) {
+export function breakers(p, x, y, n, step, labels, ink = INK, read = 0) {
   for (let i = 0; i < n; i++) {
     const a = x + i * step;
     p.round(a, y, 0.42, { color: '#77797c', high: 0.2, rough: 0.4, metal: 0.7 });
     p.round(a, y, 0.3, { color: '#141415', high: 1.1, rough: 0.5 });
     // (as large as fits between two of them; a bare number or letter would tell him nothing and is left off)
     const t = labels[i % labels.length];
-    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(0.38, (step - 0.14) / (t.length * 0.66)), ink);
+    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(Math.max(0.38, Math.min(read, 0.54)), (step - 0.2) / (t.length * 0.92)), ink);
   }
 }
 // The slot of a bar (Kit.bar goes in it), with marks beside it.
@@ -477,10 +477,12 @@ export function materials(c) {
 }
 const css = hex => '#' + hex.toString(16).padStart(6, '0');
 // A word on a panel, or as many signs as it has letters.
-// (`s.big`: how much larger the words are on a board that hangs far from him)
-function say(s, p, text, x, y, size, ink = s.ink, o = {}) {
+// (`s.big`: how much larger the words are on a board that hangs far from him. `s.read`: the size a small word needs there to be
+// read, board() finds it; `room`: how wide it may get for that)
+function say(s, p, text, x, y, size, ink = s.ink, { room = 0, ...o } = {}) {
   if (!text) return;
   size *= s.big || 1;
+  if (room && !s.glyphs && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
   if (!s.glyphs) return p.text(text, x, y, size, ink, { lit: 0.5, ...o }); // (lit from behind, so it reads in the dark)
   const n = Math.max(2, Math.min(7, Math.round(text.length * 0.7)));
   let seed = 7;
@@ -562,6 +564,10 @@ function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35) {
 export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
   s.load = k.load;
   let see = inView(k.m.elements, w, h);
+  // (nine points high on a screen of 1440 lines, however far it is and however slanted he sees it)
+  const e = k.m.elements,
+    far = Math.hypot(e[12], e[13], e[14]);
+  s = { ...s, read: (0.57 * far) / Math.max(0.5, Math.abs(e[12] * e[8] + e[13] * e[9] + e[14] * e[10]) / (far * Math.hypot(e[8], e[9], e[10]) || 1)) };
   // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
   const short = see.side > w * 25 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2.35 - (h * 100 - see.top) : 0;
   if (short > 0) {
@@ -688,14 +694,14 @@ const KINDS = {
       cols = rows[0].length,
       u = Math.min((w - 0.1) / cols, (h - t) / rows.length),
       size = u * 0.78;
-    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
     keys(p, x + (w - u * cols) / 2 + (u - size) / 2, y + (h - t - u * rows.length) / 2 + (u - size) / 2, size, u - size, rows, s.keys, { lit });
   },
   // clocks: [label, where the hand stands]
   dials(p, s, x, y, w, h, set, label, list, o = {}) {
     const t = label ? 0.75 : 0,
       r = Math.min(w / list.length / 2 - 0.15, (h - t) / 2 - 0.1, 3) / 1.14;
-    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
     list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: s.glyphs ? '' : name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
   },
   // rows of breakers, pulled to cut what they feed
@@ -704,10 +710,10 @@ const KINDS = {
       rows = Math.ceil(names.length / Math.max(2, Math.floor(w / (names.length < 8 ? 1.5 : 1.75)))),
       n = Math.ceil(names.length / rows), // (the rows alike: no breaker alone on a row)
       step = Math.min(1.75, w / n);
-    if (label) say(s, p, label, x + w / 2, y + h - 0.3, 0.42);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.3, 0.42, s.ink, { room: w });
     for (let j = 0; j < rows; j++) {
       const a = names.slice(j * n, j * n + n);
-      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, s.glyphs ? [''] : a, s.ink);
+      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, s.glyphs ? [''] : a, s.ink, s.read);
     }
   },
   // switches: [label, up]
@@ -721,18 +727,18 @@ const KINDS = {
     list.forEach(([label, up], i) => {
       const a = x + (((i % cols) + 0.5) * w) / cols,
         b = y + h - Math.floor(i / cols) * r - top;
-      say(s, p, label, a, b - d, 0.36);
+      say(s, p, label, a, b - d, 0.36, s.ink, { room: w / cols });
       set(a, b, k => k.toggle(s.steel, up !== 0));
     });
   },
   // switches under a cover: a mistake with these costs a weapon, or the craft
   guards(p, s, x, y, w, h, set, label, names) {
-    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.42);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.42, s.ink, { room: w });
     if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {
       const a = x + ((i + 0.5) * w) / names.length,
         b = y + h * (h < 3.8 ? 0.62 : 0.52);
-      say(s, p, n, a, Math.max(y + 0.1, b - 1.85), 0.34);
+      say(s, p, n, a, Math.max(y + 0.1, b - 1.85), 0.34, s.ink, { room: w / names.length });
       set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
     });
   },
@@ -745,12 +751,12 @@ const KINDS = {
       const q = 2.5 - (i * 5) / (marks - 1);
       p.line([[a + Math.sin(-q) * r * 0.78, b + Math.cos(q) * r * 0.78], [a + Math.sin(-q) * r * 0.98, b + Math.cos(q) * r * 0.98]], 0.07, { color: s.ink, high: 0, rough: 0.6 });
     }
-    say(s, p, label, a, y + 0.3, 0.4);
+    say(s, p, label, a, y + 0.3, 0.4, s.ink, { room: w });
     set(a, b, k => k.knob((r * 0.58) / 100, 0.013, s.dark, s.web));
   },
   // where voices come out
   speaker(p, s, x, y, w, h, set, label) {
-    say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
     p.vent(x + 0.2, y + 0.2, w - 0.4, h - 1.1, Math.max(4, Math.round(h * 1.1)), '#22252a');
   },
   // a slot for a data card
@@ -760,7 +766,7 @@ const KINDS = {
   // a small readout: lines of signs, lit
   readout(p, s, x, y, w, h, set, label, color = 'cool', seed = 3, name = null) {
     const t = label ? 0.75 : 0;
-    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
     const ink = css(s.lit[color] ?? color);
     p.rect(x + 0.1, y + 0.1, w - 0.2, h - t - 0.2, { color: '#08090b', high: -0.6, rough: 0.3, r: 0.15 });
     const n = Math.max(1, Math.floor((h - t - 0.5) / 1.05));
@@ -769,12 +775,12 @@ const KINDS = {
   },
   // louvres: cabin air, or heat let out of what is behind
   vent(p, s, x, y, w, h, set, label = '') {
-    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
     p.vent(x + 0.1, y + 0.1, w - 0.2, h - (label ? 0.95 : 0.2), Math.max(4, Math.round(h * 0.75)), '#202327');
   },
   // a socket a hose or a lead plugs into
   socket(p, s, x, y, w, h, set, label, n = 1) {
-    say(s, p, label, x + w / 2, y + h - 0.32, 0.42);
+    say(s, p, label, x + w / 2, y + h - 0.32, 0.42, s.ink, { room: w });
     const r = Math.min(w / n / 2 - 0.2, h / 2 - 0.55, 2);
     for (let i = 0; i < n; i++) {
       const a = x + ((i + 0.5) * w) / n,
@@ -789,7 +795,7 @@ const KINDS = {
       const a = x + ((i + 0.5) * w) / list.length,
         r = Math.min(w / list.length - 0.5, h - 1.2, 1.5);
       // (its word close under it, however high the cell is)
-      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36);
+      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36, s.ink, { room: w / list.length });
       set(a, y + h / 2 + 0.25, k => k.lamp(r / 100, r / 100, 0.006, s.lit[color] ?? color, name, { round: true, level: 1.2, body: s.gun }));
     });
   },
@@ -800,8 +806,8 @@ const KINDS = {
     say(s, p, label, x + w / 2, y + h - 0.35, 0.55);
     const t = a + (o.wide || 0.05) * 50 + 0.35;
     for (let i = 0; i <= 6; i++) p.line([[t, y + 0.8 + ((h - 2.4) * i) / 6], [t + (i % 3 ? 0.4 : 0.7), y + 0.8 + ((h - 2.4) * i) / 6]], 0.08, { color: s.ink, high: 0, rough: 0.6 });
-    say(s, p, ends[0], t + 1.75, y + h - 1.7, 0.42);
-    say(s, p, ends[1], t + 1.75, y + 0.8, 0.42);
+    say(s, p, ends[0], t + 1.75, y + h - 1.7, 0.42, s.ink, { room: 2 * Math.min(1.3, x + w - t - 1.75) });
+    say(s, p, ends[1], t + 1.75, y + 0.8, 0.42, s.ink, { room: 2 * Math.min(1.3, x + w - t - 1.75) });
     set(a, b, k => k.at(0, 0, -0.001, HALF, 0, 0, () => lever(k, [0, 0, 0], mover, s, { long: o.long || 0.09, wide: o.wide || 0.05, deep: Math.min(0.17, (h - 0.9) / 100), knob: () => knob(k) })));
   },
   // stripes: keep off

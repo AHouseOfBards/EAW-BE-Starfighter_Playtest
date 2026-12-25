@@ -137,7 +137,7 @@ function tiePipes(k, T, turn = 0) {
       k.box(0.15, 0.11, 0.07, T.tub, 0.007);
       k.at(0, 0, 0.0355, () =>
         k.panel(0.13, 0.09, p => {
-          p.face(T.face).corners(0.35, 0.15).text(e < 0 ? 'SOLAR FEED L' : 'SOLAR FEED R', 6.5, 8, 0.5, T.ink);
+          p.face(T.face).corners(0.35, 0.15).text(e < 0 ? 'SOLAR FEED L' : 'SOLAR FEED R', 6.5, 8, 0.72, T.ink);
           slots(p, 1, 4.2, 6, 4, e < 0 ? 55 : 66, T.slot);
           p.dial(10, 5.4, 1.5, { at: 0.66, ink: '#e0e2e4' });
           breakers(p, 1.6, 2.1, 6, 1.95, ['A', 'B', 'C', 'D', 'E', 'F'], T.ink);
@@ -391,7 +391,7 @@ export function tieFighter(k) {
             for (let i = 0; i <= 5; i++) p.line([[6.9, 24.8 + i * 2.2], [7.5, 24.8 + i * 2.2]], 0.08, { color: T.ink, high: 0, rough: 0.6 });
             p.text('ION DRIVE', 12.6, 37, 0.55, T.ink).dial(10.8, 34, 1.5, { at: 0.6, label: 'L' }).dial(14.5, 34, 1.5, { at: 0.63, label: 'R' });
             slots(p, 9.2, 24, 6.8, 9, 505, T.slot);
-            breakers(p, 1.8, 18.9, 8, 1.9, ['L1', 'L2', 'D1', 'D2', 'TRK', 'COM', 'LTS', 'HTR'], T.ink);
+            breakers(p, 1.8, 18.9, 8, 1.9, ['L1', 'L2', 'D1', 'D2', 'TRK', 'COM', 'LTS', 'HTR'], T.ink, 0.52);
             p.vent(1.6, 2, 13.8, 13, 14, '#2e3135');
           } else {
             p.text('COMMS', 8.5, 37, 0.6, T.ink);

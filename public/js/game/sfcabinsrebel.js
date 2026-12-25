@@ -224,9 +224,9 @@ export function xwing(k) {
       for (let i = 0; i < 9; i++) p.text('' + (i + 1), 10.2 + Math.cos(2.5 - i * 0.55) * 1.95, 15.6 + Math.sin(2.5 - i * 0.55) * 1.95, 0.4);
       cards(p, 9.2, 11, 7.4, 'FLIGHT PLAN');
       p.text('CIRCUIT BREAKERS', 9.5, 8.9, 0.5);
-      breakers(p, 2.2, 7.1, 9, 1.85, ['L1', 'L2', 'E1', 'E2', 'SHD', 'NAV', 'COM', 'DRD', 'AIR']);
-      breakers(p, 2.2, 4.4, 9, 1.85, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'S-F', 'EJC']);
-      p.text('PULL TO CUT', 9.5, 1.9, 0.36);
+      breakers(p, 2.2, 7.1, 9, 1.85, ['L1', 'L2', 'E1', 'E2', 'SHD', 'NAV', 'COM', 'DRD', 'AIR'], undefined, 0.52);
+      breakers(p, 2.2, 4.4, 9, 1.85, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'S-F', 'EJC'], undefined, 0.52);
+      p.text('PULL TO CUT', 9.5, 1.9, 0.5);
     }, X.gun, { dots: 27 })
   );
   k.at(-0.368, -0.3145, -0.266, -HALF, 0, 0, () => k.at(0, 0, 0.004, () => k.knob(0.013, 0.014, X.dark, X.web)));
@@ -258,7 +258,7 @@ export function xwing(k) {
       p.round(14.8, 14.8, 2.2, { color: '#66686b', high: 0.4, rough: 0.35, metal: 0.8 }).round(14.8, 14.8, 1.5, { color: '#0a0a0b', high: -1.4, rough: 0.8 });
       p.text('TORPEDO SAFETIES', 9.5, 8.9, 0.5);
       p.hazard(1.2, 0.9, 16.6, 0.8);
-      ['TUBE A', 'TUBE B', 'JETTISON'].forEach((t, i) => p.text(t, 3.6 + i * 5.7, 2.5, 0.42));
+      ['TUBE A', 'TUBE B', 'JETTISON'].forEach((t, i) => p.text(t, 3.6 + i * 5.7, 2.5, 0.5));
     }, X.gun, { dots: 27 })
   );
   for (let i = 0; i < 3; i++) k.at(0.28 + (3.6 + i * 5.7) / 100, -0.3135, -0.31 + 0.2 - 0.054, -HALF, 0, 0, () => guarded(k, i === 2));

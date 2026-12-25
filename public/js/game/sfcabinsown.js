@@ -1309,7 +1309,7 @@ export const davaab = k =>
       if (e < 0) return;
       // the spine from below: a plate over its cables, the hatch's two dogs behind it
       const y = z => 0.36 + ((z + 0.74) / 0.58) * 0.18 - 0.012;
-      k.on([[-0.09, y(-0.66), -0.66], [0.09, y(-0.66), -0.66], [0.1, y(-0.22), -0.22], [-0.1, y(-0.22), -0.22]], (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, [[1, [[1, 'text', 'SPINE', 0.8]]], [2, [[2, 'studs', [['UP', 'good', 'power'], ['DN', 'good', 'comms']]]]], [2, [[1, 'guards', '', ['BLOW']]]]], { body: 0.014, dots: 22 })));
+      k.on([[-0.09, y(-0.66), -0.66], [0.09, y(-0.66), -0.66], [0.1, y(-0.22), -0.22], [-0.1, y(-0.22), -0.22]], (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, [[1, [[1, 'text', 'SPINE', 0.8]]], [2, [[2, 'studs', [['UP', 'good', 'power'], ['DN', 'good', 'comms']]]]], [2, [[1, 'guards', 'BLOW', ['']]]]], { body: 0.014, dots: 22 })));
       for (const z of [0.05, 0.32]) k.at(0, 0.535, z, () => {
         k.box(0.17, 0.016, 0.13, z < 0.2 ? clan : s.shell, 0.004);
         k.at(0, -0.016, 0, () => k.box(0.05, 0.022, 0.09, dark, 0.004));
