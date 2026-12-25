@@ -46,6 +46,8 @@ const share = (name, id, label, tip, min = 0) => ({
 export const SF_TWEAKS = [
   {
     name: 'Starfighter Command',
+    own: true,
+    notes: ['Controls and sound. What you see in flight is under Starfighter display.'],
     groups: [
       {
         title: 'Flight controls',
@@ -93,6 +95,8 @@ export const SF_TWEAKS = [
   },
   {
     name: 'Starfighter display',
+    own: true,
+    notes: ['Sensitivity, vibration and sound are under Starfighter Command.'],
     groups: [
       {
         title: 'In flight',

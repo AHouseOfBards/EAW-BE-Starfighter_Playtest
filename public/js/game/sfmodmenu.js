@@ -66,7 +66,7 @@ export function modTweaks(pages) {
   return pages
     .map(page => ({
       ...page,
-      notes: [],
+      notes: page.own ? page.notes : [],
       groups: page.groups
         .map(group => ({ title: group.title.replace(' and recording', ''), settings: group.settings.filter(s => TWEAKS.includes(s.id)) }))
         .filter(group => group.settings.length)
