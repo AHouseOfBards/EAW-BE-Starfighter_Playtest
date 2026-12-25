@@ -212,10 +212,15 @@ export function web(k, H, A, B, deep, m, m1) {
   });
   cord(k, Array.from({ length: 9 }, (_, j) => at(n, (j / 8) * n)), Array.from({ length: 9 }, (_, j) => 0.0028 + 0.004 * Math.abs(j / 4 - 1) ** 3), m1, { seg: 7, steps: 2, close: false });
 }
-// The skin of the canopy: what the game's glass is drawn on.
-export function panes(k, H, foot, wide = 106) {
+// The skin of the canopy: what the game's glass is drawn on. `back`: where the opening ends behind him (`opened`), if it goes on past `wide`'s own 106 degrees.
+export function panes(k, H, foot, wide = 106, back = null) {
   const rows = 9,
     cols = 40,
-    at = (i, j) => { const a = -wide + (2 * wide * i) / cols, l = foot(Math.max(-100, Math.min(100, a))) - 3, u = l + (88.5 - l) * (j / rows) ** 0.85; return H.on(a, u, 1.02); };
+    low = a => {
+      let l = foot(Math.max(-100, Math.min(100, a))) - 3;
+      if (back) while (l < 88 && -Math.cos(a * D) * Math.cos(l * D) > back[0] * Math.hypot(Math.sin(a * D) * Math.cos(l * D), Math.sin(l * D)) + back[1] * Math.sin(l * D) + 0.05) l += 0.5;
+      return l;
+    },
+    at = (i, j) => { const a = -wide + (2 * wide * i) / cols, l = low(a), u = l + (88.5 - l) * (j / rows) ** 0.85; return H.on(a, u, 1.02); };
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) k.pane(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
 }

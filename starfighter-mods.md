@@ -1154,9 +1154,10 @@ of that ID. The functions are in one file for each group:
 | `sfcabinsrebel.js`, `sfcabinsimperial.js`, `sfcabinsunderworld.js` | The base game's three sides |
 | `sfcabinsclone.js` | Republic, Separatist, droid and Naboo craft |
 | `sfcabinsrim.js` | Chiss, Hutt and corporate craft, gunboats, old freighters |
-| `sfcabinshalo.js` | UNSC and Covenant craft |
+| `sfcabinshalo.js` | UNSC craft |
 | `sfcabinsown.js` | Craft that share a cockpit's instruments but have a canopy of their own (`OWN` in `sfcockpitcabins.js` names them). One may give only `out`, what is seen of the craft outside, and keep the shared window |
-| `sfcabinsliving.js` | Grown ships: the coral craft and the Sekotan ship |
+| `sfcabinscov.js`, `sfcabinsseraph.js`, `sfcabinscerastes.js` | Covenant craft, cast in one piece; `sfcabinscovshell.js` is what the last two share |
+| `sfcabinsvong.js`, `sfcabinschamber.js`, `sfcabinssekotan.js` | Grown ships: the Coralskipper, the Yorik-Grutta and the Sekotan ship; `sfcabinsgrown.js` is what they share, `sfcabinsclay.js` the clay they and the Covenant craft are made of |
 | `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
 | `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
 

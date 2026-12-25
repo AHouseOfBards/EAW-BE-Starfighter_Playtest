@@ -4,7 +4,7 @@
 // hand beats the dovin basal that draws the ship along, cold blue under its hide; at his left stands a bed of tube polyps.
 
 import { smooth } from './sfcabinparts.js';
-import { Clay, around, cord, drop, loop, lumps, matter, skin, square, unseen } from './sfcabinsclay.js';
+import { Clay, around, cord, drop, loop, lumps, matter, skin, square, sweep, unseen } from './sfcabinsclay.js';
 import { BAYS, D, EYE, LOOK, POD, TILT, TURN, arch as archOf, clearings, fromEye, hollow, lerp, lid, mouths, onPod, opened, panes, plus, pod, screens, turned, vase, veins, warnings, web } from './sfcabinsgrown.js';
 import { grain } from './sfcabinsvong.js';
 import { lightGrown } from './sfcockpitgrown.js';
@@ -163,15 +163,32 @@ export function vongChamber(k) {
     }
   });
   // the dovin basal itself: two lobes in one hide, veins over them, and the claws that hold it down
-  const lobe = (p, r, h, m, n = 26) => cord(k, Array.from({ length: 9 }, (_, i) => { const t = -Math.cos((i / 8) * Math.PI); return plus(p, [0.004 * lumps(i, 3, 1), t * h, 0.004 * lumps(i, 7, 1)]); }), Array.from({ length: 9 }, (_, i) => Math.max(0.0008, r * Math.sin((i / 8) * Math.PI) ** 0.85 * (1 + 0.05 * lumps(i * 0.8, r * 99, 2)))), m, { seg: n, steps: 2, to: [9, 0, 0] });
-  lobe(plus(HEART, [0, -0.008, -0.021]), 0.056, 0.046, BASAL);
-  lobe(plus(HEART, [0.004, -0.01, 0.03]), 0.049, 0.04, BASAL);
+  const lobe = (p, r, h, m, n = 30) => sweep(k, n, i => Array.from({ length: 15 }, (_, j) => {
+    const a = (i / n) * TURN,
+      t = (j / 14) * Math.PI,
+      [x, y, z] = [Math.sin(t) ** 0.85 * Math.cos(a), -Math.cos(t), Math.sin(t) ** 0.85 * Math.sin(a)],
+      f = 1 + 0.07 * lumps(x * 2.2 + r * 99, y * 2.2, z * 2.2) - 0.05 * Math.max(0, 1 - Math.abs(lumps(x * 1.6, y * 1.1 + 7, z * 1.6 + r * 50)) * 5);
+    return [...plus(p, [x * r * f, y * h * f, z * r * f]), m];
+  }), { face: q => plus(q, p.map(v => -v)) });
+  const LOBES = [[[0, -0.008, -0.021], 0.056, 0.046], [[0.004, -0.01, 0.03], 0.049, 0.04]];
+  for (const [p, r, h] of LOBES) lobe(plus(HEART, p), r, h, BASAL);
   for (const [a, m, r] of [[0.5, DEEP, 0.0055], [1.55, BASAL, 0.0065], [2.6, DEEP, 0.005], [3.7, BASAL, 0.0062], [4.7, DEEP, 0.0055], [5.6, BASAL, 0.005]])
-    cord(k, [0.05, 0.3, 0.6, 0.9, 1.15].map((t, i) => { const w = a + t * 0.55 + 0.12 * lumps(i, a, 1), q = Math.sin(t * 1.35), z = Math.sin(w) * 0.079 * q; return plus(HEART, [Math.cos(w) * 0.058 * q * (z > 0.03 ? 0.9 : 1), -0.009 + 0.049 * Math.cos(t * 1.35) - (z > 0 ? 0.03 * q * q * 0.2 : 0), 0.002 + z]); }), [r * 0.5, r, r * 1.05, r * 1.2, r * 1.7], m, { seg: 8, steps: 3 });
+    cord(k, [0.02, 0.3, 0.6, 0.9, 1.2, 1.45].map((t, i) => {
+      // (each lies on the lobes: from the middle of the heart out to whichever of the two reaches further that way)
+      const w = a + t * 0.55 + 0.12 * lumps(i, a, 1),
+        d = [Math.sin(t * 1.35) * Math.cos(w), Math.cos(t * 1.35), Math.sin(t * 1.35) * Math.sin(w)],
+        far = Math.max(...LOBES.map(([p, r, h]) => {
+          const [o, e] = [[0.002, -0.009, 0.004].map((v, q) => (v - p[q]) / [r, h, r][q]), d.map((v, q) => v / [r, h, r][q])],
+            A = e[0] ** 2 + e[1] ** 2 + e[2] ** 2,
+            M = o[0] * e[0] + o[1] * e[1] + o[2] * e[2];
+          return (-M + Math.sqrt(Math.max(0, M * M - A * (o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - 1)))) / A;
+        }));
+      return plus(HEART, [0.002 + d[0] * far, -0.009 + d[1] * far, 0.004 + d[2] * far]);
+    }), [r * 0.5, r, r * 1.05, r * 1.2, r * 1.5, r * 1.8], m, { seg: 8, steps: 3 });
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * TURN + 0.35,
       at = (r, y) => plus(HEART, [Math.cos(a) * r * 0.84, y, Math.sin(a) * r]);
-    cord(k, [at(0.106, -0.055), at(0.108, -0.012), at(0.098, 0.022), at(0.078, 0.036), at(0.056, 0.0305)], [0.019, 0.0145, 0.0108, 0.0072, 0.0012], BONE, { seg: 12, steps: 3, close: 'roll' });
+    cord(k, [at(0.106, -0.055), at(0.108, -0.012), at(0.098, 0.022), at(0.078, 0.036), at(0.056, 0.0305)], [0.019, 0.0145, 0.0108, 0.0072, 0.0012], BONE, { seg: 12, steps: 3, close: 'roll', tip: 1 });
   }
   // ---- at his left a bed of polyps, tubes that stand open, light deep in their throats
   [[-0.55, -0.14, 0.075, 0.021], [-0.605, -0.1, 0.1, 0.0235], [-0.515, -0.075, 0.055, 0.0165], [-0.572, -0.035, 0.088, 0.024], [-0.63, -0.03, 0.115, 0.019], [-0.525, 0.005, 0.06, 0.019], [-0.59, 0.045, 0.082, 0.0215], [-0.55, 0.085, 0.052, 0.0175], [-0.625, 0.1, 0.09, 0.018]].forEach(([x, z, h, r], i) => {
@@ -234,7 +251,7 @@ export function vongChamber(k) {
     // its lips, and a row of small teeth inside them
     const at = (a, r, h) => [Math.cos(a) * r, -0.337 + h * 0.9 - Math.sin(a) * r * 0.4, -0.296 + Math.sin(a) * r * 0.92 + h * 0.42];
     cord(k, loop(24, i => at((i / 24) * TURN, 0.046, 0.004)), loop(24, i => 0.0095 + 0.0022 * lumps(i * 0.9, 1, 2)), FLESH, { seg: 12, steps: 3, close: false });
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * TURN + 0.1; cord(k, [at(a, 0.0405, 0.004), at(a, 0.034, 0.0085), at(a, 0.0275, 0.007)], [0.0034, 0.0027, 0.0007], BONE, { seg: 8, steps: 3 }); }
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * TURN + 0.1; cord(k, [at(a, 0.0405, 0.004), at(a, 0.034, 0.0085), at(a, 0.0275, 0.007)], [0.0034, 0.0027, 0.0007], BONE, { seg: 8, steps: 3, tip: 1 }); }
     for (let i = 0; i < 6; i++) {
       const a = i * 1.05 + 0.3;
       cord(k, [0, 0.33, 0.66, 1].map(t => [Math.cos(a + t * 1.7) * lerp(0.062, 0.034, Math.min(1, t * 2)), lerp(-0.72, -0.45, t), -0.28 - 0.052 * Math.min(1, t * 1.7) + Math.sin(a + t * 1.7) * lerp(0.062, 0.034, Math.min(1, t * 2))]), [0.012, 0.0068, 0.0062, 0.008], CORD, { sinew: true, seg: 9 });

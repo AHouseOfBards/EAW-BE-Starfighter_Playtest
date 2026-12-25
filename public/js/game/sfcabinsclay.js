@@ -1,4 +1,4 @@
-// Clay for the cabins that were grown and not built (sfcabinsliving.js). A shape is not put together from parts here: every
+// Clay for the cabins that were grown and not built (sfcabinsgrown.js). A shape is not put together from parts here: every
 // rib, cord and ledge is added to one lump, runs into what it touches, and the whole is given one skin. The lump is a
 // function: how far a place is from its surface, below zero inside it. `skin` finds where that is zero, on a net of cells
 // that is fine where the pilot looks and coarse behind him and under him, where he cannot look, all of them seen under about the same angle.
@@ -9,8 +9,9 @@
 import { limb, smooth } from './sfcabinparts.js';
 import { LAMP, SHEET } from './sfcockpitlook.js';
 
-export const GROWN = 5, // (what a skin is of, next to sfcockpitlook.js PAINT and the others)
-  SINEW = 6;
+// What a skin is of, next to sfcockpitlook.js PAINT and the others.
+export const GROWN = 5;
+export const SINEW = 6;
 
 // ---------------------------------------------------------------- noise, the same for the same place each time
 
@@ -647,8 +648,9 @@ export function cord(k, path, rad, m, o = {}) {
     ends = k.ends.length,
     sinew = o.sinew;
   limb(k, path, rad, { of: sinew ? SINEW : GROWN, c: m.slice(0, 3), metal: sinew ? 0.3 : m[3], rough: m[5] }, { seg: 10, steps: 5, ...o });
-  // (a ring has no ends)
-  if (o.close === false) k.ends.length = ends;
+  // (a ring has no ends; `tip`: it runs out into a point of its own, `2`: at both ends)
+  if (o.close === false || o.tip === 2) k.ends.length = ends;
+  else if (o.tip) k.ends.length -= 1;
   for (let v = from; v < s.count; v++) {
     s.look[v * 4 + 3] = sinew ? m[6] : m[4];
     if (!sinew) (s.uv[v * 2] = 0.3), (s.uv[v * 2 + 1] = m[6]);
