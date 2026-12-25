@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { boltLights, lighting, programSources } from '../model.js';
 import { loadTextureCanvas } from '../dds.js';
+import { shadeMaterial } from './sflandshadow.js';
 import { cornerOf, footprint, onFloor, ROUND, SLAB, slabUnder, THICK } from './sflandslab.js';
 
 const DEEP = 8, // how far a floor's sides go down (units), from its top
@@ -478,7 +479,6 @@ function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null) {
 }
 
 // The dark on the ground about something, `dark` of 0 to 1 over a field: a picture that takes light off what is under it.
-const shadeMaterial = map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 // (`trod`, 0 to 1 over the same field, colours it too: how much of each colour it leaves where it is 1, in `tint`)
 function shadePicture(dark, w, h, trod = null, tint = null) {
   const data = new Uint8Array(w * h * 4);
@@ -528,7 +528,7 @@ function sheetOf(parts, name) {
   g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H)));
+  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   m.matrixAutoUpdate = false;
   m.renderOrder = 1;
   root.add(m);

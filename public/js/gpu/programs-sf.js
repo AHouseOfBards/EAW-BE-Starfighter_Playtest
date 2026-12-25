@@ -576,10 +576,13 @@ fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0
     let bank = smoothstep(0.42, 0.95, e.x + 0.3 * (cloud.r - 0.5)) * clamp(into * 1.4, 0.0, 1.0) * much * (0.65 + 0.5 * fine);
     col = mix(col, mix(below, above, 0.25 + 0.7 * smoothstep(0.55, 0.8, e.x)), bank); a = mix(a, 0.42, bank);
   } else if (kind < 1.5) {
-    let edge = 1.0 - smoothstep(0.42, 0.88, -d.z); let ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
-    a = smoothstep(1.08 - 0.84 * edge + 0.3 * moving, 1.42 - 0.72 * edge + 0.3 * moving, ice + 0.35 + 0.25 * cloud.r) * 0.72 + 0.06 * much * (1.0 - moving);
+    let way = vec2f(atan2(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))); let w = p + 0.05 * (noiseAt(p * 2.3).rg - 0.5);
+    let vein = 1.0 - abs(2.0 * noiseAt(w * 13.0).r - 1.0); let needle = 1.0 - abs(2.0 * noiseAt(w * 34.0).g - 1.0); let grain = noiseAt(p * 47.0 + 0.3).b;
+    let cover = textureSampleLevel(rimT, rimS, way / 2.6179939 + 0.5, 0.0).x + 0.2 * (1.0 - smoothstep(0.42, 0.88, -d.z)) + 0.55 * (noiseAt(p * 3.1).g - 0.5) + 0.3 * (needle - 0.6) + 0.2 * (vein - 0.6) - 0.5 - 0.3 * moving;
+    let thick = smoothstep(0.05, 0.75, cover); let ice = min(1.0, 0.35 * pow(max(vein, 0.0), 6.0) + 0.55 * pow(max(needle, 0.0), 4.0) * (0.4 + 0.9 * grain));
+    a = min(0.93, smoothstep(0.0, 0.06, cover) * (0.16 + 0.62 * thick * (0.7 + 0.5 * grain) + 0.42 * ice));
     a = max(a, 0.3 * smoothstep(0.58, 0.85, fine) * moving * much) * (1.0 - 0.8 * aim);
-    col = mix(mix(above, below, 0.4), mix(above, vec3f(1.0), 0.4), smoothstep(0.35, 0.62, ice));
+    col = mix(mix(above, below, 0.25), mix(above, vec3f(1.0), 0.6), min(1.0, 1.2 * ice + thick * (0.35 + 0.6 * grain)));
   } else {
     a = min(0.72, (0.07 + 0.95 * rim) * (0.15 + 1.5 * cloud.g)) * (1.0 - 0.65 * moving) + (0.3 * smoothstep(0.5, 0.8, blown) + 0.6 * smoothstep(0.55, 0.78, fine) * smoothstep(0.35, 0.65, noiseAt(p * 2.3 + D.run.z * 0.01).g)) * moving * much;
     let rush = smoothstep(0.28, 0.46, fast); let sheet = noiseAt(vec2f(at.x * 9.0 + bend * 0.5, at.y * 6.0 - D.run.z * 0.3)).g * 0.6 + noiseAt(vec2f(at.x * 17.0 + bend, at.y * 11.0 - D.run.z * 0.62)).b * 0.4;
@@ -681,6 +684,27 @@ fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
 }`
 });
 
+// game/sflandshadow.js: the dark on the ground under a thing, which fades into the haze as the ground does.
+const sfShade = simple({
+  name: 'sfShade',
+  match: m => m.isShaderMaterial && m.name === 'sfShade',
+  variant: m => (m.vertexColors ? 'C' : ''),
+  vertex: m => [['position', 3, 0], ['uv', 2, 1], ...(m.vertexColors ? [['color', 3, 2]] : [])],
+  textures: ['map'],
+  code: m => `
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f${m.vertexColors ? ', @location(2) color: vec3f' : ''} }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vCol: vec3f, @location(2) vAt: vec3f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut; o.vUv = i.uv; o.vCol = ${m.vertexColors ? 'i.color' : 'vec3f(1.0)'}; o.vAt = (D.model * vec4f(i.position, 1.0)).xyz;
+  o.pos = glDepth(P.proj * (D.modelView * vec4f(i.position, 1.0)));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let h = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vAt)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  return vec4f(textureSample(mapT, mapS, v.vUv).rgb * v.vCol * h * h, 1.0);
+}`
+});
+
 // game/sflanddress.js: the land game's marks on the ground, which there have no haze: ours go with the air before them.
 for (const name of ['decals', 'coloredDecals']) {
   const f = families.find(f => f.name === name);
@@ -694,4 +718,4 @@ for (const name of ['decals', 'coloredDecals']) {
         .replace('@vertex fn vs', 'fn im0Of(i: VIn) -> mat4x4f { return mat4x4f(i.im0, i.im1, i.im2, i.im3); }\n@vertex fn vs')
   });
 }
-families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfOvercast, sfFall, sfGlass, sfDrop, sfPit, sfPitGlass);
+families.push(sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfOvercast, sfFall, sfGlass, sfDrop, sfPit, sfPitGlass);

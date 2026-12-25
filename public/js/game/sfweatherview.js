@@ -22,7 +22,7 @@ import { landWind, weatherLevel, weatherNews, weatherTime } from './sfweather.js
 //           of itself it hides behind it, and the share of them that are wide soft veils, with their width and strength
 const LOOKS = {
   rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.34, shade: 0.9, wet: 1.5, round: 0.9, sky: [0.62, 0.5], fall: { down: 95, wind: 30, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.02, veil: [40, 0.1] } },
-  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, shade: 0.9, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.03, veil: [40, 0.16] } },
+  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.79, 0.83], own: 0.75, grey: 0.75, sun: 0.62, shade: 0.9, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.03, veil: [40, 0.16] } },
   sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, shade: 0.85, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 130, wide: 0.13, count: 7500, show: 0.95, pale: 0.1, smear: 0.016, flutter: 0.3, rough: 1, solid: 0.95, veils: 0.05, veil: [40, 0.5] } }
 };
 // The mist craft leave behind (spray): from what speed on, all of it at which, how far from the view, on how many craft at
@@ -87,7 +87,9 @@ export function streakWay(air, going, smear, inside) {
 export function weatherEnv(env, W) {
   const L = W && LOOKS[W.kind];
   if (!L || !env) return env;
-  const was = env.fog?.color || [0.75, 0.8, 0.85],
+  const sky = env.fog?.color || [0.75, 0.8, 0.85],
+    // (snow cloud takes the blue out of a fair sky)
+    was = sky.map(c => c + (Math.max(...sky) * 0.94 - c) * (L.grey || 0)),
     // (as bright as the hour is: a night's rain is dark)
     day = Math.min(1, Math.max(0.3, 0.35 + 0.75 * Math.max(...was))),
     air = L.air.map((c, i) => c * day * L.own + was[i] * (0.55 + 0.45 * Math.max(...L.air)) * (1 - L.own)),
@@ -216,11 +218,14 @@ const GLASS_FRAG = `
       float bank = smoothstep(0.42, 0.95, e.x + 0.3 * (cloud.r - 0.5)) * clamp(into * 1.4, 0.0, 1.0) * much * (0.65 + 0.5 * fine);
       col = mix(col, mix(below, above, 0.25 + 0.7 * smoothstep(0.55, 0.8, e.x)), bank); a = mix(a, 0.42, bank);
     } else if (kind < 1.5) {
-      // snow: frost that creeps in from the frame when slow, and loose snow that streams off when fast
-      float rim = 1.0 - smoothstep(0.42, 0.88, -d.z), ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
-      a = smoothstep(1.08 - 0.84 * rim + 0.3 * moving, 1.42 - 0.72 * rim + 0.3 * moving, ice + 0.35 + 0.25 * cloud.r) * 0.72 + 0.06 * much * (1.0 - moving);
+      // snow: ice that grows in needles from the frame when slow, and loose snow that streams off when fast
+      vec2 way = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))), w = p + 0.05 * (noiseAt(p * 2.3).rg - 0.5);
+      float vein = 1.0 - abs(2.0 * noiseAt(w * 13.0).r - 1.0), needle = 1.0 - abs(2.0 * noiseAt(w * 34.0).g - 1.0), grain = noiseAt(p * 47.0 + 0.3).b;
+      float cover = textureLod(rim, way / 2.6179939 + 0.5, 0.0).x + 0.2 * (1.0 - smoothstep(0.42, 0.88, -d.z)) + 0.55 * (noiseAt(p * 3.1).g - 0.5) + 0.3 * (needle - 0.6) + 0.2 * (vein - 0.6) - 0.5 - 0.3 * moving;
+      float thick = smoothstep(0.05, 0.75, cover), ice = min(1.0, 0.35 * pow(vein, 6.0) + 0.55 * pow(needle, 4.0) * (0.4 + 0.9 * grain));
+      a = min(0.93, smoothstep(0.0, 0.06, cover) * (0.16 + 0.62 * thick * (0.7 + 0.5 * grain) + 0.42 * ice));
       a = max(a, 0.3 * smoothstep(0.58, 0.85, fine) * moving * much) * (1.0 - 0.8 * aim);
-      col = mix(mix(above, below, 0.4), mix(above, vec3(1.0), 0.4), smoothstep(0.35, 0.62, ice));
+      col = mix(mix(above, below, 0.25), mix(above, vec3(1.0), 0.6), min(1.0, 1.2 * ice + thick * (0.35 + 0.6 * grain)));
     } else {
       // sand: dust that settles when slow, is blown off in thin trails when faster, and past cruise goes by in short, soft
       // sheets (long trails there look like hair on the glass)
