@@ -528,11 +528,12 @@ export function longsword(k) {
   const row = l => [...l.slice(1).reverse().map(p => P(p, -1)), ...l.map(p => P(p, 1))];
   framed(k, s, row(N), { w: 0.055, h: 0.06, bolts: 0.12, gasket: false, to });
   framed(k, s, row(U), { w: 0.07, h: 0.08, bolts: 0.12, gasket: false, to });
-  // (each post stands in a cast shoe on the sill, and the last ones carry the roof's edge in another)
+  // (each post stands in a cast shoe on the sill, and carries the roof's edge in another)
   for (const [i, e, y] of [[0, 1, 0], [1, 1, 0.45], [1, -1, 0.45], [2, 1, 1.1], [2, -1, 1.1]]) {
     const [x, h, z] = P(N[i], e);
     k.at(x, h + 0.012, z, 0, -e * y, 0, () => k.at(0, 0, 0.014, () => k.box(i === 2 ? 0.125 : 0.078, 0.095, 0.125, s.frame, 0.008)));
     if (i === 2) k.at(...P(U[2], e), 0, -e * y, 0, () => k.box(0.13, 0.11, 0.12, s.frame, 0.01));
+    else k.at(...P(U[i], e), 0, -e * y, 0, () => k.at(0, 0, 0, 0.3, 0, 0, () => k.box(0.085, 0.1, 0.108, s.frame, 0.008)));
   }
   wall(k, [[X(-1.6), -0.86, 0.9], [X(1.6), -0.86, 0.9], [X(1.46), CEIL + 0.02, 0.9], [X(-1.46), CEIL + 0.02, 0.9]], s.tub, to);
   wall(k, [[X(-1.5), -0.85, 0.92], [X(1.5), -0.85, 0.92], [X(1.5), -0.85, -1.2], [X(-1.5), -0.85, -1.2]], s.floor, to);
@@ -650,7 +651,9 @@ export function longsword(k) {
   });
   k.both(e => quilt(k, s, [[X(e * 0.68 - 0.27), 0.576, -0.46], [X(e * 0.68 + 0.27), 0.576, -0.46], [X(e * 0.68 + 0.27), 0.59, -0.15], [X(e * 0.68 - 0.27), 0.59, -0.15]], 4, 2, { ...sewn, out: 0.012 }));
   // two stringers under the roof, from the window's head back
-  for (const x of [-0.36, 0.36]) k.beam([[X(x), 0.545, -1.065], [X(x), 0.6, 0.88]], 0.05, 0.05, s.frame, { to: [X(x), -3, 0], r: 0.008 });
+  // (they stop inside the window's frame, each in a shoe)
+  for (const x of [-0.36, 0.36]) k.at(X(x), 0.546, -1.025, () => k.box(0.076, 0.072, 0.062, s.frame, 0.008));
+  for (const x of [-0.36, 0.36]) k.beam([[X(x), 0.545, -1.043], [X(x), 0.6, 0.88]], 0.05, 0.05, s.frame, { to: [X(x), -3, 0], r: 0.008 });
   // pipes and their colours along the wall, and a rail to hold on to when it turns
   k.both(e => {
     loom(k, s, [[X(e * 1.44), 0.02, -0.485], [X(e * 1.385), 0.02, -0.455], [X(e * 1.365), 0.02, -0.4], [X(e * 1.375), 0.03, 0.3], [X(e * 1.375), 0.03, 0.88]], [[0.013, red], [0.013, s.trim], [0.013, raw]], [0.57, 0.74, 0.9]);
