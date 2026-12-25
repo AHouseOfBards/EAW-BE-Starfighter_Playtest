@@ -406,6 +406,12 @@ for (const variant of ['capital', 'station']) {
   N.newOrders({ title: 'NEXT' });
   now = 20000;
   assert.equal(top(), undefined, 'and is dropped by a new phase');
+  N.progress({ title: 'LOSS 4', progress: 'good' });
+  now += 500;
+  N.show('banner', { title: 'STRIKE' });
+  assert.equal(top(), 'STRIKE', 'other orders cut one short');
+  now += 5000;
+  assert.equal(top(), 'LOSS 4', 'and it comes back after them');
 }
 
 // 5a'. The place that stands for a target is on its hull and open, also where the middle of its box is empty: a ring.
