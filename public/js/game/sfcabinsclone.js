@@ -1,7 +1,7 @@
 // The republic cabins (sfcockpitcabins.js has the table).
 
 import { along, armRest, board, bottle, cage, caution, flip, framed, HALF, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, onWall, pane, pod, quilt, shelf, skin, slab, smooth, strip } from './sfcabinparts.js';
-import { bare, paint } from './sfcockpitkit.js';
+import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the Republic's heavy fighter
 
@@ -610,6 +610,10 @@ export function royal(k) {
     // pale hide over the walls in long flutes, a bright stud in every seam's end
     quilt(k, s, flip(e, [[0.583, -0.305, -0.045], [0.569, -0.305, 0.475], [0.543, -0.12, 0.475], [0.558, -0.15, -0.045]]), 9, 1, { gap: 0, m: hide, stud: null, d: 0.02, fine: 9 });
     quilt(k, s, flip(e, [[0.488, -0.305, -0.62], [0.579, -0.305, -0.055], [0.554, -0.15, -0.055], [0.463, -0.178, -0.62]]), 10, 1, { gap: 0, m: hide, stud: null, d: 0.018, fine: 9 });
+    // (the inner side of each ledge, beside his legs: the same hide in panels, a piped seam between them)
+    const low = y => e * (0.2745 + 0.0378 * y),
+      seam = soft(0x8c7651, 0.55);
+    for (let i = 0; i < 11; i++) limb(k, [-0.336, -0.5, -0.66, -0.825].map(y => [low(y), y, -0.49 + i * 0.09]), Array(4).fill(0.0032), seam, { flat: 1, seg: 8, steps: 2 });
     armRest(k, s, e * 0.539, -0.176, 0.18, 0.4, { m: s.web });
     // the lamp a chart is read by, on its stalk
     if (e > 0) {
