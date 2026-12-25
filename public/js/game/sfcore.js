@@ -4,10 +4,9 @@
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { placeOnUnit } from './sim.js';
 
-// How many places on the hull are looked at, how many of the best are tested for a way in, and from how many sides.
-const PLACES = 500,
-  TRIED = 60,
-  SIDES = 32;
+// How many places on the hull are looked at, and from how many sides each is tested for a way in.
+const PLACES = 300,
+  SIDES = 20;
 // How far round a place its plating is counted, as a share of the hull's reach; and the share of the sides that has to
 // be open.
 const ROUND = 0.12,
@@ -23,9 +22,7 @@ const cores = new WeakMap();
 export function corePlace(mesh) {
   const T = mesh.T,
     count = T.length / 9;
-  const lo = [Infinity, Infinity, Infinity],
-    hi = [-Infinity, -Infinity, -Infinity],
-    sum = new Float64Array(count);
+  const sum = new Float64Array(count);
   let area = 0;
   const sizeOf = i => {
     const e = [0, 1, 2].map(k => T[i + 3 + k] - T[i + k]),
@@ -33,18 +30,10 @@ export function corePlace(mesh) {
     return [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
   };
   for (let t = 0; t < count; t++) {
-    for (let k = 0; k < 9; k++) {
-      const v = T[t * 9 + k];
-      if (v < lo[k % 3]) lo[k % 3] = v;
-      if (v > hi[k % 3]) hi[k % 3] = v;
-    }
     area += Math.hypot(...sizeOf(t * 9)) / 2;
     sum[t] = area;
   }
   if (!(area > 0)) return null;
-  const mid = lo.map((v, k) => (v + hi[k]) / 2),
-    reach = Math.max(...lo.map((v, k) => (hi[k] - v) / 2)),
-    round = reach * ROUND;
   // Places spread evenly over its plating.
   const list = [];
   let t = 0;
@@ -57,8 +46,14 @@ export function corePlace(mesh) {
     if (a + b > 1) (a = 1 - a), (b = 1 - b);
     const i = t * 9,
       p = [0, 1, 2].map(k => T[i + k] + (T[i + 3 + k] - T[i + k]) * a + (T[i + 6 + k] - T[i + k]) * b);
-    list.push({ p, i, far: Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) / reach });
+    list.push({ p, i, far: 0 });
   }
+  // (its middle is that of its plating, and its reach where nearly all of that ends: a stray piece far off moves neither)
+  const mid = [0, 1, 2].map(k => list.reduce((n, q) => n + q.p[k], 0) / PLACES);
+  for (const q of list) q.far = Math.hypot(q.p[0] - mid[0], q.p[1] - mid[1], q.p[2] - mid[2]);
+  const reach = list.map(q => q.far).sort((a, b) => a - b)[Math.floor(PLACES * 0.95)],
+    round = reach * ROUND;
+  for (const q of list) q.far /= reach;
   // (each stands for as much plating as the others: how much lies near one is how many of them do)
   const full = (Math.PI * round * round * PLACES) / area;
   for (const q of list) {
@@ -69,7 +64,9 @@ export function corePlace(mesh) {
   }
   list.sort((a, b) => a.score - b.score);
   let best = null;
-  for (const q of list.slice(0, TRIED)) {
+  for (const q of list) {
+    // (the test only takes from a place's standing: those after this one cannot be better)
+    if (best && q.score >= best.score) break;
     const n = sizeOf(q.i),
       len = Math.hypot(...n) || 1;
     // The sides it can be flown at from, over both faces of the plating (a model's may face either way).
@@ -115,5 +112,5 @@ export function coreOf(u, out = { x: 0, y: 0, z: 0 }) {
   // (the model's own space, whose y is the ship's aft and x its left)
   const k = u.scale || 1,
     at = c.p.map((v, j) => v * k + c.n[j] * LIFT);
-  return placeOnUnit(u, at[1], -at[0], at[2], out);
+  return placeOnUnit(u, -at[1], at[0], at[2], out);
 }

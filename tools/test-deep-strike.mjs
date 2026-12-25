@@ -336,7 +336,9 @@ for (const variant of ['capital', 'station']) {
   assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
   const last = r.sf.getHudState(r.p0).objectives.find(o => o.label === 'FLAGSHIP'),
     core = coreOf(t);
-  assert(last && Math.hypot(last.x - core.x, last.y - core.y, last.z - core.z) < 1, 'phase three: the target is marked, on its hull');
+  assert(last && Math.hypot(last.x - core.x, last.y - core.y, last.z - core.z) < 1, 'phase three: the target is marked');
+  const by = [-60, 0, 60].flatMap(x => [-60, 0, 60].flatMap(y => [-60, 0, 60].map(z => [x, y, z])));
+  assert(by.some(([x, y, z]) => r.w.meshStep(t, core.x, core.y, core.z, core.x + x, core.y + y, core.z + z) >= 0), 'on its hull');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the last phase alert fires');
