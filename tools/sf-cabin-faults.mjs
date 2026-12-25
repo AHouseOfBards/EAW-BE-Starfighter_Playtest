@@ -383,7 +383,7 @@ export function faultsOf(id) {
   }
   for (const [at, l] of laps) say('lap', `the beam ${at} ends on the face of another: ${l.join('; ')}`, at);
 
-  // nor does one sink into a wall at a slant, so that a thin wedge of it is left with a point on it
+  // nor does one sink into a wall at a slant, so that a thin wedge of it is left with a point on it (a sill the dash's top closes against is no such thing)
   const wedges = new Map();
   for (const { id: own, P, w, h, to, closed, off } of k.beams) {
     for (let i = 0; i < (closed ? P.length : P.length - 1); i++) {
@@ -418,7 +418,7 @@ export function faultsOf(id) {
         }
         if (was) for (const m of into) for (const n of was) if (n.now === m.now && n.by === m.by && Math.abs(n.d - m.d) > dx * 2 && Math.abs(n.d - m.d) < 0.08) {
           m.run = (n.run || 0) + Math.abs(n.d - m.d);
-          if (m.run > 0.03) wedges.set(k.parts[own].at, `${cm(m.run)} cm at ${spot(at(m.d))} in ${name(m.by)}`);
+          if (m.run > 0.03 && !/^deck/.test(k.parts[m.by].at)) wedges.set(k.parts[own].at, `${cm(m.run)} cm at ${spot(at(m.d))} in ${name(m.by)}`);
         }
         was = into;
       }
@@ -426,7 +426,7 @@ export function faultsOf(id) {
   }
   for (const [at, l] of wedges) say('wedge', `the beam ${at} sinks into a wall at a slant: ${l}`, at);
 
-  // nor is a piece of wall let in between two others as a thin wedge: it catches the light on its own, and looks like a spike
+  // nor is a piece of wall let in between two others as a thin wedge: it catches the light on its own, and looks like a spike (from 18 degrees up it is a plate's corner)
   const slivers = new Map();
   for (const { id: own, at, rim } of k.walls) {
     const q = rim.filter((p, i) => !rim.slice(0, i).some(o => Math.hypot(...o.map((v, j) => v - p[j])) < 0.03));
@@ -436,7 +436,7 @@ export function faultsOf(id) {
         [u, v] = [b, c].map(o => o.map((x, j) => x - a[j])),
         [m, n] = [u, v].map(o => Math.hypot(...o)),
         turn = Math.acos(u.reduce((r, x, j) => r + x * v[j], 0) / (m * n));
-      if (turn > 0.45 || Math.min(m, n) < 0.05) continue;
+      if (turn > 0.32 || Math.min(m, n) < 0.05) continue;
       // (what counts is how it lies before him: a wedge as he sees it, and nothing over its point)
       const open = [0.06, 0.12, 0.2, 0.3, 0.5].filter(t => {
         const p = a.map((x, j) => x + ((u[j] + v[j]) / 2) * t);
