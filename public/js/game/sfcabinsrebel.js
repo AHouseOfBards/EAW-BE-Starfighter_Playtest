@@ -507,6 +507,8 @@ export function ewing(k) {
     on = lerp(a, t, 0.4);
   k.at(X0, Y0, Z0, -0.06, -0.48, 0, () => {
     k.scopeScreen(0.098, true);
+    // (the plate its round tube shines through closes the frame's corners)
+    k.at(0, 0, -0.0065, HALF, 0, 0, () => k.at(0, 0, 0, 0, HALF / 4, 0, () => k.cyl(0.0605, 0.0605, 0.006, s.dark, 8)));
     k.at(0, 0, -0.026, HALF, 0, 0, () => k.at(0, 0, 0, 0, HALF / 4, 0, () => k.lathe([[0, -0.05], [0.032, -0.05], [0.036, -0.03], [0.058, -0.012], [0.0625, -0.006], [0.0625, 0.03], [0.0585, 0.034], [0.0535, 0.034], [0.0535, 0.026]], s.shell, { seg: 8, sharp: 1 })));
     // the hood: its three upper sides, drawn out toward the pilot
     for (const q of [-1, 0, 1]) k.at(0, 0, 0, 0, 0, q * (HALF / 2), () => k.at(0, 0.0567, 0.017, () => k.box(0.0455, 0.004, 0.05, s.dark, 0.0012)));
@@ -1194,11 +1196,11 @@ export function z95(k) {
   mask(k, s, [0.322, -0.305, -0.075], 0.44, 0.3);
   // under the hoop, the ball that shows which way is level when all else is out
   k.at(0, 0.292, -0.115, 1.1, 0, 0, () => {
-    k.at(0, 0, -0.012, HALF, 0, 0, () => k.cyl(0.034, 0.034, 0.03, s.dark, 28));
-    k.at(0, 0, 0.004, HALF, 0, 0, () => k.torus(0.0305, 0.0035, s.steel, { seg: 30 }));
+    k.at(0, 0, -0.012, HALF, 0, 0, () => k.cyl(0.034, 0.034, 0.03, s.dark, 52));
+    k.at(0, 0, 0.004, HALF, 0, 0, () => k.torus(0.0305, 0.0035, s.steel, { seg: 56, tube: 10 }));
     k.at(0, 0, 0.0085, () => k.box(0.03, 0.0022, 0.002, s.trim, 0.0004));
     k.mover('level', [0, 0, 0], () => {
-      const half = q => Array.from({ length: 13 }, (_, i) => [Math.cos((i / 12) * Math.PI) * 0.028 * q, Math.sin((i / 12) * Math.PI) * 0.028 * q]);
+      const half = q => Array.from({ length: 29 }, (_, i) => [Math.cos((i / 28) * Math.PI) * 0.028 * q, Math.sin((i / 28) * Math.PI) * 0.028 * q]);
       k.at(0, 0, 0.0052, () => k.prism(half(1), 0.002, paint(0x4f8fb5, 0.4), 0.0004));
       k.at(0, 0, 0.0052, () => k.prism(half(-1), 0.002, paint(0x6b4a2c, 0.4), 0.0004));
     });
