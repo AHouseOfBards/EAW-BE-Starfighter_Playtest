@@ -1,7 +1,7 @@
 // The heavy guns of a raid's target. The game lets them fire at ships only, and the raiders have none: so a Star
 // Destroyer's biggest guns stood silent through a raid. Here they fire at the raid as it comes in, a shot or a burst at a
 // time, well wide of a craft, and each bursts there in a flash and a dark puff: flak, bright, loud and close, and harmless
-// (a shot that does meet a craft does nothing to it, and a burst is only drawn).
+// (its shots go through whatever they meet, and a burst is only drawn).
 // The guns that may aim at craft are the danger, as before. Methods of StarfighterMode (mixed in by sfmode.js).
 
 import { isGun } from './sfheat.js';
@@ -24,7 +24,6 @@ const WAIT = 1.6,
   GUNS = 14;
 // (the ships are gone through this often, in seconds)
 const EVERY = 0.2;
-const HARMLESS = 1e-6;
 // How far from the burst's mark each of its shots goes off, at most, along each axis.
 const SPREAD = 45;
 // Each gun's burst: the shots left, the place they go to and when the next is.
@@ -121,7 +120,7 @@ export const barrageMethods = {
       range = Math.max(1, far - Math.abs(z - from.z)),
       speed = Math.max(200, h.proj.num('Max_Speed', 20) * 30);
     at = spotAt(x, y, z);
-    if (!w.launch(h.proj, u, at, null, from.x, from.y, from.z, h.damageType, null, { range, damage: HARMLESS, mult: HARMLESS, gun: h })) return;
+    if (!w.launch(h.proj, u, at, null, from.x, from.y, from.z, h.damageType, null, { range, harmless: true, gun: h })) return;
     const burst = { x: Math.round(x), y: Math.round(y), z: Math.round(z), t: Math.round((far / speed) * 100) / 100 };
     showFlak(w, burst);
     w.onEvent?.('sfFlak', burst);
