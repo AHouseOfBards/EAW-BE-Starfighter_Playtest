@@ -194,7 +194,7 @@ export function sekotan(k) {
   c.egg(plus(NEST, [0, -0.028, 0]), [0.075, 0.04, 0.085], MOSS, { k: 0.02 });
   c.egg(plus(NEST, [0.002, 0.016, 0]), [0.053, 0.036, 0.062], INNER, { k: 0.008, cut: true });
   clearings(c, INNER, 0.008);
-  skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3.3], [-50, 1.9], [50, 1.31], [108, 1.9], [150, 3.3], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.8], [4, 1.25], [40, 1.42], [60, 1.6], [87, 2.6], [89.95, 0.3]] }));
+  skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3.3], [-50, 2], [50, 1.33], [108, 2], [150, 3.3], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.8], [4, 1.27], [40, 1.45], [60, 1.6], [87, 2.6], [89.95, 0.3]] }));
 
   // ================ what is finer than the net: leaves, lips, strings
   k.both(e => {
@@ -323,7 +323,7 @@ export function sekotan(k) {
   });
 
   // ================ the canopy's skin, and the ship ahead of him
-  panes(k, H, foot, 145, BACK);
+  panes(k, H, foot, 180, BACK);
   k.outer(() => {
     const h = new Clay({ grain: (x, y, z, m) => 1.6 * grain(x / 2, y / 2, z / 2, m), most: 0.04 }),
       HULL = matter(0x4d5a4a, { flesh: 0.9, rough: 0.38 }),
@@ -335,7 +335,7 @@ export function sekotan(k) {
       h.rope([[0.7, -0.8, -0.7], [0.62, -0.78, -1.6], [0.42, -0.86, -2.5], [0.12, -1.1, -3.4]].map(p => [p[0] * e, p[1], p[2]]), [0.06, 0.05, 0.045, 0.03], RIB, { k: 0.03 });
       h.rope([[1.2, -1.15, -0.4], [1.1, -1.1, -1.5], [0.8, -1.12, -2.6]].map(p => [p[0] * e, p[1], p[2]]), [0.3, 0.24, 0.1], EDGE, { k: 0.08 });
     });
-    skin(k, h, around({ across: [-75, [75, 2]], up: [-50, [0, 2]], from: 1.12, to: 6.5, out: 0.028, wrap: false }));
+    skin(k, h, around({ across: [-75, [75, 2.3]], up: [-50, [0, 2.3]], from: 1.12, to: 6.5, out: 0.028, wrap: false }));
   });
   k.light = () => {
     lightGrown(k, glow);

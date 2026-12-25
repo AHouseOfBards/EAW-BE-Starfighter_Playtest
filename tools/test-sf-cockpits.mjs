@@ -38,6 +38,7 @@ const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js'
 const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
 const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
 const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
+const { inSight } = await import('../public/js/game/sfcabinsclay.js');
 const { panelAt } = await import('../public/js/game/sfpanels.js');
 const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
@@ -291,6 +292,8 @@ if (!MOD) {
       look1 = new THREE.Ray();
     for (const d of panes.length ? dirs.filter((_, i) => i % 4 === 0) : dirs) {
       look1.direction.copy(d);
+      // (a cabin that was grown leaves out what lies where his head never turns)
+      if (CABINS[id]?.look?.grown && !inSight(d.x, d.y, d.z)) continue;
       const hit = first(d);
       const say = `${id}, looking ${d.toArray().map(x => x.toFixed(2))}`;
       if (hit?.object.userData.exterior) {

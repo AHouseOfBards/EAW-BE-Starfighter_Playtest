@@ -221,6 +221,6 @@ export function panes(k, H, foot, wide = 106, back = null) {
       if (back) while (l < 88 && -Math.cos(a * D) * Math.cos(l * D) > back[0] * Math.hypot(Math.sin(a * D) * Math.cos(l * D), Math.sin(l * D)) + back[1] * Math.sin(l * D) + 0.05) l += 0.5;
       return l;
     },
-    at = (i, j) => { const a = -wide + (2 * wide * i) / cols, l = low(a), u = l + (88.5 - l) * (j / rows) ** 0.85; return H.on(a, u, 1.02); };
+    at = (i, j) => { const a = -wide + (2 * wide * i) / cols, l = low(a), u = l + (90 - l) * (j / rows) ** 0.85; return H.on(a, u, 1.02); };
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) k.pane(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
 }

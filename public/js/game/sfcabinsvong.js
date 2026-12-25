@@ -278,7 +278,7 @@ export function vongSkipper(k) {
   glow.push([-0.466, -0.19, -0.306, 0.0022]);
 
   // ================ the canopy's skin, and the ship ahead of him
-  panes(k, H, foot);
+  panes(k, H, foot, 180, BACK);
   k.outer(() => {
     const h = new Clay({ grain: (x, y, z, m) => 2.2 * grain(x / 2.2, y / 2.2, z / 2.2, m), most: 0.05 }),
       HULL = matter(0x7d5f96, { rough: 0.6 }),
