@@ -354,7 +354,7 @@ export const kWing = k =>
         const [u, v] = [at.b, at.T].map(p => p.map((x, i) => x - at.a[i])),
           n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]],
           f = -Math.sign(n[0]) / Math.hypot(...n);
-        for (const [t, h] of [[0.3, 0.84], [0.52, 0.9], [0.86, 0.94]]) {
+        for (const [t, h] of [[0.3, 0.78], [0.52, 0.85], [0.86, 0.88]]) {
           const [a, b] = [q(t, 0.02), q(t, h)];
           k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.005 });
         }
@@ -364,7 +364,7 @@ export const kWing = k =>
           [2, [[1, 'signs', [['SHUT', 'good', 'power'], ['WARM', 'on', 'panel']]]]]
         ] : [
           [1, [[1, 'text', 'RELEASE', 1]]],
-          [2.6, [[1, 'toggles', [['INNER', 1], ['MIDDLE', 1], ['OUTER', 0]]]]],
+          [2.6, [[1, 'toggles', [['INNER', 1], ['MIDDLE', 1], ['OUTER', 1]]]]],
           [2, [[1, 'signs', [['TRAIN', 'good', 'panel'], ['ALL', 'on', 'alt']]]]]
         ], { dots: 20, body: 0.024 })));
       });
@@ -451,9 +451,9 @@ export const pursuer = k =>
       // overhead: what is seldom touched in flight, on one board, and a rib of the roof each side of it
       const over = (z, d) => 0.43 + (z + 1.08) * 0.1084 - d;
       for (const z of [-0.76, -0.33]) k.beam([[-(0.27 + (z + 1.08) * 0.181), over(z, 0.012), z], [0.27 + (z + 1.08) * 0.181, over(z, 0.012), z]], 0.04, 0.026, s.frame, { to: [0, -1, z], r: 0.005 });
-      k.at(0, over(-0.545, 0.018), -0.545, HALF - 0.108, 0, 0, () => board(k, s, 0.42, 0.24, [
+      k.at(0, over(-0.545, 0.018), -0.545, HALF - 0.108, 0, 0, () => board(k, { ...s, big: 1.4 }, 0.42, 0.24, [
         [3, [[2, 'dials', 'AIR LOCK', [['HERE', 0.8], ['TUBE', 0.1]]], [3, 'signs', [['CLAMPS', 'on', 'alt'], ['SEALED', 'good', 'panel'], ['HOLD', 'cool', 'comms'], ['LIGHTS', 'on', 'panel']]]]],
-        [3, [[1, 'toggles', [['TUBE', 1], ['HAIL', 1], ['BEACON', 1], ['PURGE', 0]]]]]
+        [2.4, [[1, 'studs', [['TUBE', 'cool', 'comms'], ['HAIL', 'on', 'comms'], ['BEACON', 'on', 'panel'], ['PURGE', 'bad', 'panel']]]]]
       ], { body: 0.03, dots: 14 }));
       return [at.a, at.b, at.c];
     },

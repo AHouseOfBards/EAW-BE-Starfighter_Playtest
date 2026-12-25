@@ -431,7 +431,7 @@ void main() {
     vec2 b = (0.5 - abs(f - 0.5)) / vec2(1.15, 0.9); float cut = o < 0.45 ? abs(f.x - at) / 1.15 : o < 0.85 ? abs(f.y - at) / 0.9 : 1.0, side = o < 0.45 ? step(at, f.x) : o < 0.85 ? step(at, f.y) : 0.0;
     float gap = min(min(b.x, b.y), cut), run = gap == b.x || (gap == cut && o < 0.45) ? q.y : q.x, seam = (1.0 - smoothstep(0.002, 0.002 + wide * 1.3, gap)) * min(1.0, 0.012 / (wide + 0.004));
     float rivet = (1.0 - smoothstep(0.005, 0.005 + wide, length(vec2(gap - 0.03, (fract(run * 11.0) - 0.5) / 11.0)))) * (1.0 - smoothstep(0.003, 0.008, wide));
-    base *= (0.93 + 0.13 * fract(o * 91.7 + side * 0.41)) * (1.0 - 0.5 * seam) * (1.0 - 0.3 * rivet) * (0.75 + 0.5 * w2.b); }
+    base *= (0.93 + 0.13 * fract(o * 91.7 + side * 0.41)) * (1.0 - 0.5 * seam) * (1.0 - 0.3 * rivet) * (0.92 + 0.16 * w2.b); }
   if (vPart.x > 0.5) base *= 0.25;
   float dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
   base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);

@@ -137,7 +137,7 @@ function tiePipes(k, T, turn = 0) {
       k.box(0.15, 0.11, 0.07, T.tub, 0.007);
       k.at(0, 0, 0.0355, () =>
         k.panel(0.13, 0.09, p => {
-          p.face(T.face).corners(0.35, 0.15).text(e < 0 ? 'SOLAR FEED L' : 'SOLAR FEED R', 6.5, 8, 0.72, T.ink);
+          p.face(T.face).corners(0.35, 0.15).text(e < 0 ? 'SOLAR FEED L' : 'SOLAR FEED R', 6.5, 8, 0.72, T.ink, { lit: 0.5 });
           slots(p, 1, 4.2, 6, 4, e < 0 ? 55 : 66, T.slot);
           p.dial(10, 5.4, 1.5, { at: 0.66, ink: '#e0e2e4' });
           breakers(p, 1.6, 2.1, 6, 1.95, ['A', 'B', 'C', 'D', 'E', 'F'], T.ink);
@@ -222,7 +222,7 @@ function tieHatch(k, T) {
         p.face(T.face).corners(0.4, 0.17);
         slots(p, 1, 4.4, 8, 4, 818, T.slot);
         slots(p, 23, 4.4, 8, 4, 919, T.slot);
-        p.text('CABIN', 5, 1, 0.5, T.ink).text('HATCH SEAL', 16, 1, 0.5, T.ink).text('BEACON', 27, 1, 0.5, T.ink);
+        for (const [t, x] of [['CABIN', 5], ['HATCH SEAL', 16], ['BEACON', 27]]) p.text(t, x, 1, 0.62, T.ink, { lit: 0.5 });
         p.hazard(11, 7.1, 10, 0.6, T.card, '#141416');
       }, T.gun);
       for (const x of [-0.13, -0.11, -0.09, 0.09, 0.11, 0.13]) k.at(x, -0.018, 0.003, () => k.toggle(T.steel, x !== 0.11));
@@ -784,8 +784,8 @@ export function tieAdvanced(k) {
         k.at(0, 0, 0.004, 0, 0, HALF, () => k.lamp(0.5, 0.006, 0.004, red, 'power', { level: 1.1, body: T.dark }));
         // hinges at the outer edges, and the turn-lock across the seam
         for (const q of [1, -1]) for (const y of [-0.09, 0.09]) k.at(q * 0.302, y, 0.012, () => k.cyl(0.011, 0.011, 0.07, T.gun, 14));
-        k.at(0, -0.01, 0.0145, HALF, 0, 0, () => k.lathe([[0, 0.022], [0.03, 0.022], [0.036, 0.016], [0.04, -0.006]], T.gun, { seg: 28 }));
-        k.at(0, -0.01, 0.0405, 0, 0, 0.5, () => k.box(0.058, 0.011, 0.01, T.steel, 0.003));
+        k.at(0, -0.01, 0.0145, HALF, 0, 0, () => k.lathe([[0, 0.022], [0.03, 0.022], [0.036, 0.016], [0.04, -0.006]].reverse(), T.gun, { seg: 28 }));
+        k.at(0, -0.01, 0.0405, () => k.box(0.058, 0.011, 0.01, T.steel, 0.003));
       });
     });
     const run = o => [[0.925 + o, -0.38], [0.898 + o, -0.45], [0.818 + o, -0.66], [0.778 + o, -0.76]].map(([x, z]) => [e * x, 0.06, z]);
@@ -923,6 +923,8 @@ export function tiePhantom(k, own = null) {
         ends = own ? [[-0.25, 0.829, 0.02], [0.512, 0.793, 0]] : [[-0.77, 0.735, 0.035], [0.512, 0.793, 0]];
       k.beam([on(ends[0], 0), ...COILS.map(c => on(c)), on(ends[1], 0.03)], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
       for (const p of [...COILS.map(c => on(c, 0.03)), on([0.496, 0.796, 0], 0.036), ...(own ? [on([-0.23, 0.829, 0.02], 0.009)] : [])]) k.at(...p, 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
+      // (where each goes into the hull, a gland round it)
+      if (!own) k.at(...on([-0.755, 0.738, 0.035], 0.004), 0, -e * (HALF + 0.12), -a * e, () => k.box(0.05, 0.052, 0.022, T.frame, 0.006));
     }
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.19, 0.05, 0.52, T.shell, 0.01);

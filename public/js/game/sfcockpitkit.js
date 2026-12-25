@@ -15,7 +15,7 @@ export const SHEET_W = 2048,
 
 // A skin: which surface, its color (as light gives it back, 0 to 1), how much of a metal, how rough.
 // How tall the letters of a lit legend can be on a pane `w` centimetres wide.
-export const signFits = (text, w) => (w * 0.92 - 0.2) / (Math.max(text.length + (text.match(/[MW]/g)?.length ?? 0) * 0.35, 1) * 0.86);
+export const signFits = (text, w) => (w * 0.92 - 0.2) / Math.max([...text].reduce((n, c) => n + (/[I.,:!' -]/.test(c) ? 0.42 : /[MW]/.test(c) ? 1.27 : /[EFLSTPJZ0-9]/.test(c) ? 0.9 : 1.03), 0), 0.86);
 export const skin = (of, color, metal, rough) => ({ of, c: color, metal, rough });
 const rgb = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(v => (v / 255) ** 2.2);
 export const paint = (hex, rough = 0.52) => skin(PAINT, rgb(hex), 0, rough);
