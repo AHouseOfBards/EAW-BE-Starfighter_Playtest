@@ -49,7 +49,7 @@ import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { heroThreat } from './sfheroabilities.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
-import { slipRide } from './sfslip.js';
+import { slipLook, slipRide } from './sfslip.js';
 // How far into the hyperspace tunnel the view is (chaseview.js hyperFrac) for a craft in its jump `h`: the full tunnel
 // from the start of an arrival, blooming to white over its last frames before the drop out. (A jump out: full.)
 // (one through a slipspace portal has its own timing)
@@ -1761,6 +1761,7 @@ export class UI {
           ? ((this.sfHyperExitUntil - nowMs) / 720) * 0.64
           : 0;
       if (this.r.chase) this.r.chase.hyperFrac = curHyperFrac;
+      if (this.r.chase && lead?.hyper) this.r.chase.rideLook = slipLook(lead); // (known before the tunnel is first drawn)
       this.pendingHudState = {
         width: this.r.width,
         height: this.r.height,

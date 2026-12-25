@@ -677,6 +677,13 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       return;
     }
 
+    // (another side's pilot rides another tunnel: sfslip.js slipLook)
+    const look = this.rideLook || null;
+    if (this.hyperTunnel && this.hyperTunnel.userData.look !== look) {
+      this.hyperTunnel.traverse(o => (o.geometry?.dispose(), o.material?.dispose()));
+      this.hyperTunnel.parent?.remove(this.hyperTunnel);
+      this.hyperTunnel = null;
+    }
     if (!this.hyperTunnel) {
       const group = new THREE.Group();
       // Drawn after every glow, bolt and sprite in the battle (those sit at 5-7) so none of them shows through the walls,
@@ -848,8 +855,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       const rearCap = new THREE.Mesh(capGeo.clone().scale(1, 1, -1), capMat);
       rearCap.frustumCulled = false;
       group.add(cylMesh, capMesh, rearMesh, rearCap);
-      slipTunnel([mat, rearMat], capMat); // (a source whose ships jump another way: sfslipspace.js)
-      group.userData = { mat, capMat, rearMat };
+      slipTunnel([mat, rearMat], capMat, look); // (a source whose ships jump another way: sfslipspace.js)
+      group.userData = { mat, capMat, rearMat, look };
       this.hyperTunnel = group;
       scene.add(group);
     }
