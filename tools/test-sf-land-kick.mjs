@@ -1,7 +1,7 @@
 // What a low craft throws up off the ground or water in the Starfighter modes (sflandkick.js) rises behind it, most of
 // it from its engines: at every speed, height, bank and size, and however far the drawn craft is behind the battle's.
 import assert from 'node:assert/strict';
-import { LandKick } from '../public/js/game/sflandkick.js';
+import { LandKick, clearOf } from '../public/js/game/sflandkick.js';
 
 const land = { water: 0, heightAt: () => -20, surfaceAt: () => 0 };
 let n = 0,
@@ -32,6 +32,14 @@ for (const speed of [70, 200, 500])
             assert(Math.min(...lost) > speed * 0.15, 'and it falls behind the craft');
             n += back.length;
           }
+// The pilot's own craft is never hidden behind its spray: thin between the view and it, whole beside, below and past it.
+const own = { x: 50, y: 0, z: 0, r: 10 },
+  eye = { x: 0, y: 0, z: 0 };
+assert(clearOf(own, eye, { x: 40, y: 0, z: -3 }, 8) < 0.2, 'thin over the craft');
+assert.equal(clearOf(own, eye, { x: 40, y: 25, z: 0 }, 8), 1);
+assert.equal(clearOf(own, eye, { x: 40, y: 0, z: -22 }, 8), 1);
+assert.equal(clearOf(own, eye, { x: 90, y: 0, z: 0 }, 8), 1);
+assert.equal(clearOf(null, eye, { x: 40, y: 0, z: 0 }, 8), 1);
 // (over all of them: a slow, high craft throws up too few to tell by)
 assert(behindIt > n * 0.65, `most of it from behind the craft (${behindIt} of ${n})`);
 console.log(`sf land kick: ok (${n} puffs)`);
