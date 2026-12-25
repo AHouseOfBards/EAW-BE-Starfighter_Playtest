@@ -3920,7 +3920,7 @@ export class World {
     if (target.dead || unshown(target) || (target.invulnerable && !script) || target.limbo) return;
     // (in the Starfighter modes a map's rocks, debris and storms shoot at nothing: Awakening of the Rebellion gives them
     // hidden guns that weaken, strengthen or hurt whatever is near)
-    if (this.starfighterMode && proj && from?.player?.id < 0) return;
+    if ((this.starfighterMode || this.sfModeAside) && proj && from?.player?.id < 0) return;
     if (this.cheatFlags && this.cheatFlags.isGodlike(target, target.player)) return;
     const retreating = this.retreatState?.list.has(target);
     if (retreating) {
@@ -3930,7 +3930,7 @@ export class World {
     if (proj && from && from.mods && from.mods.diminish !== false && normalDamage(proj)) amount *= diminishedHit(target, this.time);
     amount *= target.mods.damageTaken * this.defenseOf(target);
     // (nor does any shot strengthen or weaken a craft there)
-    if (proj && !(this.starfighterMode && target.isFighter)) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
+    if (proj && !this.sfFighter(target)) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
       if ((u.cmods ||= new CombatMods()).set(pm.type, pm.key, pm, pm.value)) u.applyBonuses();
       if (fresh && pm.spaceFx && this.viewerSees(u)) this.fx.attachFx?.(u, pm.spaceFx, pm.dur);
     });
