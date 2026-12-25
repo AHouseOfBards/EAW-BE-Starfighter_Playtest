@@ -2109,7 +2109,8 @@ export class Renderer {
 
   // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
   hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    // (true: drawn in place of the mod's own effect)
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
@@ -2124,7 +2125,7 @@ export class Renderer {
   }
 
   shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {

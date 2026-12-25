@@ -260,8 +260,10 @@ export class SfFx {
     this.smoke = new FxBatch(5000, map, 4.6);
     this.fire = new FxBatch(6000, map, 5.1);
     this.bolts = new ShipBolts(4000);
+    // (what a mod's torpedoes and missiles leave behind, sfshotstyles.js: apart, or a volley of them would crowd out the shots)
+    this.trails = new ShipBolts(5000);
     this.bolts.fx = this; // (how a mod's shots reach the bursts below: sfshotstyles.js)
-    scene.add(this.smoke.mesh, this.fire.mesh, this.bolts.mesh);
+    scene.add(this.smoke.mesh, this.fire.mesh, this.trails.mesh, this.bolts.mesh);
     this.shade = null; // (what dims the sky behind the shots over a land map: sfbolts.js)
     this.scene = scene;
     this.blasts = [];
@@ -279,6 +281,7 @@ export class SfFx {
     this.smoke.begin();
     this.fire.begin();
     this.bolts.begin();
+    this.trails.begin();
     this.shade?.begin();
   }
   // A blast `size` across at (x, y, z): a flash, a ball of fire that swells fast, slows and cools to smoke, sparks, and
@@ -345,10 +348,13 @@ export class SfFx {
   }
   drawBurst(b, px, eye) {
     const { seed, age, look, n } = b,
-      { size, secs, cool } = look.burst,
+      { secs, cool } = look.burst,
       c = look.color,
       t = age / secs,
-      far = Math.max(size, Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z)),
+      off = Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z),
+      // (never so wide, seen from near it, that it blinds the pilot)
+      size = Math.min(look.burst.size, off * 0.3),
+      far = Math.max(size, off),
       near = (size * 0.35) / far,
       x = b.x + (eye.x - b.x) * near,
       y = b.y + (eye.y - b.y) * near,
@@ -358,12 +364,7 @@ export class SfFx {
       { fire, smoke } = this;
     // the light it throws on the hull about it, and the flash
     const lit = (1 - t) ** 3;
-    if (lit > 0.01) fire.add(x, y, z, size * 1.9, c[0] * 0.8, c[1] * 0.8, c[2] * 0.8, 0.4 * lit, CELL.ball + (seed & 3), spin, 1, -1);
-    if (age < 0.18) {
-      const k = 1 - age / 0.18;
-      fire.add(x, y, z, size * (0.8 + 0.7 * (1 - k)), c[0] * 1.6, c[1] * 1.6, c[2] * 1.6, k, CELL.ball + ((seed + 1) & 3), spin + 1, 1, -1);
-      fire.add(x, y, z, size * 0.62, 2.4, 2.2, 2.5, Math.min(1, k * 1.6), CELL.ball + ((seed + 2) & 3), spin + 2, 1, -1);
-    }
+    if (lit > 0.01) fire.add(x, y, z, size * 1.7, c[0], c[1], c[2], 0.13 * lit, CELL.ball + (seed & 3), spin, 1, -1);
     // its front, running out over the hull
     if (px > 5 && t < 0.6) {
       const r = size * (0.3 + 1.15 * out),
@@ -400,7 +401,16 @@ export class SfFx {
         const thick = 0.55 * step(0.15, 0.45, q) * (1 - step(0.5, 1, q));
         if (thick > 0.01) smoke.add(x + dx * go * 1.1, y + dy * go * 1.1, z + dz * go * 1.1, s * 1.3, 0.2 + 0.12 * c[0], 0.19 + 0.08 * c[1], 0.2 + 0.12 * c[2], thick, CELL.smoke + (i & 3), spin + i, 1, 0.9);
       }
-      if (burn > 0.01) fire.add(x + dx * go, y + dy * go, z + dz * go, s, mix(c[0], cool[0], k), mix(c[1], cool[1], k), mix(c[2], cool[2], k), burn, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, -1);
+      // (each hides what is behind it, so that the folds of the fire show: added up, eleven of them are a white blot)
+      if (burn > 0.01) fire.add(x + dx * go, y + dy * go, z + dz * go, s, mix(c[0], cool[0], k), mix(c[1], cool[1], k), mix(c[2], cool[2], k), burn * 0.85, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, 0.9);
+    }
+    // its hot heart, over them: small, and gone at once
+    if (age < 0.22) {
+      const k = 1 - age / 0.22,
+        w = v => 0.4 + 0.6 * v;
+      fire.add(x, y, z, size * (0.5 + 0.35 * (1 - k)), c[0], c[1], c[2], 0.55 * k, CELL.ball + ((seed + 1) & 3), spin + 1, 1, -1);
+      fire.add(x, y, z, size * (0.16 + 0.14 * k), w(c[0]), w(c[1]), w(c[2]), k, CELL.ball + ((seed + 2) & 3), spin + 2, 1, -1);
+      fire.add(x, y, z, size * 0.13 * (0.5 + 0.5 * k), 1, 1, 1, k * k, CELL.ball + ((seed + 3) & 3), spin + 3, 1, -1);
     }
     if (px < 8) return;
     for (let i = 0; i < 16; i++) {
@@ -552,6 +562,7 @@ export class SfFx {
     this.smoke.end();
     this.fire.end();
     this.bolts.end();
+    this.trails.end();
     this.shade?.end();
   }
 }

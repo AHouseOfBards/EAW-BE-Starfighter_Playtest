@@ -85,10 +85,10 @@ const sfBolt = simple({
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let k = clamp(v.vP.y / max(v.vP.z, 1e-3), 0.0, 1.0); let past = select(max(0.0, v.vP.y - v.vP.z), v.vP.y, v.vP.y < 0.0);
   let ion = step(1.0, v.vTint.a); let beat = 0.5 + 0.5 * sin(v.vP.y * 2.3 + v.vTint.a * 6.2832);
-  let r = mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k));
+  let trail = step(v.vTint.a, -0.001); let r = mix(mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k)), 1.0, trail);
   let d = length(vec2f(v.vP.x, past)) / r; let q = max(0.0, 1.0 - d * d);
-  let core = exp(-d * d * 30.0) * mix(1.0, 0.2 + 0.5 * beat, ion * smoothstep(0.0, 0.2, k)); let body = exp(-d * d * 9.0) * step(d, 1.0);
-  let fade = 1.0 - 0.92 * smoothstep(0.4, 1.0, k);
+  let core = (1.0 - trail) * exp(-d * d * 30.0) * mix(1.0, 0.2 + 0.5 * beat, ion * smoothstep(0.0, 0.2, k)); let body = exp(-d * d * 9.0) * step(d, 1.0);
+  let fade = mix(1.0 - 0.92 * smoothstep(0.4, 1.0, k), mix(1.0, -v.vTint.a, k) * min(1.0, 3.0 * min(k, 1.0 - k)), trail);
   let c = v.vTint.rgb * (body * 1.15 + q * q * 0.2) + mix(vec3f(1.0, 0.98, 0.94), vec3f(0.5, 0.75, 1.0) * 0.8, ion) * core;
   return vec4f(c * fade * v.vDim * step(d, 1.0), 1.0);
 }`

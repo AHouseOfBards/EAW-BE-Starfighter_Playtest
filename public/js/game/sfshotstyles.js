@@ -26,6 +26,12 @@ const BURSTS = 900,
   LEAST_WIDE = 0.0026,
   LEAST_LONG = 0.013;
 const SPARKS = 5;
+// No flash is wider than this share of its distance: one on the pilot's own craft, or on a hull they skim, would blind them.
+export const FLASH_NEAR = 0.22;
+// The same for a shot that comes by: its glow, its white core and its streak.
+const SHOT_NEAR_GLOW = 0.13,
+  SHOT_NEAR_CORE = 0.045,
+  SHOT_NEAR_WIDE = 0.05;
 // the least time (s) between two sounds of the same kind of hit
 const SOUND_GAP = 0.15;
 // a hit's shot is looked for within this of it, and its hull this far either way along the shot's path
@@ -33,8 +39,6 @@ const SHOT_NEAR = 120,
   HULL_LOOK = 70;
 // further from the camera than this a trail is drawn from every other of its points
 const TRAIL_FAR = 5000;
-// each piece of a trail reaches this much past its ends, over the next piece's faded tip
-const LAP = 0.16;
 
 export class ShotStyles {
   constructor() {
@@ -44,6 +48,7 @@ export class ShotStyles {
     this.bursts = [];
     this.world = null;
     this.hits = null;
+    this.glow = [0, 0, 0];
   }
 
   // Starts a frame: `cam` is the camera's place, `cockpit` the id of the craft it sits in (none: -1), `threads` the
@@ -116,13 +121,24 @@ export class ShotStyles {
       return;
     }
     const l = Math.min(s.len, gone);
-    if (this.shade) this.shade.add(x, y, z, dx, dy, dz, Math.max(s.width * 1.2, (s.glow || 0) * 0.45), Math.max(l, 0.1), s.glowColor || c);
-    if (l > 1) bolts.add(x - dx * l, y - dy * l, z - dz * l, x, y, z, s.width, c[0], c[1], c[2]);
-    if (s.glow) {
+    const head = this.cam ? Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z) : Infinity,
+      wide = Math.min(s.width, SHOT_NEAR_WIDE * this.nearest(x, y, z, dx, dy, dz, l)),
+      glow = Math.min(s.glow || 0, SHOT_NEAR_GLOW * head);
+    if (this.shade) this.shade.add(x, y, z, dx, dy, dz, Math.max(wide * 1.2, glow * 0.45), Math.max(l, 0.1), s.glowColor || c);
+    if (l > 1) bolts.add(x - dx * l, y - dy * l, z - dz * l, x, y, z, wide, c[0], c[1], c[2]);
+    if (glow) {
       const g = s.glowColor || c;
-      sp.add(x, y, z, s.glow, g[0], g[1], g[2], 1);
-      if (s.core) sp.add(x, y, z, s.core, 1, 0.96, 1, 1.2);
+      sp.add(x, y, z, glow, g[0], g[1], g[2], 1);
+      if (s.core) sp.add(x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head), 1, 0.96, 1, 1.2);
     }
+  }
+
+  // How near the camera a streak `l` long that ends at (x, y, z) comes.
+  nearest(x, y, z, dx, dy, dz, l) {
+    const c = this.cam;
+    if (!c) return Infinity;
+    const back = Math.max(0, Math.min(l, (x - c.x) * dx + (y - c.y) * dy + (z - c.z) * dz));
+    return Math.hypot(x - dx * back - c.x, y - dy * back - c.y, z - dz * back - c.z);
   }
 
   // One round, `back` units past the gun at most. Far off it keeps a least size in view, or its light would be lost.
@@ -176,29 +192,37 @@ export class ShotStyles {
     if (shot.from?.isFighter) f.u = shot.from;
   }
 
-  // A hit whose effect is `file`: its flash, if the source gives that effect one. The mod's own effect plays as well.
+  // A hit whose effect is `file`: its flash, if the source gives that effect one. True where that stands in
+  // for the mod's own effect, which otherwise plays as well.
   hit(file, x, y, z) {
-    if (!this.hits || !file) return;
-    const look = this.hits.find(([re]) => re.test(file))?.[1];
+    if (!this.hits || !file || x === undefined) return;
+    let look = this.hits.find(([re]) => re.test(file))?.[1];
     if (!look) return;
+    const shot = this.shotAt(x, y, z || 0);
+    if (look.torpedo && /TORP/i.test(shot?.def?.name || '')) look = look.torpedo;
     if (look.sound && !(this.clock - look.heard >= 0 && this.clock - look.heard < SOUND_GAP)) {
       look.heard = this.clock;
       this.world?.audio?.play?.(look.sound, x, y, undefined, z);
     }
-    if (look.burst && this.threads?.fx) this.threads.fx.burst(x, y, z || 0, look, this.hullAt(x, y, z || 0));
+    if (look.burst && this.threads?.fx) this.threads.fx.burst(x, y, z || 0, look, this.hullAt(shot, x, y, z || 0));
     else this.flash(x, y, z, look);
+    return !!look.own;
   }
 
-  // The ship whose hull a shot struck at (x, y, z): the unit, the place on its solid mesh and the way the hull faces
-  // there, against the shot, both in the model's own space. The shot is the one whose trail ends nearest: a hit does
-  // not say. Null where there is none, or no hull on its way there.
-  hullAt(x, y, z) {
+  // The shot that struck at (x, y, z), which a hit does not say: the one whose trail ends nearest. Null where none does.
+  shotAt(x, y, z) {
     let shot = null,
       least = SHOT_NEAR;
     for (const t of this.trails) {
       const far = Math.hypot(t.x - x, t.y - y, t.z - z);
       if (far < least && t.p.speed > 0) [least, shot] = [far, t.p];
     }
+    return shot;
+  }
+
+  // The ship whose hull `shot` struck at (x, y, z): the unit, the place on its solid mesh and the way the hull faces
+  // there, against the shot, both in the model's own space. Null where there is no hull on its way there.
+  hullAt(shot, x, y, z) {
     if (!shot) return null;
     const vx = (shot.vx / shot.speed) * HULL_LOOK,
       vy = (shot.vy / shot.speed) * HULL_LOOK,
@@ -241,7 +265,7 @@ export class ShotStyles {
     for (const t of trails) {
       if (t.stamp !== stamp && !t.ended) t.ended = clock;
       if (t.s.trail) {
-        this.trail(t, sp, bolts);
+        this.trail(t);
         if (t.ended && clock - t.ended > t.s.trail.secs) continue;
       } else {
         const p = t.p,
@@ -264,6 +288,7 @@ export class ShotStyles {
       const L = f.look,
         k = (clock - f.from) / L.secs;
       if (k >= 1) continue;
+      const wide = this.cam ? Math.min(L.size, FLASH_NEAR * Math.hypot(f.x - this.cam.x, f.y - this.cam.y, f.z - this.cam.z)) : L.size;
       const fade = (1 - k) * (1 - k),
         c = L.color;
       if (f.u) {
@@ -277,7 +302,7 @@ export class ShotStyles {
         f.gz = Math.sin(f.u.pitch || 0) * go;
       }
       if (f.d) this.threads?.add(f.x + f.d[0] * L.size * 1.6, f.y + f.d[1] * L.size * 1.6, f.z + f.d[2] * L.size * 1.6, f.d[0], f.d[1], f.d[2], L.size * 0.4 * fade, L.size * 1.7, c);
-      sp.add(f.x, f.y, f.z, L.size * (0.55 + 0.45 * Math.sqrt(k)), c[0], c[1], c[2], fade * 1.2);
+      sp.add(f.x, f.y, f.z, wide * (0.55 + 0.45 * Math.sqrt(k)), c[0], c[1], c[2], fade * 1.2);
       if (L.sparks && this.threads)
         for (let i = 0; i < SPARKS; i++) {
           const a = f.seed + i * 2.4,
@@ -288,13 +313,17 @@ export class ShotStyles {
             r = L.sparks * (0.25 + 0.75 * Math.sqrt(k)) * (0.6 + 0.4 * Math.sin(a * 7));
           this.threads.add(f.x + dx * r, f.y + dy * r, f.z + h * r, dx, dy, h, L.sparks * 0.022 * (1 - k), L.sparks * 0.45 * (1 - k), c);
         }
-      if (L.core !== 0) sp.add(f.x, f.y, f.z, L.size * (L.core || 0.35) * (1 - k * 0.5), 1, 0.97, 0.95, fade * 1.4);
+      if (L.core !== 0) sp.add(f.x, f.y, f.z, wide * (L.core || 0.35) * (1 - k * 0.5), 1, 0.97, 0.95, fade * 1.4);
       flashes[n++] = f;
     }
     flashes.length = n;
   }
 
-  trail(t, sp, bolts) {
+  // What a shot leaves behind: a soft streak of its own color, bright at the shot, spreading and soon faint. (The game's
+  // own bolts are white-hot down the middle however faint they are: a trail of those reads as a laser.)
+  trail(t) {
+    const out = this.threads?.fx?.trails;
+    if (!out) return;
     const T = t.s.trail,
       c = T.color,
       P = t.xyzt,
@@ -304,7 +333,8 @@ export class ShotStyles {
       step = dx * dx + dy * dy + dz * dz > TRAIL_FAR * TRAIL_FAR ? 2 : 1;
     let ax = t.x,
       ay = t.y,
-      az = t.z;
+      az = t.z,
+      lit = 1;
     for (let i = 0; i < t.n; i += step) {
       const k = ((t.at - 1 - i + TRAIL_POINTS * 2) % TRAIL_POINTS) * 4,
         old = (this.clock - P[k + 3]) / T.secs;
@@ -314,16 +344,24 @@ export class ShotStyles {
         z = P[k + 2];
       if (T.wave) {
         const w = T.wave * old,
-          a = P[k + 3] * 23 + t.seed;
+          a = P[k + 3] * 5 + t.seed;
         x += Math.sin(a) * w;
         y += Math.sin(a * 1.7) * w;
         z += Math.cos(a * 1.3) * w;
       }
-      const lx = (ax - x) * LAP,
-        ly = (ay - y) * LAP,
-        lz = (az - z) * LAP,
-        fade = 1 - old;
-      bolts.add(x - lx, y - ly, z - lz, ax + lx, ay + ly, az + lz, T.width * (0.35 + 0.65 * fade), c[0] * fade, c[1] * fade, c[2] * fade);
+      const lx = ax - x,
+        ly = ay - y,
+        lz = az - z,
+        long = Math.hypot(lx, ly, lz),
+        left = (1 - old) ** 2.5;
+      if (long > 0.01) {
+        const glow = this.glow;
+        glow[0] = c[0] * lit;
+        glow[1] = c[1] * lit;
+        glow[2] = c[2] * lit;
+        out.trail(ax, ay, az, lx / long, ly / long, lz / long, T.width * (1.3 + 1.7 * old), long, glow, left / lit);
+      }
+      lit = Math.max(left, 1e-4);
       ax = x;
       ay = y;
       az = z;
