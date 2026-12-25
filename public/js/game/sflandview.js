@@ -280,7 +280,10 @@ function solidLeaves(material) {
 const TURF = [0.2, 0.28, 0.11, 1];
 
 // The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
-// corner: a building's shape, with a fraction of its triangles, for far off.
+// corner: a building's shape, with a fraction of its triangles, for far off. A round or spired one keeps little of its
+// shape in so few steps (its dome is dented, its spire stands on its tip): it has smaller ones.
+const FINE = [12, 12, 30],
+  SHAPE = 0.22;
 function simpler(g, n = [4, 4, 9]) {
   const p = g.attributes.position,
     b = g.boundingBox,
@@ -301,6 +304,7 @@ function simpler(g, n = [4, 4, 9]) {
     seen.add(key);
     out.push(...t);
   }
+  if (n !== FINE && out.length < SHAPE * (g.index?.count ?? p.count)) return simpler(g, FINE);
   return new THREE.BufferAttribute(new Uint16Array(out), 1);
 }
 
