@@ -528,6 +528,12 @@ export function longsword(k) {
   const row = l => [...l.slice(1).reverse().map(p => P(p, -1)), ...l.map(p => P(p, 1))];
   framed(k, s, row(N), { w: 0.055, h: 0.06, bolts: 0.12, gasket: false, to });
   framed(k, s, row(U), { w: 0.07, h: 0.08, bolts: 0.12, gasket: false, to });
+  // (each post stands in a cast shoe on the sill, and the last ones carry the roof's edge in another)
+  for (const [i, e, y] of [[0, 1, 0], [1, 1, 0.45], [1, -1, 0.45], [2, 1, 1.1], [2, -1, 1.1]]) {
+    const [x, h, z] = P(N[i], e);
+    k.at(x, h + 0.012, z, 0, -e * y, 0, () => k.at(0, 0, 0.014, () => k.box(i === 2 ? 0.125 : 0.078, 0.095, 0.125, s.frame, 0.008)));
+    if (i === 2) k.at(...P(U[2], e), 0, -e * y, 0, () => k.box(0.13, 0.11, 0.12, s.frame, 0.01));
+  }
   wall(k, [[X(-1.6), -0.86, 0.9], [X(1.6), -0.86, 0.9], [X(1.46), CEIL + 0.02, 0.9], [X(-1.46), CEIL + 0.02, 0.9]], s.tub, to);
   wall(k, [[X(-1.5), -0.85, 0.92], [X(1.5), -0.85, 0.92], [X(1.5), -0.85, -1.2], [X(-1.5), -0.85, -1.2]], s.floor, to);
   // ---- the coaming, right across, and the dash under it
