@@ -598,10 +598,14 @@ async function colourOf(l) {
   return sum.map((v, c) => clamp(v * (l.diffuse?.[c] ?? 1), 0.02, 0.95));
 }
 
-// Cables on the ground from the guns to what stands by them.
-function cablesOf(land, seed) {
+// Cables on the ground from the guns to what stands by them, over a gun's floor and what is banked up against that (`banked`:
+// how high those are over the ground at a place, a function for each floor).
+function cablesOf(land, seed, banked) {
   const rnd = randoms(seed),
-    parts = [];
+    parts = [],
+    upAt = (x, y) => banked.reduce((n, f) => Math.max(n, f(x, y)), 0),
+    // (at the edge of a floor it is as high as the floor a little before it, so it goes round that and not through it)
+    top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0);
   for (const o of land.stores || []) {
     if (!o.from) continue;
     for (let k = 0; k < 2; k++) {
@@ -611,14 +615,15 @@ function cablesOf(land, seed) {
         sy = (o.x - x) / l,
         bow = (rnd() - 0.5) * 34,
         turn = 1 + rnd() * 2,
-        at = Array.from({ length: 14 }, (_, i) => {
-          const t = i / 13,
+        n = Math.max(14, Math.ceil(l / 2.5)),
+        at = Array.from({ length: n }, (_, i) => {
+          const t = i / (n - 1),
             off = Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5 + (k - 0.5) * 3,
             X = x + (o.x - x) * t + sx * off,
             Y = y + (o.y - y) * t + sy * off;
-          return new THREE.Vector3(X, Y, land.heightAt(X, Y) + 0.5);
+          return new THREE.Vector3(X, Y, top(X, Y) + 0.5);
         });
-      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), 40, 0.75, 6));
+      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
     }
   }
   if (!parts.length) return null;
@@ -708,7 +713,7 @@ function reachAt(X, Y, bare, plates) {
 // a low bank of it, high here and gone there, drawn as the ground itself is (`ground`: its material, and each texture's
 // slot: sflandview.js groundMesh), so that no line shows where one ends. `dim`: how light what lies about it is, a dot a unit
 // with `room` to spare round the floor. `bareAt`: how much of it lies open at a place. What it adds goes on to `to`.
-// Returns how much of the ground at a place in the floor's axes it covers.
+// Returns how high it is over the ground at a place in the floor's axes.
 function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false) {
   const { axisX, axisY, nx, ny, cellAt } = land.grid,
     t = land.source.terrain,
@@ -811,10 +816,9 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
       b = (v - S.oy + BANK) / FINE,
       i = Math.floor(a),
       j = Math.floor(b);
-    if (i < 0 || j < 0 || i >= w || j >= h) return 0;
-    const q = j * row + i,
-      up = (rise[q] * (1 - a + i) + rise[q + 1] * (a - i)) * (1 - b + j) + (rise[q + row] * (1 - a + i) + rise[q + row + 1] * (a - i)) * (b - j);
-    return clamp(up / 0.2 + 0.5, 0, 1);
+    if (i < 0 || j < 0 || i >= w || j >= h) return -1;
+    const q = j * row + i;
+    return (rise[q] * (1 - a + i) + rise[q + 1] * (a - i)) * (1 - b + j) + (rise[q + row] * (1 - a + i) + rise[q + row + 1] * (a - i)) * (b - j);
   };
 }
 // Which step of `axis` (its first `n` numbers, rising) `v` is in.
@@ -856,6 +860,7 @@ export async function layFloors(land, ground = null) {
   const root = new THREE.Group(),
     sheets = [],
     rims = [],
+    banked = [],
     banks = { pos: [], nor: [], lay: [], cor: [], shd: [], idx: [] };
   const t = land.source.terrain,
     B = land.beyond,
@@ -933,9 +938,14 @@ export async function layFloors(land, ground = null) {
         tracks = o.look || made ? null : marksOf(f, w, h, 1, S.ox - WALK, S.oy - WALK, randoms(seed), true);
       const trod = made ? null : troddenBy(F, w, h, 26, tracks, n);
       const over = bank && bankOf(land, S, m[12], m[13], c, s, D.map(v => 1 - v), WALK, ground.slot, bareAt, banks, !!o.look);
+      banked.push((x, y) => {
+        const u = (x - m[12]) * c + (y - m[13]) * s,
+          v = (y - m[13]) * c - (x - m[12]) * s;
+        return Math.max(over ? over(u, v) : 0, onFloor(S, u, v) ? z + THICK - land.heightAt(x, y) : 0);
+      });
       // (what lies on the ground has its own share of that: drawn over it as well, a dark line would run round its outer end)
       // (nor has anyone trodden it since it blew there)
-      const lies = over && D.map((_, i) => over(S.ox - WALK + (i % w) + 0.5, S.oy - WALK + ((i / w) | 0) + 0.5)),
+      const lies = over && D.map((_, i) => clamp(over(S.ox - WALK + (i % w) + 0.5, S.oy - WALK + ((i / w) | 0) + 0.5) / 0.2 + 0.5, 0, 1)),
         about = lies && spread(lies, w, h, 10),
         clear = D.map((v, i) => (under(i) ? 0 : lies ? 1 - lies[i] : 1));
       sheets.push(shadeSheet(land, shadePicture(D.map((v, i) => v * clear[i]), w, h, trod?.map((v, i) => v * clear[i] * (about ? clamp(1 - 2.4 * about[i], 0, 1) : 1)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
@@ -944,7 +954,7 @@ export async function layFloors(land, ground = null) {
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
     if (f) sheets.push(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h, made ? null : troddenBy(f.low, f.w, f.h, 20, null, n), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
   }
-  const cables = cablesOf(land, land.seed || 1);
+  const cables = cablesOf(land, land.seed || 1, banked);
   if (cables) root.add(cables);
   if (rims.length) root.add(rimsOf(rims));
   if (banks.idx.length) root.add(banksMesh(banks, ground.material));

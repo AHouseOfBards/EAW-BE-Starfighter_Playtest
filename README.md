@@ -7,7 +7,7 @@ own copy of the game.
 
 ## What's in this playtest
 
-- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and six mods
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and eight mods
   (see [Mod support](#mod-support)).
 - Flight Academy, a solo tutorial in three parts, and Target Practice against drones.
 - AI pilots on four difficulties. On Hardcore, craft go down in a few hits, crashes are deadlier and the HUD is
@@ -20,17 +20,21 @@ own copy of the game.
 
 ## What's new in this version
 
-- **Flight Academy** has two new parts, Heroes and Villains and Fighter Types, and Target Practice.
-- **The chase view** keeps your craft low in the picture, so the middle is clear to aim, and your craft banks harder in
-  a turn.
-- **Your shields and hull** show under the reticle when they change. A mark by the reticle shows which side an enemy
-  behind you is on.
-- **Easy and Medium** are better for chases: an enemy you follow flies long, slow turns you can stay with.
-- **Cutscenes** are redone. In the Fleet Battle opening the two sides arrive in turn.
-- **Corvettes in Fleet Battle** steer round ships and turn smoothly.
-- **Shots, impacts, fires and explosions** look new, and larger ships' guns sound deeper.
-- **Humanity's Retaliation** has slipspace portals, the mod's own skies and new weapon effects. Ships there no longer
-  destroy a healthy craft with one hit.
+- **Deep Strike has a new target, a Ground Base.** You fly low over a planet: destroy the anti-aircraft guns, then the
+  shield generators, then the command center. Each faction defends with its own buildings and guns.
+- **Low flying:** on these maps AI pilots follow you down between hills and buildings. The harder ones stay closer, and
+  use the ground to get away from you.
+- **Every Hero has an ability,** each with its own look and sound, and a way for the other pilot to get out of it.
+- **Hits sound different** on shields and on hulls, and so do torpedo hits and kills.
+- **Hardcore:** five blaster hits bring down a craft's shields.
+- **Easy:** enemies hit you a little more often.
+- **Deep Strike** is more even between attackers and defenders.
+- **Flight Academy:** Heroes and Villains teaches the new abilities, with the same two Heroes each time you play it.
+- **Fixes:** your craft no longer disappears at the edge of the battlefield, Rapid Fire works for every Hero that has it,
+  and opening chat no longer freezes your view.
+
+New in 0.3.1: Remake 3.5 and Clone Wars Holdout Factions, a new look for hyperspace, and tracer rounds in Humanity's
+Retaliation.
 
 ## Coming next
 
@@ -118,7 +122,8 @@ You can play the Starfighter modes with the base game or with one of these mods:
 ### Add a mod
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
-on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter roster are offered in the Starfighter menus.
+on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter
+roster are offered in the Starfighter menus.
 
 Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
 those browsers to play with a mod.

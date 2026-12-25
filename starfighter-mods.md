@@ -17,10 +17,11 @@ keeping that support right when the mod or the modes change. These mods are supp
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
 say so before they open.
 
-Start with the [checklist](#checklist). Each step names the section that explains it. Two other files matter:
+Start with the [checklist](#checklist). Each step names the section that explains it. Three other files matter:
 
 - `starfighter-factions.md`: why the faction table is built as it is.
 - `starfighter-hud.md`: the rules for every word a player reads.
+- `starfighter-names.md`: what every mode, part and short name means, and what it is called in the code.
 
 Unless a path is given, files are in `public/js/game/` and commands run from the repo root in Git Bash. Where a number
 here differs from the code, the code is right: look up the constant named beside it.
