@@ -591,20 +591,21 @@ export function royal(k) {
     const ring = (rx, ry, n = 72) => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * Math.PI * 2) * rx, 0.005 + Math.sin(((i + 0.5) / n) * Math.PI * 2) * ry]);
     k.at(0, 0, -0.004, () => k.prism(ring(0.0945, 0.1085), 0.036, wood, 0.007));
     k.beam(ring(0.0875, 0.1015).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
-    board(k, s, 0.118, 0.13, e < 0 ? [
+    // (small enough that its corners stay well inside the ring from where he sits)
+    k.at(0, 0.009, 0, () => board(k, s, 0.106, 0.106, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]]]],
       [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [
       [3, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
-      [2, [[1, 'dials', '', [['GUN', 0.5], ['CORE', 0.75]]]]],
+      [2.3, [[1, 'dials', 'GUN', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
       [1.4, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
-    ], { screws: false, rim: gold, dots: 28 });
+    ], { screws: false, rim: gold, dots: 28 }));
     k.at(0, -0.13, -0.02, () => k.lathe([[0.03, -0.05], [0.017, -0.03], [0.012, 0.0], [0.02, 0.03]], gold, { seg: 18, sharp: 0.2 }));
   }));
   k.both(e => {
     // pale hide over the walls in long flutes, a bright stud in every seam's end
-    quilt(k, s, flip(e, [[0.583, -0.305, -0.045], [0.569, -0.305, 0.475], [0.543, -0.12, 0.475], [0.558, -0.15, -0.045]]), 9, 1, { gap: 0, m: hide, stud: null, d: 0.02 });
-    quilt(k, s, flip(e, [[0.488, -0.305, -0.62], [0.579, -0.305, -0.055], [0.554, -0.15, -0.055], [0.463, -0.178, -0.62]]), 10, 1, { gap: 0, m: hide, stud: null, d: 0.018 });
+    quilt(k, s, flip(e, [[0.583, -0.305, -0.045], [0.569, -0.305, 0.475], [0.543, -0.12, 0.475], [0.558, -0.15, -0.045]]), 9, 1, { gap: 0, m: hide, stud: null, d: 0.02, fine: 9 });
+    quilt(k, s, flip(e, [[0.488, -0.305, -0.62], [0.579, -0.305, -0.055], [0.554, -0.15, -0.055], [0.463, -0.178, -0.62]]), 10, 1, { gap: 0, m: hide, stud: null, d: 0.018, fine: 9 });
     armRest(k, s, e * 0.539, -0.176, 0.18, 0.4, { m: s.web });
     // the lamp a chart is read by, on its stalk
     if (e > 0) {

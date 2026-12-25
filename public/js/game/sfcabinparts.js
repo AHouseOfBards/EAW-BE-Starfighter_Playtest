@@ -1353,14 +1353,15 @@ export function holed(k, s, w, h, n, m = s.shell, d = 0.006) {
   for (let i = 0; i < n; i++) k.at(-w / 2 + ((i + 0.5) * w) / n, 0, 0.001, HALF, 0, 0, () => k.torus(r, 0.0022, m, { seg: 20, tube: 6 }));
 }
 // Padding buttoned over a wall: `quad` its corners in order from the lower left as the pilot sees it, `nx` by `ny` cushions,
-// a stud where four meet. `m` the cloth, `stud` null for none; `make(k, w, h)`: something else than a cushion in each place.
-export function quilt(k, s, quad, nx, ny, { m = s.leather, d = 0.022, gap = 0.004, puff = 0.55, stud = s.steel, out = 0.004, make = null } = {}) {
+// a stud where four meet. `m` the cloth, `stud` null for none; `make(k, w, h)`: something else than a cushion in each place; `fine`:
+// how many flats a cushion's side is rounded in.
+export function quilt(k, s, quad, nx, ny, { m = s.leather, d = 0.022, gap = 0.004, puff = 0.55, stud = s.steel, out = 0.004, make = null, fine = 5 } = {}) {
   k.on(quad, (kit, W, H) => {
     const w = W / nx,
       h = H / ny;
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < ny; j++) {
-        k.at(-W / 2 + (i + 0.5) * w, -H / 2 + (j + 0.5) * h, out, () => (make ? make(k, w - gap, h - gap, i, j) : k.pad(w - gap, h - gap, d, m, puff, 5)));
+        k.at(-W / 2 + (i + 0.5) * w, -H / 2 + (j + 0.5) * h, out, () => (make ? make(k, w - gap, h - gap, i, j) : k.pad(w - gap, h - gap, d, m, puff, fine)));
         if (stud && i && j) k.at(-W / 2 + i * w, -H / 2 + j * h, out + d * 0.3, HALF, 0, 0, () => k.lathe([[0.0075, 0], [0.0065, 0.003], [0, 0.0045]], stud, { seg: 10 }));
       }
   });
