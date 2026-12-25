@@ -112,7 +112,7 @@ export function xwing(k) {
     k.panel(0.5, 0.046, p => {
       p.face(PANEL).worn(12, 2, 3).worn(38, 2, 3).corners(0.5, 0.2);
       const names = ['PWR', 'NAV', 'IFF', 'COMM', 'ENG 1', 'ENG 2', 'ENG 3', 'ENG 4', 'LASER', 'S-FOIL', 'TORP', 'SHLD'];
-      names.forEach((n, i) => p.text(n, 3.2 + i * 3.95, 0.75, 0.42, INK));
+      names.forEach((n, i) => p.text(n, 3.2 + i * 3.95, 0.75, 0.5, INK));
       for (const i of [3, 7]) p.line([[3.2 + i * 3.95 + 1.97, 0.5], [3.2 + i * 3.95 + 1.97, 4.1]], 0.06, { color: INK, high: 0, rough: 0.6 });
     }, X.gun);
     for (let i = 0; i < 12; i++) k.at((3.2 + i * 3.95 - 25) / 100, 0.005, 0.004, () => (i === 9 || i === 10 ? guarded(k, i === 10) : k.toggle(X.steel, i !== 1)));

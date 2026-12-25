@@ -67,8 +67,8 @@ the text in that tool, and run it.
 
 **Sizes**
 
-- Signs are about a quarter larger than our letters would be, since they are read by their corners.
-- At 3440x1440 a sign in reach is 10 pixels high or more. The least the test allows anywhere is 8.
+- Signs are up to half as large again as our letters would be, since they are read by their corners.
+- At 3440x1440 a sign in reach is 11 pixels high or more. The least the test allows anywhere is 8.
 - A line may be about as long as its English was. If it is longer, find a shorter word: `SENT`, not `ORDER SENT`.
 
 ## Short words
