@@ -7,6 +7,7 @@ import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
 import { landModelOf, noise } from './sfland.js';
+import { deepSeen } from './sflandmade.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
@@ -517,6 +518,12 @@ export async function layLandView(renderer, world) {
   // (the same pieces, plainer and plainer the further off they are)
   const plainer = [];
   if (own && !own.near) for (const t of props.userData.tiles) t.far = 14000;
+  // (the levels under a city's streets: not where nothing shows of them)
+  if (own?.decks)
+    for (const t of props.userData.tiles) {
+      const o = /^SF_CO_DEEP/.test(t.type.name) && land.things.list.find(o => o.type === t.type);
+      if (o) t.deep = { x: o.x, y: o.y, wide: 800, lower: o.top < -700 };
+    }
   if (own?.near)
     for (const [k, end] of ['_F', '_G'].entries()) {
       const g = await propsOf(land, land.things.list.filter(o => /^SF_CO_(?!SPEEDER)/.test(o.file)).map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), k ? 2400 : 800);
@@ -656,7 +663,7 @@ export async function layLandView(renderer, world) {
       const eye = renderer.camera.position;
       for (const t of [...plainer.toReversed().flatMap(g => g.userData.tiles), ...props.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(streets?.paved || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = (t.on = d < t.far && d >= (t.near ?? -Infinity) && !t.over?.on);
+          on = (t.on = d < t.far && d >= (t.near ?? -Infinity) && !t.over?.on && (!t.deep || deepSeen(land, t.deep, eye)));
         for (const o of t.meshes) {
           o.visible = on;
           if (o.userData.leaves) o.material = o.userData.leaves[d > THIN[0] ? 1 : 0];

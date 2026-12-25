@@ -18,11 +18,11 @@ export const MADE = {
     clear: 90,
     made: true,
     // (height 0: the plates the low city stands on; the deepest place lies this far under them)
-    floor: -760,
+    floor: -1122,
     ceiling: 1900,
     haze: [1500, 9000],
-    low: [0.0012, 150, [0.55, 0.38, 0.28]],
-    foot: -432,
+    low: [0.0009, 600, [0.55, 0.38, 0.28]],
+    foot: -1120,
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
     around: [[2650, 150], [2650, 550], [2550, 900], [2150, 920], [2950, 350]],
@@ -39,17 +39,55 @@ export const MADE = {
       { name: '3a', w: 130, h: 100, r: 200, z: [-305, -340], p: [[-3350, 1725], [-3350, 1200], [-3100, 750]] },
       { name: '3b', w: 130, h: 100, r: 200, z: [-340, -415], p: [[-3100, 750], [-3200, 250], [-2950, -260]] },
       { name: '3c', w: 120, h: 95, r: 200, z: [-340, -305], p: [[-3100, 750], [-2500, 600], [-1800, 850]] },
-      { name: '4a', w: 120, h: 95, r: 200, z: [-575, -470], p: [[420, -3010], [700, -3600], [1500, -3900]] },
-      { name: '4b', w: 120, h: 95, r: 150, z: [-470, -415], p: [[1500, -3900], [2150, -3850], [2620, -3620], [2560, -2955]] }
+      { name: '4a', w: 120, h: 95, r: 200, z: [-575, -470], p: [[333, -3075], [700, -3600], [1500, -3900]] },
+      { name: '4b', w: 120, h: 95, r: 150, z: [-470, -415], p: [[1500, -3900], [2150, -3850], [2620, -3620], [2560, -2955]] },
+      // the levels under the streets (`up`: whether there is a way up to the sky at either end)
+      { name: 'A2a', w: 400, h: 322, r: 0, wide: true, up: [1, 1], z: [-780, -780], p: [[-3600, -500], [-2150, -500]] },
+      { name: 'A2b', w: 400, h: 322, r: 0, wide: true, up: [1, 0], z: [-780, -780], p: [[-2150, -500], [-1100, -500]] },
+      { name: 'A2c', w: 400, h: 322, r: 0, wide: true, up: [0, 1], z: [-780, -780], p: [[-1100, -500], [-150, -500]] },
+      { name: 'A2d', w: 400, h: 322, r: 0, wide: true, up: [1, 0], z: [-780, -780], p: [[-150, -500], [700, -500]] },
+      { name: 'A2e', w: 400, h: 322, r: 0, wide: true, up: [0, 1], z: [-780, -780], p: [[700, -500], [1650, -500]] },
+      { name: 'A2f', w: 400, h: 322, r: 0, wide: true, up: [1, 1], z: [-780, -780], p: [[1650, -500], [2900, -500]] },
+      { name: 'A2g', w: 400, h: 322, r: 0, wide: true, up: [1, 1], z: [-780, -780], p: [[2900, -500], [4150, -500]] },
+      { name: 'B2a', w: 300, h: 322, r: 0, wide: true, up: [1, 1], z: [-668, -668], p: [[-2574, 3501], [-1836, 1498]] },
+      { name: 'B2b', w: 300, h: 322, r: 0, wide: true, up: [1, 1], z: [-668, -704], p: [[-1836, 1498], [-1340, 152]] },
+      { name: 'B2c', w: 300, h: 322, r: 0, wide: true, up: [1, 0], z: [-704, -780], p: [[-1340, 152], [-1100, -500]] },
+      { name: 'C2a', w: 300, h: 322, r: 0, wide: true, up: [1, 1], z: [-668, -668], p: [[-172, -4151], [160, -2750]] },
+      { name: 'C2b', w: 300, h: 322, r: 0, wide: true, up: [1, 1], z: [-668, -690], p: [[160, -2750], [520, -1252]] },
+      { name: 'C2c', w: 300, h: 322, r: 0, wide: true, up: [1, 0], z: [-690, -780], p: [[520, -1252], [700, -500]] },
+      { name: 'E2a', w: 260, h: 322, r: 0, wide: true, up: [1, 1], z: [-780, -780], p: [[160, -2750], [268, -2802], [377, -2853], [485, -2905], [593, -2956], [702, -3008], [810, -3060], [919, -3110], [1023, -3146]] },
+      { name: 'E2b', w: 260, h: 322, r: 0, wide: true, up: [1, 1], z: [-780, -780], p: [[1023, -3146], [1141, -3168], [1260, -3182], [1379, -3197], [1498, -3212], [1618, -3220], [1737, -3210], [1909, -3160]] },
+      { name: 'E2c', w: 260, h: 322, r: 0, wide: true, up: [1, 1], z: [-780, -780], p: [[1909, -3160], [2016, -3105], [2116, -3039], [2216, -2973], [2316, -2906], [2416, -2840], [2511, -2767], [2594, -2681], [2662, -2582], [2715, -2474], [2749, -2360], [2771, -2242], [2785, -2163]] },
+      { name: 'E2d', w: 260, h: 322, r: 0, wide: true, up: [1, 0], z: [-780, -780], p: [[2785, -2163], [2805, -2045], [2826, -1926], [2846, -1808], [2867, -1690], [2888, -1572], [2900, -1452], [2900, -1332], [2900, -1212], [2900, -1092], [2900, -972], [2900, -852], [2900, -732], [2900, -612], [2900, -500]] },
+      { name: 'A3a', w: 320, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[-3250, -500], [-1800, -500]] },
+      { name: 'A3b', w: 320, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[-1800, -500], [200, -500]] },
+      { name: 'A3c', w: 320, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[200, -500], [700, -500]] },
+      { name: 'A3d', w: 320, h: 314, r: 0, wide: true, up: [0, 1], z: [-1120, -1120], p: [[700, -500], [2000, -500]] },
+      { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
+      { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 480, ROOFS: 6, TOWER: 6, MARK: 6 },
+    kinds: { CUT: 480, ROOFS: 6, TOWER: 6, MARK: 6, DEEP: 80 },
+    // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
+    // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
+    // where it can be seen (sflandview.js).
+    decks: [
+      { w: 480, p: [[-9000, -500, -432], [9000, -500, -432]] },
+      { w: 380, p: [[-3900, 7100, -320], [-1411, 345, -320], [-1190, -256, -432], [-1100, -500, -432]] },
+      { w: 380, p: [[-900, -7200, -320], [491, -1375, -320], [640, -753, -432], [700, -500, -432]] },
+      { w: 340, r: 760, p: [[160, -2750, -432], [1000, -3150, -432], [1800, -3250, -432], [2700, -2650, -432], [2900, -1500, -432], [2900, -500, -432]] }
+    ],
+    shafts: [{ x: 160, y: -2750, r: 380 }],
     others: { SPEEDER: 3 },
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach
       { p: [[-9000, -620], [-1230, -620], [-1100, -420], [-3950, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
       // from the Senate through the Portal, out by the Long Cut
-      { p: [[-1000, -7200], [330, -1900], [560, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 }
+      { p: [[-1000, -7200], [330, -1900], [560, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 },
+      // the freight on the second level of the Long Cut, and on the third
+      { p: [[-5300, -655], [5300, -655]], z: -705, speed: 58, gap: 110 },
+      { p: [[5300, -345], [-5300, -345]], z: -560, speed: 58, gap: 110 },
+      { p: [[5300, -615], [-5300, -615]], z: -1000, speed: 46, gap: 120 }
     ]
   }
 };
@@ -87,6 +125,38 @@ export function rounded(p, r) {
   }
   out.push(p.at(-1));
   return out;
+}
+
+// Whether the piece `t` ({ x, y, wide, top, bottom }) of a level under the streets of `land` can be seen from `eye`: it can
+// from under the decks, from over one of its own streets, and from beside that as far down as the far wall lets one look.
+export function deepSeen(land, t, eye) {
+  const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7;
+  if (d > 5200) return false;
+  const lines = (land.deckLines ||= (land.opts.decks || []).map(q => ({ ...q, line: rounded(q.p, q.r || 0) })));
+  // (into the levels that open into a great shaft, from over it or in it)
+  for (const s of land.opts.shafts || []) if (Math.hypot(eye.x - s.x, eye.y - s.y) < s.r + Math.max(0, eye.z + 450) * 1.6 && Math.hypot(t.x - s.x, t.y - s.y) < 3600) return true;
+  let aside = Infinity,
+    wide = 0,
+    deck = 0;
+  for (const q of lines)
+    for (let k = 1; k < q.line.length; k++) {
+      const [a, b] = [q.line[k - 1], q.line[k]],
+        dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        // (only the stretch the piece is under)
+        u = Math.max(0, Math.min(1, ((t.x - a[0]) * dx + (t.y - a[1]) * dy) / (dx * dx + dy * dy || 1))),
+        off = Math.hypot(a[0] + dx * u - t.x, a[1] + dy * u - t.y);
+      if (off > q.w / 2 + t.wide * 0.75) continue;
+      const v = Math.hypot(eye.x - a[0] - dx * u, eye.y - a[1] - dy * u),
+        along = Math.abs(((eye.x - a[0] - dx * u) * dx + (eye.y - a[1] - dy * u) * dy) / (Math.hypot(dx, dy) || 1)),
+        o = Math.sqrt(Math.max(0, v * v - along * along)) - q.w / 2;
+      if (o < aside) [aside, wide, deck] = [o, q.w, q.p[0][2]];
+    }
+  // (the deck hides a level far off along the street: its openings are seen too flat)
+  if (eye.z < deck + 60) return d < (eye.z < deck ? 5200 : 2600);
+  if (d > (t.lower ? 1800 : 2600) + (eye.z - deck) * 2) return false;
+  // over it: how far down past the near edge one sees the far wall
+  return aside < 40 || (eye.z * wide) / aside > (t.lower ? 760 : 432);
 }
 
 // Even numbers from 0 to 1, the same ones on every page for the same `seed`.

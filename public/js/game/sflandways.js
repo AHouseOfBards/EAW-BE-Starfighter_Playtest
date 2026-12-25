@@ -1,6 +1,8 @@
 // The tunnels of a map of our own (sflandmade.js `ways`), as computer pilots know them: a line down the middle of each and
 // what is ahead of its ends. A pilot close behind a craft that flies into one goes in after it, along the way that craft
-// took and then along the middle; its wingman goes in after it, or waits over the way out. No other map has any of this.
+// took and then along the middle; its wingman goes in after it, or waits over the way out. The levels under a street are
+// such ways too, but wide: there it flies where the other flew, and climbs out at the next opening once that one is gone.
+// No other map has any of this.
 import { sfCraftFlight } from './sfdefs.js';
 import { skillOf } from './sfdifficulty.js';
 import { rounded } from './sflandmade.js';
@@ -31,6 +33,9 @@ function evenly(p) {
   return out;
 }
 
+// Whether two ends are one place.
+const at = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 6 && Math.abs(a[2] - b[2]) < 60;
+
 // The ways of `land`, made once: { name, line: [x, y, z], from, to (its part under cover, by index), w, h }. The z is where a
 // craft flies: the middle of its height.
 export function waysOf(land) {
@@ -39,14 +44,22 @@ export function waysOf(land) {
     const line = evenly(rounded(W.p, W.r)),
       n = line.length - 1;
     line.forEach((q, i) => q.push(W.z[0] + ((W.z[1] - W.z[0]) * i) / n + W.h / 2));
-    return { name: W.name, line, w: W.w, h: W.h, from: 0, to: n, start: W.p[0], end: W.p.at(-1) };
+    return { name: W.name, line, w: W.w, h: W.h, wide: !!W.wide, from: 0, to: n, start: line[0], end: line.at(-1) };
   });
-  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 5,
+  const same = (a, b) => at(a, b),
     joined = q => ways.filter(W => same(W.start, q) || same(W.end, q)).length > 1;
   for (const W of ways) {
     // (an end that others start from is a well, open to the sky, where one goes on into the next of them)
     W.wellStart = joined(W.start);
     W.wellEnd = joined(W.end);
+    // (out through an opening over its end)
+    const up = land.opts.ways[ways.indexOf(W)].up;
+    if (up?.[0]) W.upStart = tail(land, W.line[0], W.line[5]);
+    if (up?.[1]) W.upEnd = tail(land, W.line.at(-1), W.line.at(-6));
+    if (W.wide) {
+      W.box = W.line.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+      continue;
+    }
     if (!W.wellEnd) W.line.push(...tail(land, W.line.at(-1), W.line.at(-6)));
     if (!W.wellStart) {
       const t = tail(land, W.line[0], W.line[5]);
@@ -55,6 +68,7 @@ export function waysOf(land) {
       W.to += t.length;
     }
   }
+  for (const W of ways) W.box ||= W.line.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
   return (land.waysMade = ways);
 }
 // On from `end`, reached from `before`: up out of the canyon there, whichever way is open and needs the least of a turn;
@@ -65,7 +79,7 @@ function tail(land, end, before) {
     p = [end[0] - Math.cos(h) * reach, end[1] - Math.sin(h) * reach];
   let best = null,
     least = Infinity;
-  for (const [out, rise] of [[OUT, RISE], [OUT, RISE * 1.4], [OUT * 0.8, RISE], [OUT * 0.8, RISE * 1.4], [OUT * 0.6, RISE], [OUT * 0.45, RISE * 0.7]]) {
+  for (const [out, rise] of [[OUT, RISE], [OUT, RISE * 1.4], [OUT * 0.8, RISE], [OUT * 0.8, RISE * 1.4], [OUT * 0.6, RISE], [OUT * 0.6, RISE * 1.35], [OUT * 0.45, RISE * 0.7]]) {
     for (let k = -11; k <= 11; k++) {
       const a = h + k * 0.15,
         L = evenly(rounded([p, end, [end[0] + Math.cos(a) * out, end[1] + Math.sin(a) * out]], 150)).slice(2);
@@ -98,13 +112,13 @@ function inside(land, x, y, z) {
   let near = Infinity;
   for (const W of waysOf(land)) {
     const L = W.line;
-    if (z > Math.max(L[W.from][2], L[W.to][2]) + W.h) continue;
+    if (z > Math.max(L[W.from][2], L[W.to][2]) + W.h || x < W.box[0] - W.w || y < W.box[1] - W.w || x > W.box[2] + W.w || y > W.box[3] + W.w) continue;
     for (let i = W.from; i <= W.to; i += 2) {
       const d = (L[i][0] - x) ** 2 + (L[i][1] - y) ** 2;
-      if (d < near && Math.abs(L[i][2] - z) < W.h * 0.7) [near, _at.way, _at.i] = [d, W, i];
+      if (d < near && Math.abs(L[i][2] - z) < W.h * (W.wide ? 0.5 : 0.7)) [near, _at.way, _at.i] = [d, W, i];
     }
   }
-  return near < (_at.way?.w * 0.62) ** 2 ? _at : null;
+  return near < (_at.way?.w * (_at.way?.wide ? 0.52 : 0.62)) ** 2 ? _at : null;
 }
 
 // The tunnel that craft u is about to fly into, by its line outside the mouth, or null.
@@ -113,6 +127,7 @@ function bound(land, u) {
     s = Math.sin(u.heading);
   for (const W of waysOf(land)) {
     const L = W.line;
+    if (W.wide || u.x < W.box[0] - 90 || u.y < W.box[1] - 90 || u.x > W.box[2] + 90 || u.y > W.box[3] + 90) continue;
     for (const dir of [1, -1]) {
       if (dir > 0 ? W.wellStart : W.wellEnd) continue;
       const m = dir > 0 ? W.from : W.to;
@@ -215,7 +230,11 @@ export function followWays(world, u, foe, mate, top, order) {
       const W = t[k][3];
       while (k > 0 && t[k - 1][3] === W) k--;
       if ((t.length - k) * LANE + Math.hypot(t[k][0] - u.x, t[k][1] - u.y) > (o === mate ? 700 : skill.wayReach)) continue;
-      F = joinWay(land, u, t, k, W);
+      if (W.wide) {
+        // (down through an opening after it, the very way it went)
+        const i = nearest(t, u, Math.max(0, k - 45), 260);
+        F = i < 0 ? null : { at: t.gone + i, way: null, dir: 1, i: 0, out: 0, join: null };
+      } else F = joinWay(land, u, t, k, W);
       if (!F) continue;
       F.of = o;
       F.since = world.time;
@@ -244,7 +263,7 @@ export function followWays(world, u, foe, mate, top, order) {
   const a = inside(land, u.x, u.y, u.z || 0);
   let g = null,
     bend = 0;
-  if (a && (!F.way || F.way !== a.way)) {
+  if (a && !F.leaves && (!F.way || F.way !== a.way)) {
     // (in: which way along it, by the way it flies)
     const L = a.way.line,
       p = L[Math.max(0, a.i - 2)],
@@ -260,7 +279,18 @@ export function followWays(world, u, foe, mate, top, order) {
     return false;
   }
   if (F.join && Math.hypot(F.join[0] - u.x, F.join[1] - u.y, F.join[2] - (u.z || 0)) < look) F.join = null;
-  if (F.join) {
+  // on a level under a street, and out of it again: where the other flew
+  const k = F.in && t && !F.leaves && (a ? a.way.wide : F.tracks) ? nearest(t, u, Math.max(0, (F.at || 0) - t.gone - 2), 320) : -1;
+  F.tracks = k >= 0 && k < t.length - 3;
+  if (F.tracks) {
+    F.at = t.gone + k;
+    F.join = null;
+    g = t[Math.min(t.length - 1, k + Math.round(look / LANE))];
+    if (!a && !t.slice(k, k + 40).some(p => p[3])) {
+      st.inWay = null;
+      return false;
+    }
+  } else if (F.join) {
     g = F.join;
     if (F.way) bend = sharp(F.way.line, F.i, F.dir, v * 1.2);
     if (world.time - F.since > 6) {
@@ -277,6 +307,12 @@ export function followWays(world, u, foe, mate, top, order) {
       dir = F.dir;
     const well = dir > 0 ? W.wellEnd : W.wellStart,
       last = dir > 0 ? L.length - 1 : 0;
+    if ((!t || F.of.dead) && W.wide && !F.leaves && (dir > 0 ? W.upEnd : W.upStart) && (F.i - last) * dir >= -12) {
+      // nobody to follow any more: up through the opening there
+      const up = dir > 0 ? W.upEnd : W.upStart;
+      Object.assign(F, { leaves: true, way: { line: up, w: W.w, h: W.h, from: 0, to: 0 }, dir: 1, i: 0 });
+      g = up[Math.min(up.length - 1, Math.round(look / STEP))];
+    }
     if (well && (j - last) * dir >= 0) {
       // through the well, into the tunnel the other took, or the one that lies straightest ahead
       const E = L[last],
@@ -289,7 +325,7 @@ export function followWays(world, u, foe, mate, top, order) {
         for (const e of [1, -1]) {
           const S = e > 0 ? X.line[0] : X.line.at(-1),
             N = e > 0 ? X.line[6] : X.line.at(-7);
-          if (!(e > 0 ? X.wellStart : X.wellEnd) || Math.hypot(S[0] - E[0], S[1] - E[1]) > 5) continue;
+          if (!(e > 0 ? X.wellStart : X.wellEnd) || !at(S, E)) continue;
           const bad = Math.abs(turnOf(Math.atan2(N[1] - S[1], N[0] - S[0]) - h)) - (X === took ? 9 : 0);
           if (bad < least) [least, way, dir] = [bad, X, e];
         }
@@ -305,7 +341,7 @@ export function followWays(world, u, foe, mate, top, order) {
       }
     }
     const M = way.line;
-    g = M[clamp(j, 0, M.length - 1)];
+    if (!g) g = M[clamp(j, 0, M.length - 1)];
     // how sharp the line gets on the way there and a little after, for the throttle
     bend = Math.max(sharp(F.way.line, F.i, F.dir, v * 1.7), way !== W ? sharp(M, dir > 0 ? 0 : M.length - 1, dir, v) : 0);
     // out at the far end of its line: its own pilot has it back
@@ -326,7 +362,7 @@ export function followWays(world, u, foe, mate, top, order) {
     F.at = t.gone + i;
     const j = Math.min(t.length - 1, i + Math.round(look / LANE));
     g = t[j];
-    if (g[3] && !g[4]) {
+    if (g[3] && !g[4] && !g[3].wide) {
       // (its line once in, not where the other brushed the wall)
       const L = g[3].line;
       let k = 0;

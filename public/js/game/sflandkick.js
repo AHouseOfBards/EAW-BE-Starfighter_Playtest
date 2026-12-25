@@ -15,6 +15,8 @@ const KINDS = {
   snow: { life: 3.4, grow: 19, thick: 1.05, up: 16, out: 18, pale: 0.9, bits: 0 },
   dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0 },
   grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35 },
+  // (the swept plates of a city)
+  plate: { life: 0.9, grow: 8, thick: 0.14, up: 5, out: 12, pale: 0.4, bits: 0 },
   grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
@@ -22,6 +24,7 @@ const KINDS = {
 };
 // Which kind a ground texture is, by its name, then its bump map's; one that says nothing goes by its colour.
 const NAMES = [
+  [/^SF_CO_/i, 'plate'],
   [/snow|ice/i, 'snow'],
   [/moss|grass|leaf|forest|jungle|grn(?!d)/i, 'grass'],
   [/sand|dirt|dust|desert|salt|mud|ash|dune|geo/i, 'dust'],

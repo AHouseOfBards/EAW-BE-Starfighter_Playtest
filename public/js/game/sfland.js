@@ -14,7 +14,7 @@ import { cityOf, cityPlan } from './sflandcity.js';
 import { BEYOND, landBeyond } from './sflandbeyond.js';
 import { sow } from './sflandsown.js';
 import { shapeGround } from './sflandshape.js';
-import { MADE, madeOf, madeTypes } from './sflandmade.js';
+import { MADE, madeOf, madeTypes, rounded } from './sflandmade.js';
 import { trafficOf } from './sflandtraffic.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -404,6 +404,15 @@ export function makeLand(map, opts = {}) {
     };
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) raise(X.axis[i], Y.axis[j], h[j * nx + i]);
     ground = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
+    // (over the decks of a street with more levels under it, though there are ways down)
+    for (const d of O.decks || [])
+      for (let k = 1, p = rounded(d.p, d.r || 0); k < p.length; k++) {
+        const [a, b] = [p[k - 1], p[k]],
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        for (let s = 0; s <= l; s += FC / 2)
+          for (let o = -d.w / 2; o <= d.w / 2; o += FC / 2)
+            raise(a[0] + ((b[0] - a[0]) * s - (b[1] - a[1]) * o) / l, a[1] + ((b[1] - a[1]) * s + (b[0] - a[0]) * o) / l, (a[2] ?? d.p[0][2]) + (((b[2] ?? d.p[0][2]) - (a[2] ?? d.p[0][2])) * s) / l);
+      }
     // (and the trees and low buildings, which it flies over: the tall ones it steers round)
     for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
     const D = land.dome;
