@@ -473,7 +473,7 @@ function say(s, p, text, x, y, size, ink = s.ink, { room = 0, own = false, ...o 
   if (script && room) {
     // (its signs are read by their corners: nearly half as large again as ours)
     const wide = textWide(text, script);
-    size = Math.min(Math.max(size, Math.min(s.read * 1.45, 0.74 * Math.min(s.big || 1, 1.4))), (room - 0.2) / wide);
+    size = Math.min(Math.max(size, Math.min(s.read * 1.45, 0.74 * Math.min(s.big || 1, 1.4))), (room - Math.min(0.5, room * 0.14)) / wide); // (the gap keeps it from its neighbour)
     // (no room for a word is no word: the mark it stood by says enough)
     if (size < 0.2) return;
   } else if (room && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
