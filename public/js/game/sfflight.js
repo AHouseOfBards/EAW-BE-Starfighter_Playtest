@@ -4,7 +4,7 @@
 
 import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
-import { handLeft } from './sflandhand.js';
+import { driftAt, handLeft } from './sflandhand.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
@@ -43,6 +43,7 @@ const _bfFwd = new THREE.Vector3();
 const _bfTan = new THREE.Vector3();
 const _bfGo = new THREE.Vector3();
 const _room = { x: 0, y: 0, z: 0 };
+const _drift = {};
 
 // The weight of a pilot's craft in the Starfighter modes, for a craft of middling mass (an X-wing). A heavier one takes
 // longer over all of it, a lighter one less (craftMass).
@@ -658,7 +659,11 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       ownLow = wingFlight ? ownTop * wingFlight.floor : low;
     const wingTop = wingSFoilsClosed ? ownTop * closedFoilScale(u) : ownTop;
     // (just flown in beside its pilot, over land)
-    const peel = world.sfLand ? peelOff(world, u) : null;
+    const peel = peelOff(world, u);
+    // (what it is banked for that alone is not part of its flying: it is put on after its move, sflandraid.js keepPlaces)
+    if (st.leanOn) u.roll = (u.roll || 0) - st.leanOn;
+    st.leanOn = 0;
+    let lean = 0;
     if ((isSfFreePilot || D.wingmanMode !== 3) && wingTgt && !wingSFoilsClosed && !peel?.keep) {
       const wfg = evaluateFotGFlightAI(world, u, dt, {
         squad: s,
@@ -713,10 +718,15 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const weaveAmp = peel || formIdx === 0 || formIdx === 2 ? 0 : (sc > 1.0 ? 28 * sc : 6) * full;
       const weaveLat = Math.sin(world.time * 0.75 + u.id * 1.9) * weaveAmp;
       const weaveZ = Math.cos(world.time * 0.6 + u.id * 2.3) * (weaveAmp * 0.5);
-      const hand = world.sfLand ? handLeft(u, 1.2) : null,
-        offX = off.x + (hand?.x || 0),
-        offY = off.y + weaveLat + (hand?.y || 0),
-        offZ = off.z + weaveZ + (hand?.z || 0);
+      const hand = handLeft(u, 1.2),
+        // (Sword and Shield keep their shape, but no craft of them is quite still; one that has just come in has its own
+        // hand still, and this comes on as that goes)
+        still = !peel && world.starfighterMode && formIdx !== 1 ? driftAt(u, world.time, 72 * sc, _drift) : null,
+        some = full * clamp((world.time - (u.hyperEnd ?? -99) - 3) / 6, 0, 1),
+        offX = off.x + (hand?.x || 0) + (still ? still.x * some : 0),
+        offY = off.y + weaveLat + (hand?.y || 0) + (still ? still.y * some : 0),
+        offZ = off.z + weaveZ + (hand?.z || 0) + (still ? still.z * some : 0);
+      if (still) lean = still.roll * some;
       const ry = offY * cr - offZ * sr;
       const rz = offY * sr + offZ * cr;
       const fx = ch * cp,
@@ -748,7 +758,9 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       fireAt = null;
       modeTag = 'form';
     }
-    if (world.sfLand && !peel?.keep) {
+    st.lean = (st.lean || 0) + clamp(lean - (st.lean || 0), -0.15 * dt, 0.15 * dt);
+    st.leanAt = world.time;
+    if ((world.sfLand || world.time - (u.hyperEnd ?? -99) < 9) && !peel?.keep) {
       _room.x = gx;
       _room.y = gy;
       _room.z = gz;

@@ -8,7 +8,8 @@ import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
 import { clearOfEye, nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
-import { drawHyper } from './sfhyperfx.js';
+import { drawDropIn, drawHyper } from './sfhyperfx.js';
+import { DROP, dropIn } from './sfwingin.js';
 import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
@@ -42,6 +43,9 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
         u.obj.updateMatrix();
       }
       if (u.hyperGlow) u.hyperGlow[3] = 0;
+      // (the pilot is out, and this one is still to come)
+      const k = dropIn(u, u.squad?.fighters[0]);
+      if (k !== null) return drawDropIn(u, k, DROP, sp, this.camera.position);
       ownSlip(u);
       return;
     }
