@@ -25,27 +25,33 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let q = i.position.xy * i.at.w * vec2f(1.0, i.shape.z);
   let c = cos(i.shape.x); let s = sin(i.shape.x);
   var mv = P.view * vec4f(i.at.xyz, 1.0);
-  if (i.axis.w > 1.5) {
+  if (i.axis.w > 1.5 && i.axis.w < 2.5) {
     let n = i.axis.xyz;
     let e = normalize(select(vec3f(-n.y, n.x, 0.0), vec3f(1.0, 0.0, 0.0), abs(n.z) > 0.98));
     let f = cross(n, e);
     mv = P.view * vec4f(i.at.xyz + e * (q.x * c - q.y * s) + f * (q.x * s + q.y * c), 1.0);
   } else {
     var up = vec2f(-s, c); var tall = 1.0;
-    if (i.axis.w > 0.5) {
+    if (i.axis.w > 0.5 && i.axis.w < 1.5) {
       let a = (P.view * vec4f(i.axis.xyz, 0.0)).xy; let l = length(a);
       up = select(up, a / max(l, 1e-4), l > 0.05);
       tall = max(l, 0.4);
     }
     mv = vec4f(mv.xy + vec2f(up.y, -up.x) * q.x + up * q.y * tall, mv.zw);
   }
-  o.vView = vec2f(-mv.z, i.at.w);
   o.pos = glDepth(P.proj * mv);
+  if (i.axis.w > 2.5) {
+    let clip = o.pos;
+    mv.z = min(mv.z + i.at.w, mv.z * 0.2);
+    let near = glDepth(P.proj * mv);
+    o.pos = vec4f(clip.xy, near.z / near.w * clip.w, clip.w);
+  }
+  o.vView = vec2f(-mv.z, i.at.w);
   return o;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  let soft = select(softFade(v.pos, v.vView), 1.0, v.vLook.y > 1.5);
+  let soft = select(softFade(v.pos, v.vView), 1.0, v.vLook.y > 1.5 && v.vLook.y < 2.5);
   let a = clamp(t.g * v.vTint.a, 0.0, 1.0) * soft;
   let hot = clamp((0.88 - v.vLook.x) * 20.0, 0.0, 1.0) * step(0.0, v.vLook.x) * t.r * t.r * t.r;
   let c = v.vTint.rgb * (0.3 + 0.9 * t.r) + vec3f(1.0, 0.72, 0.36) * hot;
@@ -85,10 +91,10 @@ const sfBolt = simple({
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let k = clamp(v.vP.y / max(v.vP.z, 1e-3), 0.0, 1.0); let past = select(max(0.0, v.vP.y - v.vP.z), v.vP.y, v.vP.y < 0.0);
   let ion = step(1.0, v.vTint.a); let beat = 0.5 + 0.5 * sin(v.vP.y * 2.3 + v.vTint.a * 6.2832);
-  let r = mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k));
+  let trail = step(v.vTint.a, -0.001); let r = mix(mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k)), 1.0, trail);
   let d = length(vec2f(v.vP.x, past)) / r; let q = max(0.0, 1.0 - d * d);
-  let core = exp(-d * d * 30.0) * mix(1.0, 0.2 + 0.5 * beat, ion * smoothstep(0.0, 0.2, k)); let body = exp(-d * d * 9.0) * step(d, 1.0);
-  let fade = 1.0 - 0.92 * smoothstep(0.4, 1.0, k);
+  let core = (1.0 - trail) * exp(-d * d * 30.0) * mix(1.0, 0.2 + 0.5 * beat, ion * smoothstep(0.0, 0.2, k)); let body = exp(-d * d * 9.0) * step(d, 1.0);
+  let fade = mix(1.0 - 0.92 * smoothstep(0.4, 1.0, k), mix(1.0, -v.vTint.a, k) * min(1.0, 3.0 * min(k, 1.0 - k)), trail);
   let c = v.vTint.rgb * (body * 1.15 + q * q * 0.2) + mix(vec3f(1.0, 0.98, 0.94), vec3f(0.5, 0.75, 1.0) * 0.8, ion) * core;
   return vec4f(c * fade * v.vDim * step(d, 1.0), 1.0);
 }`
