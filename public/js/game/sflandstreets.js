@@ -2,6 +2,7 @@
 // walls, goods, road blocks, statues, trees in their beds, depots, landing pads, and a few wrecks that burn. Only to be seen: the battle knows nothing of it,
 // so all of it is low, thin, or close by a wall. The same on every page. The models are the game's own, by their files.
 import * as THREE from 'three';
+import { loadTextureCanvas } from '../dds.js';
 import { getModelData, loadModel } from '../model.js';
 import { landSolidOf } from './collmesh.js';
 import { placed } from './sflandthings.js';
@@ -606,6 +607,21 @@ export function placesOf(land, busy, army, wall, paves) {
   });
 }
 
+// Whether most of a craft is in its side's colour: a mod may paint a whole hull so, and one that stands still close by is a
+// flat red shape.
+async function allPaint(file) {
+  const subs = getModelData(file)?.meshes.flatMap(m => (m.hidden ? [] : m.subs)) || (await loadModel(file).catch(() => null))?.model.meshes.flatMap(m => (m.hidden ? [] : m.subs)) || [],
+    hull = subs.sort((a, b) => (b.geometry?.nVerts || 0) - (a.geometry?.nVerts || 0))[0]?.material,
+    name = hull?.params?.BaseTexture;
+  if (!name || !/colorize/i.test(hull.shader)) return false;
+  const cv = await loadTextureCanvas(name).catch(() => null);
+  if (!cv) return false;
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  let sum = 0;
+  for (let k = 3; k < d.length; k += 64) sum += d[k];
+  return sum / (d.length / 64) > 128;
+}
+
 // All of it, for the view to draw: `{ list, fires }`, `list` as propsOf (sflandview.js) wants it. `busy`: where the ground
 // battle's scenes are (sflandfight.js), which it keeps clear of; `army`: its kinds of vehicle of the side that holds the
 // city, `{ file, colour, k, long }`. `under`: the dark patches on the ground, a mesh for each tile of the map.
@@ -636,6 +652,7 @@ export async function dressStreets(land, busy = [], army = []) {
     under = [],
     boxes = [],
     paves = pavesOf(land);
+  army = (await Promise.all(army.map(async r => ((await allPaint(r.file)) ? null : r)))).filter(Boolean);
   for (const o of placesOf(land, busy, army, wall, paves)) {
     const lift = paves.at(o.x, o.y);
     if (o.kind === 'army') {

@@ -33,6 +33,7 @@ const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
 const { cityOf } = await import('../public/js/game/sflandcity.js');
+const { FRONT, STEEP, cornerAt, inBasin, bankAt, topAt } = await import('../public/js/game/sflandquay.js');
 const { placesOf } = await import('../public/js/game/sflandstreets.js');
 const { pavesOf } = await import('../public/js/game/sflandpave.js');
 const { loadMap } = await import('../public/js/ted.js');
@@ -263,6 +264,37 @@ for (const file of MAPS.filter(m => !cityOf(m)))
   tops.sort((a, b) => a - b);
   assert.ok(low > 5000 && tops[tops.length >> 1] < 140 && tops.at(-1) > 420, 'low quarters and tall ones');
   for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 2900, 'nothing that is only seen is where anyone flies');
+  // Round its water stand walls of stone, straight along their top: the ground never comes out before one, and nothing of
+  // the map's own is left standing in the water.
+  assert.ok(city.basins.length > 3, 'its water has walls');
+  for (const b of city.basins) {
+    const n = b.line.length;
+    // (how high the highest of its walls is at (x, y): at a corner one stands before the next)
+    const wallAt = (x, y) =>
+      Math.max(
+        ...b.line.map((p, k) => {
+          const e = b.line[(k + 1) % n],
+            l = (e[0] - p[0]) ** 2 + (e[1] - p[1]) ** 2,
+            t = Math.max(0, Math.min(1, ((x - p[0]) * (e[0] - p[0]) + (y - p[1]) * (e[1] - p[1])) / l)),
+            d = Math.hypot(p[0] + (e[0] - p[0]) * t - x, p[1] + (e[1] - p[1]) * t - y);
+          return city.up(topAt(b.sides[k], t)) - 2.5 - Math.max(0, d - FRONT) * STEEP;
+        })
+      );
+    b.line.forEach((p, k) => {
+      const l = Math.hypot(b.line[(k + 1) % n][0] - p[0], b.line[(k + 1) % n][1] - p[1]);
+      for (let i = 1; i < l / 12; i++) {
+        const t = (i * 12) / l,
+          top = city.up(topAt(b.sides[k], t)) - 2.5;
+        for (let z = top - 8; z > land.water; z -= 12) {
+          const d = FRONT + (top - z) / STEEP,
+            [v, w] = [cornerAt(b, k, d), cornerAt(b, (k + 1) % n, d)],
+            [x, y] = [v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t];
+          if (Math.abs(x) < land.halfX && wallAt(x, y) < z + 1.5) assert.ok(land.heightAt(x, y) < z + 0.3, `the ground shows before the wall at ${Math.round(x)}, ${Math.round(y)}`);
+        }
+      }
+    });
+    for (const t of land.things.list) assert.ok(!(inBasin(b, t.x, t.y) && bankAt(b, t.x, t.y, true)[0] > FRONT), `${t.type.name} stands in the water`);
+  }
   for (const s of land.standing) assert.ok(city.kindAt(s.x, s.y) === 'street' && city.room(s.x, s.y) > 100, 'a target has a square to itself');
   for (const [L, up] of [
     [city.across, true],
