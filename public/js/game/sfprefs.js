@@ -6,11 +6,13 @@
 // `shake`: how much our cameras shake, 0 (not at all) to 1. `flash`: how bright flashes are that light up much of the view
 // (hits, jumps, blasts, lightning, abilities), FLASH_LEAST to 1: never none, or a hit would not be seen.
 // `safeMarkers`: the two sides in colours the colour-blind can tell apart, 1 or 0 (sfcolours.js).
+// `landSpeed`: speed over a planet, on trial: 0 as usual, 1 a quicker cruise, 2 a faster craft (sflandpace.js).
 // `vibration`: the controller shakes with hits, blasts and launches, 1 or 0 (sfrumble.js).
 export const FLASH_LEAST = 0.2;
-export const SF_PREFS = { minimap: 1, hitSound: 0.5, passSound: 0.5, water: 1, vibration: 1, shake: 1, flash: 1, safeMarkers: 0 };
-const KEY = { minimap: 'sbf.minimap', hitSound: 'sbf.hitSound', passSound: 'sbf.passSound', water: 'sbf.water', vibration: 'sbf.vibration', shake: 'sbf.shake', flash: 'sbf.flash', safeMarkers: 'sbf.safeMarkers' };
-const within = (k, v) => Math.max(k === 'flash' ? FLASH_LEAST : 0, Math.min(1, v));
+export const SF_PREFS = { minimap: 1, hitSound: 0.5, passSound: 0.5, water: 1, vibration: 1, shake: 1, flash: 1, safeMarkers: 0, landSpeed: 0 };
+const MOST = { landSpeed: 2 };
+const KEY = { minimap: 'sbf.minimap', hitSound: 'sbf.hitSound', passSound: 'sbf.passSound', water: 'sbf.water', vibration: 'sbf.vibration', shake: 'sbf.shake', flash: 'sbf.flash', safeMarkers: 'sbf.safeMarkers', landSpeed: 'sbf.landSpeed' };
+const within = (k, v) => Math.max(k === 'flash' ? FLASH_LEAST : 0, Math.min(MOST[k] ?? 1, v));
 
 try {
   if (typeof localStorage !== 'undefined')

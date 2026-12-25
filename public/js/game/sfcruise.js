@@ -9,6 +9,7 @@
 // Part of the battle: pilots' craft, their wingmen and AI craft all go by it (sfflight.js, sfdogfightai.js).
 import { ionLeft } from './sfion.js';
 import { boostClassOf } from './sfdefs.js';
+import { landCruise } from './sflandpace.js';
 
 //   gain   how much faster than its top speed each class of craft can cruise (as a share of it)
 //   cap    the fastest any craft can cruise (units a second)
@@ -51,10 +52,11 @@ export function stepCruise(world, u, dt, { top, from = top, ready, load = 0, boo
   c.held = boosting;
   const push = boosting && c.inCruise;
   const most = cruiseSpeed(u, top),
-    wait = CRUISE.after;
+    wait = CRUISE.after,
+    { build, turn, boosted } = landCruise(world, CRUISE);
   c.until = Math.max(c.until, (u.lastHitTime ?? -99) + wait.hit);
   if (firing) c.until = Math.max(c.until, now + wait.fire);
-  if (load > (push ? CRUISE.boosted : CRUISE.turn)) c.until = Math.max(c.until, now + wait.turn);
+  if (load > (push ? boosted : turn)) c.until = Math.max(c.until, now + wait.turn);
   if (!ready || now < c.until || !(most > from) || ionLeft(u) > 0) {
     if (c.speed) c.drop = Math.max(1, most - top) / CRUISE.drop;
     c.speed = 0;
@@ -66,7 +68,7 @@ export function stepCruise(world, u, dt, { top, from = top, ready, load = 0, boo
   // (boosting, it makes for its cruising speed as fast as its engines take it there; let go, it keeps what it has gained)
   if (c.boosted && !push) c.speed = Math.min(c.speed, Math.max(from, u.speed));
   c.boosted = push;
-  c.speed = push ? most * CRUISE.boostOver : Math.min(most, Math.max(c.speed, from, boosting ? u.speed : 0) + ((most - top) / CRUISE.build) * dt);
+  c.speed = push ? most * CRUISE.boostOver : Math.min(most, Math.max(c.speed, from, boosting ? u.speed : 0) + ((most - top) / build) * dt);
   return c.speed;
 }
 
