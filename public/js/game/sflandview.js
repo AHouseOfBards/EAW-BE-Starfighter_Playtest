@@ -429,7 +429,8 @@ async function trafficView(traffic) {
     kinds.push(meshes);
   }
   const m = new THREE.Matrix4(),
-    w = new THREE.Matrix4();
+    w = new THREE.Matrix4(),
+    at = {};
   let shown = null;
   return {
     root,
@@ -438,12 +439,10 @@ async function trafficView(traffic) {
       shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
       const n = [0, 0, 0];
       for (const l of traffic.lanes) {
-        const turn = (l.along === 'x' ? 0 : 1) + (l.way > 0 ? 0 : 2);
         l.cars.forEach((c, k) => {
-          const p = traffic.place(l, k, shown),
-            [x, y] = l.along === 'x' ? [p, l.at + c.off] : [l.at + c.off, p];
-          if (Math.abs(x - eye.x) > REACH || Math.abs(y - eye.y) > REACH) return;
-          m.makeRotationZ((turn * Math.PI) / 2).setPosition(x, y, l.z + c.up);
+          traffic.place(l, k, shown, at);
+          if (Math.abs(at.x - eye.x) > REACH || Math.abs(at.y - eye.y) > REACH) return;
+          m.makeRotationZ(Math.atan2(at.s, at.c)).setPosition(at.x, at.y, at.z);
           for (const [im, own] of kinds[c.kind]) im.setMatrixAt(n[c.kind], w.multiplyMatrices(m, own));
           n[c.kind]++;
         });

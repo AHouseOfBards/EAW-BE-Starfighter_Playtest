@@ -1,7 +1,7 @@
-// The flying traffic of a map of our own (sflandmade.js `lanes`): speeders one behind the other along straight lanes, one
-// way, at a steady speed. Where each is comes from the battle's own clock alone, so every page and the battle's own thread
+// The flying traffic of a map of our own (sflandmade.js `lanes`): speeders one behind the other along lanes, one way,
+// at a steady speed. Where each is comes from the battle's own clock alone, so every page and the battle's own thread
 // have it at the same place and nothing is sent. They are solid: a craft that meets one crashes as into a building.
-import { rand } from './sflandmade.js';
+import { rand, rounded } from './sflandmade.js';
 
 // How large each kind of speeder is: half its length, width and height (as tools/coruscant makes them).
 const SIZE = [
@@ -12,94 +12,130 @@ const SIZE = [
 
 const WIDE = 22; // (how far from the middle of a lane AI pilots keep)
 
-// `lanes`: { along: 'x' or 'y', at: its place across, z, from, to, way: 1 or -1, speed (units a second), gap }.
+// `lanes`: { p: the corners of its line, [x, y] each, the way it flies; r: how round they are; z, speed (units a second), gap }.
 export function trafficOf(lanes) {
   const all = lanes.map((l, q) => {
     const r = rand(977 + q * 31),
-      n = Math.floor((l.to - l.from) / l.gap),
-      cars = [...Array(n).keys()].map(k => ({ at: k * l.gap + (r() - 0.5) * l.gap * 0.5, off: (r() - 0.5) * 5, up: (r() - 0.5) * 6, kind: r() < 0.5 ? 0 : r() < 0.35 ? 1 : 2 }));
-    return { ...l, cars, long: n * l.gap };
+      line = rounded(l.p, l.r || 0),
+      parts = [];
+    let long = 0;
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]],
+        d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d < 0.01) continue;
+      parts.push({ x: a[0], y: a[1], c: (b[0] - a[0]) / d, s: (b[1] - a[1]) / d, d, from: long, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) });
+      long += d;
+    }
+    const n = Math.floor(long / l.gap),
+      gap = long / n,
+      cars = [...Array(n).keys()].map(k => ({ at: k * gap + (r() - 0.5) * gap * 0.5, off: (r() - 0.5) * 5, up: (r() - 0.5) * 6, kind: r() < 0.5 ? 0 : r() < 0.35 ? 1 : 2 }));
+    return { ...l, gap, parts, cars, long };
   });
+  // The stretches of lane `l` within `room` of the box round a step.
+  const by = (l, ax, ay, az, bx, by, bz, room, each) => {
+    if (Math.min(az, bz) > l.z + room || Math.max(az, bz) < l.z - room) return;
+    const [x0, x1, y0, y1] = [Math.min(ax, bx) - room, Math.max(ax, bx) + room, Math.min(ay, by) - room, Math.max(ay, by) + room];
+    for (const p of l.parts) if (p.x0 <= x1 && p.x1 >= x0 && p.y0 <= y1 && p.y1 >= y0) each(p);
+  };
   const T = {
     lanes: all,
     now: 0,
-    // Where car `k` of lane `l` is along it at the battle's time `t`.
-    place: (l, k, t) => {
+    // How far along lane `l` its car `k` is at the battle's time `t`, and in `o` where that is and which way it faces.
+    place: (l, k, t, o = null) => {
       const s = (((l.cars[k].at + l.speed * t) % l.long) + l.long) % l.long;
-      return l.way > 0 ? l.from + s : l.from + l.long - s;
+      if (o) {
+        let lo = 0,
+          hi = l.parts.length - 1;
+        while (lo < hi) {
+          const m = (lo + hi + 1) >> 1;
+          if (l.parts[m].from <= s) lo = m;
+          else hi = m - 1;
+        }
+        const p = l.parts[lo],
+          c = l.cars[k],
+          u = s - p.from;
+        o.x = p.x + p.c * u - p.s * c.off;
+        o.y = p.y + p.s * u + p.c * c.off;
+        o.z = l.z + c.up;
+        [o.c, o.s] = [p.c, p.s];
+      }
+      return s;
     },
     // How far along a step from (ax, ay, az) to (bx, by, bz) one is met (0 to 1), or -1; the way its side faces there in `o`.
-    hit: (ax, ay, az, bx, by, bz, o = null) => {
+    hit: (ax, ay, az, bx, by_, bz, o = null) => {
       let best = -1;
+      const at = _at;
       for (const l of all) {
-        const x = l.along === 'x',
-          [p0, p1, c0, c1] = x ? [ax, bx, ay, by] : [ay, by, ax, bx];
-        if (Math.min(c0, c1) > l.at + 8 || Math.max(c0, c1) < l.at - 8 || Math.min(az, bz) > l.z + 8 || Math.max(az, bz) < l.z - 8) continue;
-        near(l, Math.min(p0, p1) - 14, Math.max(p0, p1) + 14, k => {
-          const c = l.cars[k],
-            size = SIZE[c.kind],
-            mid = [T.place(l, k, T.now), l.at + c.off, l.z + c.up],
-            a = [p0, c0, az],
-            d = [p1 - p0, c1 - c0, bz - az];
-          let t0 = 0,
-            t1 = 1,
-            side = -1;
-          for (let i = 0; i < 3 && t0 <= t1; i++) {
-            const e = a[i] - mid[i];
-            if (Math.abs(d[i]) < 1e-9) {
-              if (Math.abs(e) > size[i]) t1 = -1;
-              continue;
+        by(l, ax, ay, az, bx, by_, bz, 14, p => {
+          const u0 = (ax - p.x) * p.c + (ay - p.y) * p.s,
+            u1 = (bx - p.x) * p.c + (by_ - p.y) * p.s;
+          near(l, p.from + Math.max(-14, Math.min(u0, u1) - 14), p.from + Math.min(p.d + 14, Math.max(u0, u1) + 14), k => {
+            T.place(l, k, T.now, at);
+            const size = SIZE[l.cars[k].kind],
+              dx = bx - ax,
+              dy = by_ - ay,
+              a = [(ax - at.x) * at.c + (ay - at.y) * at.s, (ay - at.y) * at.c - (ax - at.x) * at.s, az - at.z],
+              d = [dx * at.c + dy * at.s, dy * at.c - dx * at.s, bz - az];
+            let t0 = 0,
+              t1 = 1,
+              side = -1;
+            for (let i = 0; i < 3 && t0 <= t1; i++) {
+              if (Math.abs(d[i]) < 1e-9) {
+                if (Math.abs(a[i]) > size[i]) t1 = -1;
+                continue;
+              }
+              const u = (-size[i] - a[i]) / d[i],
+                v = (size[i] - a[i]) / d[i];
+              if (Math.min(u, v) > t0) [t0, side] = [Math.min(u, v), i];
+              t1 = Math.min(t1, Math.max(u, v));
             }
-            const u = (-size[i] - e) / d[i],
-              v = (size[i] - e) / d[i];
-            if (Math.min(u, v) > t0) [t0, side] = [Math.min(u, v), i];
-            t1 = Math.min(t1, Math.max(u, v));
-          }
-          if (t0 > t1 || (best >= 0 && t0 >= best)) return;
-          best = t0;
-          if (!o) return;
-          const n = [0, 0, 0];
-          if (side < 0) n[2] = 1;
-          else n[side] = d[side] > 0 ? -1 : 1;
-          [o.x, o.y, o.z] = x ? n : [n[1], n[0], n[2]];
+            if (t0 > t1 || (best >= 0 && t0 >= best)) return;
+            best = t0;
+            if (!o) return;
+            const n = side < 0 ? 1 : d[side] > 0 ? -1 : 1;
+            [o.x, o.y, o.z] = side === 0 ? [at.c * n, at.s * n, 0] : side === 1 ? [-at.s * n, at.c * n, 0] : [0, 0, n];
+          });
         });
       }
       return best;
     },
     // The same for a whole lane, as a pipe that AI pilots keep out of: they fly over or under its traffic, not between two of
     // it. One that is in it already is not held there.
-    lane: (ax, ay, az, bx, by, bz, o = null) => {
+    lane: (ax, ay, az, bx, by_, bz, o = null) => {
       let best = -1;
       for (const l of all) {
-        const x = l.along === 'x',
-          e = (x ? ay : ax) - l.at,
-          h = az - l.z,
-          c = e * e + h * h - WIDE * WIDE;
-        if (c <= 0) continue;
-        const de = x ? by - ay : bx - ax,
-          dh = bz - az,
-          a = de * de + dh * dh,
-          b = e * de + h * dh,
-          q = b * b - a * c;
-        if (b >= 0 || q < 0) continue;
-        const t = (-b - Math.sqrt(q)) / a;
-        if (t > 1 || (best >= 0 && t >= best)) continue;
-        best = t;
-        if (!o) continue;
-        const n = (e + de * t) / WIDE;
-        [o.x, o.y, o.z] = [x ? 0 : n, x ? n : 0, (h + dh * t) / WIDE];
+        by(l, ax, ay, az, bx, by_, bz, WIDE, p => {
+          const e = (ay - p.y) * p.c - (ax - p.x) * p.s,
+            h = az - l.z,
+            c = e * e + h * h - WIDE * WIDE,
+            de = (by_ - ay) * p.c - (bx - ax) * p.s,
+            dh = bz - az,
+            a = de * de + dh * dh,
+            b = e * de + h * dh,
+            q = b * b - a * c;
+          if (c <= 0 || b >= 0 || q < 0) return;
+          const t = (-b - Math.sqrt(q)) / a,
+            u = (ax + (bx - ax) * t - p.x) * p.c + (ay + (by_ - ay) * t - p.y) * p.s;
+          if (t > 1 || u < -WIDE / 2 || u > p.d + WIDE / 2 || (best >= 0 && t >= best)) return;
+          best = t;
+          if (!o) return;
+          const n = (e + de * t) / WIDE;
+          [o.x, o.y, o.z] = [-p.s * n, p.c * n, (h + dh * t) / WIDE];
+        });
       }
       return best;
     },
     // Whether any may be within `room` of (x, y, z).
-    near: (x, y, z, room) => all.some(l => Math.abs((l.along === 'x' ? y : x) - l.at) < room + 8 && Math.abs(z - l.z) < room + 8)
+    near: (x, y, z, room) => {
+      let is = false;
+      for (const l of all) by(l, x, y, z, x, y, z, room + 8, p => (is ||= Math.abs((y - p.y) * p.c - (x - p.x) * p.s) < room + 8));
+      return is;
+    }
   };
-  // `each(k)` for the cars of lane `l` between `lo` and `hi` along it.
+  // `each(k)` for the cars of lane `l` from `lo` to `hi` along it.
   const near = (l, lo, hi, each) => {
-    const s0 = l.way > 0 ? lo - l.from : l.from + l.long - hi,
-      s1 = l.way > 0 ? hi - l.from : l.from + l.long - lo,
-      n = l.cars.length;
-    for (let i = Math.floor((s0 - l.speed * T.now) / l.gap) - 1; i <= Math.ceil((s1 - l.speed * T.now) / l.gap) + 1; i++) {
+    const n = l.cars.length;
+    for (let i = Math.floor((lo - l.speed * T.now) / l.gap) - 1; i <= Math.ceil((hi - l.speed * T.now) / l.gap) + 1; i++) {
       const k = ((i % n) + n) % n,
         p = T.place(l, k, T.now);
       if (p >= lo && p <= hi) each(k);
@@ -108,3 +144,4 @@ export function trafficOf(lanes) {
   T.within = near;
   return T;
 }
+const _at = { x: 0, y: 0, z: 0, c: 1, s: 0 };

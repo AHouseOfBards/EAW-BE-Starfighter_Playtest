@@ -31,7 +31,7 @@ export const MADE = {
     ways: [
       { name: '1a', w: 120, h: 95, r: 260, z: [-240, -300], p: [[-2560, -1600], [-1700, -1620], [-1050, -1950], [-400, -2050], [185, -1880]] },
       { name: '1b', w: 120, h: 95, r: 200, z: [-300, -330], p: [[560, -1880], [900, -1880], [1160, -1560], [1500, -1480]] },
-      { name: '1c', w: 110, h: 90, r: 150, z: [-330, -415], p: [[1500, -1480], [1880, -1400], [1950, -740]] },
+      { name: '1c', w: 110, h: 90, r: 200, z: [-330, -415], p: [[1500, -1480], [1840, -1250], [1950, -740]] },
       { name: '1d', w: 120, h: 95, r: 200, z: [-330, -415], p: [[1500, -1480], [2050, -1650], [2735, -1350]] },
       { name: '2a', w: 130, h: 110, r: 200, z: [-305, -330], p: [[2050, 3130], [2150, 2500], [1820, 2000], [1800, 1700]] },
       { name: '2b', w: 110, h: 90, r: 200, z: [-330, -415], p: [[1800, 1700], [1500, 1250], [1400, 500], [1500, -260]] },
@@ -46,8 +46,10 @@ export const MADE = {
     others: { SPEEDER: 3 },
     // its flying traffic (sflandtraffic.js)
     lanes: [
-      { along: 'x', at: -620, z: -130, from: -9000, to: 9000, way: 1, speed: 74, gap: 90 },
-      { along: 'x', at: -380, z: -215, from: -9000, to: 9000, way: -1, speed: 74, gap: 90 }
+      // in by the Long Cut, off up Temple Reach
+      { p: [[-9000, -620], [-1230, -620], [-1100, -420], [-3950, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
+      // from the Senate through the Portal, out by the Long Cut
+      { p: [[-1000, -7200], [330, -1900], [560, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 }
     ]
   }
 };
@@ -56,6 +58,36 @@ export const sideOf = (world, index) => ((index === 0) === !world.sfLand?.turned
 // Whether `o` is one of the pieces of such a map.
 export const isOurs = o => /^SF_CO_/.test(o.type?.name || '');
 export const madeOf = file => MADE[String(file || '').toUpperCase()] || null;
+
+// The line through the corners `p` ([x, y] each), rounded to radius `r`.
+export function rounded(p, r) {
+  const out = [p[0]];
+  for (let i = 1; i < p.length - 1; i++) {
+    const q = p[i],
+      a = [p[i - 1][0] - q[0], p[i - 1][1] - q[1]],
+      b = [p[i + 1][0] - q[0], p[i + 1][1] - q[1]],
+      la = Math.hypot(...a),
+      lb = Math.hypot(...b),
+      t = Math.PI - Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / la / lb))),
+      h = Math.tan(t / 2);
+    if (t < 0.02) {
+      out.push(q);
+      continue;
+    }
+    const d = Math.min(r * h, la * 0.49, lb * 0.49),
+      n = Math.max(3, Math.ceil(t * 12)),
+      s = [q[0] + (a[0] / la) * d, q[1] + (a[1] / la) * d],
+      e = [q[0] + (b[0] / lb) * d, q[1] + (b[1] / lb) * d];
+    // (a parabola through both ends: as near an arc as makes no difference here)
+    for (let k = 0; k <= n; k++) {
+      const u = k / n,
+        v = 1 - u;
+      out.push([v * v * s[0] + 2 * u * v * q[0] + u * u * e[0], v * v * s[1] + 2 * u * v * q[1] + u * u * e[1]]);
+    }
+  }
+  out.push(p.at(-1));
+  return out;
+}
 
 // Even numbers from 0 to 1, the same ones on every page for the same `seed`.
 export const rand = seed => {

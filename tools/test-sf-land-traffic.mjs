@@ -6,7 +6,9 @@ import { trafficOf } from '../public/js/game/sflandtraffic.js';
 
 const lanes = [
     ...MADE['SF_CO_CORUSCANT.TED'].lanes,
-    { along: 'y', at: 500, z: 200, from: -4000, to: 4000, way: -1, speed: 60, gap: 60 }
+    // (straight, and with a bend)
+    { p: [[500, 4000], [500, -4000]], z: 400, speed: 60, gap: 60 },
+    { p: [[-3000, 900], [0, 900], [0, 3000]], r: 200, z: 700, speed: 60, gap: 60 }
   ],
   [T, other] = [trafficOf(lanes), trafficOf(lanes)],
   n = { x: 0, y: 0, z: 0 };
@@ -17,23 +19,33 @@ let met = 0;
 for (const page of [T, other])
   for (const [q, l] of page.lanes.entries())
     l.cars.forEach((c, k) => {
-      const p = page.place(l, k, page.now),
-        x = l.along === 'x',
-        to = (a, z) => (x ? [p, a, z] : [a, p, z]);
-      assert.equal(p, T.place(T.lanes[q], k, T.now), 'one page has a speeder where another has none');
-      assert.ok(p >= l.from && p <= l.to);
-      const t = page.hit(...to(l.at - 60, l.z + c.up), ...to(l.at + 60, l.z + c.up), n);
+      const a = {},
+        b = {};
+      page.place(l, k, page.now, a);
+      T.place(T.lanes[q], k, T.now, b);
+      assert.deepEqual(a, b, 'one page has a speeder where another has none');
+      const across = (from, to, up) => page.hit(a.x - a.s * from, a.y + a.c * from, a.z + up, a.x - a.s * to, a.y + a.c * to, a.z + up, n),
+        t = across(-60, 60, 0);
       assert.ok(t > 0.3 && t < 0.5, 'flown through a speeder');
-      assert.equal(x ? n.y : n.x, -1, 'its side faces the craft that meets it');
-      assert.equal(page.hit(...to(l.at - 60, l.z + 40), ...to(l.at + 60, l.z + 40)), -1, 'a speeder met over the lane');
+      assert.ok(n.x * -a.s + n.y * a.c < -0.9, 'its side faces the craft that meets it');
+      assert.equal(across(-60, 60, 40), -1, 'a speeder met over the lane');
       met++;
     });
 // none in another
 for (const l of T.lanes) l.cars.forEach((c, k) => k && assert.ok(c.at - l.cars[k - 1].at > 21, 'two speeders in one place'));
 // a lane as AI pilots see it: met from outside, not from within, and not beside it
-const l = T.lanes[0];
-assert.ok(T.lane(0, l.at - 200, l.z, 0, l.at, l.z, n) > 0 && n.y < -0.99);
-assert.equal(T.lane(0, l.at, l.z, 0, l.at + 200, l.z), -1);
-assert.equal(T.lane(0, l.at - 200, l.z + 40, 0, l.at + 200, l.z + 40), -1);
-assert.ok(T.near(0, l.at + 10, l.z, 5) && !T.near(0, l.at + 100, l.z, 5));
+const at = (l, along) => {
+  const p = l.parts.find(p => p.from + p.d >= along),
+    u = along - p.from;
+  return (aside, z) => [p.x + p.c * u - p.s * aside, p.y + p.s * u + p.c * aside, l.z + z];
+};
+for (const l of T.lanes)
+  for (let s = 40; s < l.long - 40; s += 37) {
+    const g = at(l, s);
+    assert.ok(T.lane(...g(-60, 0), ...g(0, 0), n) > 0, 'a lane not seen');
+    assert.equal(T.lane(...g(-60, 40), ...g(60, 40)), -1);
+    assert.ok(T.near(...g(10, 0), 5) && !T.near(...g(80, 0), 5));
+  }
+const g = at(T.lanes[2], 4000);
+assert.equal(T.lane(...g(0, 0), ...g(200, 0)), -1);
 console.log(`land traffic ok: ${met} speeders met`);

@@ -3,6 +3,7 @@
 // took and then along the middle; its wingman goes in after it, or waits over the way out. No other map has any of this.
 import { sfCraftFlight } from './sfdefs.js';
 import { skillOf } from './sfdifficulty.js';
+import { rounded } from './sflandmade.js';
 
 const STEP = 10, // units between two points of a line
   LANE = 14, // and of the way a craft has flown
@@ -14,35 +15,6 @@ const STEP = 10, // units between two points of a line
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   turnOf = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// The corners `p` rounded to radius `r`, with a point every STEP units: [x, y].
-function rounded(p, r) {
-  const out = [p[0]];
-  for (let i = 1; i < p.length - 1; i++) {
-    const q = p[i],
-      a = [p[i - 1][0] - q[0], p[i - 1][1] - q[1]],
-      b = [p[i + 1][0] - q[0], p[i + 1][1] - q[1]],
-      la = Math.hypot(...a),
-      lb = Math.hypot(...b),
-      t = Math.PI - Math.acos(clamp((a[0] * b[0] + a[1] * b[1]) / la / lb, -1, 1)),
-      h = Math.tan(t / 2);
-    if (t < 0.02) {
-      out.push(q);
-      continue;
-    }
-    const d = Math.min(r * h, la * 0.49, lb * 0.49),
-      n = Math.max(3, Math.ceil(t * 12)),
-      s = [q[0] + (a[0] / la) * d, q[1] + (a[1] / la) * d],
-      e = [q[0] + (b[0] / lb) * d, q[1] + (b[1] / lb) * d];
-    // (a parabola through both ends: as near an arc as makes no difference here)
-    for (let k = 0; k <= n; k++) {
-      const u = k / n,
-        v = 1 - u;
-      out.push([v * v * s[0] + 2 * u * v * q[0] + u * u * e[0], v * v * s[1] + 2 * u * v * q[1] + u * u * e[1]]);
-    }
-  }
-  out.push(p.at(-1));
-  return out;
-}
 function evenly(p) {
   const out = [p[0]];
   let left = STEP;
