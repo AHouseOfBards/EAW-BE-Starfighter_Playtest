@@ -1093,6 +1093,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     panes: shape?.panes || [['-f', 'f', 'T', '-T'], ['f', 'a', 'S', 'T'], ['a', 'b', 'Q', 'S'], ['-T', 'T', 'R', '-R']],
     skins: shape?.skins?.(s) || [[['T', 'S', 'Q', 'R'], s.shell], [['b', 'c', 'U', 'Q'], s.tub], [['Q', 'U', 'V', 'R'], s.tub], [['-R', 'R', 'V', '-V'], s.tub], [['-c', 'c', 'U', '-U'], s.tub], [['-U', 'U', 'V', '-V'], s.tub], [['-a', '-f', 'f', 'a'], s.dark]]
   });
+  const RIVET = [[0.0068, 0], [0.0062, 0.0018], [0.004, 0.0032], [0, 0.0037]];
   // hammered plate over the walls, each lapped on the last and pinned, a corner cut from every one
   const plateOn = (e, quad, mm) => k.on(flip(e, quad), (kit, W, H) => {
     const c = Math.min(W, H) * 0.24;
@@ -1104,7 +1105,10 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
         q = c * 0.8;
       k.at(0, 0, 0.016, () => k.prism([[-w + q, -h], [w, -h], [w, h - q], [w - q, h], [-w, h], [-w, -h + q]], 0.01, mm, 0.004));
     }
-    for (const [x, y] of [[-W / 2 + c, -H / 2 + 0.018], [W / 2 - 0.018, -H / 2 + 0.018], [-W / 2 + 0.018, H / 2 - 0.018], [W / 2 - c, H / 2 - 0.018]]) k.at(x, y, 0.013, HALF, 0, 0, () => k.lathe([[0.0085, 0], [0.007, 0.004], [0, 0.0055]], dark, { seg: 10 }));
+    // (low heads, well in from the edge: seen along the plate a tall one near it stood out over the edge)
+    const o = 0.018,
+      n = c / 2 + o * 0.71;
+    for (const [x, y] of [[-W / 2 + n, -H / 2 + n], [W / 2 - o, -H / 2 + o], [-W / 2 + o, H / 2 - o], [W / 2 - n, H / 2 - n]]) k.at(x, y, 0.0115, HALF, 0, 0, () => k.lathe(RIVET, dark, { seg: 12 }));
   });
   // the same, but of the wall's own shape where that is no rectangle: `quad`'s corners, two of them cut
   const cutOn = (e, quad, mm) => k.on(flip(e, quad), () => {
@@ -1136,7 +1140,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     const mids = line(rim / 2);
     for (const i of [0, 1, 2, 3]) {
       const [a, b] = i % 2 ? mids[i === 1 ? 1 : 4] : [0, 1].map(j => (i ? mids[2][j] + mids[3][j] : mids[0][j] + mids[5][j]) / 2);
-      k.at(a, b, 0.013, HALF, 0, 0, () => k.lathe([[0.0085, 0], [0.007, 0.004], [0, 0.0055]], dark, { seg: 10 }));
+      k.at(a, b, 0.0115, HALF, 0, 0, () => k.lathe(RIVET, dark, { seg: 12 }));
     }
   });
   k.both(e => {

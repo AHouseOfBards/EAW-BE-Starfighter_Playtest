@@ -101,7 +101,8 @@ export function chiss(k, own = null) {
       wall(k, [at.a, [out(-0.86, at.a[1]), at.a[1], -0.86], [0.72, at.a[1], -0.9], [0.5, at.a[1], -0.9]].map(p => m(e, p)), s.shell, [0, 9, 0]);
       // the light in the joints
       const on = (path, h = 0.006, level = 1.2) => strip(k, lr(e, path), h, ice, { level, body: s.dark, d: 0.005 });
-      on([[0.505, -0.1175, -0.78], [0.669, -0.0785, -0.33], [0.634, -0.0285, 0.44]], 0.005, 0.8);
+      // (it keeps to the sill's own edge all the way: bent through three places it sank into the sill between them)
+      on([-0.78, -0.63, -0.48, -0.36, -0.32, -0.28, -0.13, 0.06, 0.25, 0.44].map(z => [L(z)[0] - 0.0245, L(z)[1] + 0.0205, z]), 0.005, 0.8);
       // and under the sill, where a knee would be against bare plate
       const cut = (A, B, C, D, i) => {
         const mid = [0, 1, 2].map(q => (A[q] + B[q] + C[q] + D[q]) / 4);
@@ -301,7 +302,7 @@ export function veteran(k, own = null) {
     wallAt(1, 0.5, 0.42, 0.1, () => plateOn(0.12, 0.16, patch));
     wallAt(-1, 0.5, 0.58, 0.1, () => k.at(0, 0, 0.012, 0, 0, 0.36, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'BLOW PORT', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['TIGHT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
     // how many, in chalk, where only he sees it
-    k.at(0, 0.522, -0.565, 0, 0, 0, () => k.at(0, -0.018, 0, 1.0, 0, 0, () => k.panel(0.3, 0.07, p => {
+    k.at(0, 0.5065, -0.575, HALF - 0.26, 0, 0, () => k.at(0, 0, 0.002, () => k.panel(0.3, 0.07, p => {
       p.face('#4d504d').worn(15, 3.5, 6, 12);
       for (let g = 0; g < 4; g++) {
         const x = 3.6 + g * 6.4,

@@ -114,7 +114,7 @@ export function sekotan(k) {
   const spoke = (t, P, r = 1) => {
     const A = [-0.2, 0.2].map(d => H.on(...onRing(t + d), 0.965)),
       L = P.map(([a, u]) => H.on(a, u, 0.965));
-    A.forEach((p, i) => cord(k, [p, ...L.map((q, j) => q.map((v, u) => v + (j ? 0 : (p[u] - q[u]) * 0.14)))], [0.0165, 0.0125, 0.0135, 0.0165, 0.026].slice(0, L.length + 1).map(v => v * r), i ? YOUNG : STEM, { seg: 14, steps: 5, close: 'roll' }));
+    A.forEach((p, i) => cord(k, [p, ...L.map((q, j) => q.map((v, u) => v + (j ? 0 : (p[u] - q[u]) * 0.14)))], [0.0085, 0.0125, 0.0135, 0.0165, 0.026].slice(0, L.length + 1).map(v => v * r), i ? YOUNG : STEM, { seg: 14, steps: 5, close: 'roll' }));
   };
   spoke(-Math.PI / 2 + 0.62, [[24, 20], [31, 8], [36, -3], [39, -14]], 1.1);
   spoke(-Math.PI / 2 - 0.62, [[-24, 20], [-31, 8], [-36, -3], [-39, -14]], 1.1);
