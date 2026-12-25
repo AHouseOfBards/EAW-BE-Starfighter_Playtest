@@ -316,7 +316,7 @@ Readouts:
 
 Readouts:
 
-- HYPERDRIVE: Hyperdrive ready. Backup drive standing by. Course not set.
+- HYPERDRIVE: Hyperdrive ready. Backup drive ready. Course not set.
 - CARGO: Holds sealed. Ramp up and locked. Load secured.
 
 ### TIE Interceptor
