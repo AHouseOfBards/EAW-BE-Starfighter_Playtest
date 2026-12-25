@@ -36,7 +36,7 @@ function works(c) {
 
 const BALL = [[-0.93, 0.725, 0.04], [-0.7, 0.86, 0.02], [-0.28, 0.98, 0], [0.2, 0.98, 0], [0.52, 0.82, 0], [0.7, 0.56, 0]];
 // `glass(j, i)`: which plates are panes from rib to rib instead; such a ball is turned so that a rib runs along its top.
-function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL, foot = null, glass = null) {
+function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL, foot = null, glass = null, shut = []) {
   // ---- the ball: rings of flat plate, sixteen round it, on ribs. In the roof over the pilot are the hatch's four slits.
   const N = 16;
   const at = (j, i) => {
@@ -67,6 +67,8 @@ function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL, foot = null, glass = n
   // ribs: round it, and along it
   for (const j of glass ? [2, 3, 4] : [1, 2, 3, 4]) hoop(k, 0, ring[j][2], ring[j][0], ring[j][1] - 0.008, N, 0.03, 0.028, T.frame, { turn: glass ? 0 : Math.PI / N, to: [0, 0, ring[j][0]] });
   for (let i = glass ? 1 : 0; i < N; i += 2) {
+    // (`shut`: ribs that lie behind the doors of a wing's root)
+    if (shut.includes(i)) continue;
     const line = [];
     // (`foot`, [z, r, y]: where the ribs come down on, if a window's collar begins short of the ball)
     if (foot) line.push([Math.cos(((i + (glass ? 1 : 0.5)) / N) * Math.PI * 2) * foot[1], foot[2] + Math.sin(((i + (glass ? 1 : 0.5)) / N) * Math.PI * 2) * foot[1], foot[0]]);
@@ -530,7 +532,7 @@ export function tieBomber(k, own = null) {
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
     left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
     right: [[4, [[0.55, 'blank'], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
-    cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6, edge: 'vent', foot: [[2.2, 'dials', '', [['AIR', 0.62], ['HEAT', 0.4]]], [2, 'toggles', [['PIN 1', 1], ['PIN 2', 1]]], [0.5, 'blank']] }
+    cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6, edge: 'vent', foot: [[2.2, 'dials', '', [['AIR', 0.62], ['HEAT', 0.4]]], [2, 'vent', ''], [0.5, 'blank']] }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tiePipes(k, T);
@@ -638,7 +640,7 @@ export const scimitar = k =>
         ] : [
           [1.2, [[1, 'text', 'WING FEED', 1]]],
           [4, [[1, 'dials', '', [['VOLTS L', 0.6], ['VOLTS R', 0.62]]], [1, 'readout', '', 'on', 5]]],
-          [2.4, [[1, 'breakers', '', ['W1', 'W2', 'W3', 'W4', 'E1', 'E2', 'GUN', 'TRK']]]]
+          [2.4, [[1, 'breakers', '', ['W1', 'W2', 'W3', 'W4', 'E1', 'E2', 'E3', 'E4']]]]
         ], { dots: 22 });
       }));
     }
@@ -741,7 +743,7 @@ export function tieAdvanced(k) {
     far = oct(0.755, -1.02),
     ball = Array.from({ length: 16 }, (_, i) => [Math.cos(((i + 0.5) / 16) * Math.PI * 2) * 0.835, 0.03 + Math.sin(((i + 0.5) / 16) * Math.PI * 2) * 0.835, -0.76]);
   // (the ball stops where the collar begins: ribs that went on would come through its plates)
-  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)], [-0.782, 0.765, 0.04]);
+  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)], [-0.782, 0.765, 0.04], null, [0, 8]);
   for (let i = 0; i < 8; i++) {
     const j = (i + 1) % 8,
       m = lerp(near[i], near[j], 0.5);

@@ -38,6 +38,8 @@ export function slave1(k) {
       [['r2', 'p2'], 0.024, 0.032],
       [['-r4', 'r4'], 0.034, 0.044],
       [['r4', 'p4'], 0.03, 0.04],
+      // the seam where the side glass bends
+      [['r1', 'p1'], 0.014, 0.018, { gasket: false, bolts: 0 }],
       [['-r0', 'r0', 'a'], 0.04, 0.04],
       [['-p4', '-r5', 'r5', 'p4'], 0.05, 0.05],
       [['a', 'b', 'c'], 0.05, 0.05, { gasket: false }],
@@ -525,7 +527,7 @@ export function pirate(k) {
   // the side panels were never a pair: a green one from a transport, bolted level; a blue one, taller, off a gunboat
   cheek(k, { ...s, shell: green }, -0.338, -0.166, -0.475, 0.155, 0.15, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
-    [2.8, [[1.2, 'dials', 'TANKS', [['L', 0.7], ['R', 0.24]]], [1, 'keys', 'DOOR CODE', ['wrw', 'w.g']]]],
+    [2.8, [[1, 'dials', 'TANKS', [['L', 0.7], ['R', 0.24]]]]],
     [3, [[1, 'toggles', [['CHOKE', 1], ['SMOKE', 0], ['HORN', 0]]]]]
   ], { cut: [[-0.084, -0.082], [0.084, -0.082], [0.084, 0.06], [0.06, 0.083], [-0.084, 0.083]], m: green });
   cheek(k, { ...s, shell: blue }, 0.348, -0.18, -0.47, 0.145, 0.18, [
@@ -681,7 +683,7 @@ export function ig2000(k) {
     // bus bars down the wall on their insulators, a guard of slats over the live ends
     [0, 1, 2].forEach(i => {
       const y = -0.165 - i * 0.042;
-      k.beam([[e * 0.735, y, -0.49], [e * 0.692, y, -0.455], [e * 0.694, y, 0.47]], 0.006, 0.026, copper, { to: [0, y, 0], r: 0.001 });
+      k.beam([[e * 0.735, y, -0.49], [e * 0.692, y, -0.455], [e * 0.694, y, 0.47]], 0.006, 0.026, copper, { to: [0, y, 0], r: 0 });
       // (three sheds on a core, the bar let into the first)
       for (const z of [-0.36, -0.08, 0.2]) k.at(e * 0.714, y, z, 0, 0, HALF, () => {
         k.cyl(0.009, 0.009, 0.04, s.dark, 14);
@@ -838,12 +840,12 @@ export function skipray(k) {
   const cut = [[-0.085, -0.092], [0.092, -0.092], [0.092, 0.04], [0.05, 0.092], [-0.085, 0.092]];
   cheek(k, s, -0.348, -0.176, -0.47, 0.15, 0.165, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
-    [2.6, [[1, 'dials', 'REACTOR', [['CORE', 0.7], ['BANK', 0.6]]], [1.1, 'keys', 'SHARE', ['wra', 'wwb']]]],
+    [2.6, [[1, 'dials', 'REACTOR', [['CORE', 0.7], ['BANK', 0.6]]]]],
     [2.5, [[1, 'toggles', [['AFT', 1], ['TURRET', 1], ['DECK', 0]]]]]
   ], { cut });
   cheek(k, s, 0.348, -0.176, -0.47, 0.15, 0.165, [
     [4, [[1, 'arms', 'WARHEADS', { cols: 3 }]]],
-    [3, [[1, 'dials', '', [['ION 1', 0.6], ['ION 2', 0.6], ['ION 3', 0.35]]]]],
+    [4.2, [[1, 'dials', 'ION', [['1', 0.6], ['2', 0.6], ['3', 0.35]]]]],
     [2.4, [[1, 'signs', [['FIRE', 'bad', 'fire'], ['HULL', 'bad', 'hull']]]]]
   ], { cut });
   sight(k, s, { x: 0.292, y: -0.0175, trim: s.trim, grips: true, arm: [[0.26, -0.035, -0.575], [0.4, -0.08, -0.6]], armR: 0.012 });
