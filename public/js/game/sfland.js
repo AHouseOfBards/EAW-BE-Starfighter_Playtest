@@ -415,6 +415,13 @@ export function makeLand(map, opts = {}) {
       }
     // (and the trees and low buildings, which it flies over: the tall ones it steers round)
     for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
+    // (over the roofs of a map of our own, whose blocks are long and cut up by its streets)
+    if (O.made && land.things)
+      for (let y = -outY; y < outY; y += FC / 2)
+        for (let x = -outX; x < outX; x += FC / 2) {
+          const t = land.things.hit(x, y, 240, x + 0.1, y, 1);
+          if (t > 0) raise(x, y, 240 - 239 * t);
+        }
     const D = land.dome;
     if (D) {
       // (while a base's shield is up they keep over it, and round it)

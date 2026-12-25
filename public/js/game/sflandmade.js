@@ -21,7 +21,7 @@ export const MADE = {
     floor: -1122,
     ceiling: 1900,
     haze: [1500, 9000],
-    low: [0.0009, 600, [0.55, 0.38, 0.28]],
+    low: [0.0003, 1000, [0.42, 0.24, 0.14]],
     foot: -1120,
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
@@ -83,7 +83,7 @@ export const MADE = {
       // in by the Long Cut, off up Temple Reach
       { p: [[-9000, -620], [-1130, -620], [-1000, -400], [-3820, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
       // from the Senate through the Portal, out by the Long Cut
-      { p: [[-790, -7200], [470, -1900], [640, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 },
+      { p: [[-790, -7200], [838, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 },
       // the freight on the second level of the Long Cut, and on the third
       { p: [[-5300, -635], [5300, -635]], z: -705, speed: 58, gap: 110 },
       { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
@@ -154,7 +154,7 @@ export function deepSeen(land, t, eye) {
     }
   // (the deck hides a level far off along the street: its openings are seen too flat)
   if (eye.z < deck + 60) return d < (eye.z < deck ? 5200 : 2600);
-  if (d > (t.lower ? 1800 : 2600) + (eye.z - deck) * 2) return false;
+  if (d > (t.lower ? 4600 : 3400) + (eye.z - deck) * 2) return false;
   // over it: how far down past the near edge one sees the far wall
   return aside < 40 || (eye.z * wide) / aside > (t.lower ? 760 : 432);
 }

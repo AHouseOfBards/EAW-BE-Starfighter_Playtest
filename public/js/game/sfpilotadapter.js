@@ -66,6 +66,26 @@ function unitProjectileSpeed(u, world) {
 }
 
 const _landN = { x: 0, y: 0, z: 1 };
+
+// On a map of our own, whose towers have flat faces and steps: one met `t` of the way along the look-ahead `P` turns a pilot
+// away from its middle, as a round one would. By its faces they would turn one way, then the other, and fly into it.
+function roundTower(land, P, t) {
+  const x = P.x + P.vx * t,
+    y = P.y + P.vy * t;
+  let near = 0,
+    by = null;
+  for (const q of land.things.towers) {
+    const d = Math.hypot(x - q.x, y - q.y) - q.wide;
+    if (d < near) [near, by] = [d, q];
+  }
+  if (!by) return;
+  const dx = P.x - by.x,
+    dy = P.y - by.y,
+    d = Math.hypot(dx, dy) || 1;
+  P.nx = dx / d;
+  P.ny = dy / d;
+  P.nz = 0;
+}
 const NO_SHOTS = [],
   NO_PARTS = [];
 const SWEEP = 64; // (steps between clearings of the dead from the lists)
@@ -511,6 +531,7 @@ class Bridge {
         P.nx = _landN.x;
         P.ny = _landN.y;
         P.nz = _landN.z;
+        if (land.opts.made) roundTower(land, P, t);
         return t;
       }
     }

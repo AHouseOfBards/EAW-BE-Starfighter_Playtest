@@ -470,7 +470,7 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => (land.opts.city || t.tall <= LOW) && !isOurs(t)) };
+  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => (land.opts.city || t.tall <= LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
   land.levelled();
   return land.things;
 }
