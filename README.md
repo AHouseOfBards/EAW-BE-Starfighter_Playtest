@@ -22,6 +22,11 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **Hero Abilities do what they say:** each one is strong enough to turn a fight, but gives its target a way out, and the
+  warning tells you what to do.
+- **Real cockpit lettering:** signs and labels are written in Aurebesh and other alphabets of the galaxy, and say real
+  things. Labels you need stay in English.
+- **Ground Base targets** are marked as you come out of the clouds.
 - **Age of Legends is playable:** the New Republic, the Empire, the Yuuzhan Vong and the mod's other factions fly in every
   mode, with cockpits of their own. The mod is not balanced yet, so some of its factions win more often than others.
 - **Arriving at a Ground Base:** you dive out of the clouds with your squadron, and each wingman flies in their own way.
