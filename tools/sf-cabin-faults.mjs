@@ -219,7 +219,7 @@ export function faultsOf(id) {
 
   // 1. nothing stands before a live screen, not even a line: a point every 1.2 mm up it, for what is thin and lies across
   for (const s of [...k.screens, ...k.scopes]) {
-    const [w, h] = s.bay === undefined ? [s.size * (s.round ? 0.7 : 1), s.size * (s.round ? 0.7 : 1)] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
+    const [w, h] = s.bay === undefined ? [s.size, s.size] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
       e = s.m.elements,
       over = new Map();
     // (its frame may lap a millimetre over its rim)
@@ -228,6 +228,7 @@ export function faultsOf(id) {
     let all = 0;
     for (let y = -H; y <= H; y += 0.0012)
       for (let x = -W; x <= W + 1e-9; x += W / 20) {
+        if (s.round && x * x + y * y > W * W) continue;
         all++;
         const hit = seenBy.before(mul(e, x, y, 0), 0.0004);
         if (hit >= 0) over.set(name(hit), [...(over.get(name(hit)) || []), y]);
