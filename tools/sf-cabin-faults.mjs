@@ -405,6 +405,30 @@ export function faultsOf(id) {
       if (deep > 3 && ((out[0] && out[1]) || (out[2] && out[3]))) through.add(own);
     }
     for (const own of through) say('through', `${name(own)} runs through the case of ${c.at}`, c.at);
+    // nor does one come out through its face, across a corner of it or an edge
+    for (const { id: own } of k.stops) {
+      if (own === c.id || through.has(own) || k.parts[own].at.startsWith('deck')) continue;
+      const p = k.parts[own],
+        { pos, idx } = p.shape,
+        cut = [];
+      for (let i = p.from; i < p.to; i += 3)
+        for (const [u, v] of [[0, 1], [1, 2], [2, 0]]) {
+          const [a, b] = [idx[i + u] * 3, idx[i + v] * 3].map(o => mul(c.m, pos[o], pos[o + 1], pos[o + 2])),
+            t = (c.d / 2 - a[2]) / (b[2] - a[2]);
+          if (!(t >= 0 && t <= 1)) continue;
+          const [x, y] = [0, 1].map(q => a[q] + (b[q] - a[q]) * t);
+          if (Math.abs(x) < c.w / 2 + 0.03 && Math.abs(y) < c.h / 2 + 0.03) cut.push([x, y]);
+        }
+      // (how far in from the edge the line reaches along which it leaves the face; the roll of a brow may lie over a panel)
+      let most = 0;
+      for (const [x, y] of cut)
+        for (const [X, Y] of cut)
+          for (let t = 0; t <= 1; t += 0.05) {
+            const up = y + (Y - y) * t;
+            if (c.h / 2 - up > 0.016) most = Math.max(most, Math.min(c.w / 2 - Math.abs(x + (X - x) * t), c.h / 2 + up));
+          }
+      if (most > 0.007) say('cut', `${name(own)} comes out through the face of ${c.at}, ${(most * 100).toFixed(1)} cm in from its edge`, c.at);
+    }
   }
 
   // 10. every part hangs on the rest
