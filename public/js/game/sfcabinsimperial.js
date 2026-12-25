@@ -925,10 +925,12 @@ export function tiePhantom(k, own = null) {
     for (const [a, m] of [[0.02, T.gun], [0.1, copper]]) {
       // (laid over the windings and screwed down on each)
       const on = ([z, r, y], o = 0.024) => [e * Math.cos(a) * (r - o), y + Math.sin(a) * (r - o), z],
-        // (from the frame ahead of the first to the frame behind the last)
-        ends = own ? [[-0.25, 0.829, 0.02], [0.512, 0.793, 0]] : [[-0.77, 0.735, 0.035], [0.512, 0.793, 0]];
+        // (from the frame ahead of the first to the frame behind the last: short of its far edge, or from the seat the ends show in the glass)
+        ends = own ? [[-0.232, 0.828, 0.02], [0.512, 0.793, 0]] : [[-0.77, 0.735, 0.035], [0.512, 0.793, 0]];
+      const kept = k.ends.length;
       k.beam([on(ends[0], 0), ...COILS.map(c => on(c)), on(ends[1], 0.03)], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
-      for (const p of [...COILS.map(c => on(c, 0.03)), on([0.496, 0.796, 0], 0.036), ...(own ? [on([-0.23, 0.829, 0.02], 0.009)] : [])]) k.at(...p, 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
+      if (own) k.ends.length = kept; // (they lie on the frames and are screwed to them: no shoe)
+      for (const p of [...COILS.map(c => on(c, 0.03)), on([0.496, 0.796, 0], 0.036), ...(own ? [on([-0.22, 0.828, 0.02], 0.012)] : [])]) k.at(...p, 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
       // (where each goes into the hull, a gland round it)
       if (!own) k.at(...on([-0.755, 0.738, 0.035], 0.004), 0, -e * (HALF + 0.12), -a * e, () => k.box(0.05, 0.052, 0.022, T.frame, 0.006));
     }
