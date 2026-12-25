@@ -135,7 +135,7 @@ export class LandKick {
     const r = Math.max(5, Math.min(24, u.visualRadius || 10));
     if (!E) this.engines.set(u, (E = enginePlaces(u, r, r).list));
     const lean = Math.cos(u.roll || 0),
-      down = Math.max(0, under) * 0.7;
+      down = Math.max(0, under) * 0.35;
     // (one in four: the air off its wings, from beside its middle back)
     if (Math.random() < 0.25) return { back: r * 0.9 * Math.random() + down * 0.5, side: (Math.random() < 0.5 ? -1 : 1) * r * 0.7 * lean };
     const e = E[Math.floor(Math.random() * E.length)];
@@ -164,7 +164,9 @@ export class LandKick {
         // (the craft as it is drawn: between two steps of the battle that is behind where the battle has it)
         m = u.obj?.visible ? u.obj.matrix.elements : null,
         ux = m ? m[12] : u.x,
-        uy = m ? m[13] : u.y;
+        uy = m ? m[13] : u.y,
+        // (the pilot's own: the view is right behind it, so it stays lower and thinner and opens to the sides)
+        own = u.id === world.possessedEntityId;
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
@@ -174,9 +176,10 @@ export class LandKick {
           G = this.at(x, y),
           K = KINDS[G.kind],
           z = land.surfaceAt(x, y),
-          out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s),
-          on = v * 0.12;
-        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s), 3.5 + 3.5 * s, s);
+          out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1),
+          // (the wash drags it along behind the craft for a moment: left to stand, it would be past the view before it shows)
+          on = v * (0.4 + 0.15 * Math.random());
+        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.45 : 1), 5 + 4 * s, own ? s * 0.7 : s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
@@ -217,7 +220,7 @@ export class LandKick {
       const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 3),
         // (none of it right against the view)
         near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size * 0.6 - 3) / 14),
-        a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, t * 14) * (1 - t) ** 1.3);
+        a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, p.age * 25) * (1 - t) ** 1.3);
       if (a < 0.008) continue;
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);
     }
