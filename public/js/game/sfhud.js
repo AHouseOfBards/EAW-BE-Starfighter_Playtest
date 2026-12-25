@@ -138,7 +138,8 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
 // arrow at the screen's edge goes in the cockpit, whose instruments fill the bottom of the view.
 function clearOfPanel(overPanel, cx, cy, x, y, room) {
-  if (!overPanel) return [x, y];
+  // (with the middle of the view on the cabin itself, as when looking to the side, there is no glass to stop at)
+  if (!overPanel || overPanel(cx, cy)) return [x, y];
   const far = Math.hypot(x - cx, y - cy),
     step = 12,
     dx = (x - cx) / far,
@@ -1699,7 +1700,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f2c96b';
-        ctx.fillText(`${dist}m`, ax - sx * 24 * uiScale, ay - sy * 20 * uiScale + 3);
+        // (clear of the arrow: moved in by half its width as well where the arrow points sideways)
+        const half = ctx.measureText(`${dist}m`).width / 2;
+        ctx.fillText(`${dist}m`, ax - sx * (16 * uiScale + half * Math.abs(sx)), ay - sy * 20 * uiScale + 3);
         ctx.textAlign = 'left';
       }
 
