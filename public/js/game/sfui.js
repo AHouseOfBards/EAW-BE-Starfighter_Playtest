@@ -23,7 +23,9 @@ import { FLEET_ENDING } from './sfshots.js';
 import { HangarPicker } from './sfhangar.js';
 import { activeLoadScreen } from './loadscreen.js';
 import { sbfLog } from './sflog.js';
-import { officerForFaction } from './sffactions.js';
+import { officerForFaction, rosterForFaction } from './sffactions.js';
+import { CockpitView } from './sfcockpitview.js';
+import { lastFlown, setLastFlown } from './sfprefs.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
@@ -55,6 +57,11 @@ const SF_SKIP_AFTER = 1.5;
 // (seconds left of the Hangar countdown from which the picked craft's cockpit is made: the whole countdown, so the
 // pick the Hangar opens on is made in its first frame, as the load screen lifts, and a new pick when it is made)
 const SF_COCKPIT_WARM_AT = 60;
+// The craft a squadron flies, by the squadron's name.
+const craftOf = key => {
+  const t = db.type(key || '');
+  return t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
+};
 
 export const uiMethods = ({ rideFrac }) => ({
   togglePossession(forceEntity = null) {
@@ -660,10 +667,22 @@ export const uiMethods = ({ rideFrac }) => ({
     return !!(c && c.left > 0 && this.canSkipSfCutscene() && (c.duration || 6.5) - c.left > SF_SKIP_AFTER);
   },
 
+  // Has the cockpits this pilot may well fly first made while the battle loads: the craft they are to have, the one they
+  // flew last for this side, and the side's first in the Hangar.
+  expectCockpits(hud) {
+    const side = this.player?.team?.faction || this.player?.factionName;
+    if (this.sfExpected === this.world || !side || this.game.observer) return;
+    this.sfExpected = this.world;
+    const roster = rosterForFaction(side).map(r => r.key),
+      last = lastFlown(side);
+    CockpitView.expect([...new Set([hud?.queuedShip, last, roster[0]])].filter(k => k && (k === hud?.queuedShip || roster.includes(k))).map(craftOf).filter(Boolean));
+  },
+
   openHangarPicker() {
     if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
     if (!this.hangarPicker) {
       this.hangarPicker = new HangarPicker(shipKey => {
+        setLastFlown(this.player?.team?.faction || this.player?.factionName, shipKey);
         if (this.game.lock) this.game.command({ c: 'sfSpawn', ship: shipKey });
         else this.world.starfighterMode?.spawnPlayerSquadron(this.player, shipKey);
       });
@@ -683,6 +702,7 @@ export const uiMethods = ({ rideFrac }) => ({
   tickStarfighterMode(dt) {
     const sf = this.world?.starfighterMode;
     if (!sf) return;
+    if (this.sfExpected !== this.world) this.expectCockpits(sf.getHudState(this.player));
     // Wait until the user clicks "Begin" on the loading screen before showing the Hangar Picker.
     if (activeLoadScreen()) return;
     if (typeof document !== 'undefined' && !document.body.classList.contains('sbf-flight')) document.body.classList.add('sbf-flight');
@@ -690,6 +710,7 @@ export const uiMethods = ({ rideFrac }) => ({
     if (sf.kind === 'flight_academy') (this.academy ||= new AcademyLessons(this)).update(dt);
     // The battle clock's last minute and last ten seconds, heard with the HUD off too.
     const left = hud?.matchTimeLeft;
+    if (left > SF_CLOCK_CALLS[0]) this.sfClockCalled = undefined; // (Flash Action's last fight has a clock of its own)
     if (left != null && !this.world.winner)
       for (const at of SF_CLOCK_CALLS)
         if (left <= at && left > 0 && (this.sfClockCalled ?? Infinity) > at) {
@@ -788,21 +809,29 @@ export const uiMethods = ({ rideFrac }) => ({
     }
     if (this.hangarPicker?.visible) {
       this.hangarPicker.update(hud);
+      // (the craft a pilot has picked out: its cabin is begun once they have stayed on it a moment, not for each one they
+      // go past; a craft launched sooner than that is asked for as it is taken)
+      const at = this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key,
+        now = performance.now();
+      if (at !== this.sfPickedOut) (this.sfPickedOut = at), (this.sfPickedAt = now);
+      const settled = now - this.sfPickedAt > 150;
+      if (settled && at && at !== this.sfPointedAt) CockpitView.expect([craftOf((this.sfPointedAt = at))].filter(Boolean));
       // The picked craft's cockpit and the flight view's speed streaks are made in the Hangar, for the craft picked:
       // made as the pilot takes the craft, they cost the frame the battle goes live (togglePossession) about 80 ms more.
       if (!sf.matchLive && (hud?.preMatchTimer ?? 0) > 0.05 && hud.preMatchTimer < SF_COCKPIT_WARM_AT) {
-        const t = db.type(hud.queuedShip || this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key || ''),
-          craft = t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
-        if (craft && craft !== this.sfCockpitWarm) {
+        const craft = craftOf(hud.queuedShip || this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key);
+        if ((settled || hud.queuedShip) && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
           const C = (this.r.chase ||= new ChaseView(this.r.dom));
           C.prewarmCockpit(craft);
           C.initSpeedStreaks(this.r.scene);
+          BattlefrontHUD.rehearse();
           // (and their shaders and textures readied on the card, without drawing them: their first draw otherwise
           // costs the first flown frame 100-200 ms)
           const gl = this.r.renderer;
-          for (const g of [C.cockpit?.root, C.speedLines])
-            if (g && gl?.compile) {
+          CockpitView.card = gl?.initTexture ? gl : null;
+          const warm = g => {
+              if (!g || !gl?.compile) return;
               const was = g.visible;
               g.visible = true;
               try {
@@ -813,7 +842,16 @@ export const uiMethods = ({ rideFrac }) => ({
               } finally {
                 g.visible = was;
               }
-            }
+            };
+          warm(C.speedLines);
+          C.cockpit?.whenBuilt(() => warm(C.cockpit?.root));
+        }
+      } else if (sf.matchLive && !this.direct) {
+        // (between craft, the next one's cockpit: a worker makes it, so the battle behind the Hangar goes on)
+        const craft = craftOf(this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key);
+        if (settled && craft && craft !== this.sfCockpitWarm) {
+          this.sfCockpitWarm = craft;
+          this.r.chase?.prewarmCockpit(craft);
         }
       }
     }

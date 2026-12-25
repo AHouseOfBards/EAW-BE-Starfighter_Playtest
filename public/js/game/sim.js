@@ -2115,6 +2115,8 @@ export class Unit {
             yaw: 0,
             rate: (this.type.num('Turret_Rotate_Speed', 3) || 3) * LOGIC_FPS * DEG,
             limit: (Math.min(360, this.type.num('Turret_Rotate_Extent_Degrees', 360)) * DEG) / 2,
+            // the player's turret in a fighter: it is drawn where it is held
+            held: false,
             ref: hp
           };
           break;
@@ -3266,8 +3268,10 @@ export class World {
 
   // The arrival vulnerability (see elevatedVulnerability): a DEFENSE modifier in stacking category 0 for the
   // configured time from the moment the unit is brought in. A player holding a Battlefield_Modifier_Ability with
-  // Disable_Reinforcement_Vulnerability (FoC Enhanced Deployment) is spared.
+  // Disable_Reinforcement_Vulnerability (FoC Enhanced Deployment) is spared. The Starfighter modes have none: there the
+  // mode brings the ships in, and one torpedo at an arriving frigate would destroy it.
   elevateVulnerability(e) {
+    if (this.starfighterMode) return;
     const { duration, factor } = elevatedVulnerability(false);
     if (!(duration > 0) || !factor || this.reinforcementVulnerabilityOff(e.player)) return;
     const until = this.time + duration;

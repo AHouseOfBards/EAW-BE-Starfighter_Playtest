@@ -103,7 +103,8 @@ const markSize = (camera, half, d, h, u) => Math.max(22 * u, Math.min(h * 0.32, 
 
 // A marker that has to be found (sf.objectives `big`): four corner brackets round the spot, its name and distance above.
 // Round something large (`half` across), so that its words are clear of it.
-function drawBigMark(ctx, p, obj, d, u, r = 22 * u) {
+// `free(x, y, w, h)` says whether its words would stand clear of a nearer marker's; if not, it is its brackets alone.
+function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
   const k = 9 * u,
     top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
   ctx.save();
@@ -119,12 +120,13 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u) {
   ctx.stroke();
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
+  const wide = ctx.measureText(obj.label).width + 10 * u;
+  if (free && !free(p.x - wide / 2, top - 29 * u, wide, 28 * u)) return ctx.restore();
   // (`plate`: over a planet's bright ground and sky, its text is on a dark plate)
   if (obj.plate) {
-    const w = ctx.measureText(obj.label).width + 10 * u;
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
-    ctx.fillRect(p.x - w / 2, top - 29 * u, w, 28 * u);
+    ctx.fillRect(p.x - wide / 2, top - 29 * u, wide, 28 * u);
     ctx.fillStyle = obj.color || '#ffd87a';
   }
   ctx.fillText(obj.label, p.x, top - 18 * u);
@@ -135,7 +137,8 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u) {
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
 // arrow at the screen's edge goes in the cockpit, whose instruments fill the bottom of the view.
 function clearOfPanel(overPanel, cx, cy, x, y, room) {
-  if (!overPanel) return [x, y];
+  // (with the middle of the view on the cabin itself, as when looking to the side, there is no glass to stop at)
+  if (!overPanel || overPanel(cx, cy)) return [x, y];
   const far = Math.hypot(x - cx, y - cy),
     step = 12,
     dx = (x - cx) / far,
@@ -509,6 +512,45 @@ body.sbf-cinematic #hud > *, body.sbf-cinematic #buildTag, body.sbf-cinematic .o
 body.sbf-cinematic .chase-reticle { display: none !important; }`;
       document.head.appendChild(st);
     }
+  }
+
+  // The browser makes a shader the first time a canvas is asked for a kind of shape, and holds the page up while it does
+  // (200-300 ms for the chase view's card fading, which a pilot first saw as they changed craft). Drawn here once instead,
+  // on a canvas nobody sees, while the battle loads.
+  static rehearse() {
+    if (BattlefrontHUD.rehearsed || typeof document === 'undefined') return;
+    BattlefrontHUD.rehearsed = true;
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 320;
+    const g = c.getContext('2d'),
+      pic = document.createElement('canvas');
+    if (!g) return;
+    pic.width = pic.height = 256;
+    pic.getContext('2d').fillRect(8, 8, 200, 200);
+    const look = { cam: 'CHASE', foils: 'open', name: 'SHIP', wing: 'WING', hint: 'HINT', exit: 'EXIT' };
+    for (const a of [0.5, 1]) {
+      g.globalAlpha = a;
+      try {
+        drawCardFrame(g, look);
+        drawRadarFrame(g, 480, 160, 90, 1);
+        g.drawImage(pic, 0, 200, 90, 90); // (an icon, half seen: as it is, larger, a part of it, turned)
+        g.drawImage(pic, 100, 200);
+        g.drawImage(pic, 10, 10, 64, 64, 370.5, 200.5, 40, 40);
+        g.strokeStyle = '#fff';
+        g.beginPath();
+        g.arc(480, 160, 40, 0, 2);
+        g.stroke();
+        g.save();
+        g.translate(330, 260);
+        g.rotate(0.6);
+        g.drawImage(pic, -20, -20, 40, 40);
+        g.restore();
+      } catch (e) {
+        console.warn('hud rehearsal', e);
+      }
+    }
+    g.getImageData(0, 0, 1, 1); // (the drawing is only sent to the card when something reads it)
   }
 
   ensureCanvas() {
@@ -1284,10 +1326,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (!inHyperspace && camera && sf.objectives?.length) {
           ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
           ctx.textAlign = 'center';
-          const atEdge = [];
-          for (const obj of sf.objectives) {
+          const atEdge = [],
+            words = [];
+          // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
+          const free = (x, y, w, h) => !words.some(o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) && !!words.push({ x, y, w, h });
+          const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
+          for (const { obj, d } of near) {
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
-            const d = Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0)));
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
@@ -1296,13 +1341,16 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ctx.strokeStyle = obj.color || '#ffd87a';
             ctx.fillStyle = obj.color || '#ffd87a';
             if (obj.big) {
-              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale));
+              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
               continue;
             }
             ctx.lineWidth = 1.4;
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
             // (above a craft that is near, not across it)
-            ctx.fillText(`${obj.label} ${d}m`, p.x, p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale);
+            const text = `${obj.label} ${d}m`,
+              y = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
+              wide = ctx.measureText(text).width;
+            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(text, p.x, y);
           }
         }
 
@@ -1651,7 +1699,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f2c96b';
-        ctx.fillText(`${dist}m`, ax - sx * 24 * uiScale, ay - sy * 20 * uiScale + 3);
+        // (clear of the arrow: moved in by half its width as well where the arrow points sideways)
+        const half = ctx.measureText(`${dist}m`).width / 2;
+        ctx.fillText(`${dist}m`, ax - sx * (16 * uiScale + half * Math.abs(sx)), ay - sy * 20 * uiScale + 3);
         ctx.textAlign = 'left';
       }
 

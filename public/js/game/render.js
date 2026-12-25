@@ -2168,6 +2168,14 @@ export class Renderer {
         else if (t.inst !== one) (moved ||= new Set([one])).add(t.inst);
         continue;
       }
+      if (!t.hp && u.turretAim?.held) {
+        if (Math.abs(u.turretAim.yaw - t.yaw) < 0.0005) continue;
+        t.yaw = u.turretAim.yaw;
+        this.poseTurret(t);
+        if (!one) one = t.inst;
+        else if (t.inst !== one) (moved ||= new Set([one])).add(t.inst);
+        continue;
+      }
       let want = 0,
         lift = 0;
       const tg = t.hp
@@ -2312,7 +2320,7 @@ export class Renderer {
     sp.begin();
     // (the Starfighter modes' fire, smoke and blasts: made with their first battle)
     if (world?.starfighterMode) {
-      (this.sfFx ||= new SfFx(this.scene, sp)).begin();
+      (this.sfFx ||= new SfFx(this.scene, sp)).begin(!!world.sfLand);
       slipClouds(this.sfFx);
     }
     this.ownSprites.begin();
@@ -2421,7 +2429,7 @@ export class Renderer {
     } else this.blasts = null;
     if (world) {
       const stamp = ++this.shotStamp;
-      this.shotStyles.begin(world, dt, cpos, this.chase?.inCockpit ? world.possessedEntityId : -1, this.sfFx?.bolts);
+      this.shotStyles.begin(world, dt, cpos, this.chase?.inCockpit ? world.possessedEntityId : -1, this.sfFx?.bolts, this.sfFx?.dims);
       if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const SX = cullShots ? world.shotStore() : null,
         sides = _frustum.planes;
@@ -2518,6 +2526,7 @@ export class Renderer {
               p.vz * inv,
               own ? Math.hypot(p.x - cpos.x, p.y - cpos.y, p.z - cpos.z) : Infinity
             );
+          if (world.sfLand && !p.missile && look.core.length) this.shadeModel(p, inv, look, p.def._shotModel.scale * (p.vfx || 1));
           // (a mod's starfighter torpedo or missile model is sized for the RTS's view, a speck at a pilot's distance,
           // and its particles fall behind a shot this fast: in the Starfighter modes it gets the base game's glow and
           // trail, in a torpedo's or a missile's colour)

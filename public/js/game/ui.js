@@ -773,9 +773,9 @@ export class UI {
       if (e.code === 'F6' && mySt && enSt) {
         e.preventDefault();
         if (sf.kind === 'flash_action') {
-          if (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index) {
+          if (sf.phase !== 'last_fight' && (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index)) {
             sf.beginOffense(mySt.index);
-          } else if (enSt.frigates.some(f => f && !f.dead)) {
+          } else if (sf.phase !== 'last_fight' && enSt.frigates.some(f => f && !f.dead)) {
             for (const f of [...enSt.frigates]) {
               if (f && !f.dead) this.world.damage(f, f.maxHealth * 10 + 99999, { from: this.player, shields: false });
             }
@@ -1547,6 +1547,8 @@ export class UI {
                   gunsLocked: gunsLocked(lead, this.world.time)
                 }
               : {}),
+            // (a missile coming for the craft, for the cockpit's lamp: as it was a frame ago)
+            warned: !!this.missileComing,
             torpReload: this.torpReloadTimer || 0,
             torpAmmo: this.torpAmmo ?? 6,
             wingmanMode: D.wingmanMode || 0,
@@ -1673,6 +1675,7 @@ export class UI {
             };
           }
         }
+        this.missileComing = !!incomingMissile;
         if (incomingMissile) {
           // Subtle, low-volume cockpit RWR chime instead of loud rapid-fire GUI clack spam.
           const beepGap = incomingMissile.dist < 380 ? 680 : 1200;

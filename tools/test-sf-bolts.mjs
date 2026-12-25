@@ -29,6 +29,13 @@ assert.ok(!b.mesh.visible, 'nothing to draw, nothing drawn');
 // (WebGPU draws nothing for a material with no twin of its name)
 const gpu = fs.readFileSync(new URL('../public/js/gpu/programs-sf.js', import.meta.url), 'utf8');
 assert.ok(gpu.includes(`'${b.mesh.material.name}'`), 'the bolts have a WebGPU twin');
+// (what tints a bright sky behind them over a land map: wider than the shot, only ever darker, and with a twin too)
+const tint = new ShipBolts(3, true);
+tint.begin();
+tint.add(0, 0, 0, 1, 0, 0, 7, 120, ION);
+tint.end();
+assert.ok(gpu.includes(`'${tint.mesh.material.name}'`), 'the tint has a WebGPU twin');
+assert.ok(tint.arrays[0][3] > 7 && tint.mesh.renderOrder < b.mesh.renderOrder, 'the tint is wider than the shot and drawn before it');
 console.log('sf bolts ok');
 
 // a mod's fighter laser too thin to see is drawn with ours; a wider one, and anything but a laser, keeps its model

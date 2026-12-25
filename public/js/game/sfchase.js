@@ -1,5 +1,6 @@
 // The chase and cockpit camera's Starfighter methods (ChaseView, chaseview.js): flight pose, shake, speed streaks, cinematic views and the hyperspace tunnel.
 import * as THREE from 'three';
+import { db } from '../gamedata.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { slipTunnel } from './sfslipspace.js';
@@ -10,6 +11,26 @@ import { slipTunnel } from './sfslipspace.js';
 // fly-by camera waits, how far to the side and above (craft sizes), and how far past it the craft goes (or how long a
 // craft that turned away is waited for, seconds) before the camera moves on ahead again.
 const ORBIT_PACE = 0.3;
+
+// Craft (by their model) whose hull would otherwise stand between the pilot's eye and the reticle: tall ones, and Slave I,
+// which flies upright. [how high the chase camera sits over the craft, as a share of its distance; that distance at least,
+// so that the whole hull stays in the picture]
+const CHASE_VIEW = {
+  ev_slave1_space: [0.2, 130],
+  bs_slave1_space: [0.2, 130], // Awakening of the Rebellion's
+  bwing: [0.17, 102], // Thrawn's Revenge's
+  rebel_b_wing: [0.15, 102], // the Remake's
+  'morningstar-class-a_starfighter': [0.305, 140],
+  'morningstar-class-c_starfighter': [0.305, 140],
+  vv_throat_slasher: [0.2, 180]
+};
+const NO_VIEW = [0, 0],
+  viewOf = new Map();
+export function chaseView(typeName) {
+  let v = viewOf.get(typeName);
+  if (!v) viewOf.set(typeName, (v = CHASE_VIEW[(db.type(typeName)?.str('Space_Model_Name') || '').toLowerCase().replace(/\.alo$/, '')] || NO_VIEW));
+  return v;
+}
 
 const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
 
@@ -29,6 +50,12 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
 
   prewarmCockpit(shipType = '') {
     (this.cockpit ||= new CockpitView()).prewarm(shipType);
+  },
+
+  // Whether the craft's cockpit is there to be looked out of (a worker makes it).
+  cockpitReady(shipType) {
+    if (shipType && shipType !== this.cockpitFor) this.prewarmCockpit((this.cockpitFor = shipType));
+    return !this.cockpit?.making;
   },
 
   // Sizes the view to a craft. Its model is measured level and at its full size (`scale`), wherever it is drawn now: a

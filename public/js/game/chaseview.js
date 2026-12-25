@@ -5,7 +5,7 @@ import { keysOf, keyName } from './keybinds.js';
 import { sbfLog } from './sflog.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
-import { chaseMethods } from './sfchase.js';
+import { chaseMethods, chaseView } from './sfchase.js';
 import { mixin } from './sfmixin.js';
 
 const BLEND = 0.9;
@@ -146,7 +146,7 @@ export class ChaseView {
       this.pitch = 0.18;
     }
     this.setPivot(x, y, z);
-    this.cockpitBlend = this.mode === 'cockpit' ? 1 : 0;
+    this.cockpitBlend = this.mode === 'cockpit' && !this.cockpit?.making ? 1 : 0;
     this.last = performance.now();
     this.transferT = 1;
     this.on = true;
@@ -208,7 +208,11 @@ export class ChaseView {
     (this.rtsPos ||= new THREE.Vector3()).copy(cam.position);
     const dtReal = real || 1 / 60;
     // Smooth 0.28s 1st-person <-> 3rd-person camera blend
-    const wantCockpit = this.on && this.mode === 'cockpit' && !this.lookBehind ? 1 : 0;
+    // A cockpit still being made is never flown without: the chase view stands in, then goes over to it as it always does.
+    const inside = this.on && this.mode === 'cockpit',
+      ready = !inside || this.cockpitReady(this.flightPose?.shipType);
+    if (!ready) this.cockpitBlend = 0;
+    const wantCockpit = inside && ready && !this.lookBehind ? 1 : 0;
     const stepCp = dtReal / 0.28;
     if (this.cockpitBlend < wantCockpit) this.cockpitBlend = Math.min(1, this.cockpitBlend + stepCp);
     else if (this.cockpitBlend > wantCockpit) this.cockpitBlend = Math.max(0, this.cockpitBlend - stepCp);
@@ -384,12 +388,14 @@ export class ChaseView {
         sop = Math.sin(orbPitch);
       const back = weighty ? SURGE.pull : { speed: 8, boost: 20, accel: 14 };
       const accelPull = (this.accelNorm * back.accel * (this.lagK || 1) + this.boosting * back.boost + (this.speedNorm - 0.5) * back.speed) * FEEL;
-      const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1);
+      const view = weighty ? chaseView(fp.shipType) : null;
+      const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1, view ? view[1] : 0);
       const isPaused = !!this.paused;
       const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
       const shX = shake ? Math.sin(now * 0.045) * shake : 0;
       const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
-      const lift = (this.centerZOffset || 0) + (weighty ? Math.max(this.height * 0.92, orbDist * FRAME.lift) : this.height * 0.92);
+      const rise = (this.centerZOffset || 0) + (weighty ? Math.max(this.height * 0.92, orbDist * FRAME.lift) : this.height * 0.92),
+        lift = view ? Math.max(rise, orbDist * view[0]) : rise;
       _eye.set(p.x - cy * cop * orbDist + shX + cu.x * lift, p.y - sy * cop * orbDist + cu.y * lift, p.z - sop * orbDist + shZ + cu.z * lift);
       if (weighty) this.slideInto(isPaused ? null : fp, dtReal, orbDist * (1 - this.behindBlend), _eye);
       // The chase camera stays outside capital ships, space stations, turrets and rocks (the map's decorations too): it

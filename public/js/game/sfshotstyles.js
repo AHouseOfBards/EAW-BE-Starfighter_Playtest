@@ -49,9 +49,10 @@ export class ShotStyles {
   }
 
   // Starts a frame: `cam` is the camera's place, `cockpit` the id of the craft it sits in (none: -1), `threads` the
-  // batch tracers are drawn in.
-  begin(world, dt, cam, cockpit, threads) {
+  // batch tracers are drawn in, `shade` the dimming under shots over land (sfbolts.js; none: null).
+  begin(world, dt, cam, cockpit, threads, shade = null) {
     this.threads = threads;
+    this.shade = shade;
     if (this.world !== world) {
       this.world = world;
       this.trails.length = this.flashes.length = this.bursts.length = 0;
@@ -117,6 +118,7 @@ export class ShotStyles {
       return;
     }
     const l = Math.min(s.len, gone);
+    if (this.shade) this.shade.add(x, y, z, dx, dy, dz, Math.max(s.width * 1.2, (s.glow || 0) * 0.45), Math.max(l, 0.1), s.glowColor || c);
     if (l > 1) bolts.add(x - dx * l, y - dy * l, z - dz * l, x, y, z, s.width, c[0], c[1], c[2]);
     if (s.glow) {
       const g = s.glowColor || c;

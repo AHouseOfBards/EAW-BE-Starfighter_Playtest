@@ -54,10 +54,25 @@ const FRAG = `varying vec3 vP; varying vec4 vTint; varying float vDim;
     vec3 c = vTint.rgb * (body * 1.15 + q * q * 0.2) + mix(vec3(1.0, 0.98, 0.94), vec3(0.5, 0.75, 1.0) * 0.8, ion) * core;
     gl_FragColor = vec4(c * fade * vDim * step(d, 1.0), 1.0); }`;
 
+// By day a shot's light, added to a sky that is all but white already, only makes it white. So over a land map each shot's
+// place is first tinted to its own color (its WebGPU twin is sfBoltShade), and its light then shows. The tint is wider than
+// the light and thins out as it does, so it has no edge, and it goes sooner with distance: a far shot is never a dark dash.
+// Nothing of this is drawn in space.
+const SHADE_WIDE = 1.7; // (times the shot's own half width)
+const SHADE_FRAG = `varying vec3 vP; varying vec4 vTint; varying float vDim;
+  void main() {
+    float k = clamp(vP.y / max(vP.z, 1e-3), 0.0, 1.0), past = vP.y < 0.0 ? vP.y : max(0.0, vP.y - vP.z);
+    float d = length(vec2(vP.x, past)) / mix(1.0, 0.55, k * k), q = max(0.0, 1.0 - d * d), near = (vDim - 0.35) / 0.65;
+    float a = exp(-d * d * 7.0) * q * q * (1.0 - smoothstep(0.25, 1.0, k)) * near * near * 0.92;
+    vec3 c = vTint.rgb / max(max(vTint.r, vTint.g), max(vTint.b, 1e-3));
+    gl_FragColor = vec4(1.0 - a * (1.0 - c * c), 1.0); }`;
+
 const ATTRS = ['boltAt', 'boltWay', 'boltTint'];
 export class ShipBolts {
-  constructor(max) {
+  // `shade`: the dimming under the shots instead of the shots (SHADE_FRAG)
+  constructor(max, shade = false) {
     this.max = max;
+    this.wide = shade ? SHADE_WIDE : 1;
     this.count = 0;
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
@@ -71,19 +86,20 @@ export class ShipBolts {
     this.mesh = new THREE.Mesh(
       geo,
       new THREE.ShaderMaterial({
-        name: 'sfBolt',
+        name: shade ? 'sfBoltShade' : 'sfBolt',
         vertexShader: VERT,
-        fragmentShader: FRAG,
+        fragmentShader: shade ? SHADE_FRAG : FRAG,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneFactor
+        blendSrc: shade ? THREE.ZeroFactor : THREE.OneFactor,
+        blendDst: shade ? THREE.SrcColorFactor : THREE.OneFactor,
+        ...(shade && { blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })
       })
     );
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 6;
+    this.mesh.renderOrder = shade ? 1.9 : 6; // (over the water, under shot models)
     this.mesh.visible = false;
   }
   begin() {
@@ -97,7 +113,7 @@ export class ShipBolts {
     P[i] = x;
     P[i + 1] = y;
     P[i + 2] = z;
-    P[i + 3] = wide;
+    P[i + 3] = wide * this.wide;
     W[i] = dx;
     W[i + 1] = dy;
     W[i + 2] = dz;

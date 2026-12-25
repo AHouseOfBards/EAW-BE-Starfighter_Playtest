@@ -261,19 +261,24 @@ export class SfFx {
     this.fire = new FxBatch(6000, map, 5.1);
     this.bolts = new ShipBolts(4000);
     scene.add(this.smoke.mesh, this.fire.mesh, this.bolts.mesh);
+    this.shade = null; // (what dims the sky behind the shots over a land map: sfbolts.js)
+    this.scene = scene;
     this.blasts = [];
     this.strikes = [];
     this.grazes = []; // (kept and used again, the oldest first)
     this.grazeAt = 0;
   }
-  begin() {
+  begin(land = false) {
     this.on = true;
+    if (land && !this.shade) this.scene.add((this.shade = new ShipBolts(4000, true)).mesh);
+    this.dims = land ? this.shade : null;
     this.clear();
   }
   clear() {
     this.smoke.begin();
     this.fire.begin();
     this.bolts.begin();
+    this.shade?.begin();
   }
   // A blast `size` across at (x, y, z): a flash, a ball of fire that swells fast, slows and cools to smoke, sparks, and
   // for a `big` one plates thrown clear and a thin front running out ahead.
@@ -462,5 +467,6 @@ export class SfFx {
     this.smoke.end();
     this.fire.end();
     this.bolts.end();
+    this.shade?.end();
   }
 }

@@ -39,7 +39,12 @@ function craftConeOf(world, u) {
 // The muzzles a craft's linked shot fires from in the Starfighter modes: its guns' own, and for a craft whose model has
 // one gun point (a Remake TIE Fighter, a TR TIE/gt) two points beside it, so its linked shot is two bolts as every other
 // craft's is and its guns do what its profile says.
-function linkedMuzzles(ms) {
+export function linkedMuzzles(ms) {
+  if (ms.length === 4) {
+    // (four guns fire two and two: one of each side, corner to corner, also when the model lists a side's two together)
+    const [a, b, c, d] = ms;
+    if (a.y * b.y > 0 && c.y * d.y > 0 && a.y * c.y < 0) return Math.abs(c.z - a.z) > Math.abs(d.z - a.z) ? [a, c, b, d] : [a, d, b, c];
+  }
   if (ms.length >= 2) return ms;
   if (!ms.length) return [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }];
   const m = ms[0];
@@ -187,9 +192,9 @@ export const gunMethods = ({ leadOf }) => ({
                   ? simRandom() < sk.torpBomberFighterChance
                   : fighterChance >= 1 || (fighterChance > 0 && simRandom() < fighterChance);
             const near = this.starfighterMode && tgt.isFighter && !isMissileShip ? TORPEDO_MIN_RANGE : 220;
-            // (a Deep Strike strike against a hull so big that its bombers turn away from it before its middle is in range:
+            // (a strike against a hull so big that its bombers turn away from it before its middle is in range:
             // they fire from that much further out, as far as its hull box's corners)
-            const past = u.sfLoad !== undefined && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, Math.hypot(tgt.hitA || 0, tgt.hitB || 0)) + 525 - 1650) : 0,
+            const past = (u.sfLoad !== undefined || u.sfEventBomber) && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, Math.hypot(tgt.hitA || 0, tgt.hitB || 0)) + 525 - 1650) : 0,
               far = 1650 + past;
             if (canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far)) {
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;

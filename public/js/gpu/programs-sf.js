@@ -54,16 +54,17 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 });
 
 // game/sfbolts.js ShipBolts: ships' and craft's laser and ion shots.
-const sfBolt = simple({
-  name: 'sfBolt',
-  match: m => m.isShaderMaterial && m.name === 'sfBolt',
+const boltTwin = name => ({
+  name,
+  match: m => m.isShaderMaterial && m.name === name,
   vertex: () => [['position', 3, 0]],
   perInstance: [
     ['boltAt', 4, 1],
     ['boltWay', 4, 2],
     ['boltTint', 4, 3]
-  ],
-  code: () => `
+  ]
+});
+const BOLT_WGSL = `
 struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) way: vec4f, @location(3) tint: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vTint: vec4f, @location(2) vDim: f32 }
 @vertex fn vs(i: VIn) -> VOut {
@@ -77,7 +78,10 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   o.vP = vec3f(i.position.x, mix(-1.0, n + 1.0, i.position.y), n);
   o.pos = glDepth(P.proj * vec4f(mix(A + up * s, B - up * s, i.position.y) + side * i.position.x * s, 1.0));
   return o;
-}
+}`;
+const sfBolt = simple({
+  ...boltTwin('sfBolt'),
+  code: () => `${BOLT_WGSL}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let k = clamp(v.vP.y / max(v.vP.z, 1e-3), 0.0, 1.0); let past = select(max(0.0, v.vP.y - v.vP.z), v.vP.y, v.vP.y < 0.0);
   let ion = step(1.0, v.vTint.a); let beat = 0.5 + 0.5 * sin(v.vP.y * 2.3 + v.vTint.a * 6.2832);
@@ -87,6 +91,18 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   let fade = 1.0 - 0.92 * smoothstep(0.4, 1.0, k);
   let c = v.vTint.rgb * (body * 1.15 + q * q * 0.2) + mix(vec3f(1.0, 0.98, 0.94), vec3f(0.5, 0.75, 1.0) * 0.8, ion) * core;
   return vec4f(c * fade * v.vDim * step(d, 1.0), 1.0);
+}`
+});
+// (and what dims the sky behind them over a land map)
+const sfBoltShade = simple({
+  ...boltTwin('sfBoltShade'),
+  code: () => `${BOLT_WGSL}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let k = clamp(v.vP.y / max(v.vP.z, 1e-3), 0.0, 1.0); let past = select(max(0.0, v.vP.y - v.vP.z), v.vP.y, v.vP.y < 0.0);
+  let d = length(vec2f(v.vP.x, past)) / mix(1.0, 0.55, k * k); let q = max(0.0, 1.0 - d * d); let near = (v.vDim - 0.35) / 0.65;
+  let a = exp(-d * d * 7.0) * q * q * (1.0 - smoothstep(0.25, 1.0, k)) * near * near * 0.92;
+  let c = v.vTint.rgb / max(max(v.vTint.r, v.vTint.g), max(v.vTint.b, 1e-3));
+  return vec4f(1.0 - a * (1.0 - c * c), 1.0);
 }`
 });
 
@@ -623,4 +639,111 @@ fn lit(x: f32) -> f32 { return max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x -
 }`
 });
 
-families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock);
+// game/sfcockpitlook.js: a whole cabin (sfPit), and its panes (sfPitGlass). Their light is a block of its own: `cabin`.
+const PIT_ROWS = 19;
+function pit(spec) {
+  const at = spec.textures.length * 2,
+    f = simple({
+      ...spec,
+      match: m => m.isShaderMaterial && m.name === spec.name,
+      vertex: () => [
+        ['position', 3, 0],
+        ['normal', 3, 1],
+        ['uv', 2, 2],
+        ['tint', 4, 3],
+        ['look', 4, 4],
+        ['part', 2, 5]
+      ],
+      code: () => `
+@group(1) @binding(${at}) var<uniform> cabin: array<vec4f, ${PIT_ROWS}>;
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) tint: vec4f, @location(4) look: vec4f, @location(5) part: vec2f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vN: vec3f, @location(2) vUv: vec2f, @location(3) vTint: vec4f, @location(4) vLook: vec4f, @location(5) vPart: vec2f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vP = i.position; o.vN = i.normal; o.vUv = i.uv; o.vTint = i.tint; o.vLook = i.look; o.vPart = i.part;
+  o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0));
+  return o;
+}
+const PI = 3.14159265;
+fn round2(d: vec3f) -> vec2f { return vec2f(atan2(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
+fn outTo(p: vec3f, d: vec3f) -> vec3f { let o = p - vec3f(0.0, cabin[2].w, cabin[3].w); let b = dot(o, d); let r = cabin[1].w; return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
+fn openAt(p: vec3f, d: vec3f, lod: f32) -> f32 { return textureSampleLevel(maskT, maskS, round2(outTo(p, d)), lod).r; }
+fn skyAt(d: vec3f) -> vec3f { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
+fn seen(c0: vec3f, at: vec2f) -> vec3f { let c = 1.0 - exp(-c0 * 1.25); return pow(c, vec3f(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+${spec.fragment}`
+    });
+  f.layout.push({ binding: at, visibility: 3, buffer: { type: 'uniform' } });
+  f.block = {
+    size: PIT_ROWS * 16,
+    fill(m, f32) {
+      m.uniforms.cabin.value.forEach((v, i) => v.toArray(f32, i * 4));
+    }
+  };
+  return f;
+}
+const sfPit = pit({
+  name: 'sfPit',
+  textures: ['paint', 'metal', 'soft', 'tread', 'wear', 'sheet', 'relief', 'mask'],
+  fragment: `
+fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let vP = v.vP; var N = normalize(v.vN); let V = normalize(-vP); if (dot(N, V) < 0.0 && v.vPart.x < -0.5) { N = -N; }
+  let ux = dpdx(v.vUv); let uy = -dpdy(v.vUv); let px = dpdx(vP); let py = -dpdy(vP);
+  let kind = v.vLook.x; var met = v.vLook.y; var rough = v.vLook.z; let edge = v.vLook.w; var emit = 0.0; var base = v.vTint.rgb; var d: vec4f; var glow = vec3f(0.0);
+  if (kind < 3.5) {
+    if (kind < 0.5) { d = textureSampleGrad(paintT, paintS, v.vUv, ux, uy); } else if (kind < 1.5) { d = textureSampleGrad(metalT, metalS, v.vUv, ux, uy); }
+    else if (kind < 2.5) { d = textureSampleGrad(softT, softS, v.vUv, ux, uy); } else { d = textureSampleGrad(treadT, treadS, v.vUv, ux, uy); }
+    base *= d.a * d.a * 2.0; rough += (d.b - 0.5) * 0.7;
+  } else {
+    let c = textureSampleGrad(sheetT, sheetS, v.vUv, ux, uy); d = textureSampleGrad(reliefT, reliefS, v.vUv, ux, uy);
+    glow = c.rgb * c.rgb * v.vTint.rgb; base = glow; emit = c.a; rough = d.b; met = d.a;
+  }
+  let aN = abs(N); var q: vec2f; var qx: vec2f; var qy: vec2f;
+  if (aN.y > aN.x && aN.y > aN.z) { q = vP.xz; qx = px.xz; qy = py.xz; } else if (aN.x > aN.z) { q = vP.zy; qx = px.zy; qy = py.zy; } else { q = vP.xy; qx = px.xy; qy = py.xy; }
+  let w = textureSampleGrad(wearT, wearS, q * 1.7 + 0.37, qx * 1.7, qy * 1.7); let w2 = textureSampleGrad(wearT, wearS, q * 0.61, qx * 0.61, qy * 0.61);
+  let ao = v.vTint.a;
+  if (kind < 0.5) { let chip = smoothstep(0.0, 0.07, edge * select(0.5, 0.3, v.vPart.x < -0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
+  else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
+  if (v.vPart.x < -0.5 && kind < 0.5) { var c = q * vec2f(3.1, 2.3); c.x += floor(c.y) * 0.37; let i = floor(c); let g = abs(fract(c) - 0.5); let o = fract(sin(dot(i, vec2f(12.9, 78.2))) * 437.5); let e = max(abs(qx), abs(qy)) * 3.0 + 0.006;
+    let seam = max(smoothstep(0.5 - e.x * 1.6, 0.5 - e.x * 0.6, g.x), smoothstep(0.5 - e.y * 1.6, 0.5 - e.y * 0.6, g.y)); base *= (0.8 + 0.28 * o) * (1.0 - 0.6 * seam) * (0.75 + 0.5 * w2.b); }
+  if (v.vPart.x > 0.5) { base *= 0.25; }
+  let dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
+  base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
+  let b = d.xy * 2.0 - 1.0; let p2 = cross(py, N); let p1 = cross(N, px); let T = p2 * ux.x + p1 * uy.x; let B = p2 * ux.y + p1 * uy.y;
+  let inv = max(dot(T, T), dot(B, B)); if (inv > 0.0) { N = normalize(N + (T * b.x + B * b.y) / sqrt(inv)); }
+  let hull = v.vPart.x < -0.5; let nv = clamp(dot(N, V), 0.02, 1.0); let F0 = mix(vec3f(0.04), base, met); let a = rough * rough;
+  let L = cabin[0].xyz; let nl = max(dot(N, L), 0.0); var lit = 1.0; if (!hull && nl > 0.0) { lit = openAt(vP, L, 0.0); } let sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
+  var open = 1.0; if (!hull) { open = openAt(vP, N, 5.5); }; var amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  let R = reflect(-V, N); var env = skyAt(R) * select(openAt(vP, R, 1.0 + rough * 6.0), 1.0, hull) + skyAt(-R) * 0.06;
+  for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
+    amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
+  if (cabin[10].w > 0.0) { let f = cabin[9].xyz; let hit = select(openAt(vP, f, 2.0), 1.0, hull); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }
+  let H = normalize(L + V); let nh = max(dot(N, H), 0.0); let vh = max(dot(V, H), 0.0); let F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
+  let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+  let Fe = F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
+  var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
+  var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
+  if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
+  col += glow * emit * (level * v.vPart.y);
+  return vec4f(seen(col, v.pos.xy), 1.0);
+}`
+});
+const sfPitGlass = pit({
+  name: 'sfPitGlass',
+  textures: ['wear', 'mask'],
+  fragment: `
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let V = normalize(-v.vP); var N = normalize(v.vN); if (dot(N, V) < 0.0) { N = -N; }
+  let w = textureSample(wearT, wearS, v.vUv); let w2 = textureSample(wearT, wearS, v.vUv.yx * 0.43 + 0.2);
+  let smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.7, 0.78, w2.b);
+  let into = max(dot(-V, cabin[0].xyz), 0.0); var s = into * into; s *= s; s *= s;
+  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.16 * s) + hair * 0.05 * s + 0.012 * s);
+  let fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); let R = reflect(-V, N);
+  for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - v.vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
+  c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
+  return vec4f(c * v.vTint.rgb, 0.0);
+}`
+});
+
+families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGlass);
