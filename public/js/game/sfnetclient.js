@@ -51,6 +51,42 @@ export const COPY_RUNS = new Set([
 ]);
 const toldOff = new Set();
 
+// A squadmate that flew in beside this page's pilot over land (sflandraid.js) stays at its place beside them for a moment,
+// then goes over to where the host has it. The host's copy of the pilot's craft is behind this page's, and as that sets in,
+// just after they fly in, the host's squadmates fall back and catch up: here they would lurch.
+const BESIDE = { all: 0.7, gone: 2.6 };
+function besidePilot(B, u, lead, now) {
+  B.at = now;
+  if (!lead) return;
+  const c = Math.cos(lead.heading),
+    s = Math.sin(lead.heading),
+    dx = u.x - lead.x,
+    dy = u.y - lead.y;
+  B.x = dx * c + dy * s;
+  B.y = dy * c - dx * s;
+  B.z = (u.z || 0) - (lead.z || 0);
+}
+// Puts `u` that much there (`whole`: all of it), and returns whether it still is at all. (The pilot's craft has its own step
+// still to come after this: it is taken where that will have it.)
+function keepBeside(B, u, lead, now, whole = false) {
+  const t = Math.min(1, Math.max(0, (now - B.at - BESIDE.all) / (BESIDE.gone - BESIDE.all))),
+    k = whole ? 1 : 1 - t * t * (3 - 2 * t);
+  if (B.x === undefined || !lead || lead.dead || k <= 0) return false;
+  const c = Math.cos(lead.heading),
+    s = Math.sin(lead.heading),
+    cp = Math.cos(lead.pitch || 0),
+    sp = Math.sin(lead.pitch || 0),
+    on = (lead.speed || 0) / LOGIC_FPS,
+    along = (B.x + on) * cp - B.z * sp;
+  u.x += (lead.x + c * along - s * B.y - u.x) * k;
+  u.y += (lead.y + s * along + c * B.y - u.y) * k;
+  u.z += ((lead.z || 0) + (B.x + on) * sp + B.z * cp - u.z) * k;
+  u.heading = lerpA(u.heading, lead.heading, k);
+  u.pitch = lerpA(u.pitch || 0, lead.pitch || 0, k);
+  u.roll = lerpA(u.roll || 0, (lead.roll || 0) * 0.45, k);
+  return true;
+}
+
 export const clientMethods = {
   // Off in the copy's step: every method of the simulation that is not in COPY_RUNS and has no place-holder.
   limitCopy() {
@@ -1073,12 +1109,16 @@ export const clientMethods = {
           : { x: sx, y: sy, z: sz, hx, hy, hz };
       }
       if (u.hyper || w.isPossessed(u)) {
+        // (one that flies in beside this page's pilot over land goes on from its place there: besidePilot)
+        T.beside = u.hyper?.fly && !u.hyper.out && u.squad === mates ? { at: 0 } : null;
         T.posed = null;
         continue;
       }
       // (a page's jump can end a moment before the host's does in the news: a place on the way in, far behind it, is
       // not where it is now)
+      if (T.beside && !T.beside.at) besidePilot(T.beside, u, flown, w.time);
       if (b.fl & 1) {
+        if (T.beside) keepBeside(T.beside, u, flown, w.time, true);
         T.posed = null;
         continue;
       }
@@ -1104,7 +1144,8 @@ export const clientMethods = {
         u.roll = lerpA(a.r, b.r, k);
       }
       u.speed = a.v + (b.v - a.v) * k;
-      T.posed = same && !needShift ? b : null;
+      if (T.beside && !keepBeside(T.beside, u, flown, w.time)) T.beside = null;
+      T.posed = same && !needShift && !T.beside ? b : null;
     }
   },
 

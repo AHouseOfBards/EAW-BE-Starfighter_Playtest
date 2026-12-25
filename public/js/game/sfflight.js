@@ -741,7 +741,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       fireAt = null;
       modeTag = 'form';
     }
-    if (world.sfLand) {
+    if (world.sfLand && !peel?.keep) {
       _room.x = gx;
       _room.y = gy;
       _room.z = gz;

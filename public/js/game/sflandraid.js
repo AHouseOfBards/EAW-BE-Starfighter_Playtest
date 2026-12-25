@@ -90,9 +90,9 @@ export const RAID = {
   inside: 1.5,
   pace: 0.9,
   // The dive before that: `high` over the battle and `back` from it a craft is `secs` before it is down (units), and how
-  // much longer a pilot's own squadron takes for it (seconds), who sees all of it: hyperspace, until `out` before they
-  // are down, then cloud, until `clear` before
-  drop: { high: 750, back: 1600, secs: 3.4, more: 1.2, out: 3.05, clear: 2.15 },
+  // much longer a pilot's own squadron takes for it (seconds), who sees all of it: they are in cloud, which thins from
+  // `out` before they are down until `clear` before
+  drop: { high: 750, back: 1600, secs: 3.4, more: 1.2, out: 3.1, clear: 1.7 },
   // seconds a pilot's wingmen then keep their places, between one leaving and the next, and each one's easy turn away
   keep: 2,
   next: 0.7,
@@ -729,6 +729,7 @@ export function divePlace(u, h) {
 // the place and the frame `f` of the news.
 export function flyAsTold(u, h, s, f) {
   h.fly = Math.max(60, s.v || 0);
+  h.dark = 0; // (else its hull is drawn black, as in a regular battle's jump)
   if (h.out) {
     h.climb ??= s.p || 0;
     return;
@@ -761,6 +762,12 @@ export function flyStep(world, u, dt) {
     u.obj.updateMatrix();
   }
   const left = divePlace(u, h);
+  if (left <= 0) {
+    // (it flies on for what is left of the step, or it would stand still for a moment as it became its pilot's)
+    const on = (h.fly * (h.f - FRAMES)) / FPS;
+    u.x += Math.cos(h.h) * on;
+    u.y += Math.sin(h.h) * on;
+  }
   u.syncObj();
   if (left > 0) return;
   if (h.slot && u.fstate) {
@@ -806,14 +813,12 @@ export function roomBeside(u, lead, g) {
   g.z += (dz < 0 ? -0.2 : 0.3) * Math.abs(side);
 }
 
-// What a pilot sees of their craft `lead` coming in, 0 to 1: `tunnel`, that of hyperspace, and `cloud`, in front of
-// everything after it. Null at any other time.
+// What a pilot sees of their craft `lead` coming in: `held` while it waits to start (black), then `cloud`, how much of it
+// is in front of everything, 0 to 1. Null at any other time.
 export function arrivalSight(lead, time) {
   const h = lead && !lead.dead && lead.hyper;
   if (!h?.fly || h.out) return null;
   const { out, clear } = RAID.drop,
-    left = h.holdUntil > time ? Infinity : (FRAMES - h.f) / FPS,
-    k = clamp((left - clear) / (out - clear), 0, 1);
-  // (the tunnel grows white to its end, and the cloud goes on from there)
-  return { tunnel: left > out ? 0.72 + 0.28 * clamp((left - out) / 0.5, 0, 1) : 0, cloud: left > out ? 0 : k * k * (3 - 2 * k) };
+    k = clamp(((FRAMES - h.f) / FPS - clear) / (out - clear), 0, 1);
+  return { held: h.holdUntil > time, cloud: k * k * (3 - 2 * k) };
 }

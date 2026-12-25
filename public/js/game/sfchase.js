@@ -583,7 +583,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
-    if (!u?.obj || u.hyper) return;
+    if (!u?.obj || (u.hyper && !u.hyper.fly)) return;
     const more = this.moreBank || 0,
       e = u.obj.matrix.elements,
       did = (this.bankDid ||= [NaN, NaN, NaN]);
