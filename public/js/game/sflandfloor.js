@@ -1,13 +1,14 @@
 // What the raid's buildings stand on, as it looks (sflandraid.js has where: land.footings): a laid floor of slabs with a
-// straight, slightly broken edge that follows the building's own foot, worn and stained, with the marks of what drives in
-// and out; and the dark at the foot of every building, gun and larger thing, where its walls keep the sky's light off the
+// straight, slightly broken edge that follows the building's own foot, worn and stained, with the map's own ground drifted
+// over that edge; and the dark at the foot of every building, gun and larger thing, where its walls keep the sky's light off the
 // ground. All of it is made here, from the shape of each: nothing is read from a file but the colour of the map's ground.
 // Only a page that draws has any.
 import * as THREE from 'three';
 import { boltLights, lighting, programSources } from '../model.js';
-import { cornerOf, footprint, ROUND, SLAB, THICK } from './sflandslab.js';
-import { DEEP, LIP, PAD, WALK, randoms } from './sflandfloorwork.js';
-import { smallsOf, work } from './sflandtex.js';
+import { noise } from './sfland.js';
+import { cornerOf, footprint, onFloor, ROUND, SLAB, THICK } from './sflandslab.js';
+import { BANK, bareFrom, DEEP, FINE, LIP, muchAt, overAt, PAD, randoms, riseAt, topAt, WALK } from './sflandfloorwork.js';
+import { lieOf, smallsOf, work } from './sflandtex.js';
 import { WORK } from './sflandtexwork.js';
 
 const REACH = 26, // how far from a gun's foot the ground is darker
@@ -16,9 +17,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The pictures are made off the page's thread (sflandfloorwork.js), or here where that cannot be.
 const done = async (what, job) => (await work(what, job)) || WORK[what](job);
-// (a floor and a foot as they can be sent there)
+// (a floor and a foot as they can be sent there. `vehicle`: one that hovers, with what of it touches the ground)
 const flat = S => ({ nx: S.nx, ny: S.ny, ox: S.ox, oy: S.oy, round: S.round, on: Uint8Array.from({ length: S.nx * S.ny }, (_, k) => +S.is(k % S.nx, (k / S.nx) | 0)) }),
-  bare = ({ low, all, w, h, x0, y0, per }) => ({ low, all, w, h, x0, y0, per });
+  bare = ({ low, all, w, h, x0, y0, per, touching }, vehicle = false) => ({ low, all, w, h, x0, y0, per, touch: vehicle ? touching(2) : null });
 
 // A round corner, from one of its edges to the other: how far along each from the corner.
 const ARC = Array.from({ length: 9 }, (_, i) => (i / 8) * (Math.PI / 2)).map(t => [ROUND * (1 - Math.sin(t)), ROUND * (1 - Math.cos(t))]);
@@ -38,7 +39,11 @@ function slabMesh(s, rnd, uv, plates = false, rim = null) {
   };
   const side = (a, b) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-      n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0],
+      own = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0],
+      // (a chip is too small for faces of its own: lit as the edge it is in, or one of them is a dark block there; and all
+      // of it is worn round, so it has light from above on the side away from the sun as well)
+      flat = Math.max(Math.abs(own[0]), Math.abs(own[1])) < 0.86 ? own : own.map(Math.round),
+      n = plates ? own : [flat[0] * 0.8, flat[1] * 0.8, 0.6],
       at = p => (Math.abs(n[0]) > 0.7 ? p[1] - s.oy : p[0] - s.ox),
       q = [add(a[0], a[1], THICK, n, [at(a), 0]), add(b[0], b[1], THICK, n, [at(b), 0]), add(b[0], b[1], THICK - DEEP, n, [at(b), DEEP]), add(a[0], a[1], THICK - DEEP, n, [at(a), DEEP])];
     idx.push(q[0], q[3], q[2], q[0], q[2], q[1]);
@@ -70,7 +75,7 @@ function slabMesh(s, rnd, uv, plates = false, rim = null) {
           dx = (b[0] - a[0]) / SLAB,
           dy = (b[1] - a[1]) / SLAB,
           // (a corner of the floor is broken off now and then)
-          cut = plates ? 0 : open[k] && before && rnd() < 0.5 ? 1.5 + 2.5 * rnd() : 0;
+          cut = plates ? 0 : open[k] && before && rnd() < 0.8 ? 2 + 5 * rnd() ** 1.6 : 0;
         if (plates) {
           const q = C[(k + 3) % 4];
           // (round the corner from the edge before to this one)
@@ -176,7 +181,7 @@ function lit(map, normalMap) {
 
 // A floor for footprint `f` in the colours `stone` and `soil`. `look`: a side's own (sflandbase.js OWN's `floor`), smooth
 // plates of its colour and not poured concrete; the lines of its edge then go into `rim`.
-async function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null) {
+async function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift = null, vehicle = false) {
   const rnd = randoms(seed),
     wide = s.nx * SLAB,
     long = s.ny * SLAB,
@@ -184,9 +189,15 @@ async function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null) 
     W = Math.ceil(wide * per),
     H = Math.ceil(long * per),
     tall = H + LIP,
-    geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [((y * per) / W) % 1, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall]), !!look, rim),
-    made = await done('floor', { f: bare(f), S: flat(s), W, H, per, tall, state: rnd.state(), stone, soil, seed, look: look && { color: look.color } });
-  return new THREE.Mesh(geo, lit(pictureFrom(made.data, W, tall), pictureFrom(made.bump, W, tall)));
+    geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [(y * per) / W, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall]), !!look, rim),
+    made = await done('floor', { f: bare(f, vehicle), S: flat(s), W, H, per, tall, state: rnd.state(), stone, soil, seed, look: look && { color: look.color }, drift });
+  // (a side longer than the picture is wide goes on in it from its end back)
+  const picture = data => {
+    const t = pictureFrom(data, W, tall);
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    return t;
+  };
+  return new THREE.Mesh(geo, lit(picture(made.data), picture(made.bump)));
 }
 
 // The dark on the ground about something, `dark` of 0 to 1 over a field: a picture that takes light off what is under it.
@@ -265,10 +276,14 @@ async function colourOf(l) {
   return sum.map((v, c) => clamp(v * (l.diffuse?.[c] ?? 1), 0.02, 0.95));
 }
 
-// Cables on the ground from the guns to what stands by them.
-function cablesOf(land, seed) {
+// Cables on the ground from the guns to what stands by them, over a gun's floor and what is banked up against that (`banked`:
+// how high those are over the ground at a place, a function for each floor).
+function cablesOf(land, seed, banked) {
   const rnd = randoms(seed),
-    parts = [];
+    parts = [],
+    upAt = (x, y) => banked.reduce((n, f) => Math.max(n, f(x, y)), 0),
+    // (at the edge of a floor it is as high as the floor a little before it, so it goes round that and not through it)
+    top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0);
   for (const o of land.stores || []) {
     if (!o.from) continue;
     for (let k = 0; k < 2; k++) {
@@ -278,14 +293,15 @@ function cablesOf(land, seed) {
         sy = (o.x - x) / l,
         bow = (rnd() - 0.5) * 34,
         turn = 1 + rnd() * 2,
-        at = Array.from({ length: 14 }, (_, i) => {
-          const t = i / 13,
+        n = Math.max(14, Math.ceil(l / 2.5)),
+        at = Array.from({ length: n }, (_, i) => {
+          const t = i / (n - 1),
             off = Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5 + (k - 0.5) * 3,
             X = x + (o.x - x) * t + sx * off,
             Y = y + (o.y - y) * t + sy * off;
-          return new THREE.Vector3(X, Y, land.heightAt(X, Y) + 0.5);
+          return new THREE.Vector3(X, Y, top(X, Y) + 0.5);
         });
-      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), 40, 0.75, 6));
+      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
     }
   }
   if (!parts.length) return null;
@@ -336,11 +352,177 @@ function rimsOf(lines) {
   return m;
 }
 
-// Everything of it for `land`, to go in its scene.
-export async function layFloors(land) {
+// The map's ground drifted against floor `S` (its building at (`x`, `y`), looking along `c`, `s`) and in places over its edge:
+// a low bank of it, high here and gone there, drawn as the ground itself is (`ground`: its material, and each texture's
+// slot: sflandview.js groundMesh), so that no line shows where one ends. `sheet`: what will have how dark it is about the
+// floor (`dark`, a dot a unit with WALK to spare round it). `bareAt`: how much of it lies open at a place. What it adds goes on
+// to `to`. Returns how high it is over the ground at a place in the floor's axes, and `rise`, all of that as a field.
+function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false) {
+  const { axisX, axisY, nx, ny, cellAt } = land.grid,
+    wide = S.nx * SLAB + 2 * BANK,
+    w = Math.ceil(wide / FINE),
+    h = Math.ceil((S.ny * SLAB + 2 * BANK) / FINE),
+    row = w + 1,
+    high = new Float32Array(row * (h + 1)),
+    rise = new Float32Array(row * (h + 1)), // (over the ground there)
+    base = land.heightAt(x, y),
+    at = [],
+    lines = [];
+  // (the floor's edges, each a slab long, from which how far a place is off it)
+  for (let j = 0; j < S.ny; j++)
+    for (let i = 0; i < S.nx; i++) {
+      if (!S.is(i, j)) continue;
+      const u = S.ox + i * SLAB,
+        v = S.oy + j * SLAB;
+      if (!S.is(i, j - 1)) lines.push([u, v, u + SLAB, v]);
+      if (!S.is(i, j + 1)) lines.push([u, v + SLAB, u + SLAB, v + SLAB]);
+      if (!S.is(i - 1, j)) lines.push([u, v, u, v + SLAB]);
+      if (!S.is(i + 1, j)) lines.push([u + SLAB, v, u + SLAB, v + SLAB]);
+    }
+  for (let j = 0; j <= h; j++)
+    for (let i = 0; i <= w; i++) {
+      const u = S.ox - BANK + i * FINE,
+        v = S.oy - BANK + j * FINE,
+        X = x + c * u - s * v,
+        Y = y + s * u + c * v;
+      let d = BANK * BANK;
+      for (const [a, b, e, f] of lines) {
+        const p = u < a ? a - u : u > e ? u - e : 0,
+          q = v < b ? b - v : v > f ? v - f : 0;
+        if (p * p + q * q < d) d = p * p + q * q;
+      }
+      d = Math.sqrt(d);
+      const on = onFloor(S, u, v),
+        bare = bareAt(X, Y),
+        much = muchAt(X, Y, bare),
+        run = 10 + (BANK - 14) * much,
+        k = clamp(1 - d / run, 0, 1),
+        ground = land.heightAt(X, Y);
+      // (down to under the ground at its outer end, and under the floor at its inner one)
+      high[j * row + i] = on ? overAt(d, much, bare, plates) : topAt(much, bare, plates) * k * k * (3 - 2 * k) - 0.5 * (1 - k);
+      // (it lies on the floor's own level by the floor, which is flat where the ground may not be, and on the ground further out)
+      const z = on ? base : ground + (base - ground) * k * k * (3 - 2 * k);
+      rise[j * row + i] = z + high[j * row + i] - ground;
+      at.push([X, Y, u, v, on, z]);
+    }
+  const gx = X => clamp(find(axisX, nx, X), 0, nx - 2),
+    gy = Y => clamp(find(axisY, ny, Y), 0, ny - 2),
+    seat = (i, j) => {
+      const X = axisX[i],
+        Y = axisY[j];
+      return cellAt(X + 26 * noise(X / 90, Y / 90), Y + 26 * noise(X / 90 + 40, Y / 90));
+    };
+  // (how the ground slopes at a point of its own grid, as it is lit: sflandview.js)
+  const slopes = new Map(),
+    slopeAt = (i, j) => {
+      const key = j * nx + i;
+      if (!slopes.has(key)) {
+        const [i0, i1, j0, j1] = [Math.max(0, i - 1), Math.min(nx - 1, i + 1), Math.max(0, j - 1), Math.min(ny - 1, j + 1)];
+        slopes.set(key, [-(land.heightAt(axisX[i1], axisY[j]) - land.heightAt(axisX[i0], axisY[j])) / (axisX[i1] - axisX[i0]), -(land.heightAt(axisX[i], axisY[j1]) - land.heightAt(axisX[i], axisY[j0])) / (axisY[j1] - axisY[j0])]);
+      }
+      return slopes.get(key);
+    };
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const q = [j * row + i, j * row + i + 1, (j + 1) * row + i, (j + 1) * row + i + 1];
+      // (nothing where all of it is under the ground, or under the floor)
+      if (q.every(k => high[k] < (at[k][4] ? THICK - 0.35 : -0.05))) continue;
+      const X = (at[q[0]][0] + at[q[3]][0]) / 2,
+        Y = (at[q[0]][1] + at[q[3]][1]) / 2,
+        a = gx(X),
+        b = gy(Y),
+        cells = [seat(a, b), seat(a + 1, b), seat(a, b + 1), seat(a + 1, b + 1)],
+        lie = [slopeAt(a, b), slopeAt(a + 1, b), slopeAt(a, b + 1), slopeAt(a + 1, b + 1)],
+        n = to.pos.length / 3;
+      for (const k of q) {
+        const [px, py, u, v, , z] = at[k],
+          fx = clamp((px - axisX[a]) / (axisX[a + 1] - axisX[a]), 0, 1),
+          fy = clamp((py - axisY[b]) / (axisY[b + 1] - axisY[b]), 0, 1),
+          i0 = k % row,
+          j0 = (k / row) | 0,
+          // (it slopes as the ground does and, but for its thin outer end, as it rises over that: lit so, its end shows no line)
+          full = clamp(rise[k] / 1.6, 0, 1) / (2 * FINE),
+          du = (rise[j0 * row + Math.max(0, i0 - 1)] - rise[j0 * row + Math.min(w, i0 + 1)]) * full,
+          dv = (rise[Math.max(0, j0 - 1) * row + i0] - rise[Math.min(h, j0 + 1) * row + i0]) * full,
+          [tx, ty] = [0, 1].map(o => (lie[0][o] * (1 - fx) + lie[1][o] * fx) * (1 - fy) + (lie[2][o] * (1 - fx) + lie[3][o] * fx) * fy + (o ? s * du + c * dv : c * du - s * dv)),
+          l = Math.hypot(tx, ty, 1);
+        to.pos.push(px, py, z + high[k]);
+        to.nor.push(tx / l, ty / l, 1 / l);
+        to.cor.push(fx, fy);
+        to.dark.push(Math.floor(v - S.oy + WALK) * (S.nx * SLAB + 2 * WALK) + Math.floor(u - S.ox + WALK));
+      }
+      to.quads.push({ cells, at: b * nx + a, sheet });
+      to.idx.push(n, n + 1, n + 3, n, n + 3, n + 2);
+    }
+  const over = (u, v) => riseAt(rise, S, u, v);
+  over.rise = rise;
+  return over;
+}
+// Which step of `axis` (its first `n` numbers, rising) `v` is in.
+function find(axis, n, v) {
+  let a = 0,
+    b = n - 1;
+  while (b - a > 1) {
+    const m = (a + b) >> 1;
+    if (axis[m] <= v) a = m;
+    else b = m;
+  }
+  return a;
+}
+// `ground`: { material, slot, open }, the last how light each point of the ground's grid is by the lie of the land.
+function banksMesh(land, to, { material, slot, open }) {
+  const t = land.source.terrain,
+    { axisX, axisY, nx } = land.grid,
+    g = new THREE.BufferGeometry(),
+    lay = new Float32Array(to.quads.length * 16),
+    shd = new Float32Array(to.quads.length * 16),
+    lies = new Map(),
+    lieAt = k => {
+      if (!lies.has(k)) lies.set(k, lieOf(axisX[k % nx], axisY[(k / nx) | 0]));
+      return lies.get(k);
+    };
+  to.quads.forEach(({ cells, at, sheet }, n) => {
+    const any = cells.find(k => slot.has(t.layerIndex[k])),
+      L = cells.map(k => slot.get(t.layerIndex[slot.has(t.layerIndex[k]) ? k : any]) ?? 0),
+      // (what sflandview.js groundMesh gives those four points)
+      P = [at, at + 1, at + nx, at + nx + 1].map((k, i) => [Math.min(1, t.shade[cells[i]] / 254) * open[k], ...lieAt(k)]);
+    for (let v = n * 4; v < n * 4 + 4; v++) {
+      const fx = to.cor[v * 2],
+        fy = to.cor[v * 2 + 1];
+      lay.set(L, v * 4);
+      for (let o = 0; o < 4; o++) shd[v * 4 + o] = (P[0][o] * (1 - fx) + P[1][o] * fx) * (1 - fy) + (P[2][o] * (1 - fx) + P[3][o] * fx) * fy;
+      shd[v * 4] *= 1 - (sheet.map.dark[to.dark[v]] ?? 0);
+    }
+  });
+  for (const [name, list, k] of [['position', to.pos, 3], ['normal', to.nor, 3], ['layers', lay, 4], ['corner', to.cor, 2], ['shade', shd, 4]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), k));
+  g.setIndex(to.idx);
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, material);
+  m.name = 'SfLandBanks';
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
+// (the places about one that are looked at for what the ground is there)
+const AROUND = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [2, 2],
+  [-2, 2],
+  [2, -2],
+  [-2, -2]
+];
+// Everything of it for `land`, to go in its scene. `ground`: a promise of the map's own ground (banksMesh), which may come
+// while this goes on.
+export async function layFloors(land, ground = null) {
   const root = new THREE.Group(),
     sheets = [],
-    rims = [];
+    rims = [],
+    banked = [],
+    banks = { pos: [], nor: [], cor: [], dark: [], quads: [], idx: [] };
   const t = land.source.terrain,
     B = land.beyond,
     layer = cell => t.layers[t.layerIndex[cell]],
@@ -357,6 +539,24 @@ export async function layFloors(land) {
       if (!seen.has(l)) seen.set(l, colourOf(l));
       return seen.get(l);
     };
+  // how much of the ground at (x, y) is not concrete the map has there
+  const bares = new Map(),
+    mades = new Map(),
+    madeAt = (i, j) => {
+      const key = i * 65536 + j;
+      if (!mades.has(key)) mades.set(key, B?.made(land.grid.cellAt(i * 8, j * 8)) ? 0 : 1 / AROUND.length);
+      return mades.get(key);
+    },
+    bareIn = (i, j) => {
+      const key = i * 65536 + j;
+      if (!bares.has(key)) {
+        let k = 0;
+        for (const [a, b] of AROUND) k += madeAt(i + a, j + b);
+        bares.set(key, k);
+      }
+      return bares.get(key);
+    },
+    bareAt = (x, y) => bareIn(Math.round(x / 8), Math.round(y / 8));
   // (each picture is waited for at the end: many are made at once)
   const floors = [],
     pictures = [],
@@ -372,21 +572,27 @@ export async function layFloors(land) {
     // the ground about it, and what feet and tracks make of it: the same colour, darker, and its grass gone to earth
     const r = Math.max(o.hu, o.hv) + 45,
       about = (await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(k => colourAt(o.x + r * Math.cos(k * 0.785), o.y + r * Math.sin(k * 0.785))))).filter(Boolean),
-      ground = about.length ? [0, 1, 2].map(k => about.reduce((a, q) => a + q[k], 0) / about.length) : dirt,
+      soils = about.length ? [0, 1, 2].map(k => about.reduce((a, q) => a + q[k], 0) / about.length) : dirt,
       // (as green as the least green of it: what makes earth of grass makes earth purple)
-      green = clamp((Math.min(...(about.length ? about : [ground]).map(q => q[1] / Math.max(0.02, q[0], q[2]))) - 1) * 6, 0, 1),
-      bright = (ground[0] + ground[1] + ground[2]) / Math.max(0.05, dirt[0] + dirt[1] + dirt[2]),
-      worn = ground.map((v, k) => 0.74 * (v + (dirt[k] * bright - v) * (0.15 + 0.7 * green))),
-      tint = worn.map((v, k) => clamp(v / Math.max(0.02, ground[k]), 0.42, 1)),
-      earth = ground.map((v, k) => v * tint[k]),
-      made = land.city || B?.made(land.grid.cellAt(m[12], m[13]));
+      green = clamp((Math.min(...(about.length ? about : [soils]).map(q => q[1] / Math.max(0.02, q[0], q[2]))) - 1) * 6, 0, 1),
+      bright = (soils[0] + soils[1] + soils[2]) / Math.max(0.05, dirt[0] + dirt[1] + dirt[2]),
+      worn = soils.map((v, k) => 0.74 * (v + (dirt[k] * bright - v) * (0.15 + 0.7 * green))),
+      tint = worn.map((v, k) => clamp(v / Math.max(0.02, soils[k]), 0.42, 1)),
+      earth = soils.map((v, k) => v * tint[k]),
+      open = land.city ? 0 : [0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a + bareAt(o.x + 0.8 * r * Math.cos(k * 0.785), o.y + 0.8 * r * Math.sin(k * 0.785)) / 8, 0),
+      made = open < 0.5;
     if (o.slab) {
       const { f, S } = o.slab,
         seed = 1000 + n * 7919,
         rim = [],
-        soon = floorOf(o.slab, stone, earth, seed, o.look, rim);
+        bank = ground && open > 0,
+        w = S.nx * SLAB + 2 * WALK,
+        h = S.ny * SLAB + 2 * WALK,
+        pose = { x: m[12], y: m[13], c, s },
+        // (how open the ground is about it, as a field that can be sent)
+        field = bank && bareFrom(pose, S.ox - WALK, S.oy - WALK, w, h, bareIn);
       floors.push(
-        soon.then(mesh => {
+        floorOf(o.slab, stone, bank && !made ? soils.map((v, k) => (v + earth[k]) / 2) : earth, seed, o.look, rim, bank ? { ...field, plates: !!o.look } : null, o.kind === 'worn').then(mesh => {
           mesh.matrixAutoUpdate = false;
           mesh.matrix.set(c, -s, 0, m[12], s, c, 0, m[13], 0, 0, 1, z, 0, 0, 0, 1);
           mesh.userData.floor = true;
@@ -396,9 +602,14 @@ export async function layFloors(land) {
       const out = p => [m[12] + p[0] * c - p[1] * s, m[13] + p[0] * s + p[1] * c];
       if (o.look?.light) for (const [a, b] of rim) rims.push([...out(a), ...out(b), z + THICK, o.look.light]);
       // (the ground by its edge is darker, right against it)
-      const w = S.nx * SLAB + 2 * WALK,
-        h = S.ny * SLAB + 2 * WALK;
-      later(shadeSheet(land, null, m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4), done('about', { f: bare(f), S: flat(S), seed, n, tracks: !o.look, tint }));
+      const sheet = shadeSheet(land, null, m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4),
+        over = bank && bankOf(land, S, m[12], m[13], c, s, sheet, bareAt, banks, !!o.look);
+      banked.push((x, y) => {
+        const u = (x - m[12]) * c + (y - m[13]) * s,
+          v = (y - m[13]) * c - (x - m[12]) * s;
+        return Math.max(over ? over(u, v) : 0, onFloor(S, u, v) ? z + THICK - land.heightAt(x, y) : 0);
+      });
+      later(sheet, done('about', { f: bare(f), S: flat(S), seed, n, tracks: !(o.look || made), trodden: !made, tint, bares: field, rise: over ? over.rise : null }));
       continue;
     }
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
@@ -406,9 +617,10 @@ export async function layFloors(land) {
   }
   await Promise.all(pictures);
   for (const mesh of await Promise.all(floors)) root.add(mesh);
-  const cables = cablesOf(land, land.seed || 1);
+  const cables = cablesOf(land, land.seed || 1, banked);
   if (cables) root.add(cables);
   if (rims.length) root.add(rimsOf(rims));
+  if (banks.idx.length) root.add(banksMesh(land, banks, await ground));
   root.add(sheetOf(sheets, 'SfLandShade'));
   root.name = 'SfLandFloors';
   return root;

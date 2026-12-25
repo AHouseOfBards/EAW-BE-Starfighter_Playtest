@@ -19,7 +19,7 @@ import { landWater } from './sflandwater.js';
 import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
 import { undergrowth } from './sflandunder.js';
-import { forgetSmalls, landGround } from './sflandtex.js';
+import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
 import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
@@ -81,9 +81,7 @@ function groundMesh(land, material, slot, under) {
       // (the borders between textures wander a little, or they would run along the grid)
       const x = axisX[i],
         y = axisY[j];
-      part[k] = 1.7 * noise(x / 760 + 11, y / 760) + 0.5 * noise(x / 230, y / 230 + 5);
-      thick[k] = Math.max(0, Math.min(1, 0.5 + 0.7 * noise(x / 210 + 21, y / 210) + 0.45 * noise(x / 83, y / 83 + 9)));
-      slow[k] = Math.max(-1, Math.min(1, 1.1 * noise(x / 1900 + 3, y / 1900) + 0.6 * noise(x / 640, y / 640 + 7)));
+      [part[k], thick[k], slow[k]] = lieOf(x, y);
       cell[k] = cellAt(x + 26 * noise(x / 90, y / 90), y + 26 * noise(x / 90 + 40, y / 90));
     }
   const open = hollows(h, nx, ny, axisX[(nx >> 1) + 1] - axisX[nx >> 1], (i, j) => under.lightOf(cell[j * nx + i]));
@@ -141,7 +139,7 @@ function groundMesh(land, material, slot, under) {
       m.matrixAutoUpdate = false;
       group.add(m);
     }
-  return group;
+  return { group, open };
 }
 
 // The water, lava or ice, made by the land game's builder over a coarser copy of the ground (it knows only a map's own
@@ -526,7 +524,8 @@ export async function layLandView(renderer, world) {
     ticks = [];
   light(env);
   // (their pictures are made off this thread while the rest is laid)
-  const floors = Promise.all([layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
+  let laid = null;
+  const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
   const sky = await landSky(renderer, land.source, ticks),
@@ -541,7 +540,8 @@ export async function layLandView(renderer, world) {
   const root = new THREE.Group();
   root.name = 'SfLand';
   root.userData.still = false;
-  const ground = groundMesh(land, material, slot, under);
+  const { group: ground, open } = groundMesh(land, material, slot, under);
+  laid({ material, slot, open });
   root.add(ground);
   const water = landWater(await waterOf(land), land, () => world.units);
   if (water) root.add(water);

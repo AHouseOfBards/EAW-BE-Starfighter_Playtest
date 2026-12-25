@@ -1,0 +1,163 @@
+# Starfighter modes: names and what they mean
+
+One name for each thing. The first column is the name to use, in the game, in documents and when talking about it. "In the
+code" is what the same thing is called there. How to write for players is in `starfighter-hud.md`; ships and craft by
+faction are in `starfighter-factions.md`.
+
+## The whole thing
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| Starfighter Command | The part of the game this repository adds: its menu, modes, Flight Academy and Pilot Stats | files `sf*.js`, `pilotai/` |
+| Browser Edition | *Empire at War: Browser Edition*, the game it is built on. Also "upstream" | everything else |
+| the regular game | The Browser Edition's own modes: skirmish, galactic conquest and the rest. Nothing here may change them | `starfighterMode` is not set |
+| the playtest | The public test site | branch `playtest` |
+| the base game | *Forces of Corruption* with no mod | source `base` |
+
+## Modes
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| Flash Action | Win a dogfight, then destroy the enemy's frigates and flagship in turn. 10 squadrons a side | `flash_action` |
+| Fleet Battle | Dogfight between two full fleets; tickets fall for fighters and corvettes only | `bf2_fleet_battle` |
+| Deep Strike | One side attacks one target, the other defends it. 5 squadrons a side | `deep_strike` |
+| Flight Academy | Lessons, alone: Basic Training, Heroes and Villains, Fighter Types | `flight_academy` |
+| Target Practice | Any craft against four drones that don't shoot | a part of Flight Academy |
+
+`fleet_battle` in an old link or setting means **Flash Action**, not Fleet Battle: the modes were renamed. `BF2`,
+`starfighter_assault` and `classic` mean Fleet Battle. `sfModeKey()` in `sfmodes.js` reads all of them.
+
+### Deep Strike's targets
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| Flagship | A lone capital ship and its cruisers | variant `capital` |
+| Starbase | A space station | variant `station` |
+| Convoy Escort | Six transports and two escorts on their way to a jump point | variant `convoy` |
+| Ground Base | A base on a planet, flown low over a land map. "Base Attack" and "ground raid" are the same thing | variant `ground`, files `sfland*.js` |
+
+## The parts of a battle
+
+| Name | Mode | What it is | In the code |
+| --- | --- | --- | --- |
+| opening dogfight | Flash Action | Fighters only, for the first offense | phase `dogfight` |
+| offense, defense | Flash Action | Which side attacks now | `offense*` |
+| morale | Flash Action | What kills and damage raise; enough of it takes the offense | `morale` |
+| light frigates, heavy frigates, flagship | Flash Action | What the attackers must destroy, in that order | `tier` 1, 2, 3 |
+| last fight | Flash Action | After 12 minutes: both flagships come in, and the first to fall loses | phase `last_fight` |
+| tickets | Fleet Battle, Deep Strike | What a side can lose before it is out | `tickets` |
+| phase 1, 2, 3 | Deep Strike | Its defenses, then its systems, then the target itself. At a Ground Base: anti-aircraft guns, shield generators, command center. In a convoy, 2 and 3 are the rear and front transports. Never shown to players as "phase" | `dsPhase` |
+| bomber strike | all | A wave of AI bombers that the battle sends itself. "Strike" alone means this | `bomber_raid`, `sfEventBomber` |
+| background battle | Fleet Battle | The ships far outside the map, only to be seen | `sfbackdrop*.js` |
+| cutscene | all | The opening and ending scenes | `sfscene.js`, `sfshots.js` |
+| corvette push | Fleet Battle | The scene where a corvette rams a capital ship into another | `sfpush.js` |
+
+## Ships
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| slot | A place a faction must fill: `capital`, `cruiser`, `corvette` and so on | `SF_FACTIONS` |
+| command ship | The one giant that leads a Fleet Battle's fleet | `command` |
+| capital ship | A battle-line ship, a Star Destroyer's class | `capital` |
+| flagship | A capital ship that is the objective, in Flash Action and Deep Strike. Not the command ship | `sfRole` `flagship` |
+| cruiser, frigate, corvette | Smaller classes, by size and role and not by what the mod calls them | the same |
+| escort | A frigate that guards other ships from fighters | `escortFrigate` |
+| Hangar ship | The ship behind each side that its pilots launch from. It can't be hit | `sfRole` `hangar` |
+| hardpoint | A part of a ship that can be shot away: a gun, the engine, the shield generator | `hardpoints` |
+| set piece | A Fleet Battle ship that flies and fights by script | `sfSetPiece` |
+
+## Craft and pilots
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| craft | Any one starfighter, bomber or Hero ship a pilot can fly. Not "ship" | `isFighter` |
+| squadron | The craft that launch together: one to seven | `isSquad` |
+| pilot | Whoever flies a craft, a person or the AI | `player` |
+| wingmen | The other craft of your squadron | |
+| interceptor, multirole, bomber | What a craft is for | `kind` |
+| archetype | The set of numbers a craft gets for its role | `arch` |
+| Elite, Hero | Craft that cost Battle Points | `kind` `hero` |
+| Hero ability | What a Hero can do on its key | `sfheroabilities.js` |
+| BP, Battle Points | What a pilot earns and spends on Elite craft and Heroes | `bp` |
+| Hangar | The screen where a pilot picks a craft | `sfhangar.js` |
+| Easy, Medium, Hard, Hardcore | How well the AI flies. Hardcore also changes the rules for everyone | `sfdifficulty.js`, `sfhardcore.js` |
+| cruise | Flying faster than fighting speed, away from enemies | `sfcruise.js` |
+
+### Weapons
+
+| Name | What it is | Shields |
+| --- | --- | --- |
+| blasters | A craft's main guns, whatever they fire | stopped |
+| torpedo | Tracks, slow, for ships. In every game, whatever a mod's own files say | goes through |
+| bomb | Dropped by AI bombers, in some mods | goes through |
+| missile | Fast and straight, follows only what is dead ahead | stopped |
+| linked shot, ion shot | The second fire of a craft with no torpedoes or missiles | stopped; an ion shot also shuts a craft's engines down |
+
+A torpedo that goes through the shield and lands on a hardpoint damages the hardpoint, not the hull.
+
+## What a pilot sees
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| cockpit view, chase view | From the seat; from behind the craft | `sfcockpit*.js`, `sfchase.js` |
+| cabin | The inside of a cockpit as a model. Several craft can share one | `sfcabin*.js` |
+| targeting computer, scope | The small screen that draws the target | `sfcockpitscopes.js` |
+| HUD | Everything drawn over the view | `sfhud.js` |
+| target arrow | The arrow at the edge that points to a target out of view | off-screen pointer |
+| lead marker | Where to aim so a shot meets a moving target | lead pip |
+| cinematic cameras | The views on hold N and a digit | `sfcinecams.js` |
+
+## Land maps
+
+There are two kinds of work on them.
+
+| Name | What it is | Which maps |
+| --- | --- | --- |
+| automatic upgrades | Sharper ground, better trees and plants, clouds, weather, shadows, water: done by the code as a map loads | every land map the modes offer, modded or not |
+| remake, or remaster | A map built anew by hand. It replaces the old one for good | base game maps only |
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| raid map | A land map a Ground Base battle can be fought on | `LAND_MAPS`, `OWN_MAPS` |
+| city map | A raid map with buildings to fly between | `sflandcity.js` |
+| weather | Rain, snow or sand over a raid map. It affects both sides, and is random or chosen by the host | |
+| seating | Making everything on a land map meet the ground under it | `sflandseat.js` |
+
+## Factions, games and mods
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| source | A game or mod the modes support | `SF_SOURCES` |
+| row | One faction, the same in every source that has it | `SF_FACTIONS` |
+| engine name | What a mod's files call a faction. It can mislead: Fall of the Republic's `Rebel` is the Confederacy | faction name in the XML |
+| submod | A mod that needs another mod turned on first | |
+
+| Short name | Mod |
+| --- | --- |
+| TR | Thrawn's Revenge |
+| FotR | Fall of the Republic |
+| Remake | Empire at War Remake 4.0, unless a number is given (3.5, 5.0) |
+| CWH, or Holdouts | Clone Wars Holdout Factions, over Remake 4.0 |
+| GCW, or BFC | Star Wars Battlefront Commander GCW |
+| AotR | Awakening of the Rebellion |
+| HR | Humanity's Retaliation, the Halo mod |
+| RaW | Republic at War |
+| AoL | Age of Legends |
+| Revised | *Empire at War: Revised*, another project and not a mod |
+
+## Online
+
+| Name | What it is | In the code |
+| --- | --- | --- |
+| host | The page that runs the real battle | `sfnethost.js` |
+| joined page | A page that shows a copy of the host's battle | `sfnetclient.js` |
+| lobby | The server that lists games and passes messages on | `lobby/` |
+| relay | The lobby carrying a battle's data when two pages can't connect directly | |
+| hot-join | Joining a battle that is already being fought | |
+| net format | A number that must be the same on both pages | `SF_NET_FORMAT` |
+
+## Versions
+
+`0.4.0` is a version of the playtest. The middle number goes up for new things, the last one for fixes. `1.0` is the first
+full release. "Update 1" to "Update 5" in the README are plans for after that, not version numbers. The mod folder and the
+desktop app are the same version in another form.

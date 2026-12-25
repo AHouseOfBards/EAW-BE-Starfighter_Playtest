@@ -266,6 +266,19 @@ export const typeHasProperty = (t, name) =>
       .map(x => x.trim().toUpperCase())
       .filter(Boolean)
   )).has(String(name).trim().toUpperCase());
+// Whether any object type in the loaded data carries a property, so a script's filter text can be told apart from a
+// category or a type name.
+let usedProperties = null;
+export function isPropertyList(names) {
+  if (!usedProperties) {
+    usedProperties = new Set();
+    for (const type of db.types.values()) {
+      typeHasProperty(type, '');
+      for (const name of type._props) usedProperties.add(name);
+    }
+  }
+  return names.length > 0 && names.every(name => usedProperties.has(name.toUpperCase()));
+}
 export function selectionBoxColors(faction) {
   const c = db.constants,
     pick = c.bool('Use_Neutral_UI_Color', false) ? c.str('Neutral_UI_Color') : db.faction(faction || '')?.str('Color'),
@@ -381,6 +394,7 @@ export const db = {
     if (this.types.has(key)) return this.types.get(key);
     const t = new ObjType(base.tag, name);
     t.parent = base;
+    t.made = true; // (not game data: left out of what players' games are compared by, dataFingerprint)
     for (const [k, v] of Object.entries(props)) t.props.set(k.toLowerCase(), [String(v)]);
     this.types.set(key, t);
     this.typesByCrc.set(crc32(key), t);

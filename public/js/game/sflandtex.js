@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { loadDDS, loadTexture, loadTextureCanvas } from '../dds.js';
 import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
+import { noise } from './sfland.js';
 import { WORK, DETAILS, SMALL } from './sflandtexwork.js';
 
 // The size of every picture in the ground: as the largest of its files, within these. Bumps show less: at most half.
@@ -161,6 +162,14 @@ export function lookOf(layer, mean = [128, 128, 128]) {
   if (GREEN.test(name) ? green || r < 1.5 * b : green) return { detail: at('grass'), much: 0.6, broken: true };
   return { detail: at(layer?.kind === 5 ? 'rock' : 'grain'), much: 0.55, broken: true };
 }
+
+// Which part of its picture the ground has at (x, y), how thick its fine detail lies, and the slow change of light over the
+// land: the last three of its `shade`.
+export const lieOf = (x, y) => [
+  1.7 * noise(x / 760 + 11, y / 760) + 0.5 * noise(x / 230, y / 230 + 5),
+  clamp(0.5 + 0.7 * noise(x / 210 + 21, y / 210) + 0.45 * noise(x / 83, y / 83 + 9), 0, 1),
+  clamp(1.1 * noise(x / 1900 + 3, y / 1900) + 0.6 * noise(x / 640, y / 640 + 7), -1, 1)
+];
 
 // The two ways a layer's picture runs over the ground, as the land game lays it (terrain.js texturePlanes).
 function planesOf(L) {
