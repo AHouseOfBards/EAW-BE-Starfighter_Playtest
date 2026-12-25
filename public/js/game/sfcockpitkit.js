@@ -14,6 +14,8 @@ export const SHEET_W = 2048,
   DOTS = 32;
 
 // A skin: which surface, its color (as light gives it back, 0 to 1), how much of a metal, how rough.
+// How tall the letters of a lit legend can be on a pane `w` centimetres wide.
+export const signFits = (text, w) => (w - 0.25) / (Math.max(text.length, 1) * 0.86);
 export const skin = (of, color, metal, rough) => ({ of, c: color, metal, rough });
 const rgb = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(v => (v / 255) ** 2.2);
 export const paint = (hex, rough = 0.52) => skin(PAINT, rgb(hex), 0, rough);
@@ -194,7 +196,10 @@ export class Kit {
     };
     const P = [a, b, c, d],
       first = this.out.count;
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) this.v(...at(P, i, j), ...at(nn, i, j), ...at(uvs, i, j), s, edge, part, level);
+    // (a painted cut edge wears at its two ridges, as wide on a large part as on a small one: it knows how far across it a
+    // place is, from 1 to 3, and half its width in metres where a lamp has its level)
+    const cut = edge === 1 && s.of === PAINT;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) this.v(...at(P, i, j), ...at(nn, i, j), ...at(uvs, i, j), s, cut ? 1 + (2 * j) / nv : edge, part, cut ? h / 2 : level);
     for (let j = 0; j < nv; j++)
       for (let i = 0; i < nu; i++) {
         const q = first + j * (nu + 1) + i;
@@ -247,12 +252,13 @@ export class Kit {
           this.face(...q, s, { edge: 1, n, cell: 0.3 });
         }
     }
+    const worn = Math.min(1, 0.007 / r); // (a large corner is not rubbed bare all over)
     for (const sx of [-1, 1])
       for (const sy of [-1, 1])
         for (const sz of [-1, 1]) {
-          const a = this.v(...P(sx * full[0], sy * inn[1], sz * inn[2]), sx, 0, 0, 0, 0, s, 1),
-            b = this.v(...P(sx * inn[0], sy * full[1], sz * inn[2]), 0, sy, 0, 0.02, 0, s, 1),
-            c = this.v(...P(sx * inn[0], sy * inn[1], sz * full[2]), 0, 0, sz, 0, 0.02, s, 1);
+          const a = this.v(...P(sx * full[0], sy * inn[1], sz * inn[2]), sx, 0, 0, 0, 0, s, worn),
+            b = this.v(...P(sx * inn[0], sy * full[1], sz * inn[2]), 0, sy, 0, 0.02, 0, s, worn),
+            c = this.v(...P(sx * inn[0], sy * inn[1], sz * full[2]), 0, 0, sz, 0, 0.02, s, worn);
           sx * sy * sz > 0 ? this.tri(a, b, c) : this.tri(a, c, b);
         }
   }
@@ -624,7 +630,7 @@ export class Kit {
     const css = '#' + [16, 8, 0].map(q => Math.round(((hex >> q) & 255) * 0.47).toString(16).padStart(2, '0')).join(''),
       R = this.sheet.region(w * 100, h * 100, p => {
         p.rect(0, 0, p.w, p.h, { color: css, high: 0, rough: 0.3, lit: 0.9 });
-        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink, { lit: 0.1 });
+        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, signFits(text, p.w)), ink, { lit: 0.1 });
       });
     this.box(w + 0.005, h + 0.005, 0.005, DARK, 0.0015, { no: '-z' });
     this.card(R, w, h, { z: 0.0032, part: LAMP[name], level });
@@ -830,6 +836,36 @@ export class Kit {
         r = Math.sqrt(1 - y * y);
       dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]);
     }
+    // (and a finer one, for what lies close over an edge: nothing rubs its paint off under a lip)
+    const M = 460,
+      e = size / M,
+      close = new Uint8Array((M * M * M) >> 3),
+      cell = v => Math.floor((v + size / 2) / e);
+    for (let t = 0, s = this.inside, p = s.pos; t < s.idx.length; t += 3) {
+      const [a, b, d] = [s.idx[t] * 3, s.idx[t + 1] * 3, s.idx[t + 2] * 3];
+      const l = Math.max(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]), Math.hypot(p[d] - p[a], p[d + 1] - p[a + 1], p[d + 2] - p[a + 2]), Math.hypot(p[d] - p[b], p[d + 1] - p[b + 1], p[d + 2] - p[b + 2])),
+        n = Math.min(250, Math.ceil(l / (e * 0.9))) || 1;
+      const [ux, uy, uz] = [0, 1, 2].map(q => (p[b + q] - p[a + q]) / n),
+        [wx, wy, wz] = [0, 1, 2].map(q => (p[d + q] - p[a + q]) / n);
+      for (let i = 0; i <= n; i++)
+        for (let j = 0; j <= n - i; j++) {
+          const x = cell(p[a] + ux * i + wx * j),
+            y = cell(p[a + 1] + uy * i + wy * j),
+            z = cell(p[a + 2] + uz * i + wz * j);
+          if (x < 0 || y < 0 || z < 0 || x >= M || y >= M || z >= M) continue;
+          const at = (z * M + y) * M + x;
+          close[at >> 3] |= 1 << (at & 7);
+        }
+    }
+    const covered = (x, y, z, nx, ny, nz) => {
+      for (let q = 0.009; q < 0.025; q += 0.004) {
+        const [i, j, k] = [cell(x + nx * q), cell(y + ny * q), cell(z + nz * q)];
+        if (i < 0 || j < 0 || k < 0 || i >= M || j >= M || k >= M) return false;
+        const at = (k * M + j) * M + i;
+        if (close[at >> 3] & (1 << (at & 7))) return true;
+      }
+      return false;
+    };
     const seen = new Map();
     for (const s of shapes)
       for (let v = 0; v < s.count; v++) {
@@ -866,6 +902,7 @@ export class Kit {
           k = all ? 0.22 + 0.78 * Math.min(1, (free / all) * 1.25) : 1;
           seen.set(key, k);
         }
+        if (s === this.inside && s.look[v * 4] === PAINT && s.look[v * 4 + 3] >= 1 && k > 0.4 && covered(x, y, z, nx, ny, nz)) k = 0.4;
         s.tint[v * 4 + 3] = k;
       }
   }

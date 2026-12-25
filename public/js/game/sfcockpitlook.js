@@ -404,7 +404,7 @@ float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) 
 void main() {
   vec3 N = normalize(vN); vec3 V = normalize(-vP); if (dot(N, V) < 0.0 && vPart.x < -0.5) N = -N;
   vec2 ux = dFdx(vUv), uy = dFdy(vUv); vec3 px = dFdx(vP), py = dFdy(vP);
-  float kind = vLook.x, met = vLook.y, rough = vLook.z, edge = vLook.w, emit = 0.0; vec3 base = vTint.rgb, glow = vec3(0.0); vec4 d;
+  float kind = vLook.x, met = vLook.y, rough = vLook.z, edge = vLook.w, emit = 0.0; if (kind < 0.5 && edge >= 1.0) edge = 1.0 - smoothstep(0.0015, 0.006, (1.0 - abs(edge - 2.0)) * vPart.y * (vPart.x < -0.5 ? 0.4 : 1.0)); vec3 base = vTint.rgb, glow = vec3(0.0); vec4 d;
   if (kind < 3.5) {
     if (kind < 0.5) d = textureGrad(paint, vUv, ux, uy); else if (kind < 1.5) d = textureGrad(metal, vUv, ux, uy);
     else if (kind < 2.5) d = textureGrad(soft, vUv, ux, uy); else d = textureGrad(tread, vUv, ux, uy);
@@ -422,7 +422,7 @@ void main() {
     if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
     w = mix(w, textureGrad(wear, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureGrad(wear, o * 0.61, ox * 0.61, oy * 0.61), over); }
   float ao = vTint.a;
-  if (kind < 0.5) { float chip = edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w; if (chip > -0.2 && met < 0.5) { vec4 w3 = textureGrad(wear, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else chip = 0.0; base = mix(base, cabin[11].rgb * (0.6 + 0.5 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  if (kind < 0.5) { float chip = edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.g * 0.38 - 0.93 + cabin[11].w - 0.6 * (1.0 - smoothstep(0.35, 0.75, ao)); if (chip > -0.2 && met < 0.5) { vec4 w3 = textureGrad(wear, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else chip = 0.0; base = mix(base, cabin[11].rgb * (0.38 + 0.34 * w.g), chip); met = mix(met, 0.75, chip); rough = mix(rough, 0.5, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
   else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
   // (outside, plates: each its own shade, with a dark seam and streaks behind it)
