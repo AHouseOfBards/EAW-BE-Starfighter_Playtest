@@ -118,7 +118,7 @@ export function chiss(k, own = null) {
     warn: null,
     face: { row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'cool', 6], [3, 'studs', [['D', 'good', 'comms'], ['E', 'cool', 'panel'], ['F', 'bad', 'fire']]]] },
     bezel: { bolts: false, m: s.dark },
-    left: [
+    left: own?.left || [
       [3.4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'on', 'H'], ['thrust', 'good', 'D'], ['heatNow', 'bad', 'G']]]]],
       [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
     ],
@@ -404,8 +404,9 @@ export function hutt(k, own = null) {
     face: { rowY: -0.271, rowW: 0.44, row: [[3, 'toggles', [['GO', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ROCKET']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['HAIL', 'good', 'comms']]]] },
     bezel: { m: worn },
     left: [
-      [3.2, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['heatNow', 'bad', 'GUN']]]]],
-      [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
+      [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
+      [2.7, [[1.2, 'dials', 'BURNERS', [['L', 0.62], ['R', 0.7]]], [1, 'knob', 'MIXTURE']]],
+      [2, [[1, 'toggles', [['STARTER', 1], ['CROSS', 0], ['BILGE', 0]]]]]
     ],
     right: [
       [3, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],
@@ -448,7 +449,7 @@ export function hutt(k, own = null) {
     k.at(0.022, 0.0, 0.082, () => k.lathe([[0, -0.005], [0.011, -0.004], [0.012, 0.003], [0, 0.005]], lead, { seg: 14, sharp: 0.4 }));
   });
   // his sign, in the brow, or wherever this hull has room for it: a ring, an eye with a slit in it, and a tail that curls both ways
-  k.at(...(own?.sign || [0, 0.473, -0.578, 0.72]), 0, 0, () => {
+  k.at(...(own?.sign || [0, 0.503, -0.508, 0.78]), 0, 0, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, 0.012], [0.056, 0.012], [0.066, 0.008], [0.07, -0.006], [0.0, -0.012]].reverse(), bronze, { seg: 30, sharp: 0.6 }));
     k.at(0, 0, 0.012, HALF, 0, 0, () => k.torus(0.058, 0.0045, worn, { seg: 32, tube: 8 }));
     k.at(0, 0.004, 0.012, () => k.ball(0.021, jade, { seg: 20 }));

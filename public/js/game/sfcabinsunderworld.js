@@ -512,7 +512,7 @@ export function pirate(k) {
       [0.21, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '5', '6', 'G', 'G', '9', 'X', '11']]]]]]
     ],
     onRight: [
-      [-0.463, 0.142, [[1, [[1, 'text', 'TANKS', 0.5]]], [2.6, [[1, 'dials', '', [['L', 0.6], ['R', 0.25]]]]]]],
+      [-0.463, 0.142, [[1, [[1, 'text', 'PUMPS', 0.5]]], [2.6, [[1, 'dials', '', [['L', 0.6], ['R', 0.55]]]]]]],
       [-0.26, 0.26, [[2, [[1, 'text', 'BOARDING', 0.62]]], [4, [[2, 'guards', '', ['CLAMP', 'CUT']], [1, 'studs', [['TOW', 'on', 'panel']]]]], [2.4, [[1, 'hazard']]]]],
       [-0.01, 0.2, [[3, [[1, 'socket', 'SUIT', 2], [1, 'toggles', [['O2', 1], ['FAN', 1]]]]], [2, [[1, 'card', 'MARK', '#6b6e50']]]]],
       [0.21, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -522,7 +522,8 @@ export function pirate(k) {
   // the side panels were never a pair: a green one from a transport, bolted level; a blue one, taller, off a gunboat
   cheek(k, { ...s, shell: green }, -0.338, -0.166, -0.475, 0.155, 0.15, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
-    [3, [[1, 'keys', '', ['wrwwa', 'ww.wg']]]]
+    [2.8, [[1.2, 'dials', 'TANKS', [['L', 0.7], ['R', 0.24]]], [1, 'keys', 'DOOR CODE', ['wrw', 'w.g']]]],
+    [2, [[1, 'toggles', [['CHOKE', 1], ['SMOKE', 0], ['HORN', 0]]]]]
   ], { cut: [[-0.084, -0.082], [0.084, -0.082], [0.084, 0.06], [0.06, 0.083], [-0.084, 0.083]], m: green });
   cheek(k, { ...s, shell: blue }, 0.348, -0.18, -0.47, 0.145, 0.18, [
     [3, [[1, 'arms', 'ROCKETS', { cols: 6, round: true }]]],
@@ -814,6 +815,8 @@ export function skipray(k) {
     R = X(1.12);
   wall(k, [[L, y - 0.012, z], [R, y - 0.012, z], [X(0.94), -0.163, -1.49], [X(-0.94), -0.163, -1.49]], s.roll, [0, 1, 0]);
   k.beam([[L - 0.06, y - 0.0105, z + 0.012], [R + 0.06, y - 0.0105, z + 0.012]], 0.03, 0.014, s.rubber, { to: [CX, 2, z], r: 0.004 });
+  // (its two ends lie in shoes on the sills)
+  for (const x of [L - 0.035, R + 0.035]) k.at(x, y - 0.004, z + 0.012, () => k.box(0.06, 0.036, 0.05, s.frame, 0.005));
   k.beam([[-0.286, -0.112, z - 0.02], [-0.27, -0.083, z + 0.016], [-0.246, -0.0765, z + 0.026], [0.246, -0.0765, z + 0.026], [0.27, -0.083, z + 0.016], [0.286, -0.112, z - 0.02]], 0.05, 0.01, s.trim, { to: [0, 2, z], r: 0.002 });
   for (let i = 0; i < 6; i++) k.at(X(-0.75 + i * 0.3), -0.128, -0.98, -0.094, 0, 0, () => k.box(0.02, 0.014, 0.8, s.dark, 0.004));
   wall(k, [[L - 0.1, -0.09, -0.566], [R + 0.1, -0.09, -0.566], [R + 0.1, -0.35, -0.545], [L - 0.1, -0.35, -0.545]], s.tub, [0, 0, 1]);
@@ -832,7 +835,8 @@ export function skipray(k) {
   const cut = [[-0.085, -0.092], [0.092, -0.092], [0.092, 0.04], [0.05, 0.092], [-0.085, 0.092]];
   cheek(k, s, -0.348, -0.176, -0.47, 0.15, 0.165, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
-    [3, [[1, 'keys', 'POWER', ['wwraa', 'wwwbb']]]]
+    [2.6, [[1, 'dials', 'REACTOR', [['CORE', 0.7], ['BANK', 0.6]]], [1.1, 'keys', 'SHARE', ['wra', 'wwb']]]],
+    [2, [[1, 'toggles', [['AFT', 1], ['TURRET', 1], ['DECK', 0]]]]]
   ], { cut });
   cheek(k, s, 0.348, -0.176, -0.47, 0.15, 0.165, [
     [4, [[1, 'arms', 'WARHEADS', { cols: 3 }]]],
@@ -912,7 +916,7 @@ export function skipray(k) {
     k.at(0.2, 0.0, -0.18, 0, 0.8, 0, () => (k.box(0.12, 0.06, 0.1, s.shell, 0.01), k.at(0, -0.04, 0, () => k.cyl(0.02, 0.02, 0.03, s.gun, 16))));
     k.tube([[-0.12, 0.0, 0.26], [-0.12, -0.14, 0.27], [-0.1, -0.17, 0.27], [0.1, -0.17, 0.27], [0.12, -0.14, 0.27], [0.12, 0.0, 0.26]], 0.011, s.trim, { seg: 10 });
   });
-  k.at(X(-0.36), 0.6, -0.26, HALF + 0.12, 0, 0, () => board(k, s, 0.34, 0.14, [[2, [[1, 'toggles', [['LAMP', 1], ['BEACON', 0], ['WIPE', 0], ['HEAT', 1]]]]], [1.4, [[1, 'signs', [['HATCH', 'good', 'power'], ['TURRET', 'on', 'panel']]]]]], { body: 0.025, dots: 18 }));
+  k.at(X(-0.36), 0.6, -0.26, HALF + 0.12, 0, 0, () => board(k, s, 0.34, 0.14, [[2, [[1, 'toggles', [['LAMP', 1], ['BEACON', 0], ['WIPE', 0], ['DE-ICE', 1]]]]], [1.4, [[1, 'signs', [['HATCH', 'good', 'power'], ['TURRET', 'on', 'panel']]]]]], { body: 0.025, dots: 18 }));
   // blankets against the cold on the walls and the roof, laced to the ribs
   k.at(CX, 0, 0, () => {
     k.both(e => {

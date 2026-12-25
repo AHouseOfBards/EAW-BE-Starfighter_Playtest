@@ -517,7 +517,7 @@ function inView(e, w, h) {
 const SPARE = [
   [[4, [[3, 'keys', 'COMM CODE', ['wwww', 'wwwr', 'wwwg']], [2, 'knob', 'VOLUME']]], [2.6, [[1, 'toggles', [['RADIO', 1], ['GUARD', 0], ['RELAY', 1], ['TEST', 0]]]]]],
   [[4, [[1, 'knob', 'PANEL LIGHT'], [1, 'knob', 'FLOOD LIGHT']]], [2.6, [[1, 'breakers', '', ['1', '2', '3', '4']]]]],
-  [[4, [[1, 'dials', 'CABIN AIR', [['PSI', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['HEAT', 1], ['FAN', 1], ['DUMP', 0]]]]]],
+  [[4, [[1, 'dials', 'CABIN AIR', [['PSI', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
   [[4, [[2, 'knob', 'FUEL FROM'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
   [[4, [[2, 'knob', 'COURSE SET'], [3, 'keys', 'NAV CODE', ['wwwwr', 'wwwwg', 'wwwww']]]], [2.6, [[1, 'card', 'CHART']]]]
 ];
