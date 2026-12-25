@@ -487,9 +487,10 @@ const FRAG = `
     // (where the sun is not warm the sky is grey, and leaves are not as green under it: they glowed in the rain)
     float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
     c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
-    // (nor ever one loud green)
+    // (nor ever one loud green, and by night a colour is hardly seen)
+    float most = mix(0.27, 0.44, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
     float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
-    if (much > 0.44) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (0.44 + (much - 0.44) * 0.4) / much), vLeaf.w);
+    if (much > most) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), vLeaf.w);
     vec2 to = vWorld.xy - cameraPosition.xy;
     float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
