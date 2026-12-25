@@ -349,6 +349,8 @@ for (const variant of ['capital', 'station']) {
 {
   const r = raid('Rebel', 'Empire', { variant: 'capital' });
   r.sf.beginLiveBattle();
+  // (as in a mod whose heaviest guns are for ships only; the base game's may all aim at craft)
+  for (const h of r.def.target.hardpoints) if (h.isWeapon) h.restrict = new Set(['FIGHTER', 'BOMBER']);
   const wide = [],
     launch = r.w.launch.bind(r.w);
   r.w.launch = (proj, from, at, ...rest) => {
