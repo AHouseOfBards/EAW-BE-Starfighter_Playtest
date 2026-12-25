@@ -198,6 +198,14 @@ export function clearOfPanel(overPanel, cx, cy, x, y, room) {
   return [x, y];
 }
 
+// What an arrow at the screen's edge keeps off: the cabin's panels (`overPanel`), the minimap in the bottom left corner
+// (`map`: its width from the screen's edge, 0 while it is off) and the ship's card and sensors in the bottom right (`card`).
+export function edgeCover(overPanel, map, card, height, room) {
+  if (!overPanel && !map && !card) return null;
+  return (x, y) =>
+    !!overPanel?.(x, y) || (map > 0 && x < map + room && y > height - map - room) || (!!card && x > card.left - room && y > card.top - room);
+}
+
 // A dark plate behind words that are over something bright.
 function darkPlate(ctx, x, y, w, h) {
   const ink = ctx.fillStyle;
@@ -730,6 +738,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const pit = cockpitBlend > 0.9 && camera ? state.cockpitView : null,
       overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height, state.sfMode ? PIT_FOV : camera.fov) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
+      // (the arrows at the edge keep off the minimap and the ship's card too; the map's size: `body.sbf-flight #minimap`)
+      underEdge = edgeCover(
+        overPanel,
+        state.sfMode && SF_PREFS.minimap && !state.hardcore ? Math.min(height * 0.206, width * 0.14) + 10 : 0,
+        state.sfMode && cockpitBlend < 0.5 ? this.cardLayer?.out : null,
+        height,
+        18 * uiScale
+      ),
       // (nor over the mode's bar at the top: within `room` of it)
       overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
       // the plaque under it, while there is one, and whether a mark would be behind that
@@ -1411,7 +1427,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
-              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge, plaque);
+              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque);
               nearest ||= one;
               continue;
             }
@@ -1798,7 +1814,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bar = state.sfMode && sy < 0 ? this.barLayer?.out : null;
         const ry = height * 0.5 - (bar ? bar.bottom + 20 * uiScale : 44 * uiScale);
         const scale = Math.min(Math.abs(rx / (sx || 1e-4)), Math.abs(ry / (sy || 1e-4)));
-        const [ax, ay] = clearOfPanel(overPanel, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
+        const [ax, ay] = clearOfPanel(underEdge, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
         const ang = Math.atan2(sy, sx);
         ctx.save();
         ctx.translate(ax, ay);
@@ -2005,6 +2021,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             lh,
             dpr
           );
+        L.out = { left: lx / dpr + m, top: ly / dpr + m };
         if (lc) {
           lc.save();
           lc.translate(cardX, cardY);
