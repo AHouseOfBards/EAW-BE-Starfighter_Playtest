@@ -7,7 +7,7 @@ import { shipHasSFoils } from './sfplayerflight.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { cruiseShare } from './sfcruise.js';
 import { sfAltFire } from './sfaltfire.js';
-import { heroAbilities } from './sfheroabilities.js';
+import { heroAbilities, SF_HERO_RULES } from './sfheroabilities.js';
 import { SF_CRIT_TORPEDOES } from './abilities.js';
 import { padName, padStickName, padSticks } from './sfpadbinds.js';
 
@@ -335,17 +335,17 @@ const SEC = n => `${Math.round(n)} SECONDS`;
 // SF_HERO_RULES). `d`: the ability as its game defines it, held to those rules; `n`: its name.
 const ABILITY = {
   INVULNERABILITY: { mine: d => `SHOTS DO NOT HURT YOU FOR ${SEC(d.duration)}`, foe: (n, d) => `BREAK OFF WHEN IT USES ${n} · IT LASTS ${SEC(d.duration)}` },
-  POWER_TO_WEAPONS: { mine: d => `YOUR BLASTERS FIRE FASTER FOR ${SEC(d.duration)}`, foe: n => `STAY OUT OF ITS SIGHTS · ${n} OVERHEATS ITS BLASTERS SOONER` },
+  POWER_TO_WEAPONS: { mine: d => `YOUR BLASTERS FIRE FASTER FOR ${SEC(d.duration)}`, foe: n => `STAY OUT OF ITS SIGHTS · ${n} MAKES ITS BLASTERS FIRE FASTER` },
   TURBO: { mine: d => `YOU FLY FASTER FOR ${SEC(d.duration)}`, foe: n => `CUT INSIDE ITS TURN · ${n} MAKES IT NO MORE AGILE` },
   STEALTH: { mine: () => 'YOU ARE HIDDEN UNTIL YOU FIRE', foe: n => `WATCH FOR A GLINT · ${n} ENDS WHEN IT FIRES` },
-  HARMONIC_BOMB: { mine: () => 'IT DAMAGES EVERY ENEMY NEAR IT', foe: n => `TURN AWAY WHEN IT DROPS A ${n}` },
-  SENSOR_JAMMING: { mine: d => `NOTHING CAN LOCK ON TO YOU FOR ${SEC(d.duration)}`, foe: n => `USE YOUR BLASTERS · ${n} STOPS LOCKS` },
-  CORRUPT_SYSTEMS: { mine: () => 'KEEP YOUR TARGET AHEAD TO DRAIN ITS SHIELDS', foe: n => `GET BEHIND IT · ${n} ONLY WORKS ON WHAT IS AHEAD` },
-  LUCKY_SHOT: { mine: () => `IT HITS LIKE ${SF_CRIT_TORPEDOES} TORPEDOES`, foe: n => `TURN HARD · ${n} HITS LIKE ${SF_CRIT_TORPEDOES} TORPEDOES` },
+  HARMONIC_BOMB: { mine: () => 'IT DAMAGES EVERY ENEMY NEAR IT', foe: n => `BOOST CLEAR WHEN IT DROPS A ${n}` },
+  SENSOR_JAMMING: { mine: d => `YOU ARE HARD TO HIT, AND NOTHING CAN LOCK ON TO YOU, FOR ${SEC(d.duration)}`, foe: n => `GET CLOSE AND AIM BY HAND · ${n} STOPS LOCKS AND AIM HELP` },
+  CORRUPT_SYSTEMS: { mine: () => 'KEEP YOUR TARGET AHEAD TO DRAIN ITS SHIELDS, OR ITS HULL IF IT HAS NONE', foe: n => `GET BEHIND IT · ${n} ONLY WORKS ON WHAT IS AHEAD` },
+  LUCKY_SHOT: { mine: () => `IT DOES ${SF_HERO_RULES.LUCKY_SHOT.craft} DAMAGE TO A CRAFT, AND HITS A SHIP LIKE ${SF_CRIT_TORPEDOES} TORPEDOES`, foe: n => `TURN HARD · ${n} DOES ${SF_HERO_RULES.LUCKY_SHOT.craft} DAMAGE` },
   SF_CLUSTER: { mine: () => 'IT FIRES MISSILES AT EVERY ENEMY CRAFT AHEAD', foe: n => `TURN HARD · IT FIRES ${n}` },
-  SF_TRACTOR: { mine: () => 'KEEP YOUR TARGET AHEAD TO SLOW IT', foe: n => `GET BEHIND IT · THE ${n} ONLY HOLDS WHAT IS AHEAD` },
+  SF_TRACTOR: { mine: d => `KEEP YOUR TARGET AHEAD TO SLOW IT FOR ${SEC(d.duration)}`, foe: n => `GET BEHIND IT · THE ${n} ONLY HOLDS WHAT IS AHEAD` },
   SF_FOCUS: { mine: () => 'YOUR SQUADRON FIRES ON YOUR TARGET', foe: n => `TURN HARD WHEN YOU ARE MARKED · IT USES ${n}` },
-  SF_EVADE: { mine: d => `YOU TURN FASTER FOR ${SEC(d.duration)}`, foe: n => `BOOST CLEAR · ${n} MAKES IT NO FASTER` },
+  SF_EVADE: { mine: d => `YOU TURN FASTER AND ARE HARD TO HIT FOR ${SEC(d.duration)}`, foe: n => `AIM BY HAND, OR WAIT · ${n} STOPS AIM HELP` },
   SF_SHIELD: { mine: d => `YOUR SHIELDS KEEP FILLING FOR ${SEC(d.duration)}`, foe: n => `USE TORPEDOES · THEY GO THROUGH ITS ${n}` },
   SF_BUZZ: { mine: () => 'THEY CUT THE HULL OF YOUR TARGET', foe: n => `BOOST TO THROW OFF ITS ${n}` },
   SF_CLOUD: { mine: () => 'IT HURTS ENEMY CRAFT THAT FOLLOW YOU THROUGH IT', foe: n => `FLY ROUND ITS ${n}` }

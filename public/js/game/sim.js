@@ -85,7 +85,7 @@ import { slipHides, slipHidesPart, slipLeft, slipLevel, slipOf, slipRate, slipSo
 import { normalizeLaunched } from './sfstats.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipGrowth, sfShipScale, sfWeaponVfx } from './sfshipscale.js';
 import { powerOn } from './battlepowers.js';
-import { heroAiAbilities, heroAbilities, isHeroCraft, SF_HERO_RULES } from './sfheroabilities.js';
+import { heroAiAbilities, heroAbilities, isHeroCraft, aimSpoil, SF_HERO_RULES } from './sfheroabilities.js';
 import { worldMethods } from './sfworld.js';
 export const spacePop = t =>
   t.has('Space_Override_Population_Value') ? t.num('Space_Override_Population_Value', 0) : t.num('Population_Value', 0);
@@ -7174,6 +7174,12 @@ export class World {
     const aim = aimsOff(cat) || (target && this.isPossessed(target))
       ? { x: lead.x + off.x, y: lead.y + off.y, z: lead.z + off.z }
       : { x: lead.x, y: lead.y, z: lead.z };
+    // (a craft under a Hero's jamming or Evasive Maneuvers is hard to hit: sfheroabilities.js)
+    const spoil = this.starfighterMode && target?.isFighter && cat !== CAT.MISSILE && !this.isPossessed(shooter) ? aimSpoil(this, target) : 0;
+    if (spoil) {
+      const by = 14 + spoil * dist;
+      for (const k of ['x', 'y', 'z']) aim[k] += (simRandom() - 0.5) * 2 * by;
+    }
     if (!craftCone && opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
       if (!aim.x && !aim.y && !aim.z) return false;
       if (!this.inConeFrom(shooter, x, y, z, aim.x, aim.y, aim.z, opts.cone.yaw, opts.cone.pitch, Infinity, this.starfighterMode ? 0 : undefined)) return false;

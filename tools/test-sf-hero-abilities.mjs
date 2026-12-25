@@ -264,6 +264,10 @@ for (const fac of factions) {
         assert.deepEqual(blow(rule.radius + 9), [], 'and nothing past it');
         const half = blow(rule.radius / 2 + 8)[0];
         assert(Math.abs(half - (rule.damage + rule.edge) / 2) < 1, `and half way between at half its reach (${half})`);
+        // (a ship takes its own, harder, share)
+        const warship = [];
+        H.seismic({ time: 0, units: [{ isFighter: false, dead: false, targetableUnit: true, hitRadius: 8, player: B, x: u.x, y: u.y, z: u.z || 0 }], modelOpts: { headless: true }, damage: (to, d, o) => warship.push([d, o.damageType]), delayed() {} }, u, u.x, u.y, u.z || 0, rule);
+        assert.deepEqual(warship, [[rule.ship[0], 'Damage_Default']], 'Seismic Charge: a ship takes its own share');
       }
       let hold = null;
       const until = async (done, secs) => {
@@ -283,6 +287,15 @@ for (const fac of factions) {
         assert(!st.active && foe.mods.speed === 1 && foe.mods.turn === 1 && !foe.statuses.some(x => x.kind === rule.hold), `${r.key}: ${k}: behind it, it is free`);
       }
       if (k === 'SF_EVADE') assert(u.mods.turn === rule.turn && u.mods.speed === 1, 'Evasive Maneuvers: it turns faster, and flies no faster');
+      if (k === 'SF_EVADE' || k === 'SENSOR_JAMMING') {
+        // (hard to hit, and the pilot who aims at it is told why; only jamming stops locks)
+        w.update(DT);
+        assert.equal(H.aimSpoil(w, u), rule.miss, `${r.key}: ${k}: hard to hit`);
+        assert.equal(w.jammed(u), k === 'SENSOR_JAMMING', `${r.key}: ${k} and locks`);
+        Object.assign(foe, { x: u.x - 500, y: u.y, z: u.z, heading: 0, pitch: 0 });
+        assert.equal(H.spoiledAhead(w, foe), u, `${r.key}: ${k}: the pilot behind it is told`);
+        assert.match(H.aimSpoiled(w, u), k === 'SF_EVADE' ? /^EVADING/ : /^JAMMED/);
+      }
       if (k === 'SF_SHIELD') {
         u.shield = u.maxShield * 0.5;
         for (let i = 0; i < 30; i++) w.update(DT);
@@ -292,6 +305,7 @@ for (const fac of factions) {
         // (a craft that holds still for it)
         hold = { x: k === 'SF_CLOUD' ? u.x : u.x + 500, y: u.y, z: u.z, speed: 0 };
         assert(await until(() => foe.dead || hits(foe, foeBefore), 6), `${r.key}: ${k} hits`);
+        if (k === 'SF_CLOUD' && !foe.dead) assert.equal(H.heroThreat(w, foe)?.kind, k, `${r.key}: ${k} is told to who flies into it`);
         if (k === 'SF_BUZZ') {
           assert(await until(() => foe.statuses.some(x => x.kind === 'SF_BUZZ'), 1), 'Buzz Droids: on its hull');
           await until(() => false, 2);

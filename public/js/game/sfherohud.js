@@ -5,14 +5,15 @@ import { SF_PREFS } from './sfprefs.js';
 
 // What gets a pilot out of each.
 const WAY_OUT = {
-  HARMONIC_BOMB: 'TURN AWAY',
+  HARMONIC_BOMB: 'BOOST CLEAR',
   CORRUPT_SYSTEMS: 'GET BEHIND IT',
   LUCKY_SHOT: 'TURN HARD',
   SF_TRACTOR: 'GET BEHIND IT',
   SF_FOCUS: 'TURN HARD',
-  SF_BUZZ: 'BOOST TO THROW THEM OFF'
+  SF_BUZZ: 'BOOST TO THROW THEM OFF',
+  SF_CLOUD: 'FLY ROUND IT'
 };
-const TINT = { HARMONIC_BOMB: '120, 190, 255', CORRUPT_SYSTEMS: '70, 255, 110', LUCKY_SHOT: '255, 90, 70', SF_TRACTOR: '110, 190, 255', SF_FOCUS: '255, 150, 60', SF_BUZZ: '255, 150, 60' };
+const TINT = { HARMONIC_BOMB: '120, 190, 255', CORRUPT_SYSTEMS: '70, 255, 110', LUCKY_SHOT: '255, 90, 70', SF_TRACTOR: '110, 190, 255', SF_FOCUS: '255, 150, 60', SF_BUZZ: '255, 150, 60', SF_CLOUD: '255, 170, 90' };
 
 export const heroWarning = t => (WAY_OUT[t?.kind] ? [t.far != null ? `${t.label} · ${t.far}m` : t.label, WAY_OUT[t.kind]] : null);
 

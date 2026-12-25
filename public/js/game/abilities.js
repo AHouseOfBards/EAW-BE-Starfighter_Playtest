@@ -328,6 +328,7 @@ export function refreshMods(u) {
   m.damageDealt = 1;
   m.gunRate = 1;
   m.turn = 1;
+  m.miss = 0;
   m.diminish = true;
   for (const st of u.abilities) {
     if (!st.active) continue;
@@ -344,6 +345,8 @@ export function refreshMods(u) {
     // (a Hero's Rapid Fire in the Starfighter modes, whose guns keep their own pace there: sfheroabilities.js)
     m.gunRate *= g.get('SF_GUN_RATE') ?? 1;
     m.turn *= g.get('SF_TURN') ?? 1;
+    // (hard to hit under its Evasive Maneuvers: aimSpoil there)
+    m.miss = Math.max(m.miss, g.get('SF_MISS') ?? 0);
     if (st.def.immobile) m.speed = 0;
     if (st.def.kind === 'BLAST' && st.data && st.data.fired) m.damageDealt *= st.def.spec ? st.def.spec.num('Damage_Multiplier', 5) : 5;
   }
@@ -688,7 +691,7 @@ export function tickAbilities(world, u, dt) {
         continue;
       }
       if (s.shieldDps && u.shield > 0) u.shield = Math.max(0, u.shield - s.shieldDps * dt);
-      if (s.dps) world.damage(u, s.dps * dt, { damageType: 'Damage_Default', attacker: s.owner || null, shields: false, quiet: true });
+      if (s.dps) world.damage(u, s.dps * dt, { damageType: s.damageType || 'Damage_Default', attacker: s.owner || null, shields: false, quiet: true });
       if (u.dead) return;
       if (s.sparks && simRandom() < dt * 6)
         world.fx.hit(u.x + rand(-1, 1) * u.hitRadius * 0.6, u.y + rand(-1, 1) * u.hitRadius * 0.6, u.z + u.height * 0.3, 8);
