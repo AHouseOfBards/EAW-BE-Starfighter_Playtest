@@ -221,10 +221,9 @@ function publish() {
     );
   } catch {}
   if (existing && !existing.isDraft) fail(`${name} is already published`);
-  const policyLink = `[Code signing policy](https://github.com/${REPO}/blob/main/README.md#code-signing-policy)`;
   const notes = existing?.body || feed.notes || `Version ${version}.`;
   const notesFile = path.join(out, 'notes.md');
-  writeFileSync(notesFile, notes.includes(policyLink) ? notes : `${notes.trimEnd()}\n\n${policyLink}\n`);
+  writeFileSync(notesFile, notes);
   if (existing) gh('release', 'upload', name, ...files, '--clobber');
   else {
     gh(
