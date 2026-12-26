@@ -1597,6 +1597,20 @@ fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
   return vec4f(light / all, min(1.0, all * 1.02), log2(max(mid - 1.6 * wide, 16.0) / 16.0) / 10.5, log2(max(mid + 1.6 * wide, 17.0) / 16.0) / 10.5);
 }`
 });
+const sfCloudEven = simple({
+  name: 'sfCloudEven',
+  match: m => m.isShaderMaterial && m.name === 'sfCloudEven',
+  vertex: () => [['position', 3, 0]],
+  textures: ['low'],
+  params: [],
+  code: () => `
+@vertex fn vs(@location(0) position: vec3f) -> @builtin(position) vec4f { return glScreen(vec4f(position.xy, 0.0, 1.0)); }
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let at = vec2i(pos.xy); let end = vec2i(textureDimensions(lowT)) - 1; var s = vec4f(0.0);
+  for (var i = 0; i < 16; i++) { let q = textureLoad(lowT, clamp(at + vec2i(i % 4, i / 4) - 1, vec2i(0), end), 0); s += vec4f(q.r, 1.0, q.b, q.a) * (q.g + 1e-5); }
+  return vec4f(s.r / s.g, s.g / 16.0, s.b / s.g, s.a / s.g);
+}`
+});
 const sfCloudLay = simple({
   name: 'sfCloudLay',
   match: m => m.isShaderMaterial && m.name === 'sfCloudLay',
@@ -1615,9 +1629,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f, @location(
 struct FOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
 @vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vAt = i.position.xy; o.vLayer = (f32(i.ii) + 0.5) * D.mode.y; o.pos = glScreen(vec4f(i.position.xy, 0.0, 1.0)); return o; }
 @fragment fn fs(v: VOut) -> FOut {
-  let dot1 = 1.0 / vec2f(textureDimensions(lowT)); var s = vec4f(0.0);
-  for (var i = 0; i < 4; i++) { let q = textureSampleLevel(lowT, lowS, v.vAt * 0.5 + 0.5 + dot1 * vec2f(select(1.0, -1.0, i % 2 == 0), select(1.0, -1.0, i < 2)), 0.0); s += vec4f(q.r, 1.0, q.b, q.a) * (q.g + 1e-5); }
-  s = vec4f(s.r / s.g, s.g * 0.25, s.b / s.g, s.a / s.g); if (s.g < 0.006) { discard; }
+  let s = textureSampleLevel(lowT, lowS, v.vAt * 0.5 + 0.5 - 0.5 / vec2f(textureDimensions(lowT)), 0.0); if (s.g < 0.006) { discard; }
   let ray = D.ahead.xyz + D.right.xyz * v.vAt.x + D.up.xyz * v.vAt.y; let len = length(ray);
   let a = exp2(s.b * 10.5) * 16.0; let b = max(exp2(s.a * 10.5) * 16.0, a + 60.0); let mid = 0.5 * (a + b); let at = mix(a, b, v.vLayer);
   var show = 1.0 - pow(1.0 - min(s.g, 0.995), D.mode.y);
@@ -1639,4 +1651,4 @@ struct FOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
 }`
 });
 
-families.push(sfCloudMarch, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

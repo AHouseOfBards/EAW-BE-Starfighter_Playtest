@@ -77,7 +77,7 @@ const MARCH = `
     float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), land.z / len);
     if (t1 <= t0) { gl_FragColor = vec4(0.5, 0.0, 1.0, 1.0); return; }
     // (steps that grow with the distance, begun a little further on from dot to dot so that no steps show: sixteen beginnings
-    // to each four by four dots, which is what LAY takes together, so nothing of them is left)
+    // to each four by four dots, which is what EVEN takes together, so nothing of them is left)
     float n = up.w, jitter = odd(floor(gl_FragCoord.xy * 0.5)) * 0.25 + odd(floor(gl_FragCoord.xy)) + 0.03;
     float grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n), t = t0, left = 1.0, light = 0.0, all = 0.0, first = 0.0, second = 0.0;
     t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
@@ -100,6 +100,15 @@ const MARCH = `
     if (all < 0.002) { gl_FragColor = vec4(0.5, 0.0, log2(max(t0, 16.0) / 16.0) / 10.5, log2(max(t0 + 200.0, 16.0) / 16.0) / 10.5); return; }
     gl_FragColor = vec4(light / k, min(1.0, all * 1.02), log2(max(mid - 1.6 * wide, 16.0) / 16.0) / 10.5, log2(max(mid + 1.6 * wide, 17.0) / 16.0) / 10.5);
   }`;
+// Its dots differ from one to the next by where their steps began: four by four of them are taken together, which has each
+// beginning once. (what lies in no cloud says nothing of how far off it is)
+const EVEN = `
+  uniform sampler2D low;
+  void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy), end = textureSize(low, 0) - 1; vec4 s = vec4(0.0);
+    for (int i = 0; i < 16; i++) { vec4 q = texelFetch(low, clamp(at + ivec2(i % 4, i / 4) - 1, ivec2(0), end), 0); s += vec4(q.r, 1.0, q.b, q.a) * (q.g + 1e-5); }
+    gl_FragColor = vec4(s.r / s.g, s.g / 16.0, s.b / s.g, s.a / s.g);
+  }`;
 // Lays it over the view. `mode`: how many layers it comes in, 1 / that, whether how far off things are is known, and how much
 // of the haze it has (a wall of sand is to be seen through some of it).
 const LAY_VERT = `
@@ -110,10 +119,8 @@ const LAY = `
   uniform sampler2D low; uniform vec4 right, up, ahead, mode, sun, flash; uniform vec3 eye, bright, dim, glare, fogTint; uniform vec2 fogRange; uniform mat4 projectionMatrix;
   varying vec2 vAt; varying float vLayer;
   void main() {
-    // (its dots differ from one to the next by where their steps began: four by four of them are taken together)
-    vec2 at0 = vAt * 0.5 + 0.5, dot1 = 1.0 / vec2(textureSize(low, 0)); vec4 s = vec4(0.0);
-    for (int i = 0; i < 4; i++) { vec4 q = texture2D(low, at0 + dot1 * vec2(i % 2 == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0)); s += vec4(q.r, 1.0, q.b, q.a) * (q.g + 1e-5); }
-    s = vec4(s.r / s.g, s.g * 0.25, s.b / s.g, s.a / s.g); if (s.g < 0.006) discard;
+    // (EVEN's four by four lie half a dot further on)
+    vec4 s = texture2D(low, vAt * 0.5 + 0.5 - 0.5 / vec2(textureSize(low, 0))); if (s.g < 0.006) discard;
     vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray);
     float a = exp2(s.b * 10.5) * 16.0, b = max(exp2(s.a * 10.5) * 16.0, a + 60.0), mid = 0.5 * (a + b), at = mix(a, b, vLayer);
     float show = 1.0 - pow(1.0 - min(s.g, 0.995), mode.y);
@@ -172,6 +179,10 @@ export class LandClouds {
         uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(0, 0, 0, K.heap[0]), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), drift: V(), land: V(land.halfX, land.halfY, FAR) }
       })
     );
+    this.even = new THREE.Mesh(
+      quad(),
+      new THREE.ShaderMaterial({ name: 'sfCloudEven', vertexShader: QUAD, fragmentShader: EVEN, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { low: { value: null } } })
+    );
     const day = lighting.fogTint;
     this.over = new THREE.Mesh(
       quad(),
@@ -190,12 +201,14 @@ export class LandClouds {
         uniforms: { ...this.uniforms, low: { value: null }, mode: V(1, 1), flash: V(0, 0, 1300, 0), eye: { value: new THREE.Vector3() }, bright: C(), dim: C(), glare: C(), fogTint: day, fogRange: lighting.fogRange }
       })
     );
-    for (const m of [this.march, this.over]) m.frustumCulled = false;
+    for (const m of [this.march, this.even, this.over]) m.frustumCulled = false;
     // (over the water and what lies on the ground, under smoke, shots and all that glows)
     this.over.renderOrder = 4.4;
     this.over.visible = false;
     this.scene = new THREE.Scene();
     this.scene.add(this.march);
+    this.second = new THREE.Scene();
+    this.second.add(this.even);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.colours(sky);
     renderer.scene.add(this.over);
@@ -284,7 +297,7 @@ export class LandClouds {
       F.y = e.y + Math.sin(a) * d;
     }
     this.dark = flash <= 0.02;
-    F.w = flash * 1.3 * SF_PREFS.flash;
+    F.w = flash * 0.65 * SF_PREFS.flash;
   }
 
   // The picture of them, from where the camera is: before the frame is drawn.
@@ -297,13 +310,17 @@ export class LandClouds {
       pr = r.getPixelRatio?.() || 1,
       w = Math.max(8, Math.round((this.renderer.width * pr) / L[0])),
       h = Math.max(8, Math.round((this.renderer.height * pr) / L[0]));
-    if (!this.target || this.target.width !== w || this.target.height !== h) {
-      this.target?.dispose();
-      this.target = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
-      this.target.texture.colorSpace = THREE.NoColorSpace;
-      this.target.texture.generateMipmaps = false;
-      this.target.texture.minFilter = this.target.texture.magFilter = THREE.LinearFilter;
-      this.over.material.uniforms.low.value = this.target.texture;
+    if (this.targets?.[0].width !== w || this.targets[0].height !== h) {
+      for (const t of this.targets || []) t.dispose();
+      this.targets = [0, 1].map(() => {
+        const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
+        t.texture.colorSpace = THREE.NoColorSpace;
+        t.texture.generateMipmaps = false;
+        t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
+        return t;
+      });
+      this.even.material.uniforms.low.value = this.targets[0].texture;
+      this.over.material.uniforms.low.value = this.targets[1].texture;
     }
     cam.updateMatrixWorld();
     const { right, up, ahead, sun } = this.uniforms,
@@ -327,17 +344,19 @@ export class LandClouds {
     this.over.geometry.instanceCount = many;
     this.over.material.uniforms.mode.value.set(many, 1 / many, known ? 1 : 0, this.look.haze);
     r.gpuLabel = 'clouds';
-    r.setRenderTarget(this.target);
+    r.setRenderTarget(this.targets[0]);
     r.render(this.scene, this.camera);
+    r.setRenderTarget(this.targets[1]);
+    r.render(this.second, this.camera);
     r.setRenderTarget(null);
   }
 
   dispose() {
     this.gone = true;
     this.over.removeFromParent();
-    this.target?.dispose();
+    for (const t of this.targets || []) t.dispose();
     for (const t of this.pictures || []) t.dispose();
-    for (const m of [this.march, this.over]) {
+    for (const m of [this.march, this.even, this.over]) {
       m.geometry.dispose();
       m.material.dispose();
     }
