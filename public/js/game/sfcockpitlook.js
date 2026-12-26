@@ -511,7 +511,7 @@ void main() {
   vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   // (what paint gives back of the windows keeps something of its color, or a violet wall is grey wherever a window shines on it)
   Fe *= mix((1.0 - 0.8 * rough) * mix(vec3(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.9), vec3(1.0), met);
-  vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao); if (!hull) col = held(col);
+  vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao); col = held(col);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind > 3.5 && edge > 0.0) level = step(edge, level); 
   if (vPart.x > 0.5) { float ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)), on = smoothstep(0.16, 0.24, level / clamp(cabin[4].w / 0.55, 0.4, 1.0)); col = col * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
