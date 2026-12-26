@@ -728,7 +728,8 @@ export function corporate(k, own = null) {
         mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)),
         high = lerp(end, top[5], 0.5);
       collar(lerp(low[2], mid, 0.2), less(mid, low[2]), 0.016, 0.047, 0.064);
-      collar(lerp(end, high, 0.34), less(high, end), 0.02, 0.071, 0.084);
+      // the post stands in a shoe that the rail runs through, so its round end is never seen
+      collar(end, less(high, end), 0.05, 0.09, 0.104);
       collar(low[3], less(low[4], low[2]), 0.018, 0.05, 0.062);
       collar(lerp(end, [0.675, -0.075, 0.2], 0.32), less([0.675, -0.075, 0.2], end), 0.02, 0.061, 0.072);
       // the shell behind: one moulding from the glass back, a soft step pressed round it
