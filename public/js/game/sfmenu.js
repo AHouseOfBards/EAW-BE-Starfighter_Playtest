@@ -6,12 +6,6 @@ import { showPilotStats } from './sfstatsui.js';
 import { confirmBox } from './multiplayer.js';
 import { esc, openScreen } from './sfscreen.js';
 
-const BATTLES = [
-  ['flash_action', 'Flash Action'],
-  ['bf2_fleet_battle', 'Fleet Battle'],
-  ['deep_strike', 'Deep Strike']
-];
-
 // Flight Academy's entries: the parts this game has, a finished one with its tick.
 export function academyItems(start, has = academyHas) {
   const done = finishedParts();
@@ -68,7 +62,7 @@ export function openSfMenu(front, { host = false } = {}) {
     title: 'Starfighter Command',
     items: [
       { label: 'Free Flight', go: ask(run(modes.free)) },
-      { label: 'Single Player', go: ask(to(single)) },
+      { label: 'Single Player', go: ask(run(modes.setup)) },
       { label: 'Multiplayer', go: ask(to(multiplayer)) },
       { label: 'Flight Academy', go: ask(to(academy)) },
       {
@@ -86,7 +80,6 @@ export function openSfMenu(front, { host = false } = {}) {
         : [])
     ]
   });
-  const single = () => ({ title: 'Single Player', items: BATTLES.map(([mode, label]) => ({ label, go: run(back => modes.battle(mode, back)) })) });
   const join = hosting =>
     run(async back => {
       front.game.audio.unlock();
