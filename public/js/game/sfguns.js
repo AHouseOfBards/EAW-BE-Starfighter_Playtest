@@ -9,6 +9,7 @@ import { useHeroAbility, heroAbilityStep, aimSpoil } from './sfheroabilities.js'
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed, stockOrdnance } from './sfordnance.js';
 import { playerPhysicsForShip } from './sfplayerflight.js';
 import { sfGunSound, sfGunReach, sfOrdnanceSound } from './sfvoice.js';
+import { lockRange } from './sfweather.js';
 import { simRandom } from './simrandom.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { wrapAngle } from './fighterflight.js';
@@ -195,7 +196,8 @@ export const gunMethods = ({ leadOf }) => ({
             // (a strike against a hull so big that its bombers turn away from it before its middle is in range:
             // they fire from that much further out, as far as its hull box's corners)
             const past = (u.sfLoad !== undefined || u.sfEventBomber) && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, Math.hypot(tgt.hitA || 0, tgt.hitB || 0)) + 525 - 1650) : 0,
-              far = 1650 + past;
+              // (in bad weather its torpedoes lock on from nearer, but still before such a hull turns it away)
+              far = isMissileShip ? 1650 + past : Math.max(lockRange(this, 1650), past ? 1650 + past : 0);
             if (canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far)) {
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip

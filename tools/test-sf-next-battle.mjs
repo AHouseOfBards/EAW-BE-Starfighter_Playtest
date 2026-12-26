@@ -43,9 +43,9 @@ for (const last of Object.keys(DS_VARIANTS)) {
         assert(raids.includes(c.mapFile), `${c.mapFile} is a map of this game`);
         met.add(c.mapFile);
       }
-      // (what the battle before was fought over does not come along)
-      const next = buildNextSetup({ starfighterMode: 'deep_strike', mapFile: from, players: [], sfOptions: { variant: last, attackerTeam: 1, landMap: raids[0], landSeed: 7 } }, c, false, null);
-      assert.deepEqual(next.sfOptions, { attackerTeam: 1, variant: c.variant });
+      // (what the battle before was fought over does not come along; the host's setting for the weather does)
+      const next = buildNextSetup({ starfighterMode: 'deep_strike', mapFile: from, players: [], sfOptions: { variant: last, attackerTeam: 1, landMap: raids[0], landSeed: 7, dsWeather: 'none', weatherNow: 'rain' } }, c, false, null);
+      assert.deepEqual(next.sfOptions, { attackerTeam: 1, dsWeather: 'none', variant: c.variant });
       if (c.variant === 'ground') assert.equal(landMapFor(next, null, raids), c.mapFile, 'the battle is over the land map of its card');
     }
   }

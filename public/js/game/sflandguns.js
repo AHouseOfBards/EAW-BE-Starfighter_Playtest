@@ -5,6 +5,7 @@ import { buildModel, getModelData } from '../model.js';
 import { skillOf } from './sfdifficulty.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
 import { sfGunPitch, sfGunReach, sfGunSound } from './sfvoice.js';
+import { gunReach } from './sfweather.js';
 import { fireSound } from './weaponswap.js';
 
 const DEG = Math.PI / 180;
@@ -195,7 +196,7 @@ export function gunStep(world, u) {
   const host = !world.netCopy,
     land = world.sfLand,
     W = u.weapon,
-    reach = u.attackRange || W?.range || 1500;
+    reach = gunReach(world, u.attackRange || W?.range || 1500);
   let t = u.sfGunAt ? (G.target?.id === u.sfGunAt ? G.target : world.units.find(x => x.id === u.sfGunAt)) || null : null;
   if (host) {
     // (the battle's own rules for a fixed gun, which fire at once whichever way it faces, are not for these)
