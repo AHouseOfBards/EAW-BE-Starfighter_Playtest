@@ -7,7 +7,7 @@ import { sfOwn } from './sffactions.js';
 
 // By mod (its Workshop number): each says what a pilot sees there.
 export const SPACE_NAMES = {
-  // Humanity's Retaliation: the game's own maps, then the three of its own that have only a file's name
+  // Humanity's Retaliation: the game's own maps, then its own, which have only a file's name
   1886416517: {
     '_MP_SPACE_ALDERAAN.TED': 'Border Colony',
     '_MP_SPACE_BESPIN.TED': 'Amber Clouds',
@@ -33,9 +33,15 @@ export const SPACE_NAMES = {
     '_MP_SPACE_THEMAW.TED': 'Dark Station',
     '_MP_SPACE_UTAPAU.TED': 'Dusty Orbit',
     '_MP_SPACE_YAVIN.TED': 'Distant Giant',
-    'DEMO_PROMO.TED': 'Blue Planet',
+    '_MP_SPACE_PURPLE_NEBULA.TED': 'Purple Nebula',
     'DEMO_SPACE_GAS_GIANT.TED': 'Gas Giant',
-    '_MP_SPACE_PURPLE_NEBULA.TED': 'Purple Nebula'
+    'DEMO_PROMO.TED': 'Promo Battle',
+    'DEMO_SCALE_TEST.TED': 'Scale Test',
+    'DEMO_SHIPYARDS.TED': 'Shipyards',
+    'DEMO_VIDEO_UPDATE_PREVIEW.TED': 'Update Preview',
+    'FIREFIGHT_REACH.TED': 'Firefight: Reach',
+    '_MP_SPACE_FIREFIGHT_TEST.TED': 'Firefight Test',
+    'PLAYTESTER_MAP.TED': 'Playtester Map'
   }
 };
 

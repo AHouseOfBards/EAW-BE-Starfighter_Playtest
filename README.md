@@ -221,7 +221,7 @@ At the end of a part, go on to the next one, fly it again or leave.
 | Pause (solo) | P or Space | Menu |
 | Scoreboard, online (hold) | P | Menu, or LB + View |
 | Options menu | Esc | LB + Menu |
-| Chat (multiplayer) | Enter | - |
+| Chat (multiplayer) | Enter (Num Enter in the Hangar) | Y in the Hangar |
 
 Controller buttons are named as on an Xbox controller.
 

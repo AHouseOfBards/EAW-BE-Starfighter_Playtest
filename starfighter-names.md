@@ -201,9 +201,15 @@ the strategy game keeps the old ones.
 | Dark Station | The Maw Installation |
 | Dusty Orbit | Utapau Insurgence |
 | Distant Giant | Yavin Lost |
-| Blue Planet | DEMO_PROMO.TED, the mod's own |
-| Gas Giant | DEMO_SPACE_GAS_GIANT.TED, the mod's own |
 | Purple Nebula | _MP_SPACE_PURPLE_NEBULA.TED, the mod's own |
+| Gas Giant | DEMO_SPACE_GAS_GIANT.TED, the mod's own |
+| Promo Battle | DEMO_PROMO.TED, the mod's own |
+| Scale Test | DEMO_SCALE_TEST.TED, the mod's own |
+| Shipyards | DEMO_SHIPYARDS.TED, the mod's own |
+| Update Preview | DEMO_VIDEO_UPDATE_PREVIEW.TED, the mod's own |
+| Firefight: Reach | FIREFIGHT_REACH.TED, the mod's own |
+| Firefight Test | _MP_SPACE_FIREFIGHT_TEST.TED, the mod's own |
+| Playtester Map | PLAYTESTER_MAP.TED, the mod's own |
 
 ## Online
 
