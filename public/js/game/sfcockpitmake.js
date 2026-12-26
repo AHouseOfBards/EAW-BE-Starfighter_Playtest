@@ -5,11 +5,11 @@ import { CABINS } from './sfcockpitcabins.js';
 import { seat } from './sfcabinfit.js';
 import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
 import { GROWN_SURFACES } from './sfcockpitgrown.js';
-import { moreSurfaces, surfacePixels, windowPixels } from './sfcockpitlook.js';
+import { moreSurfaces, sightMap, surfacePixels, windowPixels } from './sfcockpitlook.js';
 
 moreSurfaces(GROWN_SURFACES);
 
-// { inside, outside, glass, moving, panels, screens, scopes, sheet, mask }, and the buffers in it that can be handed over.
+// { inside, outside, glass, moving, panels, screens, scopes, sheet, mask, sight }, and the buffers in it that can be handed over.
 // `load`: what the craft carries, missile, torpedo or none (its racks are marked with it).
 export function makeCabin(id, load = '') {
   const def = CABINS[id],
@@ -42,9 +42,10 @@ export function finishCabin(id, k) {
       screens: k.screens.map(s => ({ ...s, m: s.m.toArray() })),
       scopes: k.scopes.map(s => ({ ...s, m: s.m.toArray() })),
       sheet: sheet && { ...sheet, w: SHEET_W },
-      mask: windowPixels(k.windows, def.mid)
+      mask: windowPixels(k.windows, def.mid, inside, def.far),
+      sight: sightMap([inside, outside])
     };
-  const give = [made.panels.buffer, made.mask.buffer];
+  const give = [made.panels.buffer, made.mask.buffer, made.sight.buffer];
   for (const s of [inside, outside, glass, ...rest]) for (const a of Object.values(s)) give.push(a.buffer);
   if (sheet) give.push(sheet.map.buffer, sheet.relief.buffer);
   return { made, give };

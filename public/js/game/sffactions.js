@@ -1869,7 +1869,8 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           Cabur_Squadron_Mandalorians: { arch: 'multirole' },
-          Starviper_Squadron_Mandalorians: { arch: 'multirole' },
+          // (by its name the AI would fly it as an interceptor, too softly for a line fighter to bring its guns to bear)
+          Starviper_Squadron_Mandalorians: { arch: 'multirole', flownAs: 'fighter' },
           Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
           Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },

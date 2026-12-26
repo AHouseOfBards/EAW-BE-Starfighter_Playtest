@@ -672,7 +672,7 @@ export function tieDefender(k) {
     casting: [[-0.26, -0.305], [0.26, -0.305], [0.335, -0.23], [0.34, -0.16], [0.318, -0.112], [0.262, -0.0755], [-0.262, -0.0755], [-0.318, -0.112], [-0.34, -0.16], [-0.335, -0.23]],
     row: [[3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'on', 'panel'], ['LINK', 'on', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [4, 'toggles', [['WING 1', 1], ['WING 2', 1], ['WING 3', 1], ['TRACTOR', 1]]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['PWR', 'on', 'power']]]]]],
-    right: [[3, [[1, 'arms', 'WARHEADS', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wwbwwa', 'wbwwwr']]]]],
+    right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wwbwwa', 'wbwwwr']]]]],
     cheeks: { x: 0.375, y: -0.17, z: -0.46, w: 0.15, h: 0.135, turn: 0.82 },
     warn: { y: -0.0815, z: -0.4815 }
   });

@@ -26,7 +26,7 @@ import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
-import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
+import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
@@ -664,7 +664,14 @@ function pictureOf(land) {
   cv.height = S;
   const g = cv.getContext('2d'),
     img = g.createImageData(S, S),
-    n = { x: 0, y: 0, z: 1 };
+    n = { x: 0, y: 0, z: 1 },
+    share = h => Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo)));
+  // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
+  // it would be all but black)
+  const lows = [];
+  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.halfX, ((j + 0.5) / 64 - 0.5) * 2 * land.halfY)));
+  const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
+    lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
       const x = ((i + 0.5) / S - 0.5) * 2 * land.halfX,
@@ -673,7 +680,7 @@ function pictureOf(land) {
         wet = land.water !== null && h < land.water;
       land.normalAt(x, y, n);
       const lit = Math.max(0, Math.min(1, 0.55 + (-n.x + n.y) * 0.9)),
-        up = Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo))),
+        up = share(h) ** lift,
         v = wet ? 0.12 : (0.25 + 0.75 * up) * (0.35 + 0.9 * lit);
       img.data[o] = 150 * v;
       img.data[o + 1] = wet ? 60 : 185 * v;
@@ -1024,8 +1031,14 @@ export async function layLandView(renderer, world) {
     clearView(dt) {
       const { chase, camera, cameraOverride } = renderer,
         own = cameraOverride ? null : ownCraft(chase);
-      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own);
+      const outside = !own || (chase.mode !== 'cockpit' && chase.mode !== 'hull'),
+        shot = !own && camera.userData.showing ? camera.userData : null;
+      if (outside) clear.step(camera, dt, own);
       else clear.mode = null;
+      // (no leaf hides the craft that is watched)
+      if (own && outside) SWAY.watch.value.set(own.x, own.y, own.z, own.size * 1.4);
+      else if (shot) SWAY.watch.value.set(shot.of.x, shot.of.y, shot.of.z, shot.size ? shot.size * 1.4 : 30);
+      else SWAY.watch.value.w = 0;
       cloud.follow(camera, renderer.chase?.inCockpit);
       const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
       cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);

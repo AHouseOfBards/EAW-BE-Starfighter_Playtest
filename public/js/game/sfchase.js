@@ -588,7 +588,9 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
-    if (!u?.obj || (u.hyper && !u.hyper.fly)) return;
+    if (!u?.obj) return;
+    // (in a jump it is drawn as it flies: no bank left from before is on it, or its engines' light would lie beside it)
+    if (u.hyper && !u.hyper.fly) return void (u.view = undefined);
     const gust = u.hyper?.fly && !u.hyper.out && this.mode === 'chase' ? ownGust(u, Math.max(0, 150 - u.hyper.f) / 30) * SF_PREFS.shake : 0,
       more = (this.moreBank || 0) + gust,
       e = u.obj.matrix.elements,
@@ -675,8 +677,10 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         const amp = (this.inCockpit ? 0.0045 : 0.006) * s;
         cam.rotation.z += Math.sin(t * 2.1) * amp;
         cam.rotation.x += Math.cos(t * 1.7) * amp * 0.6;
-        cam.position.x += Math.sin(t * 2.9) * s * 0.12;
-        cam.position.y += Math.cos(t * 2.3) * s * 0.12;
+        // (from the seat hardly any: the cabin is a hand's breadth off, and would jump from side to side)
+        const shift = this.inCockpit ? 0.004 : 0.12;
+        cam.position.x += Math.sin(t * 2.9) * s * shift;
+        cam.position.y += Math.cos(t * 2.3) * s * shift;
       }
     }
 
