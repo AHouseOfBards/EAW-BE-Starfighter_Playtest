@@ -1729,7 +1729,8 @@ export class Renderer {
       low = !hit && land && z - land.surfaceAt(x, y) < size * 0.8;
     // (what stands on the ground there is thrown up with it)
     if (low) this.sfKick.burst(x, y, size * 1.6, 1.3);
-    this.sfFx.deaths.start(x, y, z, [vx, vy, vz], size, { ...remains, hit, ground: low || null, eye: this.camera.position });
+    this.sfFx.deaths.kick = this.sfKick;
+    this.sfFx.deaths.start(x, y, z, [vx, vy, vz], size, { ...remains, hit, ground: low ? { wet: this.sfKick.at(x, y).kind === 'water' } : null, eye: this.camera.position });
   }
 
   deathClone(u, name, spin = false, vx = 0, vy = 0, vz = 0, boom = '', size = 0) {

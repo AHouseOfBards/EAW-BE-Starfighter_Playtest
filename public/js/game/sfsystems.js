@@ -650,6 +650,19 @@ function* blacken(o, hull, at, soot) {
 // blast. It is drawn a hair nearer to the eye than the hull it lies on. (WebGPU's twin: gpu/programs-sf.js sfSoot.)
 const RISE = 1.5;
 const sooty = new WeakMap(); // each target's, that are still coming up
+// What soot is painted with, `risen` ({ value }) of it come up.
+export const sootMaterial = risen =>
+  new ShaderMaterial({
+    name: 'sfSoot',
+    transparent: true,
+    depthWrite: false,
+    side: 2,
+    uniforms: { black: { value: new Vector3(0.012, 0.011, 0.01) }, risen },
+    vertexShader: `attribute float soot; varying float vSoot;
+void main() { vSoot = soot; vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 0.9992; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 black; uniform float risen; varying float vSoot;
+void main() { gl_FragColor = vec4(black, vSoot * risen); }`
+  });
 function* laySoot(u, soot) {
   yield;
   if (!soot.index.length) return;
@@ -658,20 +671,7 @@ function* laySoot(u, soot) {
   shape.setAttribute('soot', new BufferAttribute(new Float32Array(soot.dark), 1));
   shape.setIndex(soot.index);
   yield;
-  const mesh = new Mesh(
-    shape,
-    new ShaderMaterial({
-      name: 'sfSoot',
-      transparent: true,
-      depthWrite: false,
-      side: 2,
-      uniforms: { black: { value: new Vector3(0.012, 0.011, 0.01) }, risen: { value: 0 } },
-      vertexShader: `attribute float soot; varying float vSoot;
-void main() { vSoot = soot; vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 0.9992; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform vec3 black; uniform float risen; varying float vSoot;
-void main() { gl_FragColor = vec4(black, vSoot * risen); }`
-    })
-  );
+  const mesh = new Mesh(shape, sootMaterial({ value: 0 }));
   mesh.name = 'sf_soot';
   u.obj.add(mesh);
   if (!sooty.has(u)) sooty.set(u, []);
