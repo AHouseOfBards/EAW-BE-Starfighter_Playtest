@@ -103,7 +103,10 @@ const spaceMap = (await skirmishMaps()).space.find(m => /KUAT|CORUSCANT|DURO|MON
     const t = [...db.types.values()].find(t => /corvette|frigate/i.test(t.name) && t.tag === 'SpaceUnit' && t.str('Space_Model_Name'));
     own = w.neutral && t ? w.spawn(t, w.neutral, 0, 0, 0) : null;
   });
-  if (own) assert(!own.dead && own.sfInvincible && own.holdFire, "what belongs to the map stays, unhurt, and does not shoot");
+  // (a mod's can be a squadron: then each of its craft)
+  for (const u of own?.isSquad ? own.fighters : own ? [own] : [])
+    assert(!u.dead && w.units.includes(u) && u.sfInvincible && u.holdFire, `what belongs to the map stays, unhurt, and does not shoot: ${own.type.name}`);
+  if (own?.isSquad) assert(own.fighters.length && !own.dead);
   step(2);
   assert(sf.matchLive && !w.winner, 'the pilot is in the Hangar at once');
   const hud = () => sf.getHudState(pilot);
