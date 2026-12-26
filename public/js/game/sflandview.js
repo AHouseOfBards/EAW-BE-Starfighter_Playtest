@@ -289,6 +289,8 @@ async function inFlower(things) {
   return out;
 }
 
+// A clump of grass cards wider than this lies over ground that no one bend follows (units).
+const WIDE = 400;
 const LOW = /fern|bush|weed|cattail/i,
   _grown = new THREE.Vector3();
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
@@ -420,9 +422,13 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       // (`unlit`: lamps whose beam of light looks solid by day)
       if (o.material.userData.additive && land.opts.unlit?.test(t.file)) continue;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      const tuft = tuftOf(o)?.geo,
+      const cards = tuftOf(o)?.geo,
+        // (a clump as wide as a hill, plant by plant on the ground: all of the tile's as one)
+        laid = cards?.attributes.leaf && (cards.boundingBox.max.x - cards.boundingBox.min.x) * t.scale > WIDE ? laidOut(land, cards, t.at.map(w => new THREE.Matrix4().multiplyMatrices(w, o.matrixWorld))) : null,
+        tuft = laid || cards,
         from = tuft || o.geometry,
-        g = new THREE.BufferGeometry();
+        g = new THREE.BufferGeometry(),
+        stands = laid ? [new THREE.Matrix4()] : t.at;
       // (the model materials read a tint for each piece: none)
       for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
       if (plant && heavy.get(t.file) && !halves.has(from)) halves.set(from, halved(from));
@@ -430,18 +436,18 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (!g.index?.count && plain) continue;
       if (!plain && !tuft && !halves.has(from)) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
-      const tint = new Float32Array(t.at.length * 4);
+      const tint = new Float32Array(stands.length * 4);
       // (a glowing plant's lights are not all as bright as the next one's)
-      if (land.opts.glow && o.material.userData.additive) t.at.forEach((w, i) => tint.set([...Array(3).fill(0.3 + 0.55 * (0.5 + 0.5 * noise(w.elements[12] / 37, w.elements[13] / 37))), -1], i * 4));
+      if (land.opts.glow && o.material.userData.additive) stands.forEach((w, i) => tint.set([...Array(3).fill(0.3 + 0.55 * (0.5 + 0.5 * noise(w.elements[12] / 37, w.elements[13] / 37))), -1], i * 4));
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(tint, 4));
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
-      if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => slopeUnder(land, w.elements, from.boundingBox))), 2));
-      if (tuft?.attributes.leaf) g.setAttribute('bend', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => bendUnder(land, w.elements, from.boundingBox))), 4));
-      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
+      if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(stands.flatMap(w => laid ? [0, 0] : slopeUnder(land, w.elements, from.boundingBox))), 2));
+      if (tuft?.attributes.leaf) g.setAttribute('bend', new THREE.InstancedBufferAttribute(new Float32Array(stands.flatMap(w => laid ? [0, 0, 0, 0] : bendUnder(land, w.elements, from.boundingBox))), 4));
+      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array((laid ? t.at.slice(0, 1) : t.at).flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : o.material,
-        im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, t.at.length);
+        im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, stands.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
-      t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
+      stands.forEach((w, i) => im.setMatrixAt(i, laid ? w : m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
       im.matrixAutoUpdate = false;
       im.visible = false;
@@ -468,6 +474,35 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
+}
+
+// The cards `cards` (sflandtufts.js cardsOf) of the clumps that stand at the matrices `at`, each on the ground by itself.
+function laidOut(land, cards, at) {
+  const { position: P, leaf: L, uv: U } = cards.attributes,
+    n = P.count,
+    pos = new Float32Array(n * 3 * at.length),
+    leaf = new Float32Array(n * 3 * at.length),
+    uv = new Float32Array(n * 2 * at.length),
+    idx = new Uint32Array(cards.index.count * at.length),
+    p = new THREE.Vector3(),
+    g = new THREE.BufferGeometry();
+  at.forEach((w, k) => {
+    const size = Math.hypot(w.elements[0], w.elements[1], w.elements[2]);
+    for (let i = 0, v = k * n; i < n; i++, v++) {
+      p.fromBufferAttribute(P, i).applyMatrix4(w);
+      pos.set([p.x, p.y, land.heightAt(p.x, p.y) + 0.3 * size], v * 3);
+      leaf.set([L.getX(i) * size, L.getY(i) * size, L.getZ(i)], v * 3);
+      uv.set([U.getX(i), U.getY(i)], v * 2);
+    }
+    for (let i = 0; i < cards.index.count; i++) idx[k * cards.index.count + i] = k * n + cards.index.getX(i);
+  });
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('leaf', new THREE.BufferAttribute(leaf, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingBox();
+  g.boundingBox.expandByScalar(40);
+  return g;
 }
 
 // How much steeper the ground under a clump of size `box` at the matrix `m` is than it stands itself: along x and y.
