@@ -159,6 +159,9 @@ the text in that tool, and run it.
 
 ## Every word, craft by craft
 
+`ORDNANCE` on a rack or a covered switch is written here as the cabin's plan has it. On the craft it reads `MISSILES` or
+`TORPEDOES`, whichever that craft carries, because several craft share a cabin. Never write `ROCKETS` or `WARHEADS` there.
+
 Places are as the pilot sees them. The words on the three screens and the targeting computer are not listed: they are the
 same in every craft, and in our letters.
 
