@@ -982,11 +982,19 @@ export function flyLowWay(land, line, at, c, o, turn, rising = false) {
   if (!rising && c.z > z[i] + 38 && land.hit(c.x, c.y, c.z, 2 * o.gx - c.x, 2 * o.gy - c.y, Math.max(z[j], 2 * z[j] - c.z)) >= 0) return 0;
   // (over an edge before it goes down behind it; up only where nothing hangs over it)
   o.gz = Math.max(z[j], high - 10);
+  at.rises = false;
   if (rising) {
     const up = Math.max(z[j], c.z) + reach * 0.62,
-      f = 2.2;
-    if (land.hit(c.x, c.y, c.z + 8, c.x + (o.gx - c.x) * f, c.y + (o.gy - c.y) * f, c.z + (up - c.z) * f) < 0) o.gz = up;
+      on = q => [c.x + (o.gx - c.x) * q, c.y + (o.gy - c.y) * q, c.z + (up - c.z) * q];
+    at.rises = land.hit(c.x, c.y, c.z + 8, ...on(2.2)) < 0 && [0, 1, 2, 3].every(q => !land.things?.crowds?.(...on(0.2 + q * 0.6), ...on(0.8 + q * 0.6), 24, 16));
+    if (at.rises) o.gz = up;
   }
+  // (and where the way goes on from there: the look-ahead follows it round)
+  let k = j;
+  while (k < n - 1 && s[k] - s[j] < reach * 1.6) k++;
+  at.tx = x[k];
+  at.ty = y[k];
+  at.tz = z[k];
   o.turnFactor = 1.4;
   o.loopAllowed = false;
   o.cruise = o.follow = false;

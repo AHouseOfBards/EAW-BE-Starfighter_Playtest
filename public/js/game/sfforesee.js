@@ -40,8 +40,9 @@ export class Foresight {
   }
 
   // For how many seconds, of `secs`, it flies at (x, y, z) without coming within `room` of anything (0: its hull's own; -1:
-  // that, but going by what is solid alone, not by the squares it lies in).
-  clearFor(x, y, z, want, turn, loops, secs, room) {
+  // that, but going by what is solid alone, not by the squares it lies in). `then`: where it turns to from that point
+  // (tx, ty, tz), else straight on.
+  clearFor(x, y, z, want, turn, loops, secs, room, then = null) {
     const { row, scene } = this,
       hull = this.hull * 1.15 + 3;
     row.set(this.start);
@@ -52,6 +53,14 @@ export class Foresight {
       az = row[F.Z];
     for (let t = 0; t < secs - 1e-6; ) {
       for (let k = 0; k < LEG; k++) {
+        if (Math.hypot(x - row[F.X], y - row[F.Y]) < row[F.SPEED] * (then ? 0.3 : 0.2)) {
+          if (then) {
+            x = then.tx;
+            y = then.ty;
+            z = then.tz;
+            then = null;
+          }
+        }
         // (past the point it flies straight on)
         if (Math.hypot(x - row[F.X], y - row[F.Y]) < row[F.SPEED] * 0.2) {
           x = row[F.X] + Math.cos(row[F.HEADING]) * 4000;

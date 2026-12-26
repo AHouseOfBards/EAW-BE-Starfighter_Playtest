@@ -56,7 +56,7 @@ function look(B, u, fg, o, T, way) {
     was = fg.veers;
   if (!Number.isFinite(o.gx) || !Number.isFinite(o.gy) || !Number.isFinite(o.gz)) return false;
   host.startPath(u, at);
-  let best = host.clearFor(u, o.gx, o.gy, o.gz, o.want, o.turnFactor, o.loopAllowed, secs, room);
+  let best = host.clearFor(u, o.gx, o.gy, o.gz, o.want, o.turnFactor, o.loopAllowed, secs, room, way && fg.low ? fg.low.at : null);
   if (best >= secs) return false;
   const dx = o.gx - u.x,
     dy = o.gy - u.y,

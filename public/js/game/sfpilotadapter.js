@@ -560,8 +560,8 @@ class Bridge {
     this.ahead.from(c.ref, at ? at.ref : null);
   }
 
-  clearFor(c, x, y, z, want, turn, loops, secs, room) {
-    return this.ahead.clearFor(x, y, z, want, turnShare(this.world, c.ref, turn), loops, secs, room);
+  clearFor(c, x, y, z, want, turn, loops, secs, room, then = null) {
+    return this.ahead.clearFor(x, y, z, want, turnShare(this.world, c.ref, turn), loops, secs, room, then);
   }
 
   floorAt(x, y) {
