@@ -308,10 +308,11 @@ const GOLD = [1, 0.66, 0.2],
   FIRE = [1, 0.42, 0.1],
   SHIELD = [0.42, 0.72, 1];
 
-// How each kind is shown. on(s): as it starts; draw(s, t, left, b): each frame it is on, `t` seconds in, with `left` to
-// go; end(s): as it ends; tail: how long after it something of it is still drawn (draw is called with left < 0).
 // Sensor Jamming's fronts: one each `every` seconds, `secs` on its way, `wide` of its reach across.
 const JAM = { every: 2.6, secs: 1.1, wide: 0.05 };
+
+// How each kind is shown. on(s): as it starts; draw(s, t, left, b): each frame it is on, `t` seconds in, with `left` to
+// go; end(s): as it ends; tail: how long after it something of it is still drawn (draw is called with left < 0).
 
 const LOOK = {
   INVULNERABILITY: {

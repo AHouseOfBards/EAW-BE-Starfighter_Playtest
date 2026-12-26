@@ -7,7 +7,11 @@ const LAID_WITHIN = 0.06,
   PUFF_LAP = 2.4,
   PUFF_EVERY = 3.6, // (puffs to the width one has early on, where the effect gives off more than are needed)
   PUFF_STRAY = 0.4, // (how much of its own scatter a puff keeps, across the way: all of it makes a lumpy trail)
-  JUMP = 0.4;
+  JUMP = 0.4,
+  // (its smoke is thick here and thin there, in stretches this many times its full width long, wanders off its line by as
+  // much of that width as it ages, and its thin stretches are gone first: puffs all alike are a caterpillar across the sky)
+  PATCH = 1.6,
+  WANDER = 0.45;
 // (an effect says "no end" to its bursts as 0, or as the largest number there is)
 const endless = e => !e.burst || !e.nBursts || e.nBursts > 1e6;
 
@@ -557,9 +561,35 @@ class System {
       p.rx *= PUFF_STRAY;
       p.ry *= PUFF_STRAY;
       p.rz *= PUFF_STRAY;
+      if (e.blend !== 1 && e.blend !== 4) this.loosen(s, p, gap, speed);
     }
     s.due -= flown;
     s.bursts++;
+  }
+
+  // Makes the puff `p` of a smooth trail unlike the ones beside it, `gap` along the way from the last.
+  loosen(s, p, gap, speed) {
+    const f = this.f,
+      w = (s.wave ||= { at: 1, from: [1, 0, 0], to: [1, 0, 0] });
+    w.at += gap / (s.big * PATCH);
+    if (w.at >= 1) {
+      w.at %= 1;
+      w.from = w.to;
+      w.to = [0.2 + 0.8 * Math.random(), Math.random() * 2 - 1, Math.random() * 2 - 1];
+    }
+    const t = w.at * w.at * (3 - 2 * w.at),
+      [thin, side, up] = w.from.map((v, i) => v + (w.to[i] - v) * t),
+      push = (s.big * WANDER) / p.life,
+      a = push * (side + Math.random() * 0.8 - 0.4),
+      b = push * (up + Math.random() * 0.8 - 0.4),
+      flat = Math.hypot(f.vx, f.vy) || 1;
+    p.vx -= (f.vy / flat) * a;
+    p.vy += (f.vx / flat) * a;
+    p.vz += b * (flat / speed);
+    p.angle = Math.random() * TAU;
+    p.size *= 0.6 + 0.4 * Math.random();
+    p.thin = thin;
+    p.life *= 0.5 + 0.5 * thin * (0.6 + 0.4 * Math.random());
   }
 
   stepEmitter(s, dt) {
@@ -756,7 +786,7 @@ class System {
           cl(sampleTrack(T[0], k) + p.cr) * lit,
           cl(sampleTrack(T[1], k) + p.cg) * lit,
           cl(sampleTrack(T[2], k) + p.cb) * lit,
-          (thick > 1 && fadeA ? 255 * (1 - (1 - cl(sampleTrack(T[3], k) + p.ca) / 255) ** thick) : cl(sampleTrack(T[3], k) + p.ca)) * (fadeA ? bright * fade : bright),
+          (thick > 1 && fadeA ? 255 * (1 - (1 - cl(sampleTrack(T[3], k) + p.ca) / 255) ** thick) : cl(sampleTrack(T[3], k) + p.ca)) * (fadeA ? bright * fade : bright) * (p.thin === undefined ? 1 : 1 + (p.thin - 1) * Math.min(1, k * 4)),
           idx % e.grid,
           ((idx / e.grid) | 0) % e.grid,
           cell,
