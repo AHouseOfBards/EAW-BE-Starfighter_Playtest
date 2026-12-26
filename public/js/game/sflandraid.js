@@ -547,7 +547,14 @@ function smallSites(land, sites, placed, stood, face) {
         for (const q of out) bad += Math.max(0, 4 * S.level - Math.hypot(q.x - x, q.y - y));
         if (bad < least) (least = bad), (best = { x, y, r: S.level });
       }
-      land.level(best.x, best.y, S.level);
+      // (between two buildings' ground of different heights it takes that of the one whose slope is most under it)
+      let to = null,
+        most = 1.35;
+      for (const q of [...placed, ...stood]) {
+        const far = Math.max(0, Math.hypot(q.x - best.x, q.y - best.y) - S.level) / q.r;
+        if (far < most) (most = far), (to = land.heightAt(q.x, q.y));
+      }
+      land.level(best.x, best.y, S.level, true, to);
       out.push(best);
     }
   return out;
