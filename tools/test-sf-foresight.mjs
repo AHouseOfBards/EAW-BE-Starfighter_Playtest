@@ -75,7 +75,7 @@ function cross(level, y) {
       zMax: 1500,
       host: {
         startPath: () => ahead.from(ref, null),
-        clearFor: (c, x, y, z, want, turn, loops, secs, room) => ahead.clearFor(x, y, z, want, Math.min(1, turn), loops, secs, room)
+        clearFor: (c, x, y, z, want, turn, loops, secs, room, then) => ahead.clearFor(x, y, z, want, Math.min(1, turn), loops, secs, room, then)
       }
     };
   let hits = 0,
