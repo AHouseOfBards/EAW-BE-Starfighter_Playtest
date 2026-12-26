@@ -74,7 +74,7 @@ const picture = (name, paint = null) => {
       key,
       loadDDS(name).then(dds => {
         const m = dds?.mipmaps.find(m => m.width <= SIZE && m.width === m.height),
-          kind = dds?.format === THREE.RGBA_S3TC_DXT1_Format ? 1 : dds?.format === THREE.RGBA_S3TC_DXT5_Format ? 5 : 0;
+          kind = dds?.format === THREE.RGBA_S3TC_DXT1_Format ? 1 : dds?.format === THREE.RGBA_S3TC_DXT3_Format ? 3 : dds?.format === THREE.RGBA_S3TC_DXT5_Format ? 5 : 0;
         if (!m || !dds.compressed || !kind) return null;
         const t = new THREE.DataTexture(paint ? painted(decodeDXT(m.data, m.width, m.height, kind), paint) : filled(decodeDXT(m.data, m.width, m.height, kind), m.width), m.width, m.height, THREE.RGBAFormat);
         t.generateMipmaps = true;
@@ -104,19 +104,24 @@ const flat = () => {
 export async function reskin(root, skins, paints = null) {
   if (!root || !(skins || paints)) return;
   const parts = [];
-  root.traverse(o => o.material?.uniforms?.map && o.material.uniforms.normalMap && parts.push(o));
+  root.traverse(o => o.material?.uniforms?.map && (o.material.uniforms.normalMap || o.material.userData.modEffect) && parts.push(o));
   await Promise.all(parts.map(o => o.material.uniforms.map.value?.userData?.ready));
   const worn = new Map();
   for (const o of parts) {
     const m = o.material,
       name = String(o.userData.texture || m.uniforms.map.value?.name || '').toUpperCase().replace(/\.\w+$/, ''),
-      to = skins?.[name],
+      // (a part the mod has its own shader for keeps that, and has no picture but its own)
+      to = m.uniforms.normalMap ? skins?.[name] : null,
       paint = to ? null : paints?.[name],
       map = to ? await picture(to) : paint && (await picture(name, paint));
     if (!map) continue;
     if (!worn.has(m)) {
-      const own = m.clone();
-      own.uniforms = { ...m.uniforms, map: { value: map }, ...(to || paint.flat ? { normalMap: { value: flat() } } : {}) };
+      const own = m.clone(),
+        was = m.uniforms.map.value;
+      own.uniforms = { ...m.uniforms };
+      // (the mod's shader has it under a name of its own)
+      for (const [k, u] of Object.entries(m.uniforms)) if (u?.value === was) own.uniforms[k] = { value: map };
+      if (m.uniforms.normalMap && (to || paint.flat)) own.uniforms.normalMap = { value: flat() };
       own.userData = m.userData;
       worn.set(m, own);
     }
