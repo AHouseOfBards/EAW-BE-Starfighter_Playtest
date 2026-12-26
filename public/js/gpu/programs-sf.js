@@ -1577,7 +1577,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
       let dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; let h = clamp((p.z - D.layer.x) / (D.layer.y - D.layer.x), 0.0, 1.0);
       var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d), 0.0, 1.0);
       if (D.right.w < 0.5) { l = 0.72 * exp(-dark * D.ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h); }
-      else if (D.right.w < 1.5) { l = clamp(0.95 - 1.5 * h + 0.6 * (0.35 - d), 0.0, 1.0); }
+      else if (D.right.w < 1.5) { l = clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0); }
       light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
     }
     t += dt;
@@ -1605,7 +1605,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f, @location(
 struct FOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
 @vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vAt = i.position.xy; o.vLayer = (f32(i.ii) + 0.5) * D.mode.y; o.pos = glScreen(vec4f(i.position.xy, 0.0, 1.0)); return o; }
 @fragment fn fs(v: VOut) -> FOut {
-  let s = textureSampleLevel(lowT, lowS, v.vAt * 0.5 + 0.5, 0.0); if (s.g < 0.006) { discard; }
+  let dot1 = 1.0 / vec2f(textureDimensions(lowT)); var s = vec4f(0.0);
+  for (var i = 0; i < 4; i++) { let q = textureSampleLevel(lowT, lowS, v.vAt * 0.5 + 0.5 + dot1 * vec2f(select(1.0, -1.0, i % 2 == 0), select(1.0, -1.0, i < 2)), 0.0); s += vec4f(q.r, 1.0, q.b, q.a) * (q.g + 1e-5); }
+  s = vec4f(s.r / s.g, s.g * 0.25, s.b / s.g, s.a / s.g); if (s.g < 0.006) { discard; }
   let ray = D.ahead.xyz + D.right.xyz * v.vAt.x + D.up.xyz * v.vAt.y; let len = length(ray);
   let a = exp2(s.b * 10.5) * 16.0; let b = max(exp2(s.a * 10.5) * 16.0, a + 60.0); let mid = 0.5 * (a + b); let at = mix(a, b, v.vLayer);
   var show = 1.0 - pow(1.0 - min(s.g, 0.995), D.mode.y);

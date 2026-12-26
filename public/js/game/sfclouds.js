@@ -25,11 +25,12 @@ import { landWind, weatherTime } from './sfweather.js';
 //   lit, dim    their light and their dark side, beside the light there is
 //   shade   how much of the sun their shadow takes
 //   drift   how fast they go beside the wind
+//   haze    how much of the haze before them they have (a storm's would all be lost in it)
 const KINDS = {
-  fair: { form: 0, foot: [540, 1300], much: 0.34, thick: 0.013, heap: [900, 210], lit: 1.06, dim: 0.62, shade: 0.42, drift: 2 },
-  rain: { form: 1, foot: [330, 1150], much: 0.7, thick: 0.007, heap: [1300, 300], lit: 1, dim: 0.38, shade: 0, drift: 1.2 },
-  snow: { form: 1, foot: [380, 1250], much: 0.7, thick: 0.0045, heap: [1700, 420], lit: 1.03, dim: 0.8, shade: 0, drift: 0.8 },
-  sand: { form: 2, foot: [-60, 2100], much: 0.4, thick: 0.008, heap: [1100, 260], lit: 1.04, dim: 0.42, shade: 0, drift: 1 }
+  fair: { form: 0, foot: [540, 1300], much: 0.34, thick: 0.013, heap: [900, 210], lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1 },
+  rain: { form: 1, foot: [330, 1150], much: 0.7, thick: 0.01, heap: [1300, 300], lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
+  snow: { form: 1, foot: [380, 1250], much: 0.7, thick: 0.0045, heap: [1700, 420], lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
+  sand: { form: 2, foot: [-60, 2100], much: 0.4, thick: 0.014, heap: [1100, 260], lit: 1.08, dim: 0.5, shade: 0, drift: 1, haze: 0.4 }
 };
 // How much of the sky fair clouds cover over each kind of land.
 const COVER = { DESERT: 0.14, VOLCANIC: 0.3, URBAN: 0.3, ARCTIC: 0.36, SWAMP: 0.42, FOREST: 0.38, TEMPERATE: 0.36 };
@@ -85,7 +86,8 @@ const MARCH = `
         float thick = smoothstep(0.0, 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
         float dark = max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0, h = clamp((p.z - layer.x) / (layer.y - layer.x), 0.0, 1.0);
-        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.95 - 1.5 * h + 0.6 * (0.35 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d), 0.0, 1.0);
+        // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin)
+        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d), 0.0, 1.0);
         light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
       }
       t += dt;
@@ -105,7 +107,10 @@ const LAY = `
   uniform sampler2D low; uniform vec4 right, up, ahead, mode, sun, flash; uniform vec3 eye, bright, dim, glare, fogTint; uniform vec2 fogRange; uniform mat4 projectionMatrix;
   varying vec2 vAt; varying float vLayer;
   void main() {
-    vec4 s = texture2D(low, vAt * 0.5 + 0.5); if (s.g < 0.006) discard;
+    // (its dots differ from one to the next by where their steps began: four by four of them are taken together)
+    vec2 at0 = vAt * 0.5 + 0.5, dot1 = 1.0 / vec2(textureSize(low, 0)); vec4 s = vec4(0.0);
+    for (int i = 0; i < 4; i++) { vec4 q = texture2D(low, at0 + dot1 * vec2(i % 2 == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0)); s += vec4(q.r, 1.0, q.b, q.a) * (q.g + 1e-5); }
+    s = vec4(s.r / s.g, s.g * 0.25, s.b / s.g, s.a / s.g); if (s.g < 0.006) discard;
     vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray);
     float a = exp2(s.b * 10.5) * 16.0, b = max(exp2(s.a * 10.5) * 16.0, a + 60.0), mid = 0.5 * (a + b), at = mix(a, b, vLayer);
     float show = 1.0 - pow(1.0 - min(s.g, 0.995), mode.y);
@@ -312,7 +317,7 @@ export class LandClouds {
       many = known ? 1 : LAYERS;
     this.over.material.depthTest = !known;
     this.over.geometry.instanceCount = many;
-    this.over.material.uniforms.mode.value.set(many, 1 / many, known ? 1 : 0, this.look.form === 2 ? 0.55 : 1);
+    this.over.material.uniforms.mode.value.set(many, 1 / many, known ? 1 : 0, this.look.haze);
     r.gpuLabel = 'clouds';
     r.setRenderTarget(this.target);
     r.render(this.scene, this.camera);
