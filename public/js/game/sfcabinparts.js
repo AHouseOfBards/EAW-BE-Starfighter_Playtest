@@ -771,6 +771,8 @@ const KINDS = {
   },
   // switches under a cover: a mistake with these costs a weapon, or the craft
   guards(p, s, x, y, w, h, set, label, names) {
+    label = racked(s, label);
+    names = names.map(n => racked(s, n));
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.42, s.ink, { room: w });
     if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {

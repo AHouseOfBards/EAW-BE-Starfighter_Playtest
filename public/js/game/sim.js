@@ -5926,7 +5926,7 @@ export class World {
   seekTake(o, i) {
     const sk = _seek,
       p = sk.p;
-    if (o.dead || inJump(o) || !o.targetableUnit || o.player.id < 0 || o.player.team === p.team) return;
+    if (o.dead || inJump(o) || !o.targetableUnit || o.player.id < 0 || o.player.team === p.team || (this.starfighterMode && o.cloaked)) return;
     const d2 = (o.x - p.x) ** 2 + (o.y - p.y) ** 2 + (o.z - p.z) ** 2;
     if ((d2 < sk.bd || (d2 === sk.bd && sk.best && i < sk.bi)) && !this.jammed(o)) {
       sk.bd = d2;
@@ -6915,7 +6915,7 @@ export class World {
       return null;
     const set = setOf(u),
       rank = o => (set ? priorityOf(set, o.type) : 1);
-    const had = hp.target && !hp.target.dead && hp.target !== ord && this.canBear(u, hp, hp.target) ? hp.target : null;
+    const had = hp.target && !hp.target.dead && hp.target !== ord && !(this.starfighterMode && this.sfHidden(hp.target)) && this.canBear(u, hp, hp.target) ? hp.target : null;
     if (had && (rank(had) === 1 || this.time < (hp.lookAt || 0))) return had;
     if (this.time < (hp.lookAt || 0)) return null;
     hp.lookAt = this.time + 0.5;
@@ -7757,7 +7757,7 @@ export class World {
         } else store.release(row);
         continue;
       }
-      if (p.homing && (!t || t.dead || inJump(t))) {
+      if (p.homing && (!t || t.dead || inJump(t) || (this.starfighterMode && t.cloaked && t.player !== p.owner))) { // (a Hero's stealth shakes off what is already flying at it)
         p.target = p.targetHp = null;
         if (p.scan > 0) {
           p.target = this.seekTarget(p);
