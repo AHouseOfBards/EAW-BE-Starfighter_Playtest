@@ -1047,7 +1047,7 @@ export const uiMethods = ({ rideFrac }) => ({
       this.sfSettle = { of: h, f: h.f };
       this.enterFlight(lead);
       C.cut();
-      C.slideSide = C.slideUp = C.lean = C.leanPace = 0;
+      C.slideSide = C.slideUp = C.lean = C.leanPace = C.boostAsked = C.boostOut = C.boostPace = 0;
     }
     const S = this.sfSettle;
     S.f = Math.max(S.f, Math.min(h.f + 1, S.f + dt * LOGIC_FPS));
