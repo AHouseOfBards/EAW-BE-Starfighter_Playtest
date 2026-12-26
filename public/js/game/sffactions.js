@@ -1326,7 +1326,7 @@ export const SF_FACTIONS = {
           { key: 'XJ3_Squadron_NR', kind: 'multirole', name: 'XJ3 X-Wing', role: 'Fighter', desc: 'Late X-Wing: blue quad blasters and 6 proton torpedoes.', bp: 0 },
           { key: 'A_Wing_Squadron_NR', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turns, light shields and 6 concussion missiles.', bp: 0 },
           { key: 'YWingBTLS3bomber_Squadron_NR', kind: 'bomber', name: 'BTL-S3 Y-Wing', role: 'Bomber', desc: 'Shielded bomber with 12 proton torpedoes and a dorsal turret.', bp: 0 },
-          { key: 'E_Wing_Squadron_NR', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded escort fighter with heavy triple blasters.', bp: ELITE_BP_COST, elite: true },
+          { key: 'E_Wing_Squadron_NR', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded escort fighter with heavy triple blasters and 6 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'K_Wing_Squadron_NR', kind: 'bomber', name: 'K-Wing', role: 'Heavy Bomber', desc: 'Slow and heavily shielded, with four blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Saber_Squadron', kind: 'hero', name: 'Saber Squadron', role: 'Hero', desc: 'Luke Skywalker, Mara Jade and their Jedi pilots in XJ3 X-Wings.', bp: HERO_BP_COST, hero: true },
           { key: 'Millennium_Falcon_30_ABY', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Han and Leia Solo in their armored freighter, with quad turrets and concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
@@ -1337,7 +1337,7 @@ export const SF_FACTIONS = {
           A_Wing_Squadron_NR: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           YWingBTLS3bomber_Squadron_NR: { arch: 'bomber' },
           B_Wing_Squadron_NR: { arch: 'bomber' },
-          E_Wing_Squadron_NR: { arch: 'interceptor' },
+          E_Wing_Squadron_NR: { arch: 'interceptor', torpedoes: 6 },
           K_Wing_Squadron_NR: { arch: 'heavyBomber' },
           Saber_Squadron: { arch: 'heroAce', as: 'multirole' },
           Millennium_Falcon_30_ABY: { arch: 'heroFreighter' }
@@ -1705,7 +1705,7 @@ export const SF_FACTIONS = {
         aiBombers: ['M12L_Kimogila_Squadron_Mandalorians'],
         roster: [
           { key: 'Cabur_Squadron_Mandalorians', kind: 'multirole', name: 'Cabur', role: 'Fighter', desc: 'Mandalorian line fighter with twin laser cannons, shields and 6 proton torpedoes.', bp: 0 },
-          { key: 'Starviper_Squadron_Mandalorians', kind: 'multirole', name: 'StarViper', role: 'Fighter', desc: 'MandalMotors heavy fighter with twin laser cannons and 6 concussion missiles.', bp: 0 },
+          { key: 'Starviper_Squadron_Mandalorians', kind: 'multirole', name: 'StarViper', role: 'Fighter', desc: 'MandalMotors heavy fighter with twin laser cannons and 6 proton torpedoes.', bp: 0 },
           { key: 'Davaab_Squadron_Mandalorians', kind: 'interceptor', name: 'Davaab', role: 'Interceptor', desc: 'Small, quick fighter with light shields and 6 concussion missiles.', bp: 0 },
           { key: 'M12L_Kimogila_Squadron_Mandalorians', kind: 'bomber', name: 'M12-L Kimogila', role: 'Bomber', desc: 'Heavily armed snub fighter with 12 proton torpedoes.', bp: 0 },
           { key: 'Besuliik_Squadron_Mandalorians', kind: 'interceptor', name: "Bes'uliik", role: 'Interceptor', desc: 'Beskar-hulled fighter: fast, and tougher than it has a right to be.', bp: ELITE_BP_COST, elite: true },
@@ -1715,7 +1715,7 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           Cabur_Squadron_Mandalorians: { arch: 'multirole' },
-          Starviper_Squadron_Mandalorians: { arch: 'multirole', missiles: 6 },
+          Starviper_Squadron_Mandalorians: { arch: 'multirole' },
           Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
           Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },

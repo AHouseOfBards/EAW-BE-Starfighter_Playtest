@@ -395,6 +395,7 @@ An entry in `crafts` can also have:
 | `size` | Craft in the squadron, in place of the archetype's |
 | `tweak` | A small, visible difference: any fields of `STARFIGHTER_PROFILES` |
 | `missiles: n` | `n` concussion missiles for a craft its archetype gives none |
+| `torpedoes: n` | `n` proton torpedoes for a craft its archetype gives missiles |
 | `profile` | Another profile to fly on, by its key in `STARFIGHTER_PROFILES` |
 | `as` | For `heroAce`: the class it flies as (`multirole`, `interceptor`, `heavy` or `bomber`, `HERO_ACE_CLASS`) |
 | `foils: false` | The mod gives the craft the S-foil ability (`SPOILER_LOCK`), but its model has no `_deploy_` animation: no S-foils in its cockpit, and no key for them |
@@ -665,8 +666,11 @@ from the slowest Hangar craft.
 ### Torpedoes and missiles
 
 - **The profile decides what a craft carries**, not the mod's hardpoints. FotR's Tri-fighter has a launcher and
-  carries nothing, because the base interceptor carries nothing. Give ordnance with an archetype, a `tweak` or
-  `missiles: n`. A profile with `canTorp` and `torpMax` 0 carries six. An ion-only craft carries none.
+  carries nothing, because the base interceptor carries nothing. Give ordnance with an archetype, a `tweak`,
+  `missiles: n` or `torpedoes: n`. A profile with `canTorp` and `torpMax` 0 carries six. An ion-only craft carries none.
+- **A craft with a launcher in the mod carries the same kind here.** Torpedoes home in, and AI pilots fire missiles
+  straight, so the wrong kind on a slow craft halves its kills. **Check:** compare each craft's `Fire_Projectile_Type`
+  with its row. Exceptions are in the stand-ins table of `starfighter-factions.md`; leave those as they are.
 - **The shot comes from the mod** where a hardpoint fires one of the right kind, by its name (`TORPEDO` or `MISSILE`),
   and otherwise from the base game. A mod that replaces the base game's units may not have its stock shots (Remake
   doesn't). Name one of the mod's own in `stockOrdnance()` in `sfordnance.js`, or those craft never fire.
