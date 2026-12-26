@@ -26,6 +26,8 @@ const FAMILIES = [
   [/UMBARAN/i, { full: 0.2, boost: 1.4, halo: 1.5, color: [0.35, 0.95, 0.8] }],
   [/SABRE/i, { full: 2.5, boost: 5, halo: 1.5, color: [1, 0.72, 0.3] }],
   [/^UNSC|BROADSWORD|LONGSWORD|SHORTSWORD|BASELARD/i, { full: 2.5, boost: 5, halo: 1.5, color: [0.45, 0.85, 1] }],
+  // (the bar of the Falcon and her like is white-blue, whatever an effect of its game's says)
+  [/FALCON|(^|_)YT_?-?\d|OUTRIDER/i, { full: 0.3, boost: 1.2, halo: 1.5, color: [0.62, 0.84, 1], own: true }],
   [/SERAPH/i, { full: 3, boost: 5, halo: 1.5, color: [0.42, 0.4, 1] }],
   [/BANSHEE|^COVN/i, { full: 0.2, boost: 1.6, halo: 1.4, color: [0.66, 0.38, 1] }],
   [/ARC_?170/i, { full: 0.2, boost: 1.5, halo: 1.6, color: [1, 0.34, 0.4] }],
@@ -43,6 +45,9 @@ const REBEL = { full: 0.3, boost: 1.8, halo: 1.6, color: [1, 0.4, 0.46] },
 // How much of its light is left at rest; how fast (s) the light follows the engine, on a craft and on a ship.
 const REST = 0.12,
   FOLLOW = 0.13,
+  // (a craft in flight is never slower than about SLOW of its top speed, its throttle shut: its engines idle there)
+  SLOW = 0.24,
+  IDLE = 0.1,
   SHIP_FOLLOW = 0.75;
 // A nozzle fewer pixels across than FAR is one light for the whole craft, all of them on their own by NEAR.
 const FAR = 2,
@@ -76,7 +81,7 @@ export const ENGINE_VERT = `uniform float time; uniform float pix;
       side /= max(l, 1e-4);
       float half_ = length(vec2(dot(S, side) * w, dot(U, side) * h));
       p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half_;
-      a = smoothstep(mix(0.04, 0.1, own), mix(0.32, 0.55, own), l) * smoothstep(0.05, 0.6, L / m);
+      a = smoothstep(mix(0.04, 0.08, own), mix(0.32, 0.42, own), l) * smoothstep(0.05, 0.6, L / m);
       // (a slot's is a flat sheet: seen along its engine or aslant, a card of it would stand at any angle)
       float flat_ = abs(dot(S, side)), up = abs(dot(U, side));
       broad = slot * step(w > h ? up : flat_, w > h ? flat_ : up);
@@ -90,15 +95,16 @@ export const ENGINE_VERT = `uniform float time; uniform float pix;
 export const ENGINE_FRAG = `uniform float time;
   varying vec4 vP; varying vec4 vTint; varying vec4 vLook;
   void main() {
-    vec3 t = vTint.rgb, hot = mix(t, vec3(1.0), 0.25 + 0.7 * vLook.x), c; float x = vP.x, y = vP.y, r = vLook.y;
+    vec3 t = vTint.rgb, c; float x = vP.x, y = vP.y, r = vLook.y;
     float bar = step(1.8, max(r, 1.0 / r));
+    vec3 hot = mix(t, vec3(1.0), mix(0.25 + 0.7 * vLook.x, 0.1 + 0.4 * vLook.x, bar));
     if (vP.z < 0.5) {
       float d = mix(length(vP.xy), pow(x * x * x * x + y * y * y * y, 0.25), bar);
       float across = bar > 0.5 ? (r > 1.0 ? y : x) : d, core = exp(-across * across * mix(9.0, 2.4, vLook.x));
       float big = smoothstep(36.0, 130.0, vP.w);
       float rings = 0.5 + 0.5 * cos(d * 21.0 - time * 0.7 + vLook.w), petals = 0.5 + 0.5 * cos(atan(y, x) * 12.0 + vLook.w), ribs = 0.5 + 0.5 * cos((r > 1.0 ? x * r : y / r) * 7.0);
       float made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
-      c = (t * (0.5 + 0.35 * core) + hot * core * mix(0.95, 0.6, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
+      c = (t * mix(0.5 + 0.35 * core, 0.45, bar) + hot * core * mix(0.95, 0.5, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
     } else if (vP.z < 1.5) {
       float d = length(vP.xy), g = max(0.0, 1.0 - d);
       c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3) * mix(1.0, 0.5, bar);
@@ -177,28 +183,40 @@ async function makeKit(u, k) {
     scale = u.scale || 1;
   if (!e || type._sfNoFlames) return;
   const names = [...new Set((e.sets || []).flatMap(s => s.open.map(p => p.effect)).filter(Boolean))],
-    colors = new Map();
+    colors = new Map(),
+    name = type.name + ' ' + model,
+    family = craft ? FAMILIES.find(([re]) => re.test(type.name) || re.test(model))?.[1] || REBEL : /UNSC/i.test(name) ? UNSC_SHIP : SHIP,
+    own = craftLook(type)?.engine || (family.own && family.color);
+  // (lit in its family's color at once; what its files say of it comes when they are read)
+  lay(u, k, { data, e, craft, scale, family, model, has: () => true, color: own || family.color });
   for (const n of names) {
     const def = await Promise.resolve(loadParticles(n)).catch(() => null);
     colors.set(n, def ? await effectColor(n) : undefined);
   }
-  const has = (k.has = n => colors.get(n) !== undefined || !colors.has(n)),
-    rest = craft ? engineNozzlesForUnit({ type, rawModel: data, scale, craftSize: u.craftSize }, 1, has).map(p => ({ x: p.x / scale, y: p.y / scale, z: p.z / scale })) : null,
-    N = onHull(data, craft ? nozzlesFor(data, rest, null, false, model) : shipNozzles(data, null, model), craft);
-  if (!N.length) return;
-  const name = type.name + ' ' + model,
-    family = craft ? FAMILIES.find(([re]) => re.test(type.name) || re.test(model))?.[1] || REBEL : /UNSC/i.test(name) ? UNSC_SHIP : SHIP;
-  let color = craftLook(type)?.engine || colorOf([...colors.values()].filter(Boolean).map(c => [c, 1]));
+  let color = own || colorOf([...colors.values()].filter(Boolean).map(c => [c, 1]));
   // (plain white says nothing: such an effect is the color of its picture, or of the glow in the model)
-  const none = c => !c || Math.min(...c) > 0.88;
-  if (none(color)) {
+  const none = c => !c || Math.min(...c) > 0.88,
+    has = n => colors.get(n) !== undefined || !colors.has(n),
+    N = none(color) && lay(u, {}, { data, e, craft, scale, family, model, has, color: family.color });
+  if (N) {
     const paint = glowPaint(data, N[0]);
     if (paint) color = await paintColor(paint.tex, paint.uv);
   }
-  if (none(color)) color = family.color;
+  lay(u, k, { data, e, craft, scale, family, model, has, color: none(color) ? family.color : color });
+}
+// Sets kit `k` up for the craft or ship: its nozzles, given what engine effects it `has`. The nozzles, or null for none.
+function lay(u, k, { data, e, craft, scale, family, model, has, color }) {
+  const type = u.type,
+    rest = craft ? engineNozzlesForUnit({ type, rawModel: data, scale, craftSize: u.craftSize }, 1, has).map(p => ({ x: p.x / scale, y: p.y / scale, z: p.z / scale })) : null,
+    N = onHull(data, craft ? nozzlesFor(data, rest, null, false, model) : shipNozzles(data, null, model), craft);
+  if (!N.length) {
+    k.ready = false;
+    return null;
+  }
   const moving = craft && (e.sets[0]?.closed || (e.sets.length && e.sets.every(s => s.source === 'glow') && data.bones?.length > 1));
   Object.assign(k, {
     ready: true,
+    has,
     family,
     color,
     craft,
@@ -208,11 +226,12 @@ async function makeKit(u, k) {
       const p = moving && n.points.length ? n.points.map(j => rest[j]) : null,
         bar = n.slot && craft,
         short = Math.min(n.wide, n.tall);
-      return { x: n.x, y: n.y, z: n.z, w: n.wide / 2, h: n.tall / 2, full: short * (bar ? Math.min(SLOT.full, family.full || 0) : family.full), boost: short * (bar ? SLOT.boost : family.boost), seed: ((i * 2.399) % 6.283) + 1, points: p && n.points, mx: p ? mean(p, 'x') : 0, my: p ? mean(p, 'y') : 0, mz: p ? mean(p, 'z') : 0 };
+      return { x: n.x, y: n.y, z: n.z, lean: n.lean || 0, w: n.wide / 2, h: n.tall / 2, full: short * (bar ? Math.min(SLOT.full, family.full || 0) : family.full), boost: short * (bar ? SLOT.boost : family.boost), seed: ((i * 2.399) % 6.283) + 1, points: p && n.points, mx: p ? mean(p, 'x') : 0, my: p ? mean(p, 'y') : 0, mz: p ? mean(p, 'z') : 0 };
     }),
     // (the whole of it as one light, for far away)
     one: { x: mean(N, 'x'), y: mean(N, 'y'), z: mean(N, 'z'), r: Math.min((Math.sqrt(N.reduce((t, n) => t + n.wide * n.tall, 0)) / 2) * 1.2, (e.hull?.size || 1) * 0.1) }
   });
+  return N;
 }
 
 const FOILS = a => a.active && a.def.kind === 'SPOILER_LOCK';
@@ -309,7 +328,8 @@ export class EngineLight {
     // (it opens up before the craft is fast, and shuts down before it is slow)
     s.gain += (clamp((now - s.was) / dt, -2, 2) - s.gain) * Math.min(1, dt * 7);
     s.was = now;
-    const want = clamp(now + clamp(s.gain * (craft ? 0.55 : 2), -0.35, 0.35), now > 0.02 ? 0.05 : 0),
+    const pace = !craft ? now : now < SLOW ? (IDLE * now) / SLOW : IDLE + ((1 - IDLE) * (now - SLOW)) / (1 - SLOW),
+      want = clamp(pace + clamp(s.gain * (craft ? 0.55 : 2), -0.35, 0.35), now > 0.02 ? 0.05 : 0),
       b = own ? boosting : Math.max(u.sfBoosting ?? (u.fstate?.boostBlend || 0), craft ? clamp((now - 1.1) / 0.4) : 0); // (a cruise too)
     s.thrust += (want - s.thrust) * (1 - Math.exp(-dt / (craft ? FOLLOW : SHIP_FOLLOW)));
     s.boost += (clamp(b) - s.boost) * (1 - Math.exp(-dt / 0.15));
@@ -339,7 +359,7 @@ export class EngineLight {
       kind = own ? 1 : kit.craft ? 0 : 2,
       thr = Math.max(s.thrust, Math.min(1, flare)),
       b = s.boost;
-    let o = (REST + (1 - REST) * thr ** 1.25 + 0.3 * b + 0.5 * flare) * burn * (F.dim || 1) * (own ? 0.85 : 1);
+    let o = (REST + (1 - REST) * thr ** 1.25 + (own ? 1 : 0.7) * b + 0.5 * flare) * burn * (F.dim || 1) * (own ? 0.85 : 1);
     if (u.cloaked) o *= 0.3;
     if (kit.craft) {
       // (a hurt craft's engines cough, and ion shuts them off and on)
@@ -351,13 +371,14 @@ export class EngineLight {
     const heat = clamp(0.62 * thr + 0.38 * b + 0.2 * flare),
       wide = 0.8 + 0.2 * thr + 0.06 * b,
       power = kit.craft ? clamp(((u.maxSpeed || FAST) / FAST) ** 1.3, 0.7, 1.3) : 1,
+      halo = F.halo * (1 + (own ? 0.9 : 0.4) * b),
       len = thr ** 1.15 * (1 - b),
       px = (2 * kit.one.r * k) / Math.sqrt(kit.n.length) / perPixel,
       near = kit.n.length > 1 || kit.craft ? clamp((px - FAR) / (NEAR - FAR)) : 1;
     if (near < 1) {
       const n = kit.one,
         r = Math.max(n.r * k, perPixel * 1.1);
-      this.put(ox + sx * k * n.y - bx * k * n.x + M[8] * n.z, oy + sy * k * n.y - by * k * n.x + M[9] * n.z, oz + sz * k * n.y - bz * k * n.x + M[10] * n.z, r, bx, by, bz, 0, sx, sy, sz, r, kit.color, o * (1 - near), heat, 1, F.halo, kind);
+      this.put(ox + sx * k * n.y - bx * k * n.x + M[8] * n.z, oy + sy * k * n.y - by * k * n.x + M[9] * n.z, oz + sz * k * n.y - bz * k * n.x + M[10] * n.z, r, bx, by, bz, 0, sx, sy, sz, r, kit.color, o * (1 - near), heat, 1, halo, kind);
     }
     if (near <= 0) return;
     if (kit.moving) this.pose(u, kit, s);
@@ -372,8 +393,13 @@ export class EngineLight {
         x = A ? n.x + A[i * 3] : n.x,
         y = A ? n.y + A[i * 3 + 1] : n.y,
         z = A ? n.z + A[i * 3 + 2] : n.z,
-        L = (n.full * len + n.boost * b) * power * k;
-      this.put(ox + M[0] * y - M[4] * x + M[8] * z, oy + M[1] * y - M[5] * x + M[9] * z, oz + M[2] * y - M[6] * x + M[10] * z, n.w * k * wide, bx, by, bz, L, sx, sy, sz, n.h * k * wide, kit.color, o * near, heat, n.seed + (u.id % 50), F.halo, kind);
+        L = (n.full * len + n.boost * b) * power * k,
+        lean = n.lean,
+        d = lean ? 1 / Math.sqrt(1 + lean * lean) : 1,
+        tx = (sx + bx * lean) * d,
+        ty = (sy + by * lean) * d,
+        tz = (sz + bz * lean) * d;
+      this.put(ox + M[0] * y - M[4] * x + M[8] * z, oy + M[1] * y - M[5] * x + M[9] * z, oz + M[2] * y - M[6] * x + M[10] * z, n.w * k * wide, bx, by, bz, L, tx, ty, tz, n.h * k * wide, kit.color, o * near, heat, n.seed + (u.id % 50), halo, kind);
     }
   }
   // How far each nozzle is from its place at rest as the S-foils stand now.

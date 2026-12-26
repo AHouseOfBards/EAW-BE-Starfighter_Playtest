@@ -672,8 +672,10 @@ export function onHull(data, list, craft) {
     const wide = n.wide / (1 + 0.9 * (pieces - 1)); // (their soft ends lie over one another)
     return Array.from({ length: pieces }, (_, i) => {
       const y = n.y + (i - (pieces - 1) / 2) * wide * 0.9,
-        x = view.at(y, n.z);
-      return { ...n, x: Number.isFinite(x) ? x : n.x, y, wide, points: [], piece: true };
+        x = view.at(y, n.z),
+        slope = (view.at(y + wide * 0.4, n.z) - view.at(y - wide * 0.4, n.z)) / (wide * 0.8);
+      // (`lean`: how far back its far side lies for each unit across, so that it lies along the hull)
+      return { ...n, x: Number.isFinite(x) ? x : n.x, y, wide, lean: Math.abs(slope) < 1.2 ? -slope : 0, points: [], piece: true };
     });
   });
 }

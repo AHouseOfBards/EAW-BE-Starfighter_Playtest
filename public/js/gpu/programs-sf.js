@@ -1289,7 +1289,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
     side = side / max(l, 1e-4);
     let half = length(vec2f(dot(S, side) * w, dot(U, side) * h));
     p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half;
-    a = smoothstep(mix(0.04, 0.1, own), mix(0.32, 0.55, own), l) * smoothstep(0.05, 0.6, L / m);
+    a = smoothstep(mix(0.04, 0.08, own), mix(0.32, 0.42, own), l) * smoothstep(0.05, 0.6, L / m);
     let across = abs(dot(S, side)); let up = abs(dot(U, side));
     broad = slot * select(step(across, up), step(up, across), w > h);
     a = a * mix(1.0, smoothstep(0.35, 0.7, l) * smoothstep(0.8, 0.96, max(across, up)), slot);
@@ -1302,15 +1302,16 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
   return o;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let t = v.vTint.rgb; let hot = mix(t, vec3f(1.0), 0.25 + 0.7 * v.vLook.x); var c: vec3f; let x = v.vP.x; let y = v.vP.y; let r = v.vLook.y;
+  let t = v.vTint.rgb; var c: vec3f; let x = v.vP.x; let y = v.vP.y; let r = v.vLook.y;
   let bar = step(1.8, max(r, 1.0 / r));
+  let hot = mix(t, vec3f(1.0), mix(0.25 + 0.7 * v.vLook.x, 0.1 + 0.4 * v.vLook.x, bar));
   if (v.vP.z < 0.5) {
     let d = mix(length(v.vP.xy), pow(x * x * x * x + y * y * y * y, 0.25), bar);
     let across = select(d, select(x, y, r > 1.0), bar > 0.5); let core = exp(-across * across * mix(9.0, 2.4, v.vLook.x));
     let big = smoothstep(36.0, 130.0, v.vP.w);
     let rings = 0.5 + 0.5 * cos(d * 21.0 - D.time * 0.7 + v.vLook.w); let petals = 0.5 + 0.5 * cos(atan2(y, x) * 12.0 + v.vLook.w); let ribs = 0.5 + 0.5 * cos(select(y / r, x * r, r > 1.0) * 7.0);
     let made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
-    c = (t * (0.5 + 0.35 * core) + hot * core * mix(0.95, 0.6, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
+    c = (t * mix(0.5 + 0.35 * core, 0.45, bar) + hot * core * mix(0.95, 0.5, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
   } else if (v.vP.z < 1.5) {
     let d = length(v.vP.xy); let g = max(0.0, 1.0 - d);
     c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3) * mix(1.0, 0.5, bar);
