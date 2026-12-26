@@ -22,6 +22,10 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **Clearer combat screen:** warnings and distances stay readable over snow and bright skies, enemy Heroes have a double
+  outline, and the marks keep out of each other's way.
+- **When you are lost:** you see your own craft go, then who shot you down, and the screen says whether you were shot down,
+  crashed or left the battlefield.
 - **Republic at War is playable:** fly for the Republic or the Separatists in every mode. The mod is not
   balanced yet, so one side may win more often than the other.
 - **Cleaner cockpits:** panels, levers and lamps no longer cut through each other, and the trim matches each craft's paint.
