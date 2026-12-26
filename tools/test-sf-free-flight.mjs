@@ -62,11 +62,12 @@ for (const f of sides) {
 }
 const byKey = new Map();
 for (const r of craft) {
-  const same = JSON.stringify([r.label, r.hero, r.elite, r.squad]);
+  const same = JSON.stringify([r.name, r.kind, r.role, !!r.hero]);
   assert.equal(byKey.get(r.key) ?? same, same, `${r.key} is one craft in every tab`);
   byKey.set(r.key, same);
 }
 assert(craft.some(r => r.hero), 'Heroes too');
+assert(craft.every(r => r.name), 'each craft has a name to show');
 const names = new Set();
 for (const r of craft) S.modelsForType(db.type(r.key), null, names, new Set());
 await preloadModels([...names].filter(Boolean));

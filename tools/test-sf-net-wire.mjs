@@ -123,7 +123,7 @@ console.warn = (...a) => warned.push(a.join(' '));
     page: [
       'sfCutscene', 'sfDeathCam', 'sfWatch', 'sfLateFor', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet',
       'sfNotices', 'sfWasHyper', 'sfRide', 'sfSettle', 'sfSlipped', 'sfArrival', 'sfFlewOut', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy', 'sfCockpitWarm',
-      'sfFlownIn', 'sfExpected', 'sfPickedOut', 'sfPickedAt', 'sfPointedAt', 'sfMenu', 'sfToldReturn'
+      'sfFlownIn', 'sfExpected', 'sfPickedOut', 'sfPickedAt', 'sfPointedAt', 'sfMenu', 'sfToldReturn', 'sfPick'
     ],
     setup: ['sfNetPlayers', 'sfOptions'],
     render: ['sfBackdropOf', 'sfBackdrop', 'sfBackdropArt', 'sfBackdropBlasts', 'sfBackdropBall', 'sfBackdropLink', 'sfBackdropAt', 'sfScarFires', 'sfFx', 'sfLandView', 'sfWatched', 'sfKick', 'sfHeroLight', 'sfOut']

@@ -58,7 +58,7 @@ export function setupRows(st, { sides = ['', ''], map = null, raids = !!raidMaps
   }
   if (!ground)
     rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Moons and planets', 'mapScenery')] });
-  rows.push(one('Difficulty', 'level', [...LEVELS.filter(k => k !== 'hardcore').map(k => [k, DIFFICULTY[k].name || k[0].toUpperCase() + k.slice(1)]), ['hardcore', hardcoreLabel()]]));
+  rows.push(one('Difficulty', 'level', [...LEVELS.filter(k => k !== 'hardcore').map(k => [k, DIFFICULTY[k].name || k[0].toUpperCase() + k.slice(1)]), ['hardcore', hardcoreLabel().replace(/ AI$/, '')]]));
   return rows;
 }
 
@@ -203,7 +203,7 @@ export async function openSetup({ maps, factions, init, start, cancel }) {
           body =
             changing === t
               ? sfFactionsOf(factions).map(x => `<button class="pl sfb${x === f ? ' on' : ''}" data-do="side" data-side="${esc(x)}"><span>${esc(label(x))}</span></button>`).join('')
-              : (t ? '' : '<div class="you">You</div>') + rosterForFaction(f).map(r => `<div class="craft">${esc(r.label)}</div>`).join('');
+              : (t ? '' : '<div class="you">You</div>') + rosterForFaction(f).map(r => `<div class="craft">${esc(r.name)}</div>`).join('');
         return `<div class="pl pad team ${t ? 'them' : 'us'}"><h2>${esc(label(f))}</h2>${role ? `<div class="dim">${role}</div>` : ''}<button class="pl sfb" data-do="change" data-team="${t}"><span>Change faction</span></button><div class="list">${body}</div></div>`;
       })
       .join('');

@@ -55,6 +55,8 @@ export class MapPick {
   // Shows `files`, with the map `file` chosen, or else the first.
   show(files, land, file = null) {
     this.land = land;
+    // (the list shown before this one, by another picker, stops writing here)
+    this.box.sfPick = this;
     this.maps = files.map(file => ({ file, land, name: mapName(file), planet: mapHeader(file)?.planet || '' })).sort((a, b) => a.name.localeCompare(b.name));
     this.sets = {};
     this.find = '';
@@ -77,7 +79,7 @@ export class MapPick {
   // Pictures and facts come in as they are read: those of the maps in view first.
   async load() {
     const maps = this.maps,
-      live = () => this.maps === maps && this.box.isConnected,
+      live = () => this.maps === maps && this.box.sfPick === this && this.box.isConnected,
       inView = m => {
         const g = this.grid.getBoundingClientRect(),
           r = m.el.getBoundingClientRect();

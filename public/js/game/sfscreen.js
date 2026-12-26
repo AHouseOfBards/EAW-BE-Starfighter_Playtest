@@ -53,7 +53,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .st+.ask{margin-top:calc(2.4 * var(--u))}.sf-screen .binds{columns:calc(56 * var(--u));column-gap:calc(2.4 * var(--u));margin-top:calc(1.4 * var(--u))}.sf-screen .bind{display:flex;gap:calc(.6 * var(--u));break-inside:avoid;margin-bottom:calc(.7 * var(--u))}.sf-screen .bind [data-do="bind"]{flex:1;min-width:0}.sf-screen button:disabled{visibility:hidden}
 .sf-screen.open{background:linear-gradient(90deg,transparent 45%,rgba(5,5,6,.55) 66%,rgba(5,5,6,.86) 80%,rgba(5,5,6,.9))}
 .sf-screen .menu{position:absolute;right:calc(7 * var(--u));top:0;bottom:0;width:calc(64 * var(--u));display:flex;flex-direction:column;justify-content:center;gap:calc(3 * var(--u))}
-.sf-screen .menu .name{font:calc(5.6 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;text-align:center;white-space:nowrap}
+.sf-screen .menu .name{font:calc(4.3 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;text-align:center;white-space:nowrap}
 .sf-screen .mi{width:100%;height:calc(6 * var(--u));margin-top:calc(1.15 * var(--u));font-size:calc(2.4 * var(--u));justify-content:flex-start;padding:0 calc(2.6 * var(--u));letter-spacing:.04em}
 .sf-screen .mi:is(:focus,.eaw-gp-focus){background:var(--lit)!important;--f:#d9b44a!important;color:#1a1503}
 .sf-screen .mi .done{color:#9fd68a;font:bold calc(2.2 * var(--u)) Tahoma,'DejaVu Sans',sans-serif}.sf-screen .mi:is(:focus,.eaw-gp-focus) .done{color:#1a1503}
