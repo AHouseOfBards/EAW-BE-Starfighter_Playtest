@@ -46,7 +46,7 @@ export function setTitle(dlg, text) {
 // group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window. A
 // `note` is written small under its ticks.
 export function sfOptionGroups(kind, { multiplayer = false } = {}) {
-  if (kind === 'flight_academy') return [];
+  if (SF_MODES[kind]?.solo) return [];
   if (kind !== 'bf2_fleet_battle' && kind !== 'deep_strike') return [mapGroup(false)];
   if (kind === 'bf2_fleet_battle')
     return [

@@ -8,7 +8,7 @@ import { activePad } from './padcursor.js';
 import { fleetForFaction, rosterForFaction } from './sfmode.js';
 import { starfighterProfileForType } from './sfdefs.js';
 import { db } from '../gamedata.js';
-import { SF_SOURCES, sfSource } from './sffactions.js';
+import { SF_SOURCES, sfSideLabel, sfSource } from './sffactions.js';
 import { iconUrlLarge } from '../icons.js';
 import { seconds } from './sfnotices.js';
 import { heroAbilityNames } from './sfheroabilities.js';
@@ -78,6 +78,20 @@ const HANGAR_CSS = `
   color: #e6d39c;
   text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000;
 }
+#sbf-hangar-picker .eaw-sides { display: flex; flex-wrap: wrap; gap: calc(6 * var(--sbf-u)); }
+#sbf-hangar-picker .eaw-side {
+  padding: calc(6 * var(--sbf-u)) calc(14 * var(--sbf-u));
+  font: inherit;
+  font-size: calc(12 * var(--sbf-u));
+  letter-spacing: 0.05em;
+  color: #cbb87d;
+  background: #14120a;
+  border: 1px solid #6e5b22;
+  border-bottom: calc(3 * var(--sbf-u)) solid var(--side);
+  cursor: pointer;
+}
+#sbf-hangar-picker .eaw-side:hover { color: #fff3cc; border-color: #d8ba56; border-bottom-color: var(--side); }
+#sbf-hangar-picker .eaw-side.is-on { color: #fff7d6; background: #423615; border-color: #ffe07a; border-bottom-color: var(--side); }
 #sbf-hangar-picker .eaw-bp-bar {
   background: #0a0a07;
   border-top: 2px solid #2b240d;
@@ -570,6 +584,9 @@ export class HangarPicker {
         } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
           this._moveSelection(0, -1);
           e.preventDefault();
+        } else if (this.sides && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+          this._moveSide(e.code === 'KeyQ' ? -1 : 1);
+          e.preventDefault();
         } else if (e.code === 'Enter' || e.code === 'Space') {
           this.tryLaunch(this.selectedIdx);
           e.preventDefault();
@@ -645,8 +662,21 @@ export class HangarPicker {
     return false;
   }
 
-  // `cover`: the battle behind is hidden (a pilot's first look at it is their own jump in).
-  show(factionName, hudState, cover = false) {
+  // Free Flight: another side's craft, `by` tabs along.
+  _moveSide(by, to = null) {
+    const n = this.sides.length,
+      at = to ?? (this.sides.indexOf(this.factionName) + by + n) % n;
+    if (this.sides[at] === this.factionName) return;
+    this.factionName = this.sides[at];
+    this.roster = rosterForFaction(this.factionName);
+    this.selectedIdx = -1;
+    this.render();
+  }
+
+  // `cover`: the battle behind is hidden (a pilot's first look at it is their own jump in). In Free Flight the Hangar has a
+  // tab for each side (hudState.factions), and craft `last` is picked out.
+  show(factionName, hudState, cover = false, last = null) {
+    this.sides = hudState?.factions || null;
     this.factionName = factionName || '';
     this.roster = rosterForFaction(factionName);
     this.lastState = hudState || {};
@@ -655,7 +685,7 @@ export class HangarPicker {
     this._stickNextTime = 0;
     // (the Hangar opens with nothing picked: the pilot chooses, and nothing launches until they do; a pick already held
     // for the battle's start shows as picked)
-    this.selectedIdx = this.roster.findIndex(r => r.key === hudState?.queuedShip);
+    this.selectedIdx = this.roster.findIndex(r => r.key === ((this.sides && last) || hudState?.queuedShip));
     this.visible = true;
     if (this.el) {
       this.el.style.display = 'flex';
@@ -691,7 +721,7 @@ export class HangarPicker {
     const just = i => down(i) && !this.padPrev[i];
     // A menu over the Hangar has the controller.
     if (padMenuOpen()) {
-      for (const i of [0, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
+      for (const i of [0, 6, 7, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
       return;
     }
 
@@ -726,11 +756,14 @@ export class HangarPicker {
     // LB + Menu opens the menu, as in flight; A or Menu alone launches
     if (down(4) && just(9)) window.game?.toggleMenu?.();
     else if (just(0) || just(9)) this.tryLaunch(this.selectedIdx);
-    for (const i of [0, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
+    if (this.sides && just(6)) this._moveSide(-1);
+    else if (this.sides && just(7)) this._moveSide(1);
+    for (const i of [0, 6, 7, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
   }
 
   canLaunch(entry) {
     const st = this.lastState || {};
+    if (this.sides) return { ok: true, reason: 'LAUNCH SQUADRON' };
     if ((st.respawnTimer || 0) > 0.05) return { ok: false, reason: `LAUNCH IN ${seconds(st.respawnTimer)}` };
     // Elite and Hero craft both cost Battle Points; only Heroes have a team limit and cooldown.
     if (entry.bp > 0 && (st.bp || 0) < entry.bp) return { ok: false, reason: `NEEDS ${entry.bp} BP` };
@@ -789,8 +822,9 @@ export class HangarPicker {
         // Tier badges: FREE, 500 BP · ELITE, and 2200 / 2800 BP · HERO.
         const tier = r.hero ? 'HERO' : r.elite ? 'ELITE' : '';
         const tierColor = r.hero ? '#f6d872' : '#7fe0ff';
-        const bpStamp =
-          r.bp > 0
+        const bpStamp = this.sides
+          ? tier && `<span class="eaw-tile-bp" style="color:${tierColor};${r.elite ? 'border-color:#3f8fa8;' : ''}">${tier}</span>`
+          : r.bp > 0
             ? `<span class="eaw-tile-bp" style="color:${bp >= r.bp ? tierColor : '#d96b52'};${r.elite ? 'border-color:#3f8fa8;' : ''}">${r.bp} BP · ${tier}</span>`
             : `<span class="eaw-tile-bp" style="color:#9fbf7a;border-color:#4d6236;">FREE</span>`;
 
@@ -818,7 +852,7 @@ export class HangarPicker {
               <span class="eaw-brief-role">${roleLabel(cur)}</span>
             </div>
             <div class="eaw-brief-desc">${esc(cur.desc)}</div>
-            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' · AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` · ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 ? ` · COST: ${cur.bp} BP` : ''}</div>
+            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' · AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` · ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 && !this.sides ? ` · COST: ${cur.bp} BP` : ''}</div>
           </div>
           <div class="eaw-brief-stats">
             ${renderFlatBar('SPEED', curMeta.speedPips, '#4da3e0')}
@@ -832,13 +866,14 @@ export class HangarPicker {
       <div class="eaw-header">
         <div>
           <div class="eaw-title">HANGAR</div>
-          <div class="eaw-faction">${esc(theme.label)}</div>
+          ${this.sides ? '' : `<div class="eaw-faction">${esc(theme.label)}</div>`}
         </div>
-        <div class="eaw-bp-bar">
+        ${this.sides ? '' : `<div class="eaw-bp-bar">
           <div class="eaw-bp-value">BATTLE POINTS: ${bp.toLocaleString()}</div>
           ${preMatchSec > 0 ? `<div class="eaw-bp-status" style="color:#ffd87a;">${st.preMatchWait ? `WAITING FOR ${st.preMatchWait} PILOT${st.preMatchWait === 1 ? '' : 'S'}` : `BATTLE STARTS IN ${seconds(preMatchSec)}`}</div>` : ''}
-        </div>
+        </div>`}
       </div>
+      ${this.sides ? `<div class="eaw-sides">${this.sides.map((f, i) => `<button class="eaw-side${f === this.factionName ? ' is-on' : ''}" data-sf-side="${i}" style="--side:${hangarAccent(f)}">${esc(sfSideLabel(f, this.sides, fleetForFaction(f).label))}</button>`).join('')}</div>` : ''}
 
       <div class="eaw-well">
         <div class="eaw-grid">${tilesHtml}</div>
@@ -853,6 +888,7 @@ export class HangarPicker {
 
       <div class="eaw-footer-hint">
         <span>ARROWS / D-PAD: SELECT</span>
+        ${this.sides ? '<span>Q, E / TRIGGERS: FACTION</span>' : ''}
         <span>ENTER / A: LAUNCH</span>
         <span>1-${Math.min(9, this.roster.length)}: QUICK LAUNCH</span>
       </div>
@@ -868,6 +904,11 @@ export class HangarPicker {
           this.selectedIdx = idx;
           this.render();
         }
+      };
+    });
+    this.el.querySelectorAll('[data-sf-side]').forEach(tab => {
+      tab.onpointerdown = e => {
+        if (e.button === 0) this._moveSide(0, +tab.getAttribute('data-sf-side'));
       };
     });
     const btn = this.el.querySelector('[data-sf-launch]');

@@ -37,7 +37,8 @@ import { Renderer, loadBlobMaterials, BACKDROP_LAYER } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
-import { fleetTypes, sfOwnPaint, sfPicks } from './game/sffactions.js';
+import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
+import { freeSides } from './game/sffreeflight.js';
 import { academyPlan } from './game/sfacademy.js';
 import { showAcademyEnd } from './game/sfacademyend.js';
 import { showStarfighterScoreboard } from './game/sfscoreboard.js';
@@ -192,6 +193,18 @@ function academySetup(part) {
     spaceBattlefront: true,
     starfighterMode: 'flight_academy',
     sfOptions: { academy: part || 'basic' }
+  };
+}
+// Free Flight's (sffreeflight.js): the pilot alone; the other side has a seat and nothing that flies. `pick`: the map, and
+// over land its time of day and weather, from sffreemenu.js.
+function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '' }) {
+  const sides = sfFactionsOf(FACTIONS);
+  return {
+    ...academySetup(),
+    mapFile,
+    teamFactions: [sides[0], sides[1] || sides[0]],
+    starfighterMode: 'free_flight',
+    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather } : {}) }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -467,8 +480,12 @@ class Game {
       if (b) names.add(b);
     }
     if (this.setup.starfighterMode) {
-      const sfSeen = new Set();
-      for (const fac of this.setup.teamFactions || []) {
+      const sfSeen = new Set(),
+        free = sfModeKey(this.setup.starfighterMode) === 'free_flight';
+      // (Free Flight: every craft the Hangar has, and no fleets)
+      for (const f of free ? freeSides(this.setup.sfOptions?.factions) : [])
+        for (const r of rosterForFaction(f)) modelsForType(db.type(r.key), null, names, sfSeen);
+      for (const fac of (!free && this.setup.teamFactions) || []) {
         const fl = fleetForFaction(fac);
         for (const k of fleetTypes(fl, { command: sfModeKey(this.setup.starfighterMode) === 'bf2_fleet_battle' })) {
           const t = db.type(k);
@@ -1750,6 +1767,7 @@ class Game {
     if (
       kind === 'sfPlayerSpawned' ||
       kind === 'sfSquadWiped' ||
+      kind === 'sfRecalled' ||
       kind === 'sfCutscene' ||
       kind === 'sfOpening' ||
       kind === 'sfEndCutscene' ||
@@ -3443,6 +3461,10 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : params.has('sfmode') && params.has('sfhost') && p.human ? { peer: 0 } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
+      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time= and &weather=
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'free_flight'
+        ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '' })
+        : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
       ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', me: 0, room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),

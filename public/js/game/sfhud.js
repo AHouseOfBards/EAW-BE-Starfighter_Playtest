@@ -60,7 +60,8 @@ function padControls(state) {
       ...row('FLIGHT_HARDPOINT'),
       ...(state.heroAbility?.length ? row('FLIGHT_HERO_ABILITY') : []),
       ...row('FLIGHT_CAMERA'),
-      ...row('FLIGHT_LOOK_BEHIND')
+      ...row('FLIGHT_LOOK_BEHIND'),
+      ...(state.sfMode?.kind === 'free_flight' ? row('FLIGHT_HANGAR') : [])
     ],
     view: [
       ...row(PAD_MODIFIER),
@@ -1510,12 +1511,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           L = (this.barLayer ||= new HudLayer()),
           [lx, ly, lw, lh] = pixelRect(0, 0, width, 130 * uiScale, dpr, pw, ph),
           lc = L.begin(`${topBarKey(sf, under)}|${width}|${uiScale}|${this.fontGen}`, lx, ly, lw, lh, dpr);
-        if (lc) L.out = drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
+        // (Free Flight has no sides, clock or orders to show there)
+        if (lc) L.out = sf.kind === 'free_flight' ? null : drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
         L.paint(ctx);
-        const bar = L.out;
-        topBar = bar;
+        topBar = L.out;
         // (the page's messages, chat among them, go just under it)
-        const below = Math.round(bar.bottom + 6 * uiScale);
+        const below = Math.round((topBar?.bottom ?? 8 * uiScale) + 6 * uiScale);
         if (below !== this.messagesTop && typeof document !== 'undefined') document.body.style.setProperty('--sf-messages-top', (this.messagesTop = below) + 'px');
 
         // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
@@ -2391,7 +2392,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ...(state.sfMode ? [[keysText('FLIGHT_CINEMA') + ' + 0-9', 'Cinematic Cameras']] : []),
             [keysText('FLIGHT_LOOK_BEHIND') + ' (Hold)', 'Look Behind'],
             ['Mid Mouse', '360° Free Look'],
-            [keysText('FLIGHT_HUD'), 'Toggle HUD']
+            [keysText('FLIGHT_HUD'), 'Toggle HUD'],
+            ...(state.sfMode?.kind === 'free_flight' ? [[keysText('FLIGHT_HANGAR') + ' (Hold)', 'Return to Hangar']] : [])
           ]
         },
         {

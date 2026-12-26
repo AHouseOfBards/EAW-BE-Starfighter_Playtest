@@ -230,6 +230,7 @@ export class PlayerFlightInput {
       fireTorp: on.pressed('ALT_FIRE'),
       altHeld: on.held('ALT_FIRE'), // (held: charging the alternate fire)
       heroAbility: on.pressed('FLIGHT_HERO_ABILITY'),
+      hangarHeld: on.held('FLIGHT_HANGAR'), // (Free Flight)
       targetLock: on.pressed('FLIGHT_TARGET'),
       lockNearest: on.pressed('FLIGHT_NEAREST'),
       targetAttacker: on.pressed('FLIGHT_TARGET_ATTACKER'),

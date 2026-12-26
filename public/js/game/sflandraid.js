@@ -9,7 +9,8 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
-import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
+import { loadMap, skirmishMaps } from '../ted.js';
+import { startTime } from './sftimeofday.js';
 import { sfOwn } from './sffactions.js';
 import { SMALL_GUN, baseOf, gunShot, isGunStage, ownBase, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
@@ -218,10 +219,12 @@ const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 // ---- the ground and the base's places on it
 
 // Lays the ground of `setup`'s raid under its battle, whose map is `map`, and chooses where the base stands. Every page of
-// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same.
+// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same. In Free Flight there
+// is no base, only the ground and what the map has on it.
 export async function layRaid(map, setup, maps = undefined) {
   const o = (setup.sfOptions ||= {});
   o.variant = 'ground';
+  const free = setup.starfighterMode === 'free_flight';
   o.landMap = landMapFor(setup, map, maps);
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
@@ -230,9 +233,10 @@ export async function layRaid(map, setup, maps = undefined) {
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
-  return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
-    planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+  return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
+    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    if (free) land.seed = o.landSeed;
+    else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     await layWeather(land, map, o);
     standThings(land, getModelData);
   });

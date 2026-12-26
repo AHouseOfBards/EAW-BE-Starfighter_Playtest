@@ -29,6 +29,8 @@ import { officerForFaction, rosterForFaction } from './sffactions.js';
 import { CockpitView } from './sfcockpitview.js';
 import { lastFlown, setLastFlown } from './sfprefs.js';
 import { padFeel } from './sfrumble.js';
+import { keysText } from './keybinds.js';
+import { padName } from './sfpadbinds.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
@@ -55,6 +57,12 @@ const AIM_REACH = 6000,
 
 // How long (ms) the ceiling or floor warning stays after the craft leaves the limit.
 const ZEDGE_SHOW = 1600;
+
+// Free Flight's craft flown last is kept apart from the sides' own (sfprefs.js).
+const FREE = 'FREE_FLIGHT';
+
+// Free Flight: how long the key that takes the pilot back to the Hangar is held (seconds), so that a slip does not.
+const HANGAR_HOLD = 0.5;
 
 // A Starfighter cutscene cannot be skipped for this long after it starts (seconds).
 const SF_SKIP_AFTER = 1.5;
@@ -517,8 +525,23 @@ export const uiMethods = ({ rideFrac }) => ({
     showPoint(cam, x, y, z);
   },
 
+  // Free Flight's way back to the Hangar: its key or button, `down` for HANGAR_HOLD.
+  holdToReturn(down, dt) {
+    if (this.world?.starfighterMode?.kind !== 'free_flight' || !down) return void (this.hangarHeldFor = 0);
+    const was = this.hangarHeldFor || 0;
+    this.hangarHeldFor = was + dt;
+    if (was >= HANGAR_HOLD || this.hangarHeldFor < HANGAR_HOLD) return;
+    if (this.game.lock) this.game.command({ c: 'sfRecall' });
+    else this.world.starfighterMode.recallPilot(this.player);
+  },
+
   onStarfighterEvent(kind, d) {
     if (!this.world?.starfighterMode) return;
+    if (kind === 'sfRecalled' && d?.player === this.player) {
+      this.sfArrival = null;
+      if (this.direct) this.releaseDirect();
+      return this.openHangarPicker();
+    }
     if (kind === 'sfPlayerSpawned' && d?.player === this.player && d.squad) {
       this.hangarPicker?.hide();
       if (this.direct) this.releaseDirect();
@@ -526,6 +549,12 @@ export const uiMethods = ({ rideFrac }) => ({
       // (how many flew out: a squadron that is all lost has none left to count)
       this.sfFlewOut = d.squad.isSquad ? d.squad.fighters.length : 1;
       followPilot(this.game);
+      // (told once a battle how to get back: after that it is on the controls card)
+      if (this.world.starfighterMode.kind === 'free_flight' && this.sfToldReturn !== this.world) {
+        this.sfToldReturn = this.world;
+        const key = (this.flightInput?.usingGamepad && padName('FLIGHT_HANGAR')) || keysText('FLIGHT_HANGAR');
+        this.sfNotices.show('banner', { title: 'FREE FLIGHT', subtitle: `HOLD ${key.toUpperCase()} TO RETURN TO THE HANGAR` }, 6000);
+      }
       // (the pilot speaks as their craft drops out of hyperspace, which is heard then too: updateFlightFeel)
       const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
       this.sfArrival = craftVoice(lead?.type, 'SFXEvent_Select') || craftVoice(d.squad?.type, 'SFXEvent_Select') || null;
@@ -730,8 +759,9 @@ export const uiMethods = ({ rideFrac }) => ({
     const side = this.player?.team?.faction || this.player?.factionName;
     if (this.sfExpected === this.world || !side || this.game.observer) return;
     this.sfExpected = this.world;
-    const roster = rosterForFaction(side).map(r => r.key),
-      last = lastFlown(side);
+    const free = hud?.factions,
+      roster = (free || [side]).flatMap(f => rosterForFaction(f).map(r => r.key)),
+      last = lastFlown(free ? FREE : side);
     CockpitView.expect([...new Set([hud?.queuedShip, last, roster[0]])].filter(k => k && (k === hud?.queuedShip || roster.includes(k))).map(craftOf).filter(Boolean));
   },
 
@@ -739,15 +769,18 @@ export const uiMethods = ({ rideFrac }) => ({
     if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
     if (!this.hangarPicker) {
       this.hangarPicker = new HangarPicker(shipKey => {
-        setLastFlown(this.player?.team?.faction || this.player?.factionName, shipKey);
+        setLastFlown(this.world.starfighterMode?.kind === 'free_flight' ? FREE : this.player?.team?.faction || this.player?.factionName, shipKey);
         if (this.game.lock) this.game.command({ c: 'sfSpawn', ship: shipKey });
         else this.world.starfighterMode?.spawnPlayerSquadron(this.player, shipKey);
       });
     }
     const hud = this.world.starfighterMode.getHudState(this.player);
     // (until the pilot first has a craft in this battle, the Hangar hides it: their first look is their own jump in)
-    this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud, this.sfFlownIn !== this.world);
-    this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
+    // (Free Flight's opens on the craft flown last, whichever side's)
+    const last = hud.factions && lastFlown(FREE),
+      side = hud.factions?.find(f => rosterForFaction(f).some(r => r.key === last)) || hud.factions?.[0];
+    this.hangarPicker.show(side || this.player?.team?.faction || this.player?.factionName, hud, this.sfFlownIn !== this.world, last);
+    if (!hud.factions) this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
   },
 
   // Stops the view of the battle behind the Hangar and gives the camera its lens back.

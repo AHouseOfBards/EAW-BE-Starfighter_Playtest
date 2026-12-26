@@ -104,7 +104,9 @@ export const ACTIONS = [
   { id: 'FLIGHT_TARGET_CYCLE', page: 6, extra: { col: 1, row: 11 }, label: 'Cycle Targets', keys: ['KeyF'] },
   { id: 'FLIGHT_HERO_ABILITY', page: 6, extra: { col: 0, row: 12 }, label: 'Hero Ability', keys: ['KeyZ'] },
   // Held with 0-9 in the Starfighter modes: the cinematic cameras (chaseview.js CINE_SHOTS)
-  { id: 'FLIGHT_CINEMA', page: 6, extra: { col: 1, row: 12 }, label: 'Cinematic Cameras (hold, then 0-9)', keys: ['KeyN'] }
+  { id: 'FLIGHT_CINEMA', page: 6, extra: { col: 1, row: 12 }, label: 'Cinematic Cameras (hold, then 0-9)', keys: ['KeyN'] },
+  // Free Flight only (sffreeflight.js)
+  { id: 'FLIGHT_HANGAR', page: 6, extra: { col: 0, row: 13 }, label: 'Return to Hangar (hold)', keys: ['KeyJ'] }
 ];
 const byId = new Map(ACTIONS.map(a => [a.id, a]));
 

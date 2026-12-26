@@ -25,6 +25,7 @@ export const PAD_ACTIONS = [
   { id: 'FLIGHT_HERO_ABILITY', label: 'Hero Ability', pad: ['MOD+RB'] },
   { id: 'FLIGHT_CAMERA', label: 'Camera View', pad: ['Y'] },
   { id: 'FLIGHT_LOOK_BEHIND', label: 'Look Behind (hold)', short: 'Look Behind', pad: ['R3'], hold: true },
+  { id: 'FLIGHT_HANGAR', label: 'Return to Hangar (hold)', short: 'Return to Hangar', pad: ['MOD+B'], hold: true },
   { id: PAD_MODIFIER, label: 'Modifier (hold)', short: 'Modifier', pad: ['LB'], hold: true, keep: true },
   { id: 'FLIGHT_WING_ATTACK', label: 'Wing: Attack My Target', short: 'Wing: Attack', pad: ['UP'] },
   { id: 'FLIGHT_WING_COVER', label: 'Wing: Cover Me', pad: ['DOWN'] },

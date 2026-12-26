@@ -124,8 +124,8 @@ const planetOf = name => name.replace(/ /g, '_');
 export const landPlanet = (name, planet) => (db.type(planetOf(name)) || !db.type(planet) ? planetOf(name) : planet);
 export const landTextOf = name => 'SF_LAND_' + planetOf(name).toUpperCase();
 
-// Whether `setup` is a ground raid.
-export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && setup.sfOptions?.variant === 'ground';
+// Whether `setup` is flown over a land map: a ground raid, or Free Flight over one.
+export const wantsLand = setup => ['deep_strike', 'free_flight'].includes(setup?.starfighterMode) && setup.sfOptions?.variant === 'ground';
 
 // The land map of the place battle map `map` is at, if there is one a raid is fought on.
 export function landMapNear(map) {
@@ -769,11 +769,19 @@ function airOf(env, { sky, sun, light, fill, ambient, haze }) {
   };
 }
 
+// The environments of land map `file` (`map`, loaded) that are used, with one of them on.
+export function fitSkies(map, file) {
+  const { not } = AIR[file.toUpperCase()] || {},
+    fit = (not && map.environments?.filter(e => !not.test(e.name || ''))) || [];
+  if (!fit.length) return { environments: map.environments, environment: map.environment, activeEnvironment: map.activeEnvironment };
+  const on = Math.max(0, fit.indexOf(map.environment));
+  return { environments: fit, environment: fit[on], activeEnvironment: on };
+}
+
 // Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
 // keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
 export async function layLand(map, file, load, startEnvironment, ready = null) {
   const src = map.terrain && map.file === file ? { ...map } : await load(file);
-  startEnvironment(src);
   const name = LAND_NAMES[file.toUpperCase()];
   if (name) {
     src.planet = landPlanet(name, src.planet);
@@ -781,14 +789,8 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     db.text.set(src.textId, name);
   }
   const air = AIR[file.toUpperCase()];
-  if (air?.not && src.environments?.length) {
-    const fit = src.environments.filter(e => !air.not.test(e.name || ''));
-    if (fit.length) {
-      src.activeEnvironment = Math.max(0, fit.indexOf(src.environment));
-      src.environments = fit;
-      src.environment = fit[src.activeEnvironment];
-    }
-  }
+  Object.assign(src, fitSkies(src, file));
+  startEnvironment(src);
   if (air?.calm && src.environments?.length) {
     src.environments = src.environments.map(e => ({ ...e, weather: '' }));
     src.environment = src.environments[src.activeEnvironment || 0];

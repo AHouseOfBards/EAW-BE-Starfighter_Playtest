@@ -52,7 +52,7 @@ export const KEY_ACTIONS = !hostMenu()
         ...ACTIONS.find(a => a.id === id),
         page: FLIGHT_PAGE,
         edit: undefined,
-        extra: { col, row: 13 },
+        extra: { col, row: 14 },
         label: col ? 'Chat' : 'Pause'
       }))
     ];
