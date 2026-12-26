@@ -22,6 +22,7 @@ const CELL = 40, // the grid (units)
   BRAKE = 70, // units a second a craft loses each second as it slows for a bend
   LEAN = 0.88, // the share of its best turn it plans a bend with
   JOIN = 1050, // how far off it still joins one
+  AGAIN = 5, // how often one search tries for a line it can fly
   MOUTH = 480; // how far on from the mouth of a tunnel a way outside may be
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
@@ -131,9 +132,12 @@ export class LowWays {
     this.from = new Int32Array(n);
     this.mark = new Int32Array(n);
     this.end = new Float64Array(n);
+    this.low = new Float64Array(n); // (how long the way is to there)
     this.dives = new Uint8Array(n); // (how a craft gets in there: inTo)
     this.side = new Int8Array(n); // (and from which of its open sides, or -1 straight from where it is)
     this.sky = new Uint8Array(n * 16); // (which ways it is open to the sky: open)
+    this.shut = new Set(); // (points this one search has found no line through...
+    this.shutAt = -1; // ...and the last of them)
     this.turn = 0;
   }
 
@@ -499,12 +503,16 @@ export class LowWays {
     return free(0.5, 420, wide) ? 0.5 : free(PLUNGE, 380, 30) ? PLUNGE : 0;
   }
 
-  // The same from point k toward the heading `a`, to the nearest sixteenth of a circle; worked out once for each.
+  // The same from point k toward the heading `a`, to the nearest sixteenth of a circle, worked out once for each: 2 in the
+  // open, 1 only steeply, 0 not.
   open(k, a) {
     const d = Math.round((a * 8) / Math.PI) & 15,
       at = k * 16 + d;
-    if (!this.sky[at]) this.sky[at] = this.openAt(this.X[k], this.Y[k], this.Z[k], Math.cos((d * Math.PI) / 8), Math.sin((d * Math.PI) / 8)) ? 2 : 1;
-    return this.sky[at] === 2;
+    if (!this.sky[at]) {
+      const up = this.openAt(this.X[k], this.Y[k], this.Z[k], Math.cos((d * Math.PI) / 8), Math.sin((d * Math.PI) / 8));
+      this.sky[at] = up ? (up === PLUNGE ? 3 : 5) : 1;
+    }
+    return this.sky[at] >> 1;
   }
 
   // From both ends of a line made by hand on to the ways outside it: into the street its mouth opens on.
@@ -609,14 +617,16 @@ export class LowWays {
     // the side it comes from anyway, or one a little round from that
     const from = Math.atan2(-dy, -dx),
       at = Math.round((from * 8) / Math.PI);
-    if (this.open(k, Math.atan2(Math.sin(c.heading) * far * 0.4 - dy, Math.cos(c.heading) * far * 0.4 - dx))) {
-      const how = this.clearIn(c, k, -1, far);
+    const ahead = this.open(k, Math.atan2(Math.sin(c.heading) * far * 0.4 - dy, Math.cos(c.heading) * far * 0.4 - dx));
+    if (ahead) {
+      const how = this.clearIn(c, k, -1, far, ahead < 2);
       if (how) return how;
     }
     for (const o of LINED_UP) {
       const d = (at + o) & 15;
-      if (!this.open(k, (d * Math.PI) / 8)) continue;
-      const how = this.clearIn(c, k, d, far);
+      const sky = this.open(k, (d * Math.PI) / 8);
+      if (!sky) continue;
+      const how = this.clearIn(c, k, d, far, sky < 2);
       if (!how) continue;
       this.side[k] = d;
       return how;
@@ -624,7 +634,7 @@ export class LowWays {
     return 0;
   }
 
-  clearIn(c, k, side, far) {
+  clearIn(c, k, side, far, steep = false) {
     const land = this.land,
       X = this.X[k],
       Y = this.Y[k],
@@ -637,7 +647,7 @@ export class LowWays {
       P.push([x, y, q[2] + Math.hypot(x - q[0], y - q[1])]);
     }
     const all = P[n][2];
-    for (const how of c.z > Z + 60 ? [2, 1, 3] : [1]) {
+    for (const how of steep ? STEEPLY : c.z > Z + 60 ? ANY_WAY : LEVEL) {
       // (so far that it gets down there; where it does not, it comes down along the first of the way, with nothing over it)
       const left = c.z - Z - (how === 3 ? PLUNGE : DIVE) * all;
       if (left > 20 && (how !== 1 || land.things?.crowds?.(X, Y, Z + left, X, Y, Z, 24, 18) || land.hit(X, Y, Z + left, X, Y, Z) >= 0)) continue;
@@ -673,17 +683,22 @@ export class LowWays {
   //   taste   a number of the pilot's own, so that two do not always choose alike
   toward(c, gx, gy, want) {
     this.stats.asked++;
-    let line = this.find(c, gx, gy, want, 140);
-    // (one it cannot turn into so soon, or that is too narrow somewhere: once more, from further on)
-    if (line === false) line = this.find(c, gx, gy, want, 420);
+    this.shut.clear();
+    let line = false;
+    // (one it cannot turn into so soon, or that is too narrow somewhere: once more, from further on or past that place)
+    for (let n = 0; n < AGAIN && line === false; n++) {
+      this.shutAt = -1;
+      line = this.find(c, gx, gy, want, 140);
+      if (line === false && this.shutAt >= 0) this.shut.add(this.shutAt);
+    }
     if (line === false) this.stats.tight++;
     else if (line) this.stats.given++;
     return line || null;
   }
 
-  // The same, joined no nearer than `nearest` units off: a line, null where there is none, or false where the best is no good.
+  // The same, joined no nearer than `nearest` units off and by no point in `shut`: a line, null where there is none, or false where the best is no good.
   find(c, gx, gy, want, nearest) {
-    const { X, Y, Z, W, S, next, cost, from, mark, end } = this,
+    const { X, Y, Z, W, S, next, cost, from, mark, end, low } = this,
       { room, near, far, most, least, guns = 0, by = null, taste = 0 } = want,
       straight = Math.hypot(gx - c.x, gy - c.y),
       heap = (this.heap ||= new Heap()),
@@ -699,10 +714,11 @@ export class LowWays {
         dy = Y[k] - c.y,
         d = Math.hypot(dx, dy),
         ahead = (dx * fx + dy * fy) / (d || 1);
-      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 + 240 ) return;
+      if (d < nearest || this.shut.has(k) || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 + 240 ) return;
       // (what it is still too high for there costs it more way)
       cost[k] = d * (1.25 + 0.9 * (1 - ahead)) + 2 * Math.max(0, c.z - Z[k] - d * DIVE);
       from[k] = -1;
+      low[k] = 0;
       mark[k] = turn;
       heap.push(k, cost[k] + Math.hypot(gx - X[k], gy - Y[k]) * 0.7);
     });
@@ -726,15 +742,15 @@ export class LowWays {
       const off = Math.hypot(gx - X[k], gy - Y[k]);
       if (off < far && off > near) {
         end[k] = cost[k] + off * 1.15;
-        // (somewhere it can climb out)
-        if (end[k] < bestCost && from[k] >= 0 && this.open(k, Math.atan2(Y[k] - Y[from[k]], X[k] - X[from[k]]))) {
+        // (long enough by then, and somewhere it can climb out)
+        if (end[k] < bestCost && low[k] >= least && this.open(k, Math.atan2(Y[k] - Y[from[k]], X[k] - X[from[k]]))) {
           best = k;
           bestCost = end[k];
         }
       }
       const p = from[k];
       for (const q of next[k]) {
-        if (mark[q] === -turn || W[q] < room) continue;
+        if (mark[q] === -turn || W[q] < room || this.shut.has(q)) continue;
         const dx = X[q] - X[k],
           dy = Y[q] - Y[k],
           d = Math.hypot(dx, dy);
@@ -754,6 +770,7 @@ export class LowWays {
         cost[q] = n;
         mark[q] = turn;
         from[q] = k;
+        low[q] = low[k] + d;
         heap.push(q, n + Math.hypot(gx - X[q], gy - Y[q]) * 0.7);
       }
     }
@@ -761,7 +778,6 @@ export class LowWays {
     const nodes = [];
     for (let k = best; k >= 0; k = from[k]) nodes.push(k);
     nodes.reverse();
-    if (nodes.length * CELL < least) return null;
     // (cutting its corners, or else keeping to the points)
     return this.lineOf(c, nodes, want) || this.lineOf(c, nodes, want, 0.25) || false;
   }
@@ -846,6 +862,7 @@ export class LowWays {
     };
     let last = 1;
     while (last < N && clear(last)) last++;
+    this.shutAt = last < N ? nodes[Math.max(0, last - first)] : n0;
     last--;
     // out: the last of it from where it can climb straight on, in the open, or steeply up through a gap
     const wide = Math.max(42, room);
@@ -869,6 +886,9 @@ export class LowWays {
   }
 }
 const SQUARE = 400,
+  ANY_WAY = [2, 1, 3], // (how it goes in: clearIn)
+  LEVEL = [1],
+  STEEPLY = [3],
   LINED_UP = [0, 1, -1, 2, -2, 3, -3, 4, -4], // (sixteenths of a circle)
   ROUNDABOUT = [
     [38, 0],

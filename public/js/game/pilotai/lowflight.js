@@ -85,8 +85,8 @@ function takeWay(B, u, fg, T) {
     like = LIKES[u.role.role] * (0.55 + 0.9 * detUnitRand(u, 0, 96)),
     lead = fg.pair && fg.pair[0] !== u && !fg.pair[0].dead ? fg.pair[0] : null;
   let near = SHORT,
-    far = 1300,
-    most = 1.4,
+    far = 3000,
+    most = 1.7,
     chance = skill.lowOften * like,
     flees = false,
     beside = null;
@@ -100,8 +100,8 @@ function takeWay(B, u, fg, T) {
     chance = skill.cover * like;
     flees = true;
     near = 0;
-    far = 1500;
-    most = 2;
+    far = 2200;
+    most = 2.3;
   } else if (fg.evadeTimer > 0 || fg.extendTimer > 0 || fg.retreatTimer > 0) return null;
   else {
     const at =
@@ -114,7 +114,7 @@ function takeWay(B, u, fg, T) {
       if (at.dead || at.isSquad) return null;
       _to.x = at.x;
       _to.y = at.y;
-      if (at.isFighter === false || !at.isFighter) (near = SHORT_SHIP), (far = 1900);
+      if (at.isFighter === false || !at.isFighter) near = SHORT_SHIP;
     } else if (fg.state === STATE.FORMATION && Number.isFinite(fg.goX)) {
       _to.x = fg.goX;
       _to.y = fg.goY;
