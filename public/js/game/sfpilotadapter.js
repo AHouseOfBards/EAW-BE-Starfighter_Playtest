@@ -12,10 +12,10 @@ import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { safeFloorAt } from './sffloor.js';
 import { floorAhead } from './sfland.js';
-import { flyLowWay, lowWaysOf } from './sflowways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
+import { flyLowWay, lowWaysOf } from './sflowways.js';
 import * as AI from './pilotai/index.js';
 
 const { SHIP_ROLE, ROLE_PROFILES } = AI;
