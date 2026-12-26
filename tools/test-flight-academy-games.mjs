@@ -23,7 +23,7 @@ if (!GAME) {
   // one process per game: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', '1463042552', ...REMAKES].filter(id => hasMod(WORKSHOP, id));
+  const ids = ['1976399102', '1129810972', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', '1463042552', ...REMAKES].filter(id => hasMod(WORKSHOP, id));
   for (const id of ['base', 'unlisted', ...ids]) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`flight academy in every game: ok (${['base', 'unlisted', ...ids].join(', ')})`);
   process.exit(0);

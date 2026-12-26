@@ -1,5 +1,15 @@
 const TAU = Math.PI * 2;
 const SAMPLES = 32;
+// (a missile's trail in the Starfighter modes: an emitter that gives something off more often than this, in seconds, is
+// its trail, whose puffs are at least this many times as wide as they are apart, as a puff's picture fades well inside
+// its edge; a missile that covers this many seconds' flight in one step was moved, not flown)
+const LAID_WITHIN = 0.06,
+  PUFF_LAP = 2.4,
+  PUFF_EVERY = 3.6, // (puffs to the width one has early on, where the effect gives off more than are needed)
+  PUFF_STRAY = 0.4, // (how much of its own scatter a puff keeps, across the way: all of it makes a lumpy trail)
+  JUMP = 0.4;
+// (an effect says "no end" to its bursts as 0, or as the largest number there is)
+const endless = e => !e.burst || !e.nBursts || e.nBursts > 1e6;
 
 export function sampleGroup(g, out) {
   switch (g.type) {
@@ -208,6 +218,10 @@ class System {
     this.scale = opts.scale || 1;
     this.glow = opts.glow ?? 1; // (how much of the light its fire adds: less over bright ground)
     this.forceLocal = !!opts.local;
+    // A missile's smoke in the Starfighter modes, which fly it many times as fast as its game does: one unbroken trail,
+    // out of the same puffs, laid evenly along the way it flew (`lay`), and no puff is so small that the next one along does not touch it
+    // (as far as the effect's own largest puff allows).
+    this.smooth = !!opts.smooth;
     this.slot = opts.slot ?? -1;
     this.density = 1;
     this.near = true;
@@ -302,7 +316,8 @@ class System {
     parts.length = n;
   }
 
-  spawn(s, age, at, frameRemaining = 0) {
+  // (`sure`: a puff of a smooth trail, which is never left out by chance: see lay)
+  spawn(s, age, at, frameRemaining = 0, sure = false) {
     const e = s.e,
       f = this.f,
       sc = f.scale * this.scale;
@@ -311,12 +326,12 @@ class System {
     const cap = this.sim.cap;
     const shortEffect = e.shortEffect || this.maxEmit <= SHORT_SYSTEM_SECONDS;
     const budget = shortEffect ? cap : cap * SUSTAINED_SHARE;
-    if (
+    if (sure ? total > cap : (
       held > 1500 ||
       total > budget ||
       (!this.near && total > cap * 0.5) ||
       (!shortEffect && held >= 24 && total > budget * 0.75 && Math.random() * budget * 0.25 < total - budget * 0.75)
-    )
+    ))
       return;
     const cr = Math.cos(f.rot),
       sr = Math.sin(f.rot);
@@ -435,7 +450,9 @@ class System {
     p.cg = e.greyRand ? p.cr : (Math.random() * e.randColor[1] * 100) | 0;
     p.cb = e.greyRand ? p.cr : (Math.random() * e.randColor[2] * 100) | 0;
     if (e.staticRot) p.angle = e.tracks[6][0] * TAU * (1 + (Math.random() * 2 - 1) * e.randRot);
-    if ((e.objectSpace || this.forceLocal) && !at) {
+    // (what a missile carries along, in a smooth one, stays right on it)
+    const carried = e.objectSpace || this.forceLocal || (this.smooth && e.inherit);
+    if (carried && !at) {
       p.x = lx;
       p.y = ly;
       p.z = lz;
@@ -492,9 +509,57 @@ class System {
       p.ry = sr * rx + cr * ry;
       p.rz = rz;
     }
-    p.world = !(e.objectSpace || this.forceLocal) || !!at;
+    p.world = !carried || !!at;
     s.parts.push(p);
     this.sim.total++;
+  }
+
+  // One step of a smooth trail (`smooth`, above). Its puffs are counted by the way flown, not by the time: a missile
+  // moves once a battle step, which is not once a frame, and counted by time it leaves a heap where it stood and a gap
+  // where it jumped. They are as old as if they had come out on the way.
+  // There are never more than its effect gives off at that speed. One that gives off hundreds a second needs far fewer to
+  // be unbroken: they are as far apart as their width early on allows. A few such missiles would otherwise fill the
+  // battle's whole budget of particles, which then leaves puffs out by chance, and the trail is a string of beads again.
+  // Each is as dense as those it stands for (`thick`).
+  // As the budget runs short they lie farther apart, evenly, and wider.
+  lay(s, dt, n, share) {
+    const e = s.e,
+      f = this.f,
+      speed = Math.hypot(f.vx, f.vy, f.vz || 0),
+      flown = Math.hypot(f.x - this.previousX, f.y - this.previousY, f.z - this.previousZ);
+    if (!(flown > 0) || !(speed > 0) || !(share > 0) || s.time < e.delay) return;
+    // (put somewhere else, as when a joined player's battle is set right: nothing was flown)
+    if (flown > speed * JUMP) return;
+    const sc = f.scale * this.scale,
+      used = this.sim.total / this.sim.cap;
+    s.big ??= Math.max(...e.tracks[4]) * sc;
+    const own = (speed * e.interval) / n,
+      gap = (Math.max(own, (e.tracks[4][8] * sc) / PUFF_EVERY) / share) * (used > 0.5 ? Math.min(2, used * 2) : 1);
+    s.due ??= 0;
+    for (; s.due <= flown; s.due += gap) {
+      const left = 1 - s.due / flown,
+        had = s.parts.length;
+      this.spawn(s, Math.min(left * dt, e.lifetime * 0.9) - dt, null, left, true);
+      const p = s.parts[had];
+      if (!p) continue;
+      p.least = Math.min(s.big / share, gap * PUFF_LAP);
+      p.thick = Math.min(4, gap / own);
+      const x = f.x + (this.previousX - f.x) * left,
+        y = f.y + (this.previousY - f.y) * left,
+        z = f.z + (this.previousZ - f.z) * left;
+      p.x = x + (p.x - x) * PUFF_STRAY;
+      p.y = y + (p.y - y) * PUFF_STRAY;
+      p.z = z + (p.z - z) * PUFF_STRAY;
+      // (nor may they drift apart and leave holes)
+      p.vx *= PUFF_STRAY;
+      p.vy *= PUFF_STRAY;
+      p.vz *= PUFF_STRAY;
+      p.rx *= PUFF_STRAY;
+      p.ry *= PUFF_STRAY;
+      p.rz *= PUFF_STRAY;
+    }
+    s.due -= flown;
+    s.bursts++;
   }
 
   stepEmitter(s, dt) {
@@ -506,7 +571,10 @@ class System {
     if (e.freezeTime > 0 && s.time + dt > e.freezeTime) s.frozen = true;
     s.time += dt;
     if (e.weather) return this.stepWeather(s, dt);
-    if (this.emitting && !e.slave) {
+    if (this.smooth && this.emitting && !e.slave && !e.objectSpace && !e.inherit && endless(e) && e.interval < LAID_WITHIN) {
+      const n = e.burst ? e.perBurst : 1;
+      this.lay(s, dt, n, Math.min(1, this.density * (e.burst && n <= 2 ? 1 : this.sim.detail)));
+    } else if (this.emitting && !e.slave) {
       while (s.time + 1e-4 >= s.next && (!e.burst || e.nBursts === 0 || s.bursts < e.nBursts)) {
         const n = (e.burst ? e.perBurst : 1) * (e.emitMode === 3 && this.points ? this.points.length : 1);
         const age = Math.min(s.time - s.next, e.lifetime * 0.9) - dt;
@@ -678,16 +746,17 @@ class System {
           }
         }
         const bright = fadeRGB ? f.bright * this.glow : f.bright,
-          lit = fadeRGB ? bright * fade : bright;
+          thick = p.thick || 1,
+          lit = (fadeRGB ? bright * fade : bright) * (fadeRGB ? thick : 1);
         const added = batch.add(
           x,
           y,
           z,
-          0.5 * sampleTrack(T[4], k) * p.size * (wx ? 1 : sc),
+          0.5 * Math.max(p.least || 0, sampleTrack(T[4], k) * p.size * (wx ? 1 : sc)),
           cl(sampleTrack(T[0], k) + p.cr) * lit,
           cl(sampleTrack(T[1], k) + p.cg) * lit,
           cl(sampleTrack(T[2], k) + p.cb) * lit,
-          cl(sampleTrack(T[3], k) + p.ca) * (fadeA ? bright * fade : bright),
+          (thick > 1 && fadeA ? 255 * (1 - (1 - cl(sampleTrack(T[3], k) + p.ca) / 255) ** thick) : cl(sampleTrack(T[3], k) + p.ca)) * (fadeA ? bright * fade : bright),
           idx % e.grid,
           ((idx / e.grid) | 0) % e.grid,
           cell,

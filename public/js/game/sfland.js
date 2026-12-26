@@ -52,17 +52,25 @@ export const LAND = {
   deadly: 0.6
 };
 
+// Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
+// mods can hold a file of the same name, which nobody has looked at (GCW has three of Republic at War's).
+export const MORE_MAPS = {
+  // Republic at War: a glowing forest, a crystal city, snow and ruins, and wooded hills. (Left out: Teth, whose hillsides
+  // are laid with a grid and whose dam bends, and Rothana, whose towers stand right where the base goes.)
+  1129810972: [
+    '_LAND_PLANET_UMBARA_02.TED',
+    '_LAND_PLANET_CHRISTOPHSIS_02.TED',
+    '_LAND_PLANET_RHEN_VAR_02.TED',
+    '_LAND_PLANET_BOZ_PITY_02.TED'
+  ],
+  // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
+};
+
 // Mods whose raids are fought on maps of their own only (by sffactions.js source): Humanity's Retaliation has the base
 // game's too, and none of those are places in Halo.
 export const OWN_MAPS = {
   1886416517: ['_MP_LAND_AIRBASE.TED', 'MP_LAND_TSAVO_HIGHWAY.TED', 'GC_FAR_ISLE_LAND.TED']
-};
-
-// Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
-// mods can hold a file of the same name, which nobody has looked at.
-export const MORE_MAPS = {
-  // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
-  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
 };
 
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
@@ -84,13 +92,17 @@ export const LAND_MAPS = [
   'L FRONTLINE AUTUMN FIELDS.TED',
   'L FRONTLINE MOS ALAMOS.TED',
   'L FRONTLINE WINTERSCAPE.TED',
-  ...Object.values(OWN_MAPS).flat(),
-  ...Object.values(MORE_MAPS).flat()
+  ...Object.values(MORE_MAPS).flat(),
+  ...Object.values(OWN_MAPS).flat()
 ];
 // The planets of those whose own files name none: campaign maps, and a mod's. (Muunilinst, a city, is not on the list
 // yet; it is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
 export const LAND_NAMES = {
   '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst',
+  '_LAND_PLANET_UMBARA_02.TED': 'Umbara',
+  '_LAND_PLANET_CHRISTOPHSIS_02.TED': 'Christophsis',
+  '_LAND_PLANET_RHEN_VAR_02.TED': 'Rhen Var',
+  '_LAND_PLANET_BOZ_PITY_02.TED': 'Boz Pity',
   '_MP_LAND_AIRBASE.TED': 'Reach',
   'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
   'GC_FAR_ISLE_LAND.TED': 'Far Isle',
@@ -227,7 +239,7 @@ export function makeLand(map, opts = {}) {
   // meets it without a step, soon gives way to it
   const wetAt = t.water?.mode ? (t.water.level - base) * KZ : null,
     salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
-    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
+    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)), floor: O.floor }, sample, salt),
     mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
   // Low hills over a map that is flat but for its edges (`rolls`: { high, but: the grounds that stay as they are }).
   let still = null;
@@ -685,12 +697,29 @@ const AIR = {
   // (its own weather is rain without end)
   '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7], woods: { PROP_ENDOR_TREE_CANOPY_B: 'Prop_Endor_Tree_Canopy_A' }, without: /^Prop_Fuel_Cell/i },
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
-  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Blue_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
+  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Blue_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] },
+  // Republic at War's have skies of their own, which stay, as does where their sun is. Umbara is dark, but a pilot must
+  // tell what is near from what is far, and its spikes stand well off the base (`apart`). `glow`: how bright its glowing
+  // plants light the ground about them (sflandglow.js).
+  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330, tile: 3200, sunk: /tentacle/i } },
+  // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
+  // `floor`, what lies under what is built, `paler`: its paving, near black in this light)
+  '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, paler: [/christoph.*tile/i, 1.7], ground: { floor: /christoph.*(tile|road)/i, unlit: /streetlight/i } },
+  // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it. `calm`: its
+  // snow never stops falling, in long streaks out of a bright sky)
+  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true },
+  // (its night is one dark green)
+  '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i, ground: { tile: 3200 } }
 };
 // Maps whose own weather is not drawn: every time of day of theirs has rain, from a blue sky with white clouds.
 const DRY = new Set(['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED']);
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
-function lit(terrain) {
+function lit(terrain, mute = 0, paler = null) {
+  if (paler) terrain = { ...terrain, layers: terrain.layers.map(l => (l.diffuse && paler[0].test(l.texture || '') ? { ...l, diffuse: l.diffuse.map(c => Math.min(1, c * paler[1])) } : l)) };
+  if (mute) {
+    const pale = d => d.map(c => c + (0.8 * (0.35 * d[0] + 0.45 * d[1] + 0.2 * d[2]) - c) * mute);
+    terrain = { ...terrain, layers: terrain.layers.map(l => (l.diffuse ? { ...l, diffuse: pale(l.diffuse) } : l)) };
+  }
   const { layers, shade, layerIndex } = terrain,
     plain = layers[0];
   return {
@@ -700,6 +729,13 @@ function lit(terrain) {
   };
 }
 function airOf(env, { sky, sun, light, fill, ambient, haze }) {
+  if (!sky)
+    return {
+      ...env,
+      lights: env.lights.map((l, k) => ({ ...l, color: (k ? fill : light) || l.color })),
+      ambient: ambient || env.ambient,
+      fog: haze ? { ...env.fog, on: true, color: haze } : env.fog
+    };
   const type = db.type(sky);
   if (!type || env.landSkies?.length) return env;
   const [a, b] = sun.map(d => (d * Math.PI) / 180),
@@ -726,6 +762,19 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     src.textId = landTextOf(name);
     db.text.set(src.textId, name);
   }
+  const air = AIR[file.toUpperCase()];
+  if (air?.not && src.environments?.length) {
+    const fit = src.environments.filter(e => !air.not.test(e.name || ''));
+    if (fit.length) {
+      src.activeEnvironment = Math.max(0, fit.indexOf(src.environment));
+      src.environments = fit;
+      src.environment = fit[src.activeEnvironment];
+    }
+  }
+  if (air?.calm && src.environments?.length) {
+    src.environments = src.environments.map(e => ({ ...e, weather: '' }));
+    src.environment = src.environments[src.activeEnvironment || 0];
+  }
   // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
   const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
     k = sky ? (src.environments || []).findIndex(e => e.name?.toUpperCase().includes(sky.toUpperCase())) : -1;
@@ -748,9 +797,8 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   }
   // (rain without end out of a bright sky)
   if (DRY.has(file.toUpperCase()) && src.environment) src.environment.weather = '';
-  const air = AIR[file.toUpperCase()];
   if (air && src.environment) {
-    src.terrain = lit(src.terrain);
+    src.terrain = lit(src.terrain, air.mute, air.paler);
     src.environment = airOf(src.environment, air);
     if (src.environments?.length) src.environments = src.environments.map((e, i) => (i === (src.activeEnvironment || 0) ? src.environment : e));
   }
@@ -758,7 +806,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   if (air?.woods) src.objects = src.objects.map(o => ({ ...o, type: db.type(air.woods[o.type?.name.toUpperCase()]) || o.type }));
   sow(src, file);
   // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
-  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, ...air.ground } : {})));
+  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, ...air.ground } : {})));
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;
