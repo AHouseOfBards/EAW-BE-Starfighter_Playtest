@@ -22,6 +22,7 @@ import { SHIP_ROLE } from './roles.js';
 import { between, detUnitRand } from './geometry.js';
 import { pilotOf } from './situation.js';
 import { chasedBy } from './awareness.js';
+import { foresee } from './foresight.js';
 import { flyLow } from './lowflight.js';
 import { avoidScenery, clearArrivals, governSpeed } from './steering.js';
 import {
@@ -83,12 +84,13 @@ function decide(B, u, fg, dt, T) {
   if (o && B.starfighter && !most) {
     const low = B.host.takeCover ? hugGround(B, u, fg, o) : false;
     clearArrivals(B, u, o, T.top);
-    avoidScenery(B, u, fg, o);
+    if (!B.host.foresees?.()) avoidScenery(B, u, fg, o);
     // (above a planet or moon below the battle, where it is going and where it is)
     if (Number.isFinite(o.gz) && !(low && B.host.clearLow(u, o)))
       o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
     if (B.host.takeCover && hemmedIn(B, u, fg)) o.gz = Math.max(o.gz, u.z + 0.9 * Math.hypot(o.gx - u.x, o.gy - u.y));
   }
+  if (o && B.starfighter && B.host.foresees?.()) foresee(B, u, fg, o, T, !!most);
   const foe = foeOf(fg);
   const r = governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
   if (most) r.want = Math.min(r.want, most);

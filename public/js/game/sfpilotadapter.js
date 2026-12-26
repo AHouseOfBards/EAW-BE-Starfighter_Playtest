@@ -12,6 +12,7 @@ import { humanRow, skillOf } from './sfdifficulty.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { safeFloorAt } from './sffloor.js';
+import { Foresight } from './sfforesee.js';
 import { floorAhead } from './sfland.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
@@ -47,6 +48,11 @@ export function shipRoleProfile(u) {
   if (t) t._sbfRoleProfile = p;
   return p;
 }
+
+// The share of its full turn AI craft `u` turns at in a Starfighter mode, for an order's `factor`: never more of it than the
+// pilot's skill gives.
+export const turnShare = (world, u, factor) =>
+  Math.min(skillOf(world, u).turnSkill ?? 1, factor / Math.max(0.1, Math.min(0.74, shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5))));
 
 // Bomber hardpoint priority: a Deep Strike target's key systems (its objective) first, in their own order
 // (sfdeepstrike.js markSystems), then Shield Generators -> Hangars -> Heavy Weapons -> the rest.
@@ -86,6 +92,7 @@ class Bridge {
     this.inPass = false; // between beginDecisions and endDecisions the records are up to date
     this.partnersMoved = false; // the game has changed who fights whom since they were read
     this.looked = false;
+    this.ahead = null;
     this.player = undefined; // whose difficulty was read last, and what it was
     this.row = null;
     this.shots = { map: new Map(), at: NaN, of: null, n: 0, last: null };
@@ -541,6 +548,20 @@ class Bridge {
     P.ny = ny / d;
     P.nz = nz / d;
     return best;
+  }
+
+  // Over a land map, a craft's way flown ahead of time (sfforesee.js, pilotai/foresight.js).
+  foresees() {
+    return !!this.world.sfLand;
+  }
+
+  startPath(c, at) {
+    if (this.ahead?.world !== this.world) this.ahead = new Foresight(this.world);
+    this.ahead.from(c.ref, at ? at.ref : null);
+  }
+
+  clearFor(c, x, y, z, want, turn, loops, secs, room) {
+    return this.ahead.clearFor(x, y, z, want, turnShare(this.world, c.ref, turn), loops, secs, room);
   }
 
   floorAt(x, y) {

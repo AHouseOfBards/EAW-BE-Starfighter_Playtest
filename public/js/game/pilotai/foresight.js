@@ -1,0 +1,80 @@
+// Looking where it is going, over a map whose ground and buildings stand in the way (the host's `clearFor`; one that has none
+// steers by avoidScenery instead). A pilot flies the next moments in their head, as their craft really turns and climbs:
+// if the way they want is clear, they fly it. If not, they take the way nearest to it that is: round, between, under or
+// over, whichever is the least of a detour. How far ahead they look, how often, and how many ways they think of is their
+// difficulty's (foresight, lookEvery, looksAt).
+import { clamp, wrapAngle } from './geometry.js';
+import { STATE } from './situation.js';
+
+const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3],
+  UP = [0, 0.3, -0.3, 0.65, 1],
+  STEEPEST = 1.1,
+  FAR = 700, // the course it takes is a point this far off that way
+  ON_WAY = 0.9, // seconds it looks ahead along a low way, whose line was found clear
+  SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
+
+// The ways it may think of, and what each costs it this time.
+const ways = [];
+for (const r of ROUND) for (const p of UP) if (r || p) ways.push({ r, p, h: 0, up: 0, cost: 0 });
+const byCost = (a, b) => a.cost - b.cost || a.r - b.r || a.p - b.p;
+
+// Turns craft u's order `o` for this step where something stands in its way. `way`: it is on a low way.
+export function foresee(B, u, fg, o, T, way = false) {
+  if (B.time >= fg.lookAt || !(fg.lookAt - B.time < 1)) {
+    fg.lookAt = B.time + u.skill.lookEvery;
+    fg.veers = look(B, u, fg, o, T, way);
+  }
+  if (!fg.veers) return;
+  const flat = Math.cos(fg.veerUp) * FAR;
+  o.gx = u.x + Math.cos(fg.veerTo) * flat;
+  o.gy = u.y + Math.sin(fg.veerTo) * flat;
+  o.gz = clamp(u.z + Math.sin(fg.veerUp) * FAR, B.zMin, B.zMax);
+  if (fg.veerSlow) o.want = Math.min(o.want, T.top * SLOW);
+  o.cruise = false;
+  o.follow = false;
+  o.loopAllowed = false;
+  o.turnFactor = 9; // (all its skill gives)
+}
+
+// Whether it has to leave the way it wants: then fg.veerTo and veerUp are the heading and climb to take.
+function look(B, u, fg, o, T, way) {
+  const { host } = B,
+    { skill } = u,
+    secs = way ? ON_WAY : skill.foresight,
+    room = way ? 0 : skill.lowClear,
+    at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
+    was = fg.veers;
+  if (!Number.isFinite(o.gx) || !Number.isFinite(o.gy) || !Number.isFinite(o.gz)) return false;
+  host.startPath(u, at);
+  let best = host.clearFor(u, o.gx, o.gy, o.gz, o.want, o.turnFactor, o.loopAllowed, secs, room);
+  if (best >= secs) return false;
+  const dx = o.gx - u.x,
+    dy = o.gy - u.y,
+    to = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : u.heading,
+    up = clamp(Math.atan2(o.gz - u.z, Math.hypot(dx, dy)), -STEEPEST, STEEPEST);
+  for (const w of ways) {
+    w.h = wrapAngle(to + w.r);
+    w.up = clamp(up + w.p, -STEEPEST, STEEPEST);
+    // the detour, a little for the turn it takes from where the craft points now, and it keeps to what it has begun
+    w.cost = Math.hypot(w.r * Math.cos(up), w.up - up) + (w.p > 0 ? 0.12 : w.p < 0 ? 0.06 : 0) + 0.25 * Math.abs(wrapAngle(w.h - u.heading));
+    if (was && Math.hypot(wrapAngle(w.h - fg.veerTo), w.up - fg.veerUp) < 0.3) w.cost -= 0.35;
+  }
+  ways.sort(byCost);
+  best = -1;
+  // (where nothing is clear by as much as it likes, by as much as it needs)
+  for (const space of room ? [room, 0] : [0]) {
+    for (let i = 0; i < skill.looksAt; i++) {
+      const w = ways[i],
+        c = Math.cos(w.up) * FAR,
+        t = host.clearFor(u, u.x + Math.cos(w.h) * c, u.y + Math.sin(w.h) * c, clamp(u.z + Math.sin(w.up) * FAR, B.zMin, B.zMax), o.want, 9, false, secs, space);
+      if (t <= best) continue;
+      best = t;
+      fg.veerTo = w.h;
+      fg.veerUp = w.up;
+      if (t >= secs) break;
+    }
+    if (best >= secs) break;
+  }
+  fg.veerSlow = best < secs;
+  return true;
+}

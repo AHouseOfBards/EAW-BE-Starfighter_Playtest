@@ -193,6 +193,11 @@ export class Shot {
 //   parts(ship)               its Parts, up to date
 //   partPlace(part, out)      where one is; false when that is not known
 //   solidAhead(u, probe)      how far along the probe's rays (0 to 1) solid scenery is, and which way it faces (n)
+//   foresees()                whether it can tell where a craft would fly (foresight.js; none of this and the next two: it
+//                             cannot, and solidAhead is asked)
+//   startPath(u, at)          the next questions are about craft u as it is now, on a run at `at` (or null)
+//   clearFor(u, x, y, z, want, turn, loops, secs, room)   for how many of `secs` seconds it flies at (x, y, z), at speed
+//                             `want`, turning as an order's turnFactor `turn` has it, with nothing within `room` of it
 //   floorAt(x, y)             the lowest a craft may fly there
 //   floorAhead(u, x, y)       the same on its way from where it is to there (-Infinity: nothing but floorAt says)
 //   takeCover(u, by, fg, o)   turns the course o toward cover from `by`, where there is any (none of this and the next two:
@@ -409,6 +414,11 @@ export function pilotOf(B, u) {
     turnScale: undefined,
     accelScale: undefined,
     // Steering round solid scenery (steering.js avoidScenery).
+    lookAt: 0,
+    veers: false,
+    veerTo: 0,
+    veerUp: 0,
+    veerSlow: false,
     strutUntil: 0,
     strutSide: 0,
     strutZDir: 0,
