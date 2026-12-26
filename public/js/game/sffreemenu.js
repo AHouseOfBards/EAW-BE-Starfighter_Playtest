@@ -57,12 +57,12 @@ export async function openFreeMenu({ maps, start, onClose }) {
       keep();
       if (!started) onClose?.();
     },
-    html: `<div class="top"><button class="pl b tall" data-do="back"><span>Back</span></button><h1>Free Flight</h1>${
-      both ? `<div class="row">${[SPACE, GROUND].map(k => `<button class="pl b tall" data-do="over" data-over="${k}"><span>${k === SPACE ? 'Space' : 'Ground'}</span></button>`).join('')}</div>` : ''
+    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>Free Flight</h1>${
+      both ? `<div class="row">${[SPACE, GROUND].map(k => `<button class="pl sfb tall" data-do="over" data-over="${k}"><span>${k === SPACE ? 'Space' : 'Ground'}</span></button>`).join('')}</div>` : ''
     }</div>
     <div class="cols" style="grid-template-columns:1fr 1fr"><div class="col"><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(22 * var(--u)),1fr))"></div></div>
     <div class="col"><div class="pl" style="flex:1;min-height:0"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1></div></div></div>
-    <div class="pl pad opts" hidden></div><button class="pl b go on" data-do="start"><span>Fly</span></button></div></div>`
+    <div class="pl pad opts" hidden></div><button class="pl sfb go on" data-do="start"><span>Fly</span></button></div></div>`
   });
   const close = screen.close;
   screen.close = flying => {
@@ -73,7 +73,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
   // One row of choices: `list` as [value, label].
   const row = (key, title, list) => {
     const on = list.some(([v]) => v === at[key]) ? at[key] : '';
-    return `<span>${title}</span><div class="set">${list.map(([v, label]) => `<button class="pl b${v === on ? ' on' : ''}" data-do="set" data-key="${key}" data-value="${v}"><span>${label}</span></button>`).join('')}</div>`;
+    return `<span>${title}</span><div class="set">${list.map(([v, label]) => `<button class="pl sfb${v === on ? ' on' : ''}" data-do="set" data-key="${key}" data-value="${v}"><span>${label}</span></button>`).join('')}</div>`;
   };
   function options() {
     const m = pick.chosen,

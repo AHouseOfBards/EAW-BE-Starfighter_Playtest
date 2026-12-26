@@ -181,10 +181,10 @@ export async function openSetup({ maps, factions, init, start, cancel }) {
       remember();
       if (!flown) cancel?.();
     },
-    html: `<div class="top"><button class="pl b tall" data-do="back"><span>Back</span></button><h1>Set Up Battle</h1><div class="row">${MODES.map(m => `<button class="pl b tall" data-do="mode" data-mode="${m}"><span>${SF_MODES[m].label}</span></button>`).join('')}</div></div>
+    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>Set Up Battle</h1><div class="row">${MODES.map(m => `<button class="pl sfb tall" data-do="mode" data-mode="${m}"><span>${SF_MODES[m].label}</span></button>`).join('')}</div></div>
     <div class="cols" style="grid-template-columns:1.2fr 1.2fr 1fr"><div class="col"><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(20 * var(--u)),1fr))"></div></div>
     <div class="col"><div class="pl" style="flex:1;min-height:calc(24 * var(--u))"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1></div></div></div><div class="pl pad opts"></div></div>
-    <div class="col"><div class="teams"></div><button class="pl b go on" data-do="start"><span>Start</span></button></div></div>`
+    <div class="col"><div class="teams"></div><button class="pl sfb go on" data-do="start"><span>Start</span></button></div></div>`
   });
 
   let rows = [];
@@ -192,7 +192,7 @@ export async function openSetup({ maps, factions, init, start, cancel }) {
     const sides = sfPicks(st.teamFactions, factions).map(label);
     rows = setupRows(st, { sides, map: pick?.chosen });
     screen.$('.opts').innerHTML = `<div class="opt">${rows
-      .map((r, n) => `<span>${r.title}</span><div class="set">${r.list.map(([text, on], i) => `<button class="pl b${on ? ' on' : ''}" aria-pressed="${on}" data-do="opt" data-row="${n}" data-i="${i}"><span>${esc(text)}</span></button>`).join('')}</div>`)
+      .map((r, n) => `<span>${r.title}</span><div class="set">${r.list.map(([text, on], i) => `<button class="pl sfb${on ? ' on' : ''}" aria-pressed="${on}" data-do="opt" data-row="${n}" data-i="${i}"><span>${esc(text)}</span></button>`).join('')}</div>`)
       .join('')}</div>`;
   }
   function teams() {
@@ -202,9 +202,9 @@ export async function openSetup({ maps, factions, init, start, cancel }) {
         const role = st.mode === 'deep_strike' ? ((st.dsRole === 'defend') === !!t ? 'Attackers' : 'Defenders') : '',
           body =
             changing === t
-              ? sfFactionsOf(factions).map(x => `<button class="pl b${x === f ? ' on' : ''}" data-do="side" data-side="${esc(x)}"><span>${esc(label(x))}</span></button>`).join('')
+              ? sfFactionsOf(factions).map(x => `<button class="pl sfb${x === f ? ' on' : ''}" data-do="side" data-side="${esc(x)}"><span>${esc(label(x))}</span></button>`).join('')
               : (t ? '' : '<div class="you">You</div>') + rosterForFaction(f).map(r => `<div class="craft">${esc(r.label)}</div>`).join('');
-        return `<div class="pl pad team ${t ? 'them' : 'us'}"><h2>${esc(label(f))}</h2>${role ? `<div class="dim">${role}</div>` : ''}<button class="pl b" data-do="change" data-team="${t}"><span>Change faction</span></button><div class="list">${body}</div></div>`;
+        return `<div class="pl pad team ${t ? 'them' : 'us'}"><h2>${esc(label(f))}</h2>${role ? `<div class="dim">${role}</div>` : ''}<button class="pl sfb" data-do="change" data-team="${t}"><span>Change faction</span></button><div class="list">${body}</div></div>`;
       })
       .join('');
   }

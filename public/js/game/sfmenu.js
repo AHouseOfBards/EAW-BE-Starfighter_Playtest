@@ -104,8 +104,8 @@ export function openSfMenu(front, { host = false } = {}) {
     items = list;
     screen.$('.name').textContent = title;
     screen.$('.list').innerHTML =
-      list.map((item, i) => `<button class="pl b mi" data-do="item" data-i="${i}"><span>${esc(item.label)}</span>${item.done ? '<span class="sp"></span><span class="done" aria-label="Finished">✓</span>' : ''}</button>`).join('') +
-      '<button class="pl b mi" data-do="back"><span>Back</span></button>';
+      list.map((item, i) => `<button class="pl sfb mi" data-do="item" data-i="${i}"><span>${esc(item.label)}</span>${item.done ? '<span class="sp"></span><span class="done" aria-label="Finished">✓</span>' : ''}</button>`).join('') +
+      '<button class="pl sfb mi" data-do="back"><span>Back</span></button>';
     focus();
   }
   const screen = openScreen({

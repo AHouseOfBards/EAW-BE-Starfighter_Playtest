@@ -141,14 +141,14 @@ export class MapPick {
       m.el.hidden = !on;
       m.el.style.display = on ? '' : 'none';
       shown += on;
-      m.el.querySelector('.nm span').textContent = (this.land ? [m.land, ...(m.times?.length > 1 ? m.times.map(t => TIMES[t]) : [])] : [m.size, m.nebulae && 'Nebulae']).filter(Boolean).join(' · ');
+      m.el.querySelector('.nm span').textContent = (this.land ? [m.land, m.times?.includes('night') && TIMES.night] : [m.size, m.nebulae && 'Nebulae']).filter(Boolean).join(' · ');
     }
     this.box.querySelector('[data-count]').textContent = shown === this.maps.length ? `${shown}` : `${shown} of ${this.maps.length}`;
     // (none that would show every map, or none)
     this.box.querySelector('[data-sets]').innerHTML = Object.entries(groups)
       .map(([k, list]) => {
         const use = list.map(([label, test]) => [label, this.maps.filter(m => left(m, k) && test(m)).length, this.maps.filter(test).length]).filter(([, , all]) => all > 0 && all < this.maps.length);
-        return use.map(([label, n]) => `<button class="pl b${this.sets[k] === label ? ' on' : ''}" data-do="filter" data-set="${k}" data-label="${label}"><span>${label}</span><i>${n}</i></button>`).join('');
+        return use.map(([label, n]) => `<button class="pl sfb${this.sets[k] === label ? ' on' : ''}" data-do="filter" data-set="${k}" data-label="${label}"><span>${label}</span><i>${n}</i></button>`).join('');
       })
       .join('');
   }
