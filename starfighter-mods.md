@@ -1079,6 +1079,7 @@ offers those it has.
   | `small` | Its small gun's type, and what that lacks |
   | `fields` | The vehicles that fight round the base, each with its shot |
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
+  | `paints` | Its own pictures in other paint, by the picture's name: `gain`, how much of its red, green and blue there is, `base`, the color where it is black, and `flat`, without its relief |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
   | `grown` | The base is alive: its buildings stand on bare ground, with no slabs, crates or cables |
