@@ -529,8 +529,7 @@ function roughness(land, x, y, r) {
   return most;
 }
 
-// Where the small guns stand: spaced evenly round each generator and round the command center's shield, each on the most
-// level, dry place near there that is clear of all else (`placed`, `stood`). Each one's ground is made level.
+// The height ground of `r` at (x, y) is made level at, by the buildings' ground (`all`) it is next to: null where none is near.
 function levelBy(land, x, y, r, all) {
   // (between two buildings' ground of different heights it takes that of the one whose slope is most under it)
   let to = null,
@@ -546,6 +545,8 @@ function torn(land, x, y, r, all) {
   const to = levelBy(land, x, y, r, all);
   return to !== null && all.some(q => Math.hypot(q.x - x, q.y - y) < q.r * 1.35 + r && Math.abs(land.heightAt(q.x, q.y) - to) > 3);
 }
+// Where the small guns stand: spaced evenly round each generator and round the command center's shield, each on the most
+// level, dry place near there that is clear of all else (`placed`, `stood`). Each one's ground is made level.
 function smallSites(land, sites, placed, stood, face) {
   const S = RAID.stages[SMALL_GUN],
     out = [];

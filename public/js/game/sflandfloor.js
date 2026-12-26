@@ -306,6 +306,7 @@ function cablesOf(land, seed, banked) {
       foot = land.heightAt(ex, ey) + upAt(ex, ey),
       end = l - deep / 2 - 0.9,
       cables = [];
+    let under = null;
     for (let k = 0; k < 2; k++) {
       const bow = (rnd() - 0.5) * 34,
         turn = 1 + rnd() * 2,
@@ -321,6 +322,9 @@ function cablesOf(land, seed, banked) {
             rise = 1 - smooth((left - 1) / 11);
           return new THREE.Vector3(X, Y, top(X, Y) * (1 - rise) + (foot + SOCKET) * rise + 0.5 * (1 - rise));
         });
+      // (the second lies over the first where they cross)
+      if (under) for (const p of at) p.z += 1.6 * smooth(1.5 - Math.min(...under.slice(1).map((b, i) => offLine(p, under[i], b))) / 2);
+      under = at;
       cables.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
     }
     // `g`, made with x along the cables and z up, at the box's place
@@ -364,6 +368,13 @@ function boxPaint() {
       px[(y * n + x) * 4 + 3] = 255;
     }
   return [px, n];
+}
+// How far `p` is from the line between `a` and `b`, seen from above.
+function offLine(p, a, b) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
 }
 // Shapes in the world's own places as one mesh, of one colour and gloss (or without a colour in a box's paint).
 function joined(parts, color, gloss) {
