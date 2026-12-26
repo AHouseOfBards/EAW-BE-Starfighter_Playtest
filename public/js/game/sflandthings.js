@@ -286,6 +286,19 @@ function crownsIn(all) {
   return all.filter(o => !o.gone);
 }
 
+// What a city's own map has a little over the ground goes down onto it (`o`, moved). False: it is a grating that would lie deep
+// in the ground and stick out of a bank, and is left out.
+function settled(land, o, shape) {
+  if (!LOOSE.test(o.name)) return true;
+  const { gap, sunk } = fitOf(land, shape, placed(o).m);
+  if (gap < 0.8) return true;
+  if (sunk >= 0 && gap > 9) return !GRATING.test(o.name);
+  o.z -= gap - (sunk < 0 ? 0 : 0.6);
+  return true;
+}
+const GRATING = /Girder/i,
+  LOOSE = /^Prop_(Kamino_Tower|Urban_(Girder|Statue))/i;
+
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
 // getModelData), loaded before.
 export function standThings(land, modelOf) {
@@ -308,6 +321,7 @@ export function standThings(land, modelOf) {
     shape ||= landSolidOf(data);
     axisOf(o, shape);
     if (o.loose && !o.far && !seat(land, o, shape)) return;
+    if (land.city && !o.far && shape && !wreck && !settled(land, o, shape)) return;
     // (what hovers has its glow lowest, which may go into the ground)
     if (o.drop) o.z -= o.drop;
     const { m, inv } = placed(o);

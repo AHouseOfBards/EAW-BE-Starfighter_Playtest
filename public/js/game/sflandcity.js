@@ -58,7 +58,12 @@ const BURIED = -200;
 // it, to show over the paving (the battle's).
 const KERB = /HalfWall_B$/i,
   KERB_HALF = 66,
-  KERB_UP = 6;
+  KERB_UP = 6,
+  // the covered ways over a great place, which its map hangs in the air: down onto the roof in the middle and out into the
+  // fronts all round it
+  WAYS = /Urban_Tunnel/i,
+  WAYS_DOWN = 77,
+  WAYS_OUT = 1.15;
 // How far past the battle its buildings are solid, and how far out there are any.
 const SOLID = 3200,
   SEEN = 15000;
@@ -355,7 +360,10 @@ export function cityPlan(map, O, cx, cy) {
   const standing = (o, to, line) => {
     const place = O.places.find(([x, y, r]) => Math.hypot(o.pos[0] - x, o.pos[1] - y) < r);
     if (!place) return { ...to, z: o.pos[2] - base - (line ? 5 : 0) + (KERB.test(o.type.name) && o.pos[1] > O.quays[1] ? KERB_UP : 0), long: line ? K : 1 };
-    return { ...to, z: o.pos[2] - base, size: [K * to.scale, K * to.scale, to.scale], scale: to.scale * K };
+    const ways = WAYS.test(o.type.name),
+      k = ways ? WAYS_OUT : 1,
+      out = ways ? { ...to, x: to.x + (o.pos[0] - place[0]) * K * (k - 1), y: to.y + (o.pos[1] - place[1]) * K * (k - 1) } : to;
+    return { ...out, z: o.pos[2] - base - (ways ? WAYS_DOWN : 0), size: [K * to.scale * k, K * to.scale, to.scale], scale: to.scale * K };
   };
   return {
     terrain,
