@@ -144,14 +144,14 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
       pulse = 0.75 + 0.25 * Math.sin(now * 9);
     let total = left;
     for (const s of u.statuses) if (s.kind === 'ENGINES_OFF' || s.kind === 'ION') total = Math.max(total, s.dur);
-    ctx.fillStyle = 'rgba(6, 22, 48, 0.82)';
+    ctx.fillStyle = 'rgba(6, 22, 48, 0.9)'; // (the words and the plate stay; the edge pulses)
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = `rgba(95, 185, 255, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 1.4;
     ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center';
     ctx.font = `bold ${Math.round(12 * scale)}px ${font}`;
-    ctx.fillStyle = `rgba(200, 236, 255, ${pulse.toFixed(2)})`;
+    ctx.fillStyle = 'rgb(200, 236, 255)';
     ctx.fillText(`ION HIT: SPEED REDUCED ${Math.ceil(left)}s`, cx, y + h * 0.52);
     ctx.fillStyle = 'rgba(95, 185, 255, 0.95)';
     ctx.fillRect(x + 8 * scale, y + h - 9 * scale, (w - 16 * scale) * Math.min(1, left / total), 4 * scale);

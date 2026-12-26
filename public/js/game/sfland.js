@@ -39,7 +39,7 @@ export const LAND = {
   cell: 40, // the ground's grid, over the battle and `margin` past it on every side (units)
   margin: 3400,
   // past that, lines each `grow` times further apart than the last, out to `reach`
-  grow: 1.07,
+  grow: 1.045,
   reach: 60000,
   // past the map's own edge (sflandbeyond.js), from here to there, far mountains rise in some directions, this high
   hillsFrom: 2500,
@@ -280,9 +280,27 @@ export function makeLand(map, opts = {}) {
     z = beyond.withLakes(x, y, z);
     if (far > O.hillsFrom) {
       const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)) * beyond.range(x, y),
-        // (ridges: noise folded about its middle, at three sizes)
-        r = (1 - Math.abs(noise(x / 7000, y / 7000))) * 0.6 + (1 - Math.abs(noise(x / 2600 + 31, y / 2600))) * 0.28 + (1 - Math.abs(noise(x / 1100, y / 1100 + 57))) * 0.12;
-      z += up * O.hills * Math.max(0, r - 0.42) * 1.7;
+        wx = x + 1300 * noise(x / 3700 + 5, y / 3700) + 260 * noise(x / 900, y / 900 + 31),
+        wy = y + 1300 * noise(x / 3700, y / 3700 - 12) + 260 * noise(x / 900 + 44, y / 900),
+        // (how far apart the ground's lines are out here: nothing finer than they can show)
+        apart = O.cell + far * (O.grow - 1);
+      // (ridges, noise folded about its middle, with spurs down from them and gullies between those: each finer lot only on
+      // the one before, so valleys stay smooth)
+      let r = 0,
+        on = 1,
+        much = 1,
+        wide = 6400;
+      for (let k = 0; k < 5 && up > 0; k++) {
+        const n = noise(wx / wide + k * 31, wy / wide - k * 17),
+            // (none as sharp as a knife)
+            f = 1.06 - Math.sqrt(n * n + 0.012 + 0.006 * k),
+          s = f * f * on;
+        r += s * much * clamp(wide / (4 * apart) - 1, 0, 1);
+        on = Math.min(1, f * f * 1.7);
+        much *= 0.46;
+        wide *= 0.47;
+      }
+      z += up * O.hills * Math.max(0, r - 0.55) * 1.8;
     }
     return z;
   };

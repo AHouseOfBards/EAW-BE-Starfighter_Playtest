@@ -100,7 +100,8 @@ export class LandDress {
 
   async ready() {
     const { land } = this;
-    if (land.dome) this.shieldLook = await shieldLook(land.standing[0]?.faction);
+    // (now, not with the battle's first step: it came a moment after the base it stands over)
+    if (land.dome) this.shield = new BaseShield(land, this.root, await shieldLook(land.standing[0]?.faction));
     this.tables = await loadLandTables().catch(() => null);
     const s = this.tables?.scenarios.get(String(this.env?.weather || '').toUpperCase());
     if (s?.phases.length) {
@@ -207,8 +208,7 @@ export class LandDress {
   tend(dt) {
     const was = this.land.dome?.up;
     tendBase(this.world);
-    if (this.land.dome) {
-      this.shield ||= new BaseShield(this.land, this.root, this.shieldLook);
+    if (this.shield) {
       this.shield.frame(dt);
       if (was && !this.land.dome.up && this.told) this.shieldGone();
       this.told = true;
@@ -219,7 +219,11 @@ export class LandDress {
         own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
       w.holder.visible = own;
       if (s.unit?.model) {
-        if (w.worn !== s.unit.model) (w.worn = s.unit.model), reskin(s.unit.obj, ownBase(s.faction)?.skins);
+        if (w.worn !== s.unit.model) {
+          w.worn = s.unit.model;
+          reskin(s.unit.obj, ownBase(s.faction)?.skins);
+          this.shine?.hold(s.unit.obj);
+        }
         s.unit.model.root.visible = !own;
         // (the scaffold a building goes up in is part of its model, and some mods' has nothing of its own to hide it)
         w.scaffold ||= [...(s.unit.model.meshByName || [])].filter(([name]) => /GIRDER/i.test(name)).map(e => e[1]);

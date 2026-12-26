@@ -1,7 +1,7 @@
 // What craft, shots and blasts throw up off the ground of a land map (sfland.js): dust, snow, grit, bits of leaf or
 // spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind and to both
 // sides, never in front. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
-import { loadTextureCanvas } from '../dds.js';
+import { smallsOf } from './sflandtex.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
 import { enginePlaces } from './sfhyperstreaks.js';
@@ -46,15 +46,9 @@ const FOAM = [0.98, 1.05, 1.09],
 
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
-  const cv = await loadTextureCanvas(name).catch(() => null);
-  if (!cv) return null;
-  const small = document.createElement('canvas');
-  small.width = small.height = 8;
-  const g = small.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(cv, 0, 0, 8, 8);
-  const d = g.getImageData(0, 0, 8, 8).data,
-    sum = [0, 0, 0];
+  const d = (await smallsOf(name))?.high8;
+  if (!d) return null;
+  const sum = [0, 0, 0];
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k] / 255 / 64;
   return sum;
 }
@@ -93,6 +87,8 @@ export class LandKick {
   async ready() {
     const t = this.land.source.terrain,
       seen = new Map();
+    // (all asked for at once)
+    for (const i of new Set(t.layerIndex)) smallsOf(t.layers[i]?.texture || '');
     for (const i of new Set(t.layerIndex)) {
       const L = t.layers[i];
       if (!L) continue;

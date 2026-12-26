@@ -609,7 +609,6 @@ export const landRaidMethods = {
       color: foe ? '#ff6a48' : '#7dff9c',
       big: true,
       half: reachOf(u),
-      plate: true,
       edge: k === 0
     }));
   },

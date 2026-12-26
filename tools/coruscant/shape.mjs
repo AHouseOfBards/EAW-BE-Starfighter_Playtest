@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] } };
+    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -185,6 +185,17 @@ export { chunk, mini, text, f32, u32 };
 
 const four = (k, x) => chunk(0x10106, mini(1, text(k)), mini(2, f32(...x))),
   picture = (k, n) => chunk(0x10105, mini(1, text(k)), mini(2, text(n)));
+// one of the sheets with its relief and its lights
+const sheet = (name, glow, tint) => [
+  chunk(0x10101, text('MeshBumpSpecGlowColorize.fx')),
+  four('Emissive', [...glow, 1]),
+  four('Diffuse', [...tint, 1]),
+  four('Specular', [1, 1, 1, 1]),
+  picture('BaseTexture', name + '.dds'),
+  picture('NormalTexture', name + '_B.dds'),
+  picture('SpecularTexture', name + '_S.dds')
+];
+const COOL = [0.92, 1.02, 1.12];
 const MATERIALS = {
   city: (glow, tint) => [
     chunk(0x10101, text('MeshBumpSpecGlowColorize.fx')),
@@ -197,6 +208,11 @@ const MATERIALS = {
   ],
   sign: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [0.62, 0.62, 0.62, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGN.dds')],
   sky: () => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SKY.dds'), picture('CloudTexture', 'SF_CO_NONE.dds')],
+  // the metal of the walls, its windows cool or warm; the decks; the signs
+  skin: (_, tint) => sheet('SF_CO_METAL', COOL, tint),
+  skinw: (_, tint) => sheet('SF_CO_METAL', WARM, [tint[0] * 1.1, tint[1], tint[2] * 0.9]),
+  deck: (_, tint) => sheet('SF_CO_DECK', COOL, tint),
+  signs: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGNS.dds')],
   // (a mesh one sees through)
   net: () => [chunk(0x10101, text('MeshAlpha.fx')), four('Emissive', [0.12, 0.12, 0.12, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_NET.dds')]
 };
