@@ -872,7 +872,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
             float exitT = clamp((0.64 - uHyper) / 0.64, 0.0, 1.0);
             // The bright far end of the tunnel, a little darker than the white once the streaks come, then dark blue and
             // clear as the ship drops out.
-            float a = (1.0 - smoothstep(0.92, 1.0, d)) * (1.0 - smoothstep(0.0, 0.3, exitT));
+            float a = (1.0 - smoothstep(mix(0.92, 0.3, smoothstep(0.0, 0.1, exitT)), 1.0, d)) * (1.0 - smoothstep(0.0, 0.3, exitT));
             if (a < 0.01) discard;
             vec3 core = mix(vec3(0.72, 0.9, 1.0), vec3(0.97, 0.99, 1.0), 1.0 - d);
             float s = smoothstep(0.8, 1.0, ride);
