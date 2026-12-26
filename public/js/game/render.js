@@ -2163,7 +2163,7 @@ export class Renderer {
   }
 
   poseTurret(t) {
-    _tq.setFromAxisAngle(_up, t.yaw);
+    _tq.setFromAxisAngle(t.turn || _up, t.yaw);
     t.bone.quaternion.copy(t.rest).multiply(_tq);
     if (t.tilt) {
       _tq.setFromAxisAngle(t.axis, t.pitch);

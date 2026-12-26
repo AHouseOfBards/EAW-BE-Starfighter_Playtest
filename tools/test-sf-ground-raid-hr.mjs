@@ -155,6 +155,17 @@ for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
   while (w.time < 150 && shots < 40) w.update(STEP);
   w.launch = launch;
   assert.ok(shots >= 15, `the ${sides[1]}'s guns fired (${shots})`);
+  // its small guns turn about the upright, however their model's bones lie
+  for (const { unit } of land.standing.filter(s => s.stage === 4)) {
+    const [t] = unit.turrets,
+      v = t.turn || { x: 0, y: 0, z: 1 };
+    t.inst.root.updateWorldMatrix(true, true);
+    const e = t.bone.matrixWorld.elements,
+      r = t.inst.root.matrixWorld.elements,
+      a = [0, 1, 2].map(k => e[k] * v.x + e[4 + k] * v.y + e[8 + k] * v.z),
+      dot = (a[0] * r[8] + a[1] * r[9] + a[2] * r[10]) / Math.hypot(...a) / Math.hypot(r[8], r[9], r[10]);
+    assert.ok(dot > 0.99, `${unit.type.name} turns about ${dot.toFixed(2)} of the upright`);
+  }
   // each building it loses lies where it stood, solid
   const st = [...mode.teamState.values()].find(s => s.ground);
   for (const stage of [2, 3]) {

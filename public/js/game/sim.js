@@ -987,6 +987,13 @@ export function isFighterFlight(type) {
   return isSquadronType(type) || type.behaviors().has('FIGHTER_LOCOMOTOR') || !!createdTeam(type);
 }
 
+// The model's up in the frame of its turret `bone` at rest, for a bone whose own z lies flat; null for one that stands.
+function uprightTurn(inst, bone) {
+  const turned = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bone.getWorldQuaternion(new THREE.Quaternion())).invert(),
+    up = new THREE.Vector3(0, 0, 1).applyQuaternion(turned);
+  return Math.abs(up.z) > 0.5 ? null : up;
+}
+
 export class Unit {
   constructor(world, type, player, x, y, heading, unitEra = null) {
     this.world = world;
@@ -1816,6 +1823,8 @@ export class Unit {
         yaw: 0,
         hp,
         speed: speed(def),
+        // (a mode's own gun whose bone does not stand up turns about the model's up all the same)
+        turn: sfTurret && !hp ? uprightTurn(inst, bone) : null,
         tilt,
         tiltRest: tilt.quaternion.clone(),
         axis,
