@@ -575,7 +575,14 @@ function pictureOf(land) {
   cv.height = S;
   const g = cv.getContext('2d'),
     img = g.createImageData(S, S),
-    n = { x: 0, y: 0, z: 1 };
+    n = { x: 0, y: 0, z: 1 },
+    share = h => Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo)));
+  // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
+  // it would be all but black)
+  const lows = [];
+  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.halfX, ((j + 0.5) / 64 - 0.5) * 2 * land.halfY)));
+  const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
+    lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
       const x = ((i + 0.5) / S - 0.5) * 2 * land.halfX,
@@ -584,7 +591,7 @@ function pictureOf(land) {
         wet = land.water !== null && h < land.water;
       land.normalAt(x, y, n);
       const lit = Math.max(0, Math.min(1, 0.55 + (-n.x + n.y) * 0.9)),
-        up = Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo))),
+        up = share(h) ** lift,
         v = wet ? 0.12 : (0.25 + 0.75 * up) * (0.35 + 0.9 * lit);
       img.data[o] = 150 * v;
       img.data[o + 1] = wet ? 60 : 185 * v;
