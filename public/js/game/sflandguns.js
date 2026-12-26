@@ -298,9 +298,20 @@ export function gunStep(world, u) {
 export const partsOf = T =>
   gunParts(T.str('Space_Model_Name'), T.str('Turret_Bone_Name'), T.str('Barrel_Bone_Name'), T.str('SF_Tip')) || (T.str('SF_Mouth') ? mouthOf(T.str('Space_Model_Name')) : null);
 
+// A gun's crew, by the names of their meshes or textures: these are drawn the size of a small tower, which would make its
+// gunner bigger than a fighter, so none shows and it runs by itself.
+const CREW = /^(droid$|clone_|r[ei]i?_\w*(infantry|trooper))/i;
+export function hideCrew(model) {
+  for (const [name, group] of model?.meshByName || []) {
+    if (CREW.test(name)) group.visible = false;
+    else for (const mesh of group.children) if (CREW.test(mesh.userData.texture || '')) mesh.visible = false;
+  }
+}
+
 function makeGun(u) {
   const parts = partsOf(u.type);
   if (!parts) return null;
+  hideCrew(u.model);
   return {
     parts,
     yaw: 0,
