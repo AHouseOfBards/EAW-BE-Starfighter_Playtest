@@ -347,13 +347,22 @@ export function sightMap(shapes) {
   }
   return m;
 }
-// How much of the sun's disc is hidden so (0 to 1), when it is that way (`d`, in the cabin's frame).
+// How much of the sun's disc is hidden so (0 to 1), when it is that way (`d`, in the cabin's frame). What is behind its
+// middle counts most: a window post is hardly wider than the disc, and a flare on top of one looks to be in the cabin.
 export function sightShut(map, d) {
-  const x = Math.floor((Math.atan2(d.x, -d.z) / (2 * Math.PI) + 0.5) * SIGHT_W),
-    y = Math.floor((Math.asin(Math.max(-1, Math.min(1, d.y))) / Math.PI + 0.5) * SIGHT_H);
-  let n = 0;
-  for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n += map[Math.max(0, Math.min(SIGHT_H - 1, y + j)) * SIGHT_W + ((x + i + SIGHT_W) % SIGHT_W)];
-  return n / 9;
+  const u = (Math.atan2(d.x, -d.z) / (2 * Math.PI) + 0.5) * SIGHT_W - 0.5,
+    v = (Math.asin(Math.max(-1, Math.min(1, d.y))) / Math.PI + 0.5) * SIGHT_H - 0.5,
+    x = Math.round(u),
+    y = Math.round(v);
+  let n = 0,
+    all = 0;
+  for (let j = -1; j < 2; j++)
+    for (let i = -1; i < 2; i++) {
+      const w = Math.max(0, 1.5 - Math.abs(x + i - u)) * Math.max(0, 1.5 - Math.abs(y + j - v));
+      n += w * map[Math.max(0, Math.min(SIGHT_H - 1, y + j)) * SIGHT_W + ((x + i + SIGHT_W) % SIGHT_W)];
+      all += w;
+    }
+  return Math.min(1, (1.4 * n) / all);
 }
 
 // Fills triangles into the map `m`, W by H, of all that is seen round `mid`: each is cut in small ones, each filled in as

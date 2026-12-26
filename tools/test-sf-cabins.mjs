@@ -83,6 +83,9 @@ for (const id of Object.keys(CABINS)) {
     if (inside > 12) bad.push(`${id}: its hull comes into the cabin (${inside} places)`);
   }
   assert(made.glass.index.length, `${id}: no window`);
+  // (glass that faces no way at all is drawn pure white)
+  const { normal } = made.glass;
+  for (let i = 0; i < normal.length; i += 3) assert(normal[i] || normal[i + 1] || normal[i + 2], `${id}: a corner of its glass that faces nowhere`);
   assert(made.mask.some(v => v > 0), `${id}: no light comes in`);
 }
 assert.deepEqual(bad, []);
