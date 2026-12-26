@@ -19,7 +19,8 @@ const CELL = 40, // the grid (units)
   CLIMB = 0.55, // the steepest a way goes up or down
   BRAKE = 70, // units a second a craft loses each second as it slows for a bend
   LEAN = 0.88, // the share of its best turn it plans a bend with
-  JOIN = 1050; // how far off it still joins one
+  JOIN = 1050, // how far off it still joins one
+  MOUTH = 480; // how far on from the mouth of a tunnel a way outside may be
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
   wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -102,6 +103,24 @@ export class LowWays {
     this.cells = new Map(); // `${CELLS}`-wide squares -> the points in them
     this.seen = null; // which of the base's guns see each (gunsAt)
     this.stats = { points: 0, places: 0, joined: 0, asked: 0, given: 0, tight: 0 };
+    // (the decks of a map of our own's streets that have more levels under them: `land.opts.decks`)
+    this.decks = [];
+    for (const d of land.opts?.decks || [])
+      for (let i = 1; i < d.p.length; i++) {
+        const [a, b] = [d.p[i - 1], d.p[i]],
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const z = a[2] ?? d.p[0][2];
+        this.decks.push({
+          x: a[0],
+          y: a[1],
+          z,
+          up: (b[2] ?? d.p[0][2]) - z,
+          l,
+          ux: (b[0] - a[0]) / l,
+          uy: (b[1] - a[1]) / l,
+          w: d.w / 2 + (d.r ? 0.3 * d.r : 40)
+        });
+      }
     this.survey();
     this.byHand();
     this.stats.points = this.X.length;
@@ -128,6 +147,17 @@ export class LowWays {
     return k;
   }
 
+  // The ground a craft keeps over there: the deck of a street, not the levels under it.
+  floorAt(x, y) {
+    let z = this.land.surfaceAt(x, y);
+    for (const d of this.decks) {
+      const s = (x - d.x) * d.ux + (y - d.y) * d.uy;
+      if (s < -d.w || s > d.l + d.w || Math.abs((y - d.y) * d.ux - (x - d.x) * d.uy) > d.w) continue;
+      z = Math.max(z, d.z + d.up * clamp(s / d.l, 0, 1));
+    }
+    return z;
+  }
+
   // Calls `each` with every point within `r` of (x, y).
   about(x, y, r, each) {
     for (let i = Math.floor((x - r) / SQUARE); i <= Math.floor((x + r) / SQUARE); i++)
@@ -149,7 +179,7 @@ export class LowWays {
       ground = new Float32Array(n),
       px = i => -hx + i * CELL,
       py = j => -hy + j * CELL;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ground[j * nx + i] = land.surfaceAt(px(i), py(j));
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ground[j * nx + i] = this.floorAt(px(i), py(j));
     const near = highest(ground, nx, ny, 1),
       Z = near.map(v => v + FLY),
       roof = ground.slice(),
@@ -414,6 +444,56 @@ export class LowWays {
           last = k;
         }
       }
+      this.leadOn(mine);
+    }
+  }
+
+  // From both ends of a line made by hand on to the ways outside it: into the street its mouth opens on.
+  leadOn(mine) {
+    const all = [...mine],
+      land = this.land;
+    for (const [e, before] of [
+      [all[0], all[Math.min(3, all.length - 1)]],
+      [all[all.length - 1], all[Math.max(0, all.length - 4)]]
+    ]) {
+      const x = this.X[e],
+        y = this.Y[e],
+        z = this.Z[e],
+        l = Math.hypot(x - this.X[before], y - this.Y[before]) || 1,
+        ux = (x - this.X[before]) / l,
+        uy = (y - this.Y[before]) / l,
+        found = [];
+      this.about(x, y, MOUTH, k => {
+        if (mine.has(k)) return;
+        const dx = this.X[k] - x,
+          dy = this.Y[k] - y,
+          d = Math.hypot(dx, dy);
+        if (d < 1 || Math.abs(this.Z[k] - z) > Math.max(STOREY, 0.4 * d) || dx * ux + dy * uy < 0.55 * d) return;
+        found.push({ k, d, side: dx * uy - dy * ux > 0.25 * d ? 1 : dx * uy - dy * ux < -0.25 * d ? -1 : 0 });
+      });
+      found.sort((p, q) => p.d - q.d || p.k - q.k);
+      const done = new Set();
+      for (const { k, d, side } of found) {
+        if (done.has(side)) continue;
+        const [bx, by, bz] = [this.X[k], this.Y[k], this.Z[k]],
+          w = 22 / d;
+        if (
+          [-1, 0, 1].some(
+            s => land.hit(x - (by - y) * s * w, y + (bx - x) * s * w, z, bx - (by - y) * s * w, by + (bx - x) * s * w, bz) >= 0
+          )
+        )
+          continue;
+        done.add(side);
+        let last = e;
+        const n = Math.max(1, Math.round(d / CELL));
+        for (let i = 1; i <= n; i++) {
+          const t = i / n,
+            q = i === n ? k : this.add(x + (bx - x) * t, y + (by - y) * t, z + (bz - z) * t, Math.min(this.W[e], 60), this.S[e]);
+          this.next[last].push(q);
+          this.next[q].push(last);
+          last = q;
+        }
+      }
     }
   }
 
@@ -475,13 +555,13 @@ export class LowWays {
     heap.k.length = heap.c.length = 0;
     const turn = ++this.turn;
     if (by && !by.points) by.points = new Set(by.nodes);
-    // in: any point ahead that it can get down (or over) to
+    // in: any point ahead that it can get down (or over) to, or down along the first of it
     this.about(c.x, c.y, JOIN, k => {
       const dx = X[k] - c.x,
         dy = Y[k] - c.y,
         d = Math.hypot(dx, dy),
         ahead = (dx * fx + dy * fy) / (d || 1);
-      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 || (c.z > Z[k] + 70 && !this.opens(k))) return;
+      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 + 240 || (c.z > Z[k] + 70 && !this.opens(k))) return;
       cost[k] = d * (1.25 + 0.9 * (1 - ahead));
       from[k] = -1;
       mark[k] = turn;
@@ -587,8 +667,8 @@ export class LowWays {
       s = new Float64Array(N);
     for (let i = 1; i < N; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
     for (let i = 0; i < N; i++) {
-      let g = land.surfaceAt(x[i], y[i]);
-      for (const [a, b] of ROUNDABOUT) g = Math.max(g, land.surfaceAt(x[i] + a, y[i] + b));
+      let g = this.floorAt(x[i], y[i]);
+      for (const [a, b] of ROUNDABOUT) g = Math.max(g, this.floorAt(x[i] + a, y[i] + b));
       const own = i >= first ? this.Z[nodes[i - first]] : g + FLY;
       z[i] = Math.max(g + 34, Math.min(own, g + FLY)) + high;
       // (a tunnel's floor is not the ground over it)
