@@ -674,19 +674,20 @@ export class LowWays {
       // (a tunnel's floor is not the ground over it)
       if (own < g - 20) z[i] = own;
     }
-    for (let i = 1; i < N; i++) z[i] = Math.max(z[i], z[i - 1] - CLIMB * (s[i] - s[i - 1]) * (i < first + 4 ? 1.35 : 1));
+    for (let i = 1; i < N; i++) z[i] = Math.max(z[i], z[i - 1] - CLIMB * (s[i] - s[i - 1]) * (i < first + 4 ? 1.1 : 1));
     for (let i = N - 2; i >= 0; i--) z[i] = Math.max(z[i], z[i + 1] - CLIMB * (s[i + 1] - s[i]));
     z[0] = Math.max(z[0], c.z);
-    for (let i = 1; i < first + 6 && i < N; i++) z[i] = Math.max(z[i], c.z - 0.72 * s[i]);
+    for (let i = 1; i < first + 6 && i < N; i++) z[i] = Math.max(z[i], c.z - 0.56 * s[i]);
     // is it clear, for its width and what hangs under it?
     const clear = i => {
       const dx = x[i] - x[i - 1],
         dy = y[i] - y[i - 1],
         d = Math.hypot(dx, dy) || 1,
-        a = (-dy / d) * room * 0.8,
-        b = (dx / d) * room * 0.8;
+        a = (-dy / d) * room,
+        b = (dx / d) * room;
       return (
         land.hit(x[i - 1], y[i - 1], z[i - 1] - 17, x[i], y[i], z[i] - 17) < 0 &&
+        land.hit(x[i - 1], y[i - 1], z[i - 1] + 15, x[i], y[i], z[i] + 15) < 0 &&
         land.hit(x[i - 1] + a, y[i - 1] + b, z[i - 1], x[i] + a, y[i] + b, z[i]) < 0 &&
         land.hit(x[i - 1] - a, y[i - 1] - b, z[i - 1], x[i] - a, y[i] - b, z[i]) < 0
       );
@@ -695,21 +696,22 @@ export class LowWays {
     while (last < N && clear(last)) last++;
     last--;
     // out: the last of it from where it can climb straight on, in the open
+    const wide = Math.max(42, room);
     for (; last > first; last--) {
       const a = Math.max(0, last - 3),
         dx = x[last] - x[a],
         dy = y[last] - y[a],
         d = Math.hypot(dx, dy) || 1;
       if (
-        [0, -room, room].every(
-          r =>
+        [0, -wide, wide, 0].every(
+          (r, i) =>
             land.hit(
               x[last] - (dy / d) * r,
               y[last] + (dx / d) * r,
-              z[last],
+              z[last] + 5 * i,
               x[last] + (dx / d) * 420 - (dy / d) * r,
               y[last] + (dy / d) * 420 + (dx / d) * r,
-              z[last] + 210
+              z[last] + 210 + 5 * i
             ) < 0
         )
       )
@@ -787,14 +789,17 @@ export function flyLowWay(land, line, at, c, o, turn, rising = false) {
   at.off = Math.sqrt(d);
   if (i >= n - 2) {
     // past its end: straight on and up, where it is open (lineOf)
-    const dx = x[n - 1] - x[n - 3],
-      dy = y[n - 1] - y[n - 3],
+    const a = Math.max(0, n - 4),
+      dx = x[n - 1] - x[a],
+      dy = y[n - 1] - y[a],
       l = Math.hypot(dx, dy) || 1;
     at.out = true;
-    if ((c.x - x[n - 1]) * dx + (c.y - y[n - 1]) * dy > 420 * l || at.off > 560) return 0;
-    o.gx = c.x + (dx / l) * 200;
-    o.gy = c.y + (dy / l) * 200;
-    o.gz = c.z + 130;
+    const on = ((c.x - x[n - 1]) * dx + (c.y - y[n - 1]) * dy) / l;
+    if (on > 420 || at.off > 560) return 0;
+    // (along the line that was found clear: lineOf)
+    o.gx = x[n - 1] + (dx / l) * (on + 150);
+    o.gy = y[n - 1] + (dy / l) * (on + 150);
+    o.gz = z[n - 1] + 0.5 * Math.max(0, on + 150);
     o.turnFactor = 1.4;
     o.loopAllowed = o.cruise = o.follow = false;
     return 1e4;
@@ -809,8 +814,15 @@ export function flyLowWay(land, line, at, c, o, turn, rising = false) {
   }
   o.gx = x[j];
   o.gy = y[j];
-  // (over an edge before it goes down behind it)
-  o.gz = rising ? Math.max(z[j], c.z) + reach * 0.62 : Math.max(z[j], high - 10);
+  // (it did not get down in time: not into what is over the way there)
+  if (!rising && c.z > z[i] + 38 && land.hit(c.x, c.y, c.z, 2 * o.gx - c.x, 2 * o.gy - c.y, Math.max(z[j], 2 * z[j] - c.z)) >= 0) return 0;
+  // (over an edge before it goes down behind it; up only where nothing hangs over it)
+  o.gz = Math.max(z[j], high - 10);
+  if (rising) {
+    const up = Math.max(z[j], c.z) + reach * 0.62,
+      f = 2.2;
+    if (land.hit(c.x, c.y, c.z + 8, c.x + (o.gx - c.x) * f, c.y + (o.gy - c.y) * f, c.z + (up - c.z) * f) < 0) o.gz = up;
+  }
   o.turnFactor = 1.4;
   o.loopAllowed = false;
   o.cruise = o.follow = false;
