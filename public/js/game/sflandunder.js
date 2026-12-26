@@ -90,8 +90,9 @@ export function undergrowth(land, share = 1, { flowers = new Set(), snow = () =>
       const plain = plainOf(list).length ? plainOf(list) : plainOf(all),
         petals = petalsOf(list),
         patch = petals.length ? bloomAt(x, y) : -1;
-      // (one kind to a patch, thick in its middle)
-      if (patch > 0 && a < patch * 2.2) return petals[Math.floor(((noise(x / 1300 + 3, y / 1300) + 1) / 2) * 0.999 * petals.length)];
+      // (one kind to a patch, thicker in its middle and always with grass between: thick all over, it was a bright sheet
+      // from the air)
+      if (patch > 0 && a < Math.min(0.3, patch * 0.8)) return petals[Math.floor(((noise(x / 1300 + 3, y / 1300) + 1) / 2) * 0.999 * petals.length)];
       return plain.length ? plain[Math.floor(b * plain.length)] : null;
     },
     petals = new Map(),
