@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { boltLights, lighting, programSources } from '../model.js';
 import { noise } from './sfland.js';
+import { shadeMaterial } from './sflandshadow.js';
 import { cornerOf, footprint, onFloor, ROUND, SLAB, THICK } from './sflandslab.js';
 import { BANK, bareFrom, DEEP, FINE, LIP, muchAt, overAt, PAD, randoms, riseAt, topAt, WALK } from './sflandfloorwork.js';
 import { lieOf, smallsOf, work } from './sflandtex.js';
@@ -205,7 +206,6 @@ async function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, 
 }
 
 // The dark on the ground about something, `dark` of 0 to 1 over a field: a picture that takes light off what is under it.
-const shadeMaterial = map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 // `parts`, each a sheet with its picture ({ map, pos, uv, idx }), as one mesh with all the pictures side by side on one: one
 // call to draw them all.
 function sheetOf(parts, name) {
@@ -242,7 +242,7 @@ function sheetOf(parts, name) {
   g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H)));
+  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   m.matrixAutoUpdate = false;
   m.renderOrder = 1;
   root.add(m);

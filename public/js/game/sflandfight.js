@@ -4,7 +4,7 @@
 // met by a craft (what stands inside the battle's edges is too low to be).
 import * as THREE from 'three';
 import { db } from '../gamedata.js';
-import { loadModel } from '../model.js';
+import { lighting, loadModel } from '../model.js';
 import { AnimState, animName, loadALA } from '../ala.js';
 import { crumple } from './landwreck.js';
 import { flame } from './sfdamage.js';
@@ -359,11 +359,17 @@ export class LandFight {
 // from a way off.
 let level = null;
 export function smoulder(fx, f, time, eye, tall = 105) {
-  const far = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
+  const far = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z),
+    // (into the haze as the ground under it: its black goes over to the air's colour)
+    [near, end] = lighting.fogRange.value.toArray(),
+    seen = end > 0 ? Math.min(1, Math.max(0, (end - far) / Math.max(1, end - near))) : 1,
+    air = lighting.fogTint.value,
+    dull = (c, a) => a + (c - a) * seen;
+  if (seen <= 0) return;
   for (let k = 0; k < 14; k++) {
     const a = (time * 0.07 + k / 14 + f.p) % 1,
       bend = 70 * a * a * (tall / 105);
-    fx.smoke.add(f.x - Math.cos(f.heading) * bend + 3 * Math.sin(k * 5 + a * 6), f.y - Math.sin(f.heading) * bend, f.z + f.size * 0.8 + tall * a, f.size * (0.7 + 2.4 * a), 0.09, 0.085, 0.08, 0.5 * Math.min(1, a * 8) * (1 - a) ** 1.2, CELL.smoke + (k & 3), k * 2.1 + a * 1.5, 1, 0.95);
+    fx.smoke.add(f.x - Math.cos(f.heading) * bend + 3 * Math.sin(k * 5 + a * 6), f.y - Math.sin(f.heading) * bend, f.z + f.size * 0.8 + tall * a, f.size * (0.7 + 2.4 * a), dull(0.09, air.r), dull(0.085, air.g), dull(0.08, air.b), 0.5 * Math.min(1, a * 8) * (1 - a) ** 1.2, CELL.smoke + (k & 3), k * 2.1 + a * 1.5, 1, 0.95);
   }
   flame(f, f.x, f.y, f.z, f.size, f.p, time, (f.size / Math.max(1, far)) * 900, fx, (level ||= new THREE.Matrix4().elements), 0, 0, 1);
 }
