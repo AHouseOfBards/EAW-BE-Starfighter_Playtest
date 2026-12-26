@@ -16,6 +16,8 @@ const CELL = 40, // the grid (units)
   LINKS = 4, // each is joined to so many others...
   REACH = 2300, // ...no further off than this
   STOREY = 60, // two points further apart in height than this are not one place
+  DIVE = 0.56, // and the steepest it is joined from above
+  PLUNGE = 1.05, // (or this steep, and out again, where only a gap lets it through)
   CLIMB = 0.55, // the steepest a way goes up or down
   BRAKE = 70, // units a second a craft loses each second as it slows for a bend
   LEAN = 0.88, // the share of its best turn it plans a bend with
@@ -129,6 +131,7 @@ export class LowWays {
     this.from = new Int32Array(n);
     this.mark = new Int32Array(n);
     this.end = new Float64Array(n);
+    this.dives = new Uint8Array(n); // (how a craft gets in there: inTo)
     this.turn = 0;
   }
 
@@ -523,11 +526,37 @@ export class LowWays {
     return this.seen[k];
   }
 
-  // Whether a craft can come down to point k from over it.
-  opens(k) {
-    this.open ||= new Int8Array(this.X.length);
-    if (!this.open[k]) this.open[k] = this.land.hit(this.X[k], this.Y[k], this.Z[k], this.X[k], this.Y[k], this.Z[k] + 320) < 0 ? 1 : -1;
-    return this.open[k] > 0;
+  // Whether craft c can get to point k, down in between what stands there: 1 where it dives at once, 2 where it stays up
+  // and dives at the last, 3 the same but steeply, through a gap in a roof of trees, 0 where no way is clear. (Along the curve lineOf begins with.)
+  inTo(c, k) {
+    const land = this.land,
+      X = this.X[k],
+      Y = this.Y[k],
+      Z = this.Z[k],
+      far = Math.hypot(X - c.x, Y - c.y),
+      ax = c.x + Math.cos(c.heading) * far * 0.4,
+      ay = c.y + Math.sin(c.heading) * far * 0.4,
+      n = Math.max(2, Math.ceil(far / 90));
+    for (const how of c.z > Z + 60 ? [2, 1, 3] : [1]) {
+      let x = c.x,
+        y = c.y,
+        z = c.z,
+        i = 1;
+      for (; i <= n; i++) {
+        const t = i / n,
+          a = (1 - t) * (1 - t),
+          b = 2 * t * (1 - t),
+          nx = a * c.x + b * ax + t * t * X,
+          ny = a * c.y + b * ay + t * t * Y,
+          nz = c.z < Z ? Math.min(Z, c.z + CLIMB * t * far) : how === 1 ? Math.max(Z, c.z - DIVE * t * far) : Math.min(c.z, Z + (how === 3 ? PLUNGE : DIVE) * (1 - t) * far);
+        if (land.things?.crowds?.(x, y, z, nx, ny, nz, 24, 18) || land.hit(x, y, z - 15, nx, ny, nz - 15) >= 0) break;
+        x = nx;
+        y = ny;
+        z = nz;
+      }
+      if (i > n) return how;
+    }
+    return 0;
   }
 
   // --- a way for one craft
@@ -571,19 +600,29 @@ export class LowWays {
         dy = Y[k] - c.y,
         d = Math.hypot(dx, dy),
         ahead = (dx * fx + dy * fy) / (d || 1);
-      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 + 240 || (c.z > Z[k] + 70 && !this.opens(k))) return;
-      cost[k] = d * (1.25 + 0.9 * (1 - ahead));
+      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 + 240 ) return;
+      // (what it is still too high for there costs it more way)
+      cost[k] = d * (1.25 + 0.9 * (1 - ahead)) + 2 * Math.max(0, c.z - Z[k] - d * DIVE);
       from[k] = -1;
       mark[k] = turn;
       heap.push(k, cost[k] + Math.hypot(gx - X[k], gy - Y[k]) * 0.7);
     });
     let best = -1,
-      bestCost = limit;
+      bestCost = limit,
+      tries = 30;
     while (heap.k.length) {
       const f = heap.c[0],
         k = heap.pop();
       if (f >= bestCost) break;
       if (mark[k] === -turn) continue;
+      if (from[k] < 0) {
+        // (not in this way: it may still be come to along another)
+        this.dives[k] = tries-- > 0 ? this.inTo(c, k) : 0;
+        if (!this.dives[k]) {
+          mark[k] = 0;
+          continue;
+        }
+      }
       mark[k] = -turn;
       const off = Math.hypot(gx - X[k], gy - Y[k]);
       if (off < far && off > near) {
@@ -622,11 +661,12 @@ export class LowWays {
     for (let k = best; k >= 0; k = from[k]) nodes.push(k);
     nodes.reverse();
     if (nodes.length * CELL < least) return null;
-    return this.lineOf(c, nodes, want) || false;
+    // (cutting its corners, or else keeping to the points)
+    return this.lineOf(c, nodes, want) || this.lineOf(c, nodes, want, 0.25) || false;
   }
 
   // The line a craft flies through those points from where it is, or null where it would touch something.
-  lineOf(c, nodes, { room, high = 0, least, turn = 1 }) {
+  lineOf(c, nodes, { room, high = 0, least, turn = 1 }, cut = 1) {
     const land = this.land,
       n0 = nodes[0],
       join = Math.hypot(this.X[n0] - c.x, this.Y[n0] - c.y),
@@ -649,7 +689,7 @@ export class LowWays {
     nodes.forEach((k, i) => {
       ox[first + i] = this.X[k];
       oy[first + i] = this.Y[k];
-      slack[first + i] = Math.max(0, Math.min(this.W[k], 150) - room) * 0.85;
+      slack[first + i] = Math.max(0, Math.min(this.W[k], 150) - room) * 0.85 * cut;
     });
     // smoothed, each point no further from where it was than there is room
     let x = ox.slice(),
@@ -684,10 +724,14 @@ export class LowWays {
       // (a tunnel's floor is not the ground over it)
       if (own < g - 20) z[i] = own;
     }
-    for (let i = 1; i < N; i++) z[i] = Math.max(z[i], z[i - 1] - CLIMB * (s[i] - s[i - 1]) * (i < first + 4 ? 1.1 : 1));
+    const how = this.dives[n0],
+      steep = how === 3 ? PLUNGE : DIVE;
+    for (let i = 1; i < N; i++) z[i] = Math.max(z[i], z[i - 1] - (i <= first ? steep : CLIMB) * (s[i] - s[i - 1]) * (i < first + 4 ? 1.1 : 1));
     for (let i = N - 2; i >= 0; i--) z[i] = Math.max(z[i], z[i + 1] - CLIMB * (s[i + 1] - s[i]));
     z[0] = Math.max(z[0], c.z);
-    for (let i = 1; i < first + 6 && i < N; i++) z[i] = Math.max(z[i], c.z - 0.56 * s[i]);
+    for (let i = 1; i < first + 6 && i < N; i++) z[i] = Math.max(z[i], c.z - steep * s[i]);
+    // (over what stands there till it is time)
+    if (how > 1) for (let i = 1; i < first; i++) z[i] = Math.max(z[i], Math.min(c.z, z[first] + steep * (s[first] - s[i])));
     // is it clear, for its width and what hangs under it?
     const clear = i => {
       const dx = x[i] - x[i - 1],
@@ -707,30 +751,26 @@ export class LowWays {
     let last = 1;
     while (last < N && clear(last)) last++;
     last--;
-    // out: the last of it from where it can climb straight on, in the open
+    // out: the last of it from where it can climb straight on, in the open, or steeply up through a gap
     const wide = Math.max(42, room);
+    let rise = 0;
     for (; last > first; last--) {
       const a = Math.max(0, last - 3),
         dx = x[last] - x[a],
         dy = y[last] - y[a],
-        d = Math.hypot(dx, dy) || 1;
-      const out = q => [x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + 0.5 * q];
-      if (
-        [0, 105, 210, 315].every(q => !land.things?.crowds?.(...out(q), ...out(q + 105), 26, 18)) &&
-        [80, 160, 240, 320, 420].every(q => !this.atBase(x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + 0.5 * q)) &&
-        [0, -wide, wide, 0].every(
-          (r, i) =>
-            land.hit(
-              x[last] - (dy / d) * r,
-              y[last] + (dx / d) * r,
-              z[last] + 5 * i,
-              x[last] + (dx / d) * 420 - (dy / d) * r,
-              y[last] + (dy / d) * 420 + (dx / d) * r,
-              z[last] + 210 + 5 * i
-            ) < 0
-        )
-      )
-        break;
+        d = Math.hypot(dx, dy) || 1,
+        on = (q, up) => [x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + up * q],
+        free = (up, far, side) =>
+          [0.25, 0.5, 0.75, 1].every(q => !this.atBase(...on(q * far, up)) && !land.things?.crowds?.(...on((q - 0.25) * far, up), ...on(q * far, up), 26, 18)) &&
+          [0, -side, side].every((r, i) => {
+            const [ax, ay, az] = on(0, up),
+              [bx, by, bz] = on(far, up),
+              sx = (-dy / d) * r,
+              sy = (dx / d) * r;
+            return land.hit(ax + sx, ay + sy, az + 5 * i, bx + sx, by + sy, bz + 5 * i) < 0;
+          });
+      rise = free(0.5, 420, wide) ? 0.5 : free(PLUNGE, 380, 30) ? PLUNGE : 0;
+      if (rise) break;
     }
     if (last <= first || s[last] - s[first] < least) return null;
     const L = new Line(x.slice(0, last + 1), y.slice(0, last + 1), z.slice(0, last + 1), s.slice(0, last + 1), first, room);
@@ -738,6 +778,7 @@ export class LowWays {
     const sharp = (turn * LEAN) / Math.max(70, c.speed * 0.8);
     for (let i = 1; i < first + 7 && i < L.n; i++) if (L.bend[i] > sharp) return null;
     L.nodes = nodes.slice(0, last + 1 - first);
+    L.rise = rise;
     return L;
   }
 }
@@ -770,6 +811,7 @@ export class Line {
     this.nodes = null;
     this.points = null;
     this.with = 0;
+    this.rise = 0.5; // how steeply it goes up past its end
     this.bend = new Float64Array(this.n);
     for (let i = 0; i < this.n; i++) {
       const a = Math.max(0, i - 2),
@@ -814,7 +856,7 @@ export function flyLowWay(land, line, at, c, o, turn, rising = false) {
     // (along the line that was found clear: lineOf)
     o.gx = x[n - 1] + (dx / l) * (on + 150);
     o.gy = y[n - 1] + (dy / l) * (on + 150);
-    o.gz = z[n - 1] + 0.5 * Math.max(0, on + 150);
+    o.gz = z[n - 1] + line.rise * Math.max(0, on + 150);
     o.turnFactor = 1.4;
     o.loopAllowed = o.cruise = o.follow = false;
     return 1e4;
