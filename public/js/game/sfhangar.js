@@ -3,6 +3,7 @@
 // A or Start).
 
 import { ALT_FIRE, altFireOf } from './sfaltfire.js';
+import { keyName, keysOf, pressed } from './keybinds.js';
 import { padMenuOpen } from './menupad.js';
 import { activePad } from './padcursor.js';
 import { fleetForFaction, rosterForFaction } from './sfmode.js';
@@ -90,6 +91,18 @@ const HANGAR_CSS = `
   border-bottom: calc(3 * var(--sbf-u)) solid var(--side);
   cursor: pointer;
 }
+body.sf-hangar-up #messages { z-index: 53; }
+#sbf-hangar-picker .eaw-chat {
+  padding: calc(3 * var(--sbf-u)) calc(10 * var(--sbf-u));
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: #d6c387;
+  background: #14120a;
+  border: 1px solid #6e5b22;
+  cursor: pointer;
+}
+#sbf-hangar-picker .eaw-chat:hover { color: #fff3cc; border-color: #d8ba56; }
 #sbf-hangar-picker .eaw-side:hover { color: #fff3cc; border-color: #d8ba56; border-bottom-color: var(--side); }
 #sbf-hangar-picker .eaw-side.is-on { color: #fff7d6; background: #423615; border-color: #ffe07a; border-bottom-color: var(--side); }
 #sbf-hangar-picker .eaw-bp-bar {
@@ -536,6 +549,10 @@ function renderPortrait(url, entry, theme, light = 0) {
 const HANGAR_DIM = 'radial-gradient(ellipse at center, rgba(10,9,5,0.62) 0%, rgba(3,3,2,0.86) 100%)',
   HANGAR_COVER = 'radial-gradient(ellipse at center, rgb(16,14,9) 0%, rgb(3,3,2) 100%)';
 
+// The keys the Hangar has for itself. Of the chat keys, one that is among them (Enter) launches here.
+const OWN_KEYS = new Set(['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'KeyD', 'KeyA', 'KeyS', 'KeyW', 'Enter', 'Space', 'Escape', ...'123456789'].map(k => (/^\d$/.test(k) ? 'Digit' + k : k)));
+const chatKeys = () => keysOf('INITIATE_CHAT').filter(k => !OWN_KEYS.has(k)).map(k => (k === 'NumpadEnter' ? 'Num Enter' : keyName(k)));
+
 export class HangarPicker {
   constructor(onLaunch) {
     this.onLaunch = onLaunch;
@@ -556,7 +573,7 @@ export class HangarPicker {
       this.el.style.cssText = [
         'position:fixed',
         'inset:0',
-        'z-index:260',
+        'z-index:52', // (over the flight display, under the menu and the chat box)
         'display:none',
         'align-items:center',
         'justify-content:center',
@@ -598,6 +615,9 @@ export class HangarPicker {
             this.tryLaunch(n);
             e.preventDefault();
           }
+        } else if (window.game?.sfNet && !OWN_KEYS.has(e.code) && pressed(e, 'INITIATE_CHAT')) {
+          window.game.openChat();
+          e.preventDefault();
         }
       };
       window.addEventListener('keydown', this._onKey);
@@ -689,6 +709,7 @@ export class HangarPicker {
     this.visible = true;
     if (this.el) {
       this.el.style.display = 'flex';
+      document.body.classList.add('sf-hangar-up');
       this.el.style.background = cover ? HANGAR_COVER : HANGAR_DIM;
       if (document.pointerLockElement) {
         try {
@@ -702,6 +723,7 @@ export class HangarPicker {
   hide() {
     this.visible = false;
     if (this.el) this.el.style.display = 'none';
+    if (typeof document !== 'undefined') document.body.classList.remove('sf-hangar-up');
   }
 
   update(hudState) {
@@ -721,7 +743,7 @@ export class HangarPicker {
     const just = i => down(i) && !this.padPrev[i];
     // A menu over the Hangar has the controller.
     if (padMenuOpen()) {
-      for (const i of [0, 6, 7, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
+      for (const i of [0, 1, 3, 6, 7, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
       return;
     }
 
@@ -756,9 +778,13 @@ export class HangarPicker {
     // LB + Menu opens the menu, as in flight; A or Menu alone launches
     if (down(4) && just(9)) window.game?.toggleMenu?.();
     else if (just(0) || just(9)) this.tryLaunch(this.selectedIdx);
+    // (Y opens the chat box of a network battle, B shuts it)
+    const box = window.game?.chatDlg;
+    if (window.game?.sfNet && just(3)) window.game.openChat();
+    else if (box && just(1)) box.edit('IDC_IME_EDITBOX')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     if (this.sides && just(6)) this._moveSide(-1);
     else if (this.sides && just(7)) this._moveSide(1);
-    for (const i of [0, 6, 7, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
+    for (const i of [0, 1, 3, 6, 7, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
   }
 
   canLaunch(entry) {
@@ -802,7 +828,7 @@ export class HangarPicker {
     }
     const metas = this._metas;
     const iconFlags = metas.map(m => (m.url ? '1' : '0')).join('');
-    const renderKey = `${this.factionName}|${st.kind || ''}|${this.selectedIdx}|${st.queuedShip || ''}|${bp}|${respawnSec}|${preMatchSec}|${st.preMatchWait || 0}|${heroCdSec}|${st.heroActive ? 1 : 0}|${this.roster.length}|${iconFlags}`;
+    const renderKey = `${this.factionName}|${st.kind || ''}|${this.selectedIdx}|${st.queuedShip || ''}|${bp}|${respawnSec}|${preMatchSec}|${st.preMatchWait || 0}|${heroCdSec}|${st.heroActive ? 1 : 0}|${this.roster.length}|${iconFlags}|${window.game?.sfNet ? 1 : 0}`;
     if (renderKey === this._lastRenderKey) return;
     this._lastRenderKey = renderKey;
 
@@ -891,6 +917,7 @@ export class HangarPicker {
         ${this.sides ? '<span>Q, E / TRIGGERS: FACTION</span>' : ''}
         <span>ENTER / A: LAUNCH</span>
         <span>1-${Math.min(9, this.roster.length)}: QUICK LAUNCH</span>
+        ${window.game?.sfNet ? `<button class="eaw-chat" data-sf-chat>Chat: ${esc([...chatKeys(), 'Y'].join(' / '))}</button>` : ''}
       </div>
     </div>`;
 
@@ -911,6 +938,13 @@ export class HangarPicker {
         if (e.button === 0) this._moveSide(0, +tab.getAttribute('data-sf-side'));
       };
     });
+    const chat = this.el.querySelector('[data-sf-chat]');
+    if (chat) {
+      chat.onpointerdown = e => {
+        if (e.button === 0) window.game.openChat();
+      };
+      chat.onmousedown = e => e.preventDefault(); // (the box keeps the keys)
+    }
     const btn = this.el.querySelector('[data-sf-launch]');
     if (btn)
       btn.onpointerdown = e => {
@@ -919,6 +953,7 @@ export class HangarPicker {
   }
 
   destroy() {
+    this.hide();
     if (this._onKey) window.removeEventListener('keydown', this._onKey);
     if (this.el?.parentNode) this.el.parentNode.removeChild(this.el);
   }

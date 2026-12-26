@@ -23,10 +23,11 @@ const { mapHeader, mapTitle, skirmishMaps } = await import('../public/js/ted.js'
 const { SPACE_NAMES, sfMapName } = await import('../public/js/game/sfmapnames.js');
 const { sfBriefing } = await import('../public/js/game/sfbriefing.js');
 
-const { space } = await skirmishMaps(),
+const found = await skirmishMaps(),
+  space = [...found.space, ...found.custom.space],
   ours = SPACE_NAMES[HR],
-  // (Earth is Halo's own)
-  worlds = new Set(space.map(m => mapHeader(m).planet).filter(p => p !== 'Earth').flatMap(p => [p, db.t(db.type(p)?.str('Text_ID') || '')]).filter(Boolean).map(w => w.replace(/_/g, ' ').toUpperCase())),
+  // (Earth and Reach are Halo's own)
+  worlds = new Set(space.map(m => mapHeader(m).planet).filter(p => p && !['Earth', 'Reach'].includes(p)).flatMap(p => [p, db.t(db.type(p)?.str('Text_ID') || '')]).filter(Boolean).map(w => w.replace(/_/g, ' ').toUpperCase())),
   foreign = text => [...worlds].find(w => text.toUpperCase().includes(w));
 assert.ok(space.length > 20 && worlds.has('HOTH'));
 for (const m of space) {
