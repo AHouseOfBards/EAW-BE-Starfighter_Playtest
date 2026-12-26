@@ -652,6 +652,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
   var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
   let rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(P.sunColor, vec3f(0.3, 0.59, 0.11))))) * (dot(rise.xy, P.sunDir.xy) / max(length(P.sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
+  soft += P.sunColor * (max(P.sunDir.z, 0.0) * 0.42 * (1.0 - n.z) * (1.0 - smoothstep(-0.05, 0.4, dot(n, P.sunDir))));
   let even = dot(soft, vec3f(0.3, 0.59, 0.11)); soft = mix(soft, even * (vec3f(0.19) + 0.56 * P.fogTint / max(dot(P.fogTint, vec3f(0.3, 0.59, 0.11)), 0.01)), white);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
