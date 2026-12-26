@@ -66,6 +66,10 @@ export function gunFlash(p, u, inv, tint, sprites, lit, eye = null) {
   if (lit) lit.add(fx, fy, fz, LIGHT.reach, tint[0], tint[1], tint[2], LIGHT.power * SF_PREFS.flash * (1 - age / LIGHT.time), 1, 0);
 }
 
+// Whether shot `id` of a craft with Corrupt Systems on it is out at this moment: it is lit for two in five of the sixteenths of a
+// second it flies.
+export const sputters = (id, time) => (Math.sin((Math.floor(time * 16) + id * 3.7) * 12.9898) * 43758.5453) % 1 > -0.2;
+
 // A living gun's shot `p` (sflandguns.js mouthOf): the glow at its mouth, which is all that shows it is a gun.
 const MOUTH = { time: 0.2, size: 60, reach: 260, power: 3 };
 export function mouthFlash(p, inv, sprites, lit) {
@@ -146,7 +150,7 @@ export class HurtCraft {
           py = y - fy * back,
           pz = z - fz * back,
           drift = () => (Math.random() - 0.5) * 7;
-        puff(px, py, pz, fx * speed * 0.12 + drift() + bx, fy * speed * 0.12 + drift() + by, fz * speed * 0.12 + drift() + up, size * 0.7, size * 2, 0.9, grey, grey * 1.02, grey * 1.1, 0.8);
+        puff(px, py, pz, fx * speed * 0.12 + drift() + bx, fy * speed * 0.12 + drift() + by, fz * speed * 0.12 + drift() + up, size * (0.4 + 0.6 * Math.random()), size * (1.1 + 1.8 * Math.random()), 0.5 + 0.7 * Math.random(), grey, grey * 1.02, grey * 1.1, 0.4 + 0.5 * Math.random());
         if (burning) puff(px, py, pz, fx * speed * 0.4 + drift(), fy * speed * 0.4 + drift(), fz * speed * 0.4 + drift(), size * 0.35, size * 0.5, 0.3, 1, 0.5, 0.16, 0.7);
       }
       owed -= Math.floor(owed);

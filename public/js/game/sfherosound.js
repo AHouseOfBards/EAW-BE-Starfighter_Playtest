@@ -2,6 +2,7 @@
 // files. Each is worked out once, the first time it is heard, and played where it happens like the battle's others. Only
 // the Seismic Charge's blast is a recording, the base game's own, out of the player's game (heroBlast).
 import { exp, sin } from './sfquickmath.js';
+import { db } from '../gamedata.js';
 
 const TAU = Math.PI * 2;
 
@@ -25,6 +26,16 @@ const tone = rate => {
   return (f, shape = sin) => shape((p += (TAU * f) / rate));
 };
 const saw = p => ((p / TAU) % 1) * 2 - 1;
+
+const ramp = (a, b, t) => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+// An engine's low note: tones close together that beat slowly, with a little above them for small speakers.
+const engineNote = r => {
+  const o = [92, 92.9, 46.2, 138.6, 277.5].map(() => tone(r));
+  return () => 0.4 * o[0](92) + 0.35 * o[1](92.9) + 0.25 * o[2](46.2) + 0.16 * o[3](138.6) + 0.07 * o[4](277.5);
+};
 
 // name: [seconds, how loud, how far it carries, (rate) => t => sample]
 const MAKE = {
@@ -120,13 +131,20 @@ const MAKE = {
     const n = lowOf(noise(131), r), m = lowOf(noise(133), r), a = tone(r);
     return t => env(t, 0.002, 0.09) * n(2600) * 2 + env(t, 0.004, 0.5) * 0.9 * a(110 * exp(-t * 3) + 38) + env(t, 0.12, 0.8) * m(520) * 2.4;
   }],
-  hide: [0.95, 0.5, 240, r => {
-    const a = tone(r), b = tone(r), l = lowOf(noise(141), r);
-    return t => sin(Math.min(1, t / 0.95) * Math.PI) * (0.25 * a(1100 - 820 * t) + 0.2 * b(1660 - 1240 * t) + l(1500) * 0.6);
+  // Stealth: a low swell of air under an engine's note, both held at one pitch. The craft's own engine is over it (heroEngine).
+  hide: [1.1, 0.75, 260, r => {
+    const l = lowOf(noise(141), r), d = lowOf(noise(142), r), n = engineNote(r);
+    return t => {
+      const k = Math.min(1, t / 0.06) * (1 - ramp(0.05, 0.85, t));
+      return k * (n(t) * 0.75 + d(110) * 3) + sin(Math.min(1, t / 0.9) * Math.PI) ** 2 * l(260) * 1.6;
+    };
   }],
-  show: [0.7, 0.5, 240, r => {
-    const a = tone(r), b = tone(r), l = lowOf(noise(143), r);
-    return t => sin(Math.min(1, t / 0.7) * Math.PI) * (0.25 * a(300 + 980 * t) + 0.2 * b(455 + 1460 * t) + l(1800) * 0.6);
+  show: [1.5, 0.75, 260, r => {
+    const l = lowOf(noise(143), r), d = lowOf(noise(144), r), n = engineNote(r);
+    return t => {
+      const k = ramp(0.05, 0.8, t) * (1 - ramp(0.9, 1.45, t));
+      return k * (n(t) * 0.75 + d(110) * 3) + sin(Math.min(1, t / 1.1) * Math.PI) ** 2 * l(260) * 1.6;
+    };
   }],
   plot: [1.8, 0.55, 300, r => {
     const o = [523, 784, 1046, 1568].map(() => tone(r));
@@ -180,6 +198,49 @@ export function heroSamples(name, rate = 8000) {
 }
 export const heroSounds = Object.keys(MAKE);
 
+// Sends `g` out from a place in the battle, or with none into the pilot's ears.
+function route(audio, g, at, carry) {
+  const panner = at && !audio.spatial ? audio.placedPanner?.(carry, at.x, at.y, false, at.z || 0) : null;
+  if (at && audio.spatial) audio.spatial.route(g, at.x, at.y, at.z || 0);
+  else if (panner) g.connect(panner).connect(audio.master);
+  else g.connect(audio.master);
+}
+
+// The engine of craft `u` as Stealth takes it away or (`back`) gives it back: the game's own recording of it, from muffled to
+// clear out of silence and then handed on to the craft's own engine sound, or the same the other way round.
+export function heroEngine(audio, u, at, back) {
+  const ctx = audio?.ctx,
+    ev = db.sfx?.get((u.type?.str?.('SFXEvent_Engine_Cinematic_Focus_Loop') || 'Unit_X_Wing_Cinematic_Engine_Loop').toUpperCase()),
+    file = ev?.list('Samples')[0];
+  if (!file || !ctx?.createBiquadFilter || !audio.master || audio.sealed || audio.menuOnly || ctx.state === 'closed') return;
+  const asked = ctx.currentTime;
+  audio.buffer(file).then(buf => {
+    // (one that took long to come is no longer of use)
+    if (!buf || ctx.state === 'closed' || ctx.currentTime - asked > 0.25) return;
+    const now = ctx.currentTime,
+      src = ctx.createBufferSource(),
+      low = ctx.createBiquadFilter(),
+      g = ctx.createGain(),
+      v = 0.55 * audio.sfxVolume,
+      full = audio.ducked ? audio.ducked(v) : v;
+    src.buffer = buf;
+    src.loop = true;
+    src.playbackRate.value = 0.9;
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(back ? 160 : 1800, now);
+    low.frequency.exponentialRampToValueAtTime(back ? 1800 : 160, now + 0.8);
+    g.gain.setValueAtTime(back ? 0 : full, now);
+    if (back) {
+      g.gain.linearRampToValueAtTime(full, now + 0.75);
+      g.gain.setTargetAtTime(0, now + 0.9, 0.18);
+    } else g.gain.linearRampToValueAtTime(0, now + 0.8);
+    src.connect(low).connect(g);
+    route(audio, g, at, 260);
+    src.start(now, Math.random() * buf.duration * 0.5);
+    src.stop(now + 1.8);
+  });
+}
+
 // Plays `name` at a place in the battle, or with no place (the pilot's own craft) in the pilot's ears. Returns how to stop
 // it early.
 export function heroSound(audio, name, at = null, loud = 1) {
@@ -192,10 +253,7 @@ export function heroSound(audio, name, at = null, loud = 1) {
   const v = level * loud * audio.sfxVolume;
   g.gain.value = audio.ducked ? audio.ducked(v) : v;
   src.connect(g);
-  const panner = at && !audio.spatial ? audio.placedPanner?.(carry, at.x, at.y, false, at.z || 0) : null;
-  if (at && audio.spatial) audio.spatial.route(g, at.x, at.y, at.z || 0);
-  else if (panner) g.connect(panner).connect(audio.master);
-  else g.connect(audio.master);
+  route(audio, g, at, carry);
   src.start();
   return () => {
     g.gain.setTargetAtTime(0, ctx.currentTime, 0.08);

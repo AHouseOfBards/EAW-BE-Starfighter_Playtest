@@ -49,11 +49,11 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { ENGINE_DROP, craftLook, effectPoints, effectScale, effectSecs, nozzlesOf, softEngines, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, HIT_DROP, craftLook, effectPoints, effectScale, effectSecs, nozzlesOf, softEngines, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
-import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt } from './sfflightfx.js';
+import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt, sputters } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
 import { unitTeamColor } from './teamcolor.js';
@@ -2009,8 +2009,9 @@ export class Renderer {
     }
     if (file && this.fxParticles.state(file) === 'ready') {
       const glow = this.sfGlow(x, y);
-      // (a craft's explosion, by its size: a mod's may be far too large for a pilot beside it)
-      this.fxParticles.burst(file, x, y, z, this.sfFx?.on && size < 60 ? effectScale(file) : 1, 2.5, glow);
+      // (a craft's explosion, by its size: a mod's may be far too large for a pilot beside it. A ship's are each of a size of
+      // its own, or a row of them over its hull are all one picture)
+      this.fxParticles.burst(file, x, y, z, !this.sfFx?.on ? 1 : size < 60 ? effectScale(file) : 0.65 + 0.6 * Math.random(), 2.5, glow);
       this.spawnParticle(x, y, z, 0, 0, 0, size * 1.2, size * 1.5, 0.22, 1, 0.9, 0.7, 1.1 * glow);
       if (big)
         this.rig.shake = Math.min(40, this.rig.shake + size * 0.05 * Math.min(1, 2500 / (Math.hypot(x - this.rig.x, y - this.rig.y) + 1)));
@@ -2141,7 +2142,7 @@ export class Renderer {
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
-      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
+      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file), 1, HIT_DROP);
       else this.fxParticles.burst(file, x, y, z);
       return;
     }
@@ -2160,7 +2161,7 @@ export class Renderer {
     if (target?.isFighter && this.sfFx?.on) return this.sfFx.graze(x, y, z || 0, target);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
-      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
+      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file), 1, HIT_DROP);
       else this.fxParticles.burst(file, x, y, z);
       return;
     }
@@ -2466,6 +2467,8 @@ export class Renderer {
       for (const p of world.projectiles) {
         p.fxSeen = stamp;
         if (p.hidden) continue;
+        // (the shots of a craft with Corrupt Systems on it sputter: each is out more often than it is lit)
+        if (p.from?.sfSputter > world.time && !p.missile && sputters(p.id, world.time)) continue;
         const P = p.def;
         if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit, this.chase?.inCockpit ? cpos : null);
         else if (p.from?.sfGround && p.age < 0.2 && hasMouth(p.from.type)) mouthFlash(p, p.speed > 0 ? 1 / p.speed : 0, this.ownSprites, lit);

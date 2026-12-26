@@ -131,7 +131,15 @@ const ABOVE = 26;
 // Vapour off the wingtips: how long it hangs (s), how often a new piece begins, how far off it is drawn, and on how many
 // craft at once.
 const VAPOUR = { life: 0.7, every: 0.045, far: 1500, most: 14, turn: 0.58 };
-const SMOKE = { life: 2.6, every: 0.07 };
+// Its puffs: `per` to each piece of its way, of `size` at first and `grown` more by the end (of the wreck's), gone by turns
+// between `first` and all of its life.
+const SMOKE = { life: 2.6, every: 0.07, per: 4, size: 0.32, grown: 1.1, first: 0.45, grey: 0.17 };
+// A steady number from 0 to 1 for two whole ones.
+const odd = (i, j) => {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + 97) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
 
 // A craft's two wingtips from the points `P` of its hull: its widest point on one side, and just across from it on the
 // other (an X-wing has two tips a side, and vapour off the top one here and the bottom one there looks wrong). One wider
@@ -183,7 +191,7 @@ export class LandAir {
     }
     for (const w of this.falls) {
       const l = w.P[w.P.length - 1];
-      if (!w.down && (!l || this.now - l.t > SMOKE.every)) w.P.push({ x: w.h.x, y: w.h.y, z: w.h.z, t: this.now });
+      if (!w.down && (!l || this.now - l.t > SMOKE.every)) w.P.push({ x: w.h.x, y: w.h.y, z: w.h.z, t: this.now, i: w.i++ });
       while (w.P.length && this.now - w.P[0].t > SMOKE.life) w.P.shift();
       if (w.down && !w.P.length) this.falls.delete(w);
     }
@@ -206,13 +214,13 @@ export class LandAir {
   }
   // A wreck begins to fall: `h` is its place (moved by fall()), `size` how large it is.
   falling(h, size) {
-    const w = { h, size: clamp(size * 0.35, 4, 16), P: [], down: false, seed: Math.random() * 100 };
+    const w = { h, size: clamp(size * 0.35, 4, 16), P: [], down: false, seed: Math.random() * 100, i: (Math.random() * 1e6) | 0 };
     this.falls.add(w);
     return w;
   }
-  // The bands of light and smoke (sfherolight.js), drawn with the Heroes'.
+  // The bands of vapour (sfherolight.js), drawn with the Heroes'.
   bands(light) {
-    const { now, tint, wind } = this,
+    const { now, tint } = this,
       white = tint.map(v => 0.35 + 0.65 * v);
     for (const [u, T] of this.trails) {
       const n = T.P.length;
@@ -228,13 +236,38 @@ export class LandAir {
         light.band(P, q => r * (0.03 + 0.05 * age(q)), q => 0.5 * of(q).k * (1 - age(q)) ** 1.4 * clamp(q * 6), white, BAND.vapour, now, r * 0.8);
       }
     }
-    for (const w of this.falls) {
-      if (w.P.length < 1) continue;
-      const P = w.P.map(p => ({ x: p.x + wind.x * wind.speed * (now - p.t) * 0.7, y: p.y + wind.y * wind.speed * (now - p.t) * 0.7, z: p.z + 4 * (now - p.t), t: p.t }));
-      if (!w.down) P.push({ x: w.h.x, y: w.h.y, z: w.h.z, t: now });
-      if (P.length < 2) continue;
-      const age = q => clamp((now - P[Math.round(q * (P.length - 1))].t) / SMOKE.life);
-      light.band(P, q => w.size * (0.3 + 1.1 * age(q) ** 0.6), q => 0.8 * (1 - age(q)) ** 1.2 * clamp(q * 5), [0.13, 0.12, 0.12], BAND.smoke, now + w.seed, w.size * 1.6);
+  }
+  // The smoke of the wreck `w`: puffs all along its way, no two alike in size, turn, or how long they hang, thick here and thin
+  // there, so that it tears into rags as it ages. (One even band of it is a caterpillar across the sky.)
+  smoke(w, fx, eye) {
+    const { now, wind } = this,
+      n = w.P.length;
+    for (let i = 0; i < n; i++) {
+      const p = w.P[i],
+        q = w.P[i + 1] || (w.down ? null : { ...w.h, t: now });
+      if (!q) break;
+      const far = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+      if (w.size < far * 0.001) continue;
+      const g = p.i / 5,
+        f = smooth(0, 1, g % 1),
+        thick = 0.3 + 0.7 * (odd(Math.floor(g), 9) * (1 - f) + odd(Math.floor(g) + 1, 9) * f);
+      for (let j = 0; j < SMOKE.per; j++) {
+        const h = (j + odd(p.i, j)) / SMOKE.per,
+          secs = now - p.t - (q.t - p.t) * h,
+          own = SMOKE.first + (1 - SMOKE.first) * odd(p.i, j + 10),
+          age = secs / SMOKE.life;
+        if (secs < 0 || age >= own) continue;
+        const size = w.size * (SMOKE.size + SMOKE.grown * age ** 0.6) * (0.55 + 0.9 * odd(p.i, j + 20)),
+          off = w.size * (0.2 + 1.5 * age),
+          at = (k, a, b) => a + (b - a) * h + (odd(p.i, j + k) - 0.5) * off,
+          x = at(30, p.x, q.x) + wind.x * wind.speed * secs * 0.7,
+          y = at(40, p.y, q.y) + wind.y * wind.speed * secs * 0.7,
+          z = at(50, p.z, q.z) + 4 * secs,
+          near = clamp(Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (size * 1.4) - 0.5),
+          grey = SMOKE.grey * (0.7 + 0.8 * odd(p.i, j + 60)),
+          warm = Math.max(0, 1 - secs * 5) * 0.5;
+        fx.smoke.add(x, y, z, size, grey + warm, grey * 0.96 + warm * 0.4, grey * 0.96 + warm * 0.12, 0.95 * thick * (1 - age / own) ** 1.1 * near, CELL.smoke + ((p.i + j) & 3), (odd(p.i, j + 70) + age * (odd(p.i, j + 80) - 0.5)) * 6.3, 1, 0.92);
+      }
     }
   }
   // Haze and cloud in the air round the view `eye`, and the fire of falling wrecks. Strongest to the sides: nothing lies
@@ -242,6 +275,7 @@ export class LandAir {
   draw(fx, eye) {
     const { lead, land, off, now } = this;
     for (const w of this.falls) {
+      this.smoke(w, fx, eye);
       if (w.down) continue;
       const f = 0.75 + 0.25 * Math.sin(now * 31 + w.seed) * Math.sin(now * 19);
       fx.fire.add(w.h.x, w.h.y, w.h.z, w.size * 0.9 * f, 1, 0.45, 0.13, 0.9, CELL.ball + ((now * 14) & 3), now * 3 + w.seed, 1, 0.5);

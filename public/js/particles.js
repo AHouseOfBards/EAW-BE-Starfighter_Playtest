@@ -991,7 +991,7 @@ export class ParticleManager {
     d[i + 5] = f.pitch || 0;
   }
 
-  burst(name, x, y, z, scale = 1, maxEmit = 2.5, glow = 1) {
+  burst(name, x, y, z, scale = 1, maxEmit = 2.5, glow = 1, drop = null) {
     return this.spawn(
       name,
       f => {
@@ -1002,7 +1002,7 @@ export class ParticleManager {
         f.scale = 1;
         f.vx = f.vy = 0;
       },
-      { scale, maxEmit, glow }
+      { scale, maxEmit, glow, drop }
     );
   }
 
