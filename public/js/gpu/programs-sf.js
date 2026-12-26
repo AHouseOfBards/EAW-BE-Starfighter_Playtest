@@ -335,7 +335,7 @@ fn swayed(at: vec2f, h: f32, phase: f32, loose: f32, give: f32) -> vec3f {
 const sfPlant = swaying({
   name: 'sfPlant',
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
-  textures: ['map'],
+  textures: ['map', 'cloudMap'],
   vertex: () => [
     ['position', 3, 0],
     ['normal', 3, 1],
@@ -351,7 +351,8 @@ const sfPlant = swaying({
     ['look', 'v4'],
     ['diffuse', 'c3'],
     ['emissive', 'c3'],
-    ['hazeSun', 'c3']
+    ['hazeSun', 'c3'],
+    ['cloudAt', 'v4']
   ],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
@@ -391,6 +392,7 @@ fn sunlit(wp: vec3f) -> f32 {
   let sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), i.vLeaf.w); let through = pow(max(dot(v, P.sunDir), 0.0), 5.0) * i.vLeaf.w * 0.7;
   var c = t.rgb * mix(vec3f(1.0), D.look.w * i.vOwn.rgb, i.vLeaf.w);
   c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.w * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
+  if (D.cloudAt.z > 0.0) { c *= textureSampleLevel(cloudMapT, cloudMapS, (i.vWorld.xy + D.cloudAt.xy) / D.cloudAt.z, 0.0).rgb; }
   let grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - P.sunColor.b / max(P.sunColor.r, 0.01));
   c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.36 * grey * i.vLeaf.w);
   let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
@@ -406,7 +408,7 @@ fn sunlit(wp: vec3f) -> f32 {
 const sfTuft = simple({
   name: 'sfTuft',
   match: m => m.isShaderMaterial && m.name === 'sfTuft',
-  textures: ['map'],
+  textures: ['map', 'cloudMap'],
   vertex: () => [
     ['position', 3, 0],
     ['leaf', 3, 1],
@@ -419,7 +421,10 @@ const sfTuft = simple({
     ['slope', 2, 5],
     ['bend', 4, 6]
   ],
-  params: [['bright', 'f']],
+  params: [
+    ['bright', 'f'],
+    ['cloudAt', 'v4']
+  ],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(5) slope: vec2f, @location(6) bend: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f, @location(2) vUp: f32, @location(3) vGround: vec4f }
@@ -454,6 +459,7 @@ fn sunlit(wp: vec3f) -> f32 {
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
   let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
   c *= light * sunlit(v.vWorld) * v.vGround.a * mix(0.86, 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))));
+  if (D.cloudAt.z > 0.0) { c *= textureSampleLevel(cloudMapT, cloudMapS, (v.vWorld.xy + D.cloudAt.xy) / D.cloudAt.z, 0.0).rgb; }
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return vec4f(mix(P.fogTint, c, haze), a);
 }`

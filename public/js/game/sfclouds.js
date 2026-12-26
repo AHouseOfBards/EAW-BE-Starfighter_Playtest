@@ -122,6 +122,11 @@ const LAY = `
     vec4 z = projectionMatrix * vec4(0.0, 0.0, -at, 1.0); gl_FragDepth = clamp(z.z / z.w * 0.5 + 0.5, 0.0, 1.0);
   }`;
 
+// What is left of the light in their shadow, for what stands on the ground: the picture the ground itself has it from.
+export const SHADE_GLSL = `
+  uniform sampler2D cloudMap; uniform vec3 cloudAt;
+  vec3 overcast(vec2 at) { return cloudAt.z > 0.0 ? texture2D(cloudMap, (at + cloudAt.xy) / cloudAt.z).rgb : vec3(1.0); }`;
+
 const _v = new THREE.Vector3();
 const quad = () => {
   const g = new THREE.InstancedBufferGeometry();
