@@ -2,6 +2,7 @@
 import { ACADEMY_PARTS, finishedParts } from './sfacademyparts.js';
 import { academyHas } from './sfacademy.js';
 import { sfSoon } from './sffactions.js';
+import { openSettings } from './sfsettings.js';
 import { showPilotStats } from './sfstatsui.js';
 import { confirmBox } from './multiplayer.js';
 import { esc, openScreen } from './sfscreen.js';
@@ -69,6 +70,14 @@ export function openSfMenu(front, { host = false } = {}) {
         label: 'Pilot Stats',
         go: run(async back => {
           showPilotStats(back);
+          return true;
+        })
+      },
+      {
+        label: 'Flight Settings',
+        go: run(async back => {
+          let on = true;
+          openSettings({ options: () => ((on = false), dialog(() => front.options())()), onClose: () => on && back() });
           return true;
         })
       },

@@ -18,6 +18,7 @@ import { SF_TWEAKS } from './sftweaks.js';
 import { hostMenu } from './sfhost.js';
 import { KEY_ACTIONS, KEY_PAGE, FLIGHT_PAGE, keyDefaults, modTweaks } from './sfmodmenu.js';
 import { openPadPage } from './sfpadpage.js';
+import { openSettings } from './sfsettings.js';
 import '../bugreportui.js';
 import { loadContent, contentDifferences } from '../content.js';
 import { readReplayFile, startReplay, REPLAY_EXT } from './replay.js';
@@ -428,6 +429,15 @@ export class Menus {
       dlg.setText(id, label === label.toUpperCase() ? label.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : label);
       dlg.on(id, onClick);
     };
+    // (a Starfighter battle has no saves: its settings take Save Game's place)
+    if (g.world?.starfighterMode && dlg.clone('IDC_GAME_OPTIONS_RESUME', 'IDC_SF_SETTINGS', null, parseFloat(dlg.ctl('IDC_SAVE_GAME')?.style.top) || 0)) {
+      dlg.setText('IDC_SF_SETTINGS', 'Flight Settings');
+      dlg.on('IDC_SF_SETTINGS', () => {
+        dlg.veil.style.display = 'none';
+        const back = () => (dlg.veil.style.display = '');
+        openSettings({ onClose: back });
+      });
+    }
     const resolver = !g.over && battlefrontResolver(g);
     if (g.over && g.reopenReport)
       extraButton('IDC_SWR_BATTLE_REPORT', T('TEXT_BATTLE_REPORT', 'Battle Report'), () => {
