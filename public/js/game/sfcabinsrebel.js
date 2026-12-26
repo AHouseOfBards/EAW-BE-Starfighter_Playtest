@@ -1161,7 +1161,7 @@ export function z95(k) {
     rib: { zs: [-0.48, -0.25, -0.02, 0.21], w: 0.036, d: 0.024 },
     onLeft: [
       [-0.26, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['OPEN', 'SHUT'], KNOBS.ball(s), { long: 0.1, wide: 0.055, swing: 0.5, side: 0.41 }], [2.2, 'dials', '', [['BOOST', 0.4]]]]]]],
-      [-0.03, 0.2, [[3, [[2, 'speaker', 'RADIO'], [2, 'knob', 'TUNE']]], [2, [[2, 'signs', [['SQUADRON', 'good', 'comms']], 1], [2, 'toggles', [['TALK', 0], ['SCAN', 1]]]]]]],
+      [-0.03, 0.2, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [2, [[2, 'signs', [['SQUADRON', 'good', 'comms']], 1], [2, 'toggles', [['TALK', 0], ['SCAN', 1]]]]]]],
       [0.19, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']]]], [0.5, [[1, 'hazard']]]], { dots: 16 }]
     ],
     onRight: [

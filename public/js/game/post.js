@@ -225,7 +225,7 @@ export class PostFX {
     const p = _v.copy(sun).project(camera);
     const inFront = p.z < 1 && p.z > -1;
     const edge = Math.max(Math.abs(p.x), Math.abs(p.y));
-    const want = inFront && !blocked ? 1 - THREE.MathUtils.smoothstep(edge, 0.85, 1.15) : 0;
+    const want = inFront ? (1 - THREE.MathUtils.smoothstep(edge, 0.85, 1.15)) * (1 - blocked) : 0;
     this.flareLevel += (want - this.flareLevel) * Math.min(1, dt * 6);
     if (this.flareLevel < 0.01) return;
     const w = this.w,
