@@ -398,6 +398,26 @@ const _frustum = new THREE.Frustum(),
   _nearAt = new THREE.Vector3(),
   _near = new THREE.Sphere();
 
+// What thick air there is (the starfighter modes' weather: sfweatherview.js), or null: { eye, near, end }. Smoke and
+// sparks far off fade into it, as what they come from does.
+let air = null;
+export const setParticleAir = a => (air = a);
+function fadeInAir(b, count, center, slot) {
+  const T = b.tint.array,
+    F = b.material.uniforms.frames?.value?.image?.data,
+    { eye, near, end } = air,
+    from = b.additive ? 0 : 3,
+    to = b.additive ? 3 : 4;
+  for (let i = 0; i < count; i++) {
+    const at = slot && slot[i] >= 0 ? (slot[i] + 0.5) | 0 : -1;
+    if (at >= 0 && !F) continue;
+    const P = at >= 0 ? F : center,
+      k = at >= 0 ? at * 8 : i * 4,
+      f = Math.min(1, (Math.hypot(P[k] - eye.x, P[k + 1] - eye.y, P[k + 2] - eye.z) - near) / (end - near));
+    if (f > 0) for (let c = from; c < to; c++) T[i * 4 + c] *= (1 - f) * (1 - f);
+  }
+}
+
 const BATCH_MIN = 256,
   // sets of a batch (two each worker step) over which its peak use is watched before it may shrink
   BATCH_SHRINK_SETS = 1200;
@@ -511,6 +531,7 @@ export class Batch {
     if (!count) return;
     fill(this.center, center, count * 4);
     fill(this.tint, tint, count * 4);
+    if (air && !this.heat) fadeInAir(this, count, center, slot);
     fill(this.cell, cell, count * 4);
     fill(this.slot, slot, count);
     fill(this.dir, dir, count * 4);
