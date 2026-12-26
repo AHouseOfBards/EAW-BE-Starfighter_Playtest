@@ -2,6 +2,7 @@
 // solid everywhere and the same for everyone, craft come in from outside and are their pilot's soon after they cross the
 // edge, the base's guns shoot along their barrels, and its shield keeps everything out until its generators are gone. Last,
 // two joined pages: one there from early on, and one that comes in after the shield has fallen.
+import { withMade } from './sf-made.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
@@ -21,6 +22,7 @@ globalThis.fetch = async input => {
     data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
+withMade();
 
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
@@ -255,7 +257,7 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     }
   }
   // (and the dark at the feet of its buildings is laid once, by sflandstreets.js: the view gives the other nothing to shade)
-  assert.match(fs.readFileSync(new URL('../public/js/game/sflandview.js', import.meta.url), 'utf8'), /shadeThings\(land, land\.city \? \[\] : land\.things\.list/, 'a city has its foot shade once');
+  assert.match(fs.readFileSync(new URL('../public/js/game/sflandview.js', import.meta.url), 'utf8'), /shadeThings\(land, land\.city(?: \|\| land\.opts\.made)? \? \[\] : land\.things\.list/, 'a city has its foot shade once');
   assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
   assert.ok(built.length > 8000 && land.things.skyline.length > 5000);
   // (its corners as it stands)

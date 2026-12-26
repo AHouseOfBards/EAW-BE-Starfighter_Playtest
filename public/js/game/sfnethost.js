@@ -197,8 +197,8 @@ export const hostMethods = {
         r3(made.length || 0),
         r3(made.vfx || 1),
         // (32: fired at a point in space, a pilot's free aim or a dumbfire missile, not at a craft; 64: a Fleet Battle
-        // lane ship's, World.shotStrike)
-        (made.homing ? 1 : 0) | (made.missile ? 2 : 0) | (made.cover ? 4 : 0) | (made.shields ? 8 : 0) | (made.hull ? 16 : 0) | (t.free ? 32 : 0) | (made.laneBolt ? 64 : 0),
+        // lane ship's, World.shotStrike; 128: a raid's flak, which strikes nothing)
+        (made.homing ? 1 : 0) | (made.missile ? 2 : 0) | (made.cover ? 4 : 0) | (made.shields ? 8 : 0) | (made.hull ? 16 : 0) | (t.free ? 32 : 0) | (made.laneBolt ? 64 : 0) | (made.harmless ? 128 : 0),
         made.cat,
         Math.round(made.damage || 0),
         r3(made.ion || 0),

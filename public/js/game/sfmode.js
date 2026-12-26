@@ -22,6 +22,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
 import { FLY_IN, RAID, landRaidMethods, tendBase } from './sflandraid.js';
+import { barrageMethods } from './sfbarrage.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
@@ -42,7 +43,7 @@ import {
   SF_FACTIONS
 } from './sfstats.js';
 import { countPilots } from './sftally.js';
-import { systemName } from './sfsystems.js';
+import { systemLost, systemName } from './sfsystems.js';
 
 export * from './sfstats.js';
 
@@ -753,6 +754,7 @@ export class StarfighterMode {
   }
 
   onHardpointDestroyed(hp, attacker) {
+    systemLost(hp);
     if (!this.started || this.world.winner || !hp?.unit || !attacker) return;
     const victimTeam = hp.unit.player?.team;
     const atkPlayer = attacker.player || (attacker.team ? attacker : null);
@@ -1572,4 +1574,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods, corvetteMethods, landRaidMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, barrageMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods, corvetteMethods, landRaidMethods);

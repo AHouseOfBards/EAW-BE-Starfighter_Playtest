@@ -278,6 +278,37 @@ export function drawHyper(u, sp, bolts, lit, cam) {
   if (burn > 0 || rel > 0.02) smearEngines(J, enginesOf(J, u), sp, J.x, J.y, J.z, rel > 0.02 ? long * 2.2 : 0, k, lead * Math.min(1, rel * 2), burn, cam);
 }
 
+// A pilot's own wingman in the tunnel, `back` units behind its place there (sfwingin.js fallBack), once a frame.
+export const drawFallBack = (u, back, cam) => placeHull(u, jumpFor(u, u.hyper, cam), -back, 1);
+
+// A pilot's own wingman that comes out just after them (sfwingin.js dropIn), once a frame: nothing of it until its moment
+// (`k` 0), then it comes from far behind to its place beside them, smeared by its speed, and is whole there (`k` 1).
+const DROP_WAY = 1500;
+export function drawDropIn(u, k, secs, sp, cam) {
+  streaks ||= new Streaks();
+  if (k <= 0) {
+    u.obj.visible = false;
+    return;
+  }
+  const J = jumpFor(u, u.hyper, cam),
+    e = 1 - k,
+    off = -DROP_WAY * e ** 2.8,
+    speed = (DROP_WAY * 2.8 * e ** 1.8) / (secs * 30),
+    long = Math.max(0, speed - FLIGHT) * SHUTTER,
+    rel = long / J.len,
+    c = 1 + Math.min(1.1, 0.45 * rel);
+  J.x = u.x + J.fx * off;
+  J.y = u.y + J.fy * off;
+  J.z = u.z || 0;
+  J.speed = speed;
+  placeHull(u, J, off, c);
+  glowHull(u, Math.max(Math.min(0.5, 0.35 * rel), 0.3 * e * e));
+  if (rel > 0.02) {
+    smearHull(J, hullOf(J, u), J.x, J.y, J.z, long, c, Math.min(1, rel * 1.6) * 0.8 * (1 + rel) ** -0.35, cam);
+    smearEngines(J, enginesOf(J, u), sp, J.x, J.y, J.z, long * 2.2, c, Math.min(1, rel * 2), 0, cam);
+  }
+}
+
 // Once a frame, after the ships: what is left behind, and every line drawn this frame.
 export function endHyperFx(sp, bolts, lit, cam, scene = null) {
   endSlip(sp, bolts, lit, scene);
