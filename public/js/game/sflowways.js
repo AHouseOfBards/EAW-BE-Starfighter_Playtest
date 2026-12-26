@@ -198,10 +198,12 @@ export class LowWays {
       }
     // the raid's own buildings, and the shield over the last of them
     this.guns = [];
+    this.kept = [];
     const sites = land.plan?.sites || {};
     for (const stage in sites)
       for (const p of sites[stage]) {
         const r = stage === '3' ? (land.dome?.r || 300) + 130 : stage === '2' ? 260 : 135;
+        this.kept.push({ x: p.x, y: p.y, r });
         within({ x: p.x, y: p.y, wide: r }, 0, k => (wall[k] = 1));
         if (stage === '1') this.guns.push({ x: p.x, y: p.y, z: land.heightAt(p.x, p.y) + 55 });
       }
@@ -395,6 +397,11 @@ export class LowWays {
             y = a[1] + (b[1] - a[1]) * t,
             z = a[2] + (b[2] - a[2]) * t,
             meets = [];
+          // (not through a building of the base)
+          if (this.kept.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < p.r * p.r)) {
+            last = -1;
+            continue;
+          }
           this.about(x, y, CELL * 1.3, k => {
             if (!mine.has(k) && Math.abs(this.Z[k] - z) < STOREY) meets.push(k);
           });
@@ -424,6 +431,13 @@ export class LowWays {
       this.seen[k] = bits & 127;
     }
     return this.seen[k];
+  }
+
+  // Whether a craft can come down to point k from over it.
+  opens(k) {
+    this.open ||= new Int8Array(this.X.length);
+    if (!this.open[k]) this.open[k] = this.land.hit(this.X[k], this.Y[k], this.Z[k], this.X[k], this.Y[k], this.Z[k] + 320) < 0 ? 1 : -1;
+    return this.open[k] > 0;
   }
 
   // --- a way for one craft
@@ -467,7 +481,7 @@ export class LowWays {
         dy = Y[k] - c.y,
         d = Math.hypot(dx, dy),
         ahead = (dx * fx + dy * fy) / (d || 1);
-      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8) return;
+      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8 || (c.z > Z[k] + 70 && !this.opens(k))) return;
       cost[k] = d * (1.25 + 0.9 * (1 - ahead));
       from[k] = -1;
       mark[k] = turn;
