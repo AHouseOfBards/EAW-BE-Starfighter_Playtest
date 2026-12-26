@@ -18,6 +18,7 @@
 //   targets.js      pairs, leashes and targets
 //   defence.js      missiles, pursuers and falling back
 //   attack.js       runs on ships, and pursuit
+//   lowflight.js    low ways through the ground, by choice
 //   travel.js       going somewhere, and formations
 //   steering.js     clear of hulls and each other, eased, and how fast
 //   decide.js       the decision itself, which calls the others

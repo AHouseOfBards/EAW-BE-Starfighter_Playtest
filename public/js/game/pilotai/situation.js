@@ -199,6 +199,14 @@ export class Shot {
 //                             craft always keep to floorAt)
 //   isLow(u)                  whether it is below floorAt
 //   clearLow(u, o)            whether it can take course o below floorAt
+//   hasWays()                 whether the ground has low ways (lowflight.js; none of this and the next three: it has not)
+//   lowWay(u, x, y, want)     a way for u below the ground round it, toward (x, y): with `room` to each side, from `near` to
+//                             `far` short of there, at most `most` times as long as the straight way, at least `least` long,
+//                             `by` the same line as another craft or another line, and `hide`: out of the guns' sight. An
+//                             object with its `length`, or null
+//   flyWay(u, R, o, rising)   turns course o along R.line from where R.at is on it, or up out of it. The fastest it may fly
+//                             there, or 0 at its end
+//   clearTo(u, e)             whether nothing stands between them
 //   cruiseSpeed(u, top)       the fastest it can cruise (0: it cannot)
 //   cruise(u, dt, top, ready, load, boosting, firing)   one step of its cruising: the speed that gives it, or 0
 //   note(what, u, a, b)       something for a log

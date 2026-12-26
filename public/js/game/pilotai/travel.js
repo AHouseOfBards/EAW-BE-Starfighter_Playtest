@@ -150,6 +150,9 @@ export function travel(B, u, fg, ctx, leash) {
     else if (between(u, f) < FOLLOW_RANGE && !f.fg.leashBack) guide = f;
   }
   if (guide && !fg.leashBack) {
+    // (where its leader goes, it goes: lowflight.js)
+    fg.goX = guide.fg.goX;
+    fg.goY = guide.fg.goY;
     const off = formationOffset(slot + 1, mates.length, 1 /* DAGGERS */, 1.6),
       ch = Math.cos(guide.heading),
       sh = Math.sin(guide.heading),
@@ -181,8 +184,10 @@ export function travel(B, u, fg, ctx, leash) {
     o.follow = true;
     return o;
   }
-  const to = sfDestination(B, u, fg, ctx, leash, _dest),
-    d = Math.hypot(u.x - to.x, u.y - to.y),
+  const to = sfDestination(B, u, fg, ctx, leash, _dest);
+  fg.goX = to.x;
+  fg.goY = to.y;
+  const d = Math.hypot(u.x - to.x, u.y - to.y),
     circling = to.r > 0 && d < to.r * 1.4,
     ang = Math.atan2(u.y - to.y, u.x - to.x) + 0.45,
     // (an escort keeps to the speed of what it guards, which may be a strike's bombers)

@@ -1,0 +1,675 @@
+// The low ways of a land map: where a craft can fly below the ground and roofs round it. Valleys, canyons, streets, gaps
+// between buildings and trees, and under bridges and arches, worked out once from the ground (sfland.js) and all that
+// stands on it (sflandthings.js), so every machine makes the same ones from the same map; and the lines a map of our own
+// gives by hand. They are one network of points a craft can fly from one to the next. A pilot asks for a way toward a place
+// (LowWays.toward), gets a line smooth enough to fly and tested for its craft's width, and is steered along it
+// (flyLowWay). When a pilot wants one is decided in pilotai/lowflight.js. Nothing of three.js here, and nothing random.
+const CELL = 40, // the grid (units)
+  EDGE = 260, // no way nearer to the battle's edge than this
+  FLY = 46, // how high over the highest ground near it a way lies
+  ROUND = 6, // cells: how far round a place the ground and roofs count that it lies under
+  LEAST = 24, // half the width of the narrowest way
+  STEEP = 82, // ground that rises this much over two cells is a wall
+  DEEP = 55, // a place this far under what is round it may be the end of a way
+  APART = 820, // how far apart such places are taken
+  LINKS = 4, // each is joined to so many others...
+  REACH = 2300, // ...no further off than this
+  STOREY = 60, // two points further apart in height than this are not one place
+  CLIMB = 0.55, // the steepest a way goes up or down
+  BRAKE = 70, // units a second a craft loses each second as it slows for a bend
+  LEAN = 0.88, // the share of its best turn it plans a bend with
+  JOIN = 1050; // how far off it still joins one
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
+  wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// The lowest-first heap the searches share: numbers `k` ranked by `c`.
+class Heap {
+  constructor() {
+    this.k = [];
+    this.c = [];
+  }
+  push(k, c) {
+    const K = this.k,
+      C = this.c;
+    let i = K.length;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (C[p] <= c) break;
+      K[i] = K[p];
+      C[i] = C[p];
+      i = p;
+    }
+    K[i] = k;
+    C[i] = c;
+  }
+  pop() {
+    const K = this.k,
+      C = this.c,
+      top = K[0],
+      k = K.pop(),
+      c = C.pop(),
+      n = K.length;
+    this.at = n ? C[0] : c;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let j = 2 * i + 1;
+        if (j >= n) break;
+        if (j + 1 < n && C[j + 1] < C[j]) j++;
+        if (C[j] >= c) break;
+        K[i] = K[j];
+        C[i] = C[j];
+        i = j;
+      }
+      K[i] = k;
+      C[i] = c;
+    }
+    return top;
+  }
+}
+
+// The largest of the values within `r` of each place, along rows and then columns.
+function highest(src, nx, ny, r) {
+  const line = (from, to, len, count, step, stride) => {
+    for (let q = 0; q < count; q++)
+      for (let i = 0; i < len; i++) {
+        let v = -Infinity;
+        for (let k = Math.max(0, i - r), e = Math.min(len - 1, i + r); k <= e; k++) {
+          const s = from[q * stride + k * step];
+          if (s > v) v = s;
+        }
+        to[q * stride + i * step] = v;
+      }
+  };
+  const a = new Float32Array(src.length),
+    b = new Float32Array(src.length);
+  line(src, a, nx, ny, 1, nx);
+  line(a, b, ny, nx, nx, 1);
+  return b;
+}
+
+export class LowWays {
+  constructor(land) {
+    this.land = land;
+    this.X = [];
+    this.Y = [];
+    this.Z = []; // where a craft flies
+    this.W = []; // how far to either side it is clear
+    this.S = []; // how far it lies under what is round it
+    this.next = []; // the points one can go on to
+    this.cells = new Map(); // `${CELLS}`-wide squares -> the points in them
+    this.seen = null; // which of the base's guns see each (gunsAt)
+    this.stats = { points: 0, places: 0, joined: 0, asked: 0, given: 0, tight: 0 };
+    this.survey();
+    this.byHand();
+    this.stats.points = this.X.length;
+    const n = this.X.length;
+    this.cost = new Float64Array(n);
+    this.from = new Int32Array(n);
+    this.mark = new Int32Array(n);
+    this.end = new Float64Array(n);
+    this.turn = 0;
+  }
+
+  add(x, y, z, w, s) {
+    const k = this.X.length,
+      key = Math.floor(x / SQUARE) * 65536 + Math.floor(y / SQUARE);
+    this.X.push(x);
+    this.Y.push(y);
+    this.Z.push(z);
+    this.W.push(w);
+    this.S.push(s);
+    this.next.push([]);
+    const c = this.cells.get(key);
+    if (c) c.push(k);
+    else this.cells.set(key, [k]);
+    return k;
+  }
+
+  // Calls `each` with every point within `r` of (x, y).
+  about(x, y, r, each) {
+    for (let i = Math.floor((x - r) / SQUARE); i <= Math.floor((x + r) / SQUARE); i++)
+      for (let j = Math.floor((y - r) / SQUARE); j <= Math.floor((y + r) / SQUARE); j++) {
+        const c = this.cells.get(i * 65536 + j);
+        if (c) for (const k of c) if ((this.X[k] - x) ** 2 + (this.Y[k] - y) ** 2 < r * r) each(k);
+      }
+  }
+
+  // --- the map's own low ground
+
+  survey() {
+    const land = this.land,
+      hx = land.halfX - EDGE,
+      hy = land.halfY - EDGE,
+      nx = Math.floor((2 * hx) / CELL) + 1,
+      ny = Math.floor((2 * hy) / CELL) + 1,
+      n = nx * ny,
+      ground = new Float32Array(n),
+      px = i => -hx + i * CELL,
+      py = j => -hy + j * CELL;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ground[j * nx + i] = land.surfaceAt(px(i), py(j));
+    const near = highest(ground, nx, ny, 1),
+      Z = near.map(v => v + FLY),
+      roof = ground.slice(),
+      wall = new Uint8Array(n);
+    // (ground too steep to fly along)
+    for (let j = 1; j < ny - 1; j++)
+      for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i;
+        if (Math.abs(ground[k + 1] - ground[k - 1]) > STEEP || Math.abs(ground[k + nx] - ground[k - nx]) > STEEP) wall[k] = 1;
+      }
+    // what stands there: small things by how far they reach, large ones as they are, so that one can go under an arch
+    const within = (t, more, each) => {
+      const r = t.wide + more;
+      for (let j = Math.max(0, Math.ceil((t.y - r + hy) / CELL)); j <= Math.min(ny - 1, Math.floor((t.y + r + hy) / CELL)); j++)
+        for (let i = Math.max(0, Math.ceil((t.x - r + hx) / CELL)); i <= Math.min(nx - 1, Math.floor((t.x + r + hx) / CELL)); i++) if ((px(i) - t.x) ** 2 + (py(j) - t.y) ** 2 <= r * r) each(j * nx + i, i, j);
+    };
+    const large = new Uint8Array(n);
+    for (const t of land.things?.solid || []) {
+      const small = t.wide < 55;
+      within(t, small ? 14 : 0, k => {
+        if (t.top > roof[k]) roof[k] = Math.max(roof[k], small ? t.top : Math.min(t.top, ground[k] + 420));
+        if (t.top < Z[k] - 20 || t.bottom > Z[k] + 24) return;
+        if (small) wall[k] = 1;
+        else large[k] = 1;
+      });
+    }
+    const things = land.things,
+      half = CELL / 2;
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        if (!large[k] || wall[k]) continue;
+        const x = px(i),
+          y = py(j),
+          z = Z[k];
+        for (const s of [0, -13, 13])
+          if (things.hit(x - half, y + s, z, x + half, y + s, z) >= 0 || things.hit(x + s, y - half, z, x + s, y + half, z) >= 0 || (!s && things.hit(x, y, z + 14, x, y, z - 24) >= 0)) {
+            wall[k] = 1;
+            break;
+          }
+      }
+    // the raid's own buildings, and the shield over the last of them
+    this.guns = [];
+    const sites = land.plan?.sites || {};
+    for (const stage in sites)
+      for (const p of sites[stage]) {
+        const r = stage === '3' ? (land.dome?.r || 300) + 130 : stage === '2' ? 260 : 135;
+        within({ x: p.x, y: p.y, wide: r }, 0, k => (wall[k] = 1));
+        if (stage === '1') this.guns.push({ x: p.x, y: p.y, z: land.heightAt(p.x, p.y) + 55 });
+      }
+    // how far the nearest of all that is
+    const D = new Float32Array(n);
+    for (let k = 0; k < n; k++) D[k] = wall[k] ? 0 : 1e6;
+    const less = (k, q, d) => {
+      if (D[q] + d < D[k]) D[k] = D[q] + d;
+    };
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        if (i) less(k, k - 1, CELL);
+        if (j) {
+          less(k, k - nx, CELL);
+          if (i) less(k, k - nx - 1, CELL * 1.4);
+          if (i < nx - 1) less(k, k - nx + 1, CELL * 1.4);
+        }
+      }
+    for (let j = ny - 1; j >= 0; j--)
+      for (let i = nx - 1; i >= 0; i--) {
+        const k = j * nx + i;
+        if (i < nx - 1) less(k, k + 1, CELL);
+        if (j < ny - 1) {
+          less(k, k + nx, CELL);
+          if (i < nx - 1) less(k, k + nx + 1, CELL * 1.4);
+          if (i) less(k, k + nx - 1, CELL * 1.4);
+        }
+      }
+    // (a wall fills its cell: the room beside it begins at its edge)
+    for (let k = 0; k < n; k++) D[k] = Math.max(0, D[k] - 14);
+    const over = highest(roof, nx, ny, ROUND),
+      S = over.map((v, k) => v - Z[k]);
+
+    // The deepest places with room, well apart.
+    const good = [];
+    for (let j = 1; j < ny - 1; j++)
+      for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i;
+        if (S[k] >= DEEP && D[k] >= 42) good.push(k);
+      }
+    const worth = k => Math.min(S[k], 260) + 0.7 * Math.min(D[k], 150);
+    good.sort((a, b) => worth(b) - worth(a) || a - b);
+    const places = [],
+      taken = new Map();
+    for (const k of good) {
+      const x = px(k % nx),
+        y = py((k / nx) | 0),
+        a = Math.floor(x / APART),
+        b = Math.floor(y / APART);
+      let free = true;
+      for (let p = -1; p <= 1 && free; p++) for (let q = -1; q <= 1 && free; q++) free = !(taken.get((a + p) * 65536 + b + q) || []).some(o => (o.x - x) ** 2 + (o.y - y) ** 2 < APART * APART);
+      if (!free) continue;
+      const o = { x, y, k },
+        key = a * 65536 + b;
+      places.push(o);
+      taken.set(key, [...(taken.get(key) || []), o]);
+    }
+    this.stats.places = places.length;
+
+    // The cheapest low way between each and those nearest to it. One goes along another's where it can.
+    const used = new Uint8Array(n),
+      cost = new Float64Array(n),
+      from = new Int32Array(n),
+      mark = new Int32Array(n),
+      heap = new Heap();
+    let turn = 0;
+    const steps = [];
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b) steps.push([a, b, b * nx + a, Math.hypot(a, b) * CELL]);
+    const way = (A, B) => {
+      heap.k.length = heap.c.length = 0;
+      turn++;
+      const most = 3.2 * Math.hypot(A.x - B.x, A.y - B.y),
+        bi = B.k % nx,
+        bj = (B.k / nx) | 0;
+      cost[A.k] = 0;
+      mark[A.k] = turn;
+      from[A.k] = -1;
+      heap.push(A.k, 0);
+      while (heap.k.length) {
+        const k = heap.pop();
+        if (mark[k] === -turn) continue;
+        mark[k] = -turn;
+        if (k === B.k) {
+          let len = 0,
+            open = 0;
+          const line = [];
+          for (let q = k; q >= 0; q = from[q]) {
+            line.push(q);
+            len++;
+            if (S[q] < 25) open++;
+          }
+          if (open > len * 0.3) return;
+          for (const q of line) used[q] = 1;
+          this.stats.joined++;
+          return;
+        }
+        const i = k % nx,
+          j = (k / nx) | 0;
+        for (const [a, b, o, d] of steps) {
+          if (i + a < 0 || i + a >= nx || j + b < 0 || j + b >= ny) continue;
+          const q = k + o;
+          if (mark[q] === -turn || D[q] < LEAST) continue;
+          const rise = Math.abs(Z[q] - Z[k]);
+          if (rise > d * 1.1) continue;
+          const c = cost[k] + d * (1 + 2.4 * clamp(1 - S[q] / 130, 0, 1) + (D[q] < 60 ? (60 - D[q]) / 40 : 0)) * (used[q] ? 0.55 : 1) + rise * 0.9;
+          if (c > most || (mark[q] === turn && cost[q] <= c)) continue;
+          cost[q] = c;
+          mark[q] = turn;
+          from[q] = k;
+          heap.push(q, c + 0.55 * CELL * Math.max(Math.abs(q % nx - bi), Math.abs(((q / nx) | 0) - bj)));
+        }
+      }
+    };
+    const tried = new Set();
+    places.forEach((A, a) => {
+      const by = places
+        .map((B, b) => ({ B, b, d: Math.hypot(A.x - B.x, A.y - B.y) }))
+        .filter(o => o.b !== a && o.d < REACH)
+        .sort((p, q) => p.d - q.d || p.b - q.b)
+        .slice(0, LINKS);
+      for (const { B, b } of by) {
+        const key = Math.min(a, b) * 65536 + Math.max(a, b);
+        if (tried.has(key)) continue;
+        tried.add(key);
+        way(A, B);
+      }
+    });
+    const no = new Int32Array(n).fill(-1);
+    for (let k = 0; k < n; k++) if (used[k]) no[k] = this.add(px(k % nx), py((k / nx) | 0), Z[k], Math.min(260, D[k]), S[k]);
+    for (let k = 0; k < n; k++) {
+      if (no[k] < 0) continue;
+      const i = k % nx,
+        j = (k / nx) | 0;
+      for (const [a, b, o] of steps) if (i + a >= 0 && i + a < nx && j + b >= 0 && j + b < ny && no[k + o] >= 0 && Math.abs(Z[k + o] - Z[k]) < CELL * 1.6) this.next[no[k]].push(no[k + o]);
+    }
+  }
+
+  // --- the lines of a map of our own: `land.made.ways` ({ line, w, h, up }: under trees) or `land.opts.ways` ({ p, z, w, h }:
+  // tunnels). They join each other, and the ground's own ways, where they meet at one height.
+
+  byHand() {
+    const land = this.land,
+      lines = [];
+    for (const W of land.made?.ways || []) {
+      const p = [];
+      W.line.forEach((q, i) => p.push([q[0], q[1], land.surfaceAt(q[0], q[1]) + (W.up?.[i] ?? 42)]));
+      lines.push({ p, w: W.w / 2, s: W.shade ? 160 : 60 });
+    }
+    for (const W of land.opts?.ways || []) {
+      const all = W.p.length - 1;
+      if (W.wide || !W.z) continue;
+      lines.push({ p: W.p.map((q, i) => [q[0], q[1], W.z[0] + ((W.z[1] - W.z[0]) * i) / all + W.h / 2]), w: W.w / 2, s: 200 });
+    }
+    for (const L of lines) {
+      let last = -1,
+        left = 0;
+      const mine = new Set();
+      for (let i = 1; i < L.p.length; i++) {
+        const a = L.p[i - 1],
+          b = L.p[i],
+          d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let s = left; ; s += CELL) {
+          if (s > d) {
+            left = s - d;
+            break;
+          }
+          const t = d ? s / d : 0,
+            x = a[0] + (b[0] - a[0]) * t,
+            y = a[1] + (b[1] - a[1]) * t,
+            z = a[2] + (b[2] - a[2]) * t,
+            meets = [];
+          this.about(x, y, CELL * 1.3, k => {
+            if (!mine.has(k) && Math.abs(this.Z[k] - z) < STOREY) meets.push(k);
+          });
+          const k = this.add(x, y, z, L.w, L.s);
+          mine.add(k);
+          for (const q of last >= 0 ? [last, ...meets] : meets) {
+            this.next[k].push(q);
+            this.next[q].push(k);
+          }
+          last = k;
+        }
+      }
+    }
+  }
+
+  // Which of the base's guns see each point: a bit for each, worked out for all of them the first time it is asked.
+  gunsAt(k) {
+    if (!this.seen) {
+      this.seen = new Uint8Array(this.X.length).fill(255);
+    }
+    if (this.seen[k] === 255) {
+      let bits = 0;
+      this.guns.forEach((g, i) => {
+        if (Math.hypot(g.x - this.X[k], g.y - this.Y[k]) < 1600 && this.land.hit(g.x, g.y, g.z, this.X[k], this.Y[k], this.Z[k]) < 0) bits |= 1 << i;
+      });
+      this.seen[k] = bits & 127;
+    }
+    return this.seen[k];
+  }
+
+  // --- a way for one craft
+
+  // A way for a craft at `c` ({ x, y, z, heading, speed }) toward (gx, gy): a line (Line below), or null when there is none
+  // that is worth it. What it asks for:
+  //   room    how far to each side of its middle it is to be clear
+  //   high    how much higher over the ground than the lowest it flies
+  //   near    how far from there it comes out at least, `far` at most
+  //   most    how much longer than the straight way it may be (a share of that)
+  //   least   how long the low part is to be at least
+  //   guns    bits of the guns to keep out of sight of
+  //   by      another craft's line: `with` 1 to take the same, -1 to take another
+  //   taste   a number of the pilot's own, so that two do not always choose alike
+  toward(c, gx, gy, want) {
+    const { X, Y, Z, W, S, next, cost, from, mark, end } = this,
+      { room, near, far, most, least, guns = 0, by = null, taste = 0 } = want,
+      straight = Math.hypot(gx - c.x, gy - c.y),
+      heap = (this.heap ||= new Heap()),
+      fx = Math.cos(c.heading),
+      fy = Math.sin(c.heading),
+      limit = straight * most + 350;
+    this.stats.asked++;
+    heap.k.length = heap.c.length = 0;
+    const turn = ++this.turn;
+    if (by && !by.points) by.points = new Set(by.nodes);
+    // in: any point ahead that it can get down (or over) to
+    this.about(c.x, c.y, JOIN, k => {
+      const dx = X[k] - c.x,
+        dy = Y[k] - c.y,
+        d = Math.hypot(dx, dy),
+        ahead = (dx * fx + dy * fy) / (d || 1);
+      if (d < 140 || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8) return;
+      cost[k] = d * (1.25 + 0.9 * (1 - ahead));
+      from[k] = -1;
+      mark[k] = turn;
+      heap.push(k, cost[k] + Math.hypot(gx - X[k], gy - Y[k]) * 0.7);
+    });
+    let best = -1,
+      bestCost = limit;
+    while (heap.k.length) {
+      const f = heap.c[0],
+        k = heap.pop();
+      if (f >= bestCost) break;
+      if (mark[k] === -turn) continue;
+      mark[k] = -turn;
+      const off = Math.hypot(gx - X[k], gy - Y[k]);
+      if (off < far && off > near) {
+        end[k] = cost[k] + off * 1.15;
+        if (end[k] < bestCost && from[k] >= 0) {
+          best = k;
+          bestCost = end[k];
+        }
+      }
+      const p = from[k];
+      for (const q of next[k]) {
+        if (mark[q] === -turn || W[q] < room) continue;
+        const dx = X[q] - X[k],
+          dy = Y[q] - Y[k],
+          d = Math.hypot(dx, dy);
+        // (never back round a sharp corner)
+        let bend = 0;
+        if (p >= 0) {
+          const ax = X[k] - X[p],
+            ay = Y[k] - Y[p];
+          bend = (ax * dx + ay * dy) / ((Math.hypot(ax, ay) || 1) * (d || 1));
+          if (bend < 0.1) continue;
+        }
+        let m = 1 + 0.35 * clamp(1 - S[q] / 110, 0, 1) + (p >= 0 ? 0.35 * (1 - bend) : 0);
+        // (its own liking for one stretch or another)
+        m *= 0.86 + 0.28 * liking(taste, Math.floor(X[q] / 640), Math.floor(Y[q] / 640));
+        if (guns && this.gunsAt(q) & guns) m *= 1.7;
+        if (by) m *= by.points.has(q) === by.with > 0 ? 0.75 : 1.5;
+        const n = cost[k] + d * m;
+        if (n >= limit || (Math.abs(mark[q]) === turn && cost[q] <= n)) continue;
+        cost[q] = n;
+        mark[q] = turn;
+        from[q] = k;
+        heap.push(q, n + Math.hypot(gx - X[q], gy - Y[q]) * 0.7);
+      }
+    }
+    if (best < 0) return null;
+    const nodes = [];
+    for (let k = best; k >= 0; k = from[k]) nodes.push(k);
+    nodes.reverse();
+    if (nodes.length * CELL < least) return null;
+    const line = this.lineOf(c, nodes, want);
+    if (!line) {
+      this.stats.tight++;
+      return null;
+    }
+    this.stats.given++;
+    return line;
+  }
+
+  // The line a craft flies through those points from where it is, or null where it would touch something.
+  lineOf(c, nodes, { room, high = 0, least }) {
+    const land = this.land,
+      n0 = nodes[0],
+      join = Math.hypot(this.X[n0] - c.x, this.Y[n0] - c.y),
+      first = Math.max(2, Math.round(join / CELL)),
+      N = first + nodes.length,
+      ox = new Float64Array(N),
+      oy = new Float64Array(N),
+      slack = new Float64Array(N);
+    // (toward the first of them it goes on ahead a little before it turns)
+    const ax = c.x + Math.cos(c.heading) * join * 0.4,
+      ay = c.y + Math.sin(c.heading) * join * 0.4;
+    for (let i = 0; i < first; i++) {
+      const t = i / first,
+        a = (1 - t) * (1 - t),
+        b = 2 * t * (1 - t);
+      ox[i] = a * c.x + b * ax + t * t * this.X[n0];
+      oy[i] = a * c.y + b * ay + t * t * this.Y[n0];
+      slack[i] = i ? 160 : 0;
+    }
+    nodes.forEach((k, i) => {
+      ox[first + i] = this.X[k];
+      oy[first + i] = this.Y[k];
+      slack[first + i] = Math.max(0, Math.min(this.W[k], 150) - room) * 0.85;
+    });
+    // smoothed, each point no further from where it was than there is room
+    let x = ox.slice(),
+      y = oy.slice();
+    for (let r = 0; r < 26; r++) {
+      const wide = r < 14 ? 3 : 1;
+      for (let i = 1; i < N - 1; i++) {
+        const a = Math.max(0, i - wide),
+          b = Math.min(N - 1, i + wide);
+        let px = 0.4 * x[i] + 0.3 * (x[a] + x[b]),
+          py = 0.4 * y[i] + 0.3 * (y[a] + y[b]);
+        const dx = px - ox[i],
+          dy = py - oy[i],
+          d = Math.hypot(dx, dy);
+        if (d > slack[i]) {
+          px = ox[i] + (dx * slack[i]) / d;
+          py = oy[i] + (dy * slack[i]) / d;
+        }
+        x[i] = px;
+        y[i] = py;
+      }
+    }
+    // how high: over the ground near it, never steeper than a craft holds; and down from where it is now
+    const z = new Float64Array(N),
+      s = new Float64Array(N);
+    for (let i = 1; i < N; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
+    for (let i = 0; i < N; i++) {
+      let g = land.surfaceAt(x[i], y[i]);
+      for (const [a, b] of ROUNDABOUT) g = Math.max(g, land.surfaceAt(x[i] + a, y[i] + b));
+      const own = i >= first ? this.Z[nodes[i - first]] : g + FLY;
+      z[i] = Math.max(g + 34, Math.min(own, g + FLY)) + high;
+      // (a tunnel's floor is not the ground over it)
+      if (own < g - 20) z[i] = own;
+    }
+    for (let i = 1; i < N; i++) z[i] = Math.max(z[i], z[i - 1] - CLIMB * (s[i] - s[i - 1]) * (i < first + 4 ? 1.35 : 1));
+    for (let i = N - 2; i >= 0; i--) z[i] = Math.max(z[i], z[i + 1] - CLIMB * (s[i + 1] - s[i]));
+    z[0] = Math.max(z[0], c.z);
+    for (let i = 1; i < first + 6 && i < N; i++) z[i] = Math.max(z[i], c.z - 0.72 * s[i]);
+    // is it clear, for its width and what hangs under it?
+    const clear = i => {
+      const dx = x[i] - x[i - 1],
+        dy = y[i] - y[i - 1],
+        d = Math.hypot(dx, dy) || 1,
+        a = (-dy / d) * room * 0.8,
+        b = (dx / d) * room * 0.8;
+      return (
+        land.hit(x[i - 1], y[i - 1], z[i - 1] - 17, x[i], y[i], z[i] - 17) < 0 &&
+        land.hit(x[i - 1] + a, y[i - 1] + b, z[i - 1], x[i] + a, y[i] + b, z[i]) < 0 &&
+        land.hit(x[i - 1] - a, y[i - 1] - b, z[i - 1], x[i] - a, y[i] - b, z[i]) < 0
+      );
+    };
+    let last = 1;
+    while (last < N && clear(last)) last++;
+    last--;
+    // out: the last of it from where it can climb straight on, in the open
+    for (; last > first; last--) {
+      const a = Math.max(0, last - 3),
+        dx = x[last] - x[a],
+        dy = y[last] - y[a],
+        d = Math.hypot(dx, dy) || 1;
+      if ([0, -room, room].every(r => land.hit(x[last] - (dy / d) * r, y[last] + (dx / d) * r, z[last], x[last] + (dx / d) * 420 - (dy / d) * r, y[last] + (dy / d) * 420 + (dx / d) * r, z[last] + 210) < 0)) break;
+    }
+    if (last <= first || s[last] - s[first] < least) return null;
+    const L = new Line(x.slice(0, last + 1), y.slice(0, last + 1), z.slice(0, last + 1), s.slice(0, last + 1), first, room);
+    L.nodes = nodes.slice(0, last + 1 - first);
+    return L;
+  }
+}
+const SQUARE = 400,
+  ROUNDABOUT = [
+    [38, 0],
+    [-38, 0],
+    [0, 38],
+    [0, -38]
+  ];
+
+// A number from 0 to 1 for a stretch of the map and a pilot's taste, always the same.
+function liking(taste, i, j) {
+  let h = Math.imul(i + 97, 374761393) ^ Math.imul(j + 41, 668265263) ^ Math.imul(taste | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+// A line to fly: its points, how far along it each is, and how sharply it bends there (radians a unit). Before point
+// `first` it is on its way in.
+export class Line {
+  constructor(x, y, z, s, first, room) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.s = s;
+    this.n = x.length;
+    this.first = first;
+    this.room = room;
+    this.nodes = null;
+    this.points = null;
+    this.with = 0;
+    this.bend = new Float64Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const a = Math.max(0, i - 2),
+        b = Math.min(this.n - 1, i + 2);
+      if (b - a < 2 || a === i || b === i) continue;
+      const p = Math.atan2(y[i] - y[a], x[i] - x[a]),
+        q = Math.atan2(y[b] - y[i], x[b] - x[i]);
+      this.bend[i] = Math.abs(wrap(q - p)) / Math.max(20, (s[b] - s[a]) / 2);
+    }
+  }
+  get length() {
+    return this.s[this.n - 1];
+  }
+}
+
+// Steers craft `c` along `line` from its point `at.i` on: `o`, its course, is made to do that. `turn`: how fast it turns
+// (radians a second). Gives the fastest it may go for the bends ahead, or 0 once it is at the end or has lost the way.
+// `rising`: it is on its way out, up along the line.
+export function flyLowWay(land, line, at, c, o, turn, rising = false) {
+  const { x, y, z, s, n, bend } = line;
+  let i = at.i,
+    d = (x[i] - c.x) ** 2 + (y[i] - c.y) ** 2;
+  for (let k = i + 1; k < Math.min(n, i + 7); k++) {
+    const e = (x[k] - c.x) ** 2 + (y[k] - c.y) ** 2;
+    if (e <= d) {
+      d = e;
+      i = k;
+    }
+  }
+  at.i = i;
+  at.off = Math.sqrt(d);
+  if (i >= n - 2) return 0;
+  if (at.off > (i < line.first ? 260 : 95)) return 0;
+  const reach = 34 + c.speed * 0.36;
+  let j = i,
+    high = z[i];
+  while (j < n - 1 && s[j] - s[i] < reach) {
+    j++;
+    if (s[j] - s[i] < reach * 0.55) high = Math.max(high, z[j]);
+  }
+  o.gx = x[j];
+  o.gy = y[j];
+  // (over an edge before it goes down behind it)
+  o.gz = rising ? Math.max(z[j], c.z) + reach * 0.62 : Math.max(z[j], high - 10);
+  o.turnFactor = 1.4;
+  o.loopAllowed = false;
+  o.cruise = o.follow = false;
+  let most = Infinity;
+  for (let k = i; k < n; k++) {
+    const far = s[k] - s[i];
+    if (far > 460) break;
+    if (bend[k] > 1e-5) most = Math.min(most, Math.sqrt(((turn * LEAN) / bend[k]) ** 2 + 2 * BRAKE * Math.max(0, far - 20)));
+  }
+  // (thrown wide: up, before the wall is there)
+  if (!rising && i >= line.first && at.off > line.room * 0.7) o.gz += 30;
+  return Math.max(60, most);
+}
+
+// The low ways of `land`, made the first time they are asked for.
+export const lowWaysOf = land => (land.lowWays ||= new LowWays(land));

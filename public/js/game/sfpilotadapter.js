@@ -12,6 +12,7 @@ import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { safeFloorAt } from './sffloor.js';
 import { floorAhead } from './sfland.js';
+import { flyLowWay, lowWaysOf } from './sflowways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
@@ -612,6 +613,31 @@ class Bridge {
     o.gz = at.z;
     o.turnFactor = Math.max(o.turnFactor || 0, (c.skill.evadeTurnCap ?? 0.72) * (0.6 + 0.4 * sharp));
     return true;
+  }
+
+  // The low ways of a land map (sflowways.js), for the pilots that take one (pilotai/lowflight.js).
+  hasWays() {
+    return !!this.world.sfLand;
+  }
+
+  lowWay(c, x, y, want) {
+    const ways = lowWaysOf(this.world.sfLand);
+    let guns = 0;
+    // (the guns that stand, and shoot at its side)
+    if (want.hide)
+      ways.guns.forEach((g, i) => {
+        if (this.world.sfLand.raid?.some(b => !b.dead && b.player?.team !== c.team && Math.abs(b.x - g.x) + Math.abs(b.y - g.y) < 80)) guns |= 1 << i;
+      });
+    return ways.toward(c, x, y, { ...want, high: (want.room - 26) * 0.4, guns, taste: c.id });
+  }
+
+  flyWay(c, R, o, rising) {
+    const most = flyLowWay(this.world.sfLand, R.line, R.at, c, o, c.yaw * (c.skill.turnSkill ?? 1) * (c.fg.turnScale ?? 1), rising);
+    return most && Math.min(most, Math.max(60, c.ref.maxSpeed * c.pace * (rising ? 1 : c.skill.wayPace)));
+  }
+
+  clearTo(c, e) {
+    return this.world.sfLand.hit(c.x, c.y, c.z, e.x, e.y, e.z) < 0;
   }
 
   cruiseSpeed(c, top) {
