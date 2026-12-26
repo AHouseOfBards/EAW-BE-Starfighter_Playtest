@@ -983,7 +983,14 @@ export class Renderer {
   sunPoint(cam) {
     if (this.sunMesh === undefined) {
       this.sunMesh = null;
-      for (const s of this.skydomes) for (const [name, grp] of s.meshByName) if (/^SUN/.test(name)) this.sunMesh = grp;
+      // (a sky that draws its own sun hides the model's, and has it where the light comes from: sflandsky.js)
+      const hidden = grp => {
+        let any = false,
+          seen = false;
+        grp.traverse(o => o.isMesh && ((any = true), (seen ||= o.visible)));
+        return any && !seen;
+      };
+      for (const s of this.skydomes) for (const [name, grp] of s.meshByName) if (/^SUN/.test(name) && !hidden(grp)) this.sunMesh = grp;
     }
     if (this.sunMesh) return this.sunMesh.getWorldPosition(_sun);
     return _sun.copy(lighting.sunDir.value).multiplyScalar(60000).add(cam.position);
