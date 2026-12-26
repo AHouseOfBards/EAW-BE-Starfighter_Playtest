@@ -43,6 +43,7 @@ const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 const H = await import('../public/js/game/sfheroabilities.js');
 const { heroWarning } = await import('../public/js/game/sfherohud.js');
 const { heroKit, kitKeys } = await import('../public/js/game/sfherokits.js');
+const { stockOrdnance } = await import('../public/js/game/sfordnance.js');
 const { encodeRef } = await import('../public/js/game/sfnetwire.js');
 const { heroSamples, heroSounds } = await import('../public/js/game/sfherosound.js');
 const { drawHeroFx } = await import('../public/js/game/sfherofx.js');
@@ -242,6 +243,24 @@ for (const fac of factions) {
       if (k === 'TURBO') assert.equal(u.mods.speed, rule.speed, 'SLAM: faster');
       if (k === 'STEALTH') {
         assert(u.cloaked, 'Stealth hides it');
+        // (it shakes off a torpedo already flying at it, which finds nothing else hidden, and an enemy's hold on it)
+        const torp = stockOrdnance('torpedo'),
+          clear = { x: foe.x, y: foe.y, z: foe.z };
+        Object.assign(foe, { x: u.x - 700, y: u.y, z: u.z });
+        assert(torp && w.launch(torp, foe, u, null, foe.x, foe.y, foe.z, torp.str('Damage_Type'), null, { range: 2100, damage: 1 }), 'a torpedo is on its way');
+        const shot = w.projectiles.at(-1);
+        assert(shot.homing && shot.target === u, 'and homes in on it');
+        w.update(DT);
+        assert.equal(shot.target, null, 'Stealth shakes off a torpedo in flight');
+        Object.assign(foe, clear);
+        // (and a ship's guns let go of it, once no enemy is near enough to make it out)
+        const guns = w.spawn(db.type(F.fleetForFaction(foeFac).escort), B, 900, 0, 0),
+          hp = guns.hardpoints?.find(h => h.isWeapon && (h.target = u) && w.canBear(guns, h, u));
+        if (hp) {
+          hp.lookAt = 0;
+          assert(w.sfHidden(u) && w.hpTarget(guns, hp) !== u, "a ship's guns let go of it");
+        }
+        w.removeUnit(guns);
         D.firing = true;
         w.update(DT);
         D.firing = false;
