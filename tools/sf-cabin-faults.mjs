@@ -55,7 +55,7 @@ class Watched extends Kit {
     this.deep = 0;
     this.stops = []; // where each beam ends: { id, p, on, rim }
     this.beams = []; // { id, P, w, h, to, closed, off }
-    this.cases = []; // what a panel is mounted in: { id, at, m, w, h, d }
+    this.cases = []; // what a panel is mounted in: { id, at, m, w, h, d, stands }, `m` from the cabin into it, `stands` back
   }
   group(kind, fn, size = []) {
     if (this.deep) return fn();
@@ -120,7 +120,7 @@ for (const n of KINDS)
   const box = Watched.prototype.box;
   Watched.prototype.box = function (w, h, d, ...a) {
     const at = where();
-    if (/^(board|cheek) /.test(at) && Math.min(w, h) > 0.05) this.cases.push({ id: this.parts.length, at, m: this.m.clone().invert().elements, w, h, d });
+    if (/^(board|cheek) /.test(at) && Math.min(w, h) > 0.05) this.cases.push({ id: this.parts.length, at, m: this.m.clone().invert().elements, w, h, d, stands: this.m.clone().elements });
     return box.call(this, w, h, d, ...a);
   };
 }
@@ -203,18 +203,46 @@ const grid = (q, n, m) => {
   return out;
 };
 
-// Every fault of the cabin `id`: { rule, what, at }.
-export function faultsOf(id) {
+// The box round a part, [min x3, max x3], and whether two of them are close enough for what is in them to touch.
+const boxOf = p => {
+  const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+  for (let i = p.from; i < p.to; i++)
+    for (let q = 0; q < 3; q++) {
+      const x = p.shape.pos[p.shape.idx[i] * 3 + q];
+      if (x < b[q]) b[q] = x;
+      if (x > b[q + 3]) b[q + 3] = x;
+    }
+  return b;
+};
+const close = (a, b) => {
+  for (let q = 0; q < 3; q++) if (a[q] > b[q + 3] + TOUCH || b[q] > a[q + 3] + TOUCH) return false;
+  return true;
+};
+const holds = (b, p) => p[0] >= b[0] - TOUCH && p[1] >= b[1] - TOUCH && p[2] >= b[2] - TOUCH && p[0] <= b[3] + TOUCH && p[1] <= b[4] + TOUCH && p[2] <= b[5] + TOUCH;
+
+// The cabin `id` with all its parts in place, each known by itself.
+export function watched(id) {
   const def = CABINS[id],
     k = new Watched(def.seed, def.print);
   def.build(k);
   if (!def.look?.grown) seat(k);
+  return k;
+}
+
+// Every fault of the cabin `id`: { rule, what, at }.
+export function faultsOf(id, k = watched(id)) {
   const bad = [],
     say = (rule, what, at) => bad.push({ rule, what, at }),
     inner = k.parts.filter(p => p.to > p.from && p.shape !== k.outside && p.shape !== k.glass),
     hulls = new Set(k.moving.filter(m => m.hull).map(m => m.shape)),
     seenBy = new Solid(k.parts.filter(p => p.to > p.from && p.shape !== k.glass)),
-    still = new Solid(k.parts.filter(p => p.to > p.from && p.shape !== k.glass && !k.moving.some(m => m.shape === p.shape))),
+    // (what does not move, looked for in the same tree of boxes)
+    moves = new Set(k.parts.filter(p => k.moving.some(m => m.shape === p.shape)).map(p => p.id)),
+    fixed = o => !moves.has(o),
+    still = (p, short) => {
+      const l = Math.hypot(...p);
+      return seenBy.cast(0, 0, 0, p.map(x => x / l), 0.01, l - short, -1, fixed);
+    },
     name = p => (p < 0 ? 'nothing' : `${k.parts[p].kind} (${k.parts[p].at})`);
 
   // 1. nothing stands before a live screen, not even a line: a point every 1.2 mm up it, for what is thin and lies across
@@ -255,7 +283,7 @@ export function faultsOf(id) {
     const pts = grid(l.quad, 7, 4),
       gauge = /^(shield|hullLeft|thrust|arm1|lock|warn|heat)$/.test(l.lamp),
       // (nor is it cut by what is a hand's width nearer to him: one thing stands before another)
-      over = pts.map(p => [still.before(p, l.lamp && !l.text ? 0.004 : 0.0009), Math.hypot(...p) - still.at]).filter(([p, d]) => p >= 0 && (gauge || d < 0.08)).map(([p]) => p),
+      over = pts.map(p => [still(p, l.lamp && !l.text ? 0.004 : 0.0009), Math.hypot(...p) - seenBy.at]).filter(([p, d]) => p >= 0 && (gauge || d < 0.08)).map(([p]) => p),
       shut = pts.filter(p => seenBy.before(p, l.lamp && !l.text ? 0.004 : 0.0009) >= 0).length;
     if (over.length > pts.length * (l.text && over.every(p => k.parts[p].kind === 'toggle') ? 0.6 : 0.15) && (over.length < pts.length || gauge) && l.text !== 'a key' && l.lamp !== 'panel') put(hidden, { ...l, text: `${l.text || l.lamp} ${process.argv.includes('--where') ? spot(l.quad[0]) + ' ' : ''}${Math.round((over.length / pts.length) * 100)}% by ${[...new Set(over.map(name))].slice(0, 2).join(' and ')}` });
     if (shut === pts.length || mid[2] > -0.05) continue;
@@ -344,9 +372,13 @@ export function faultsOf(id) {
     let all = 0,
       last = null;
     for (const i of seen) {
-      const v = pos.slice(i * 3, i * 3 + 3),
-        l = Math.hypot(...v);
-      if (-(v[0] * nor[i * 3] + v[1] * nor[i * 3 + 1] + v[2] * nor[i * 3 + 2]) / l < 0.8 || !inSight(v)) continue;
+      const x = pos[i * 3],
+        y = pos[i * 3 + 1],
+        z = pos[i * 3 + 2],
+        l = Math.sqrt(x * x + y * y + z * z);
+      if (-(x * nor[i * 3] + y * nor[i * 3 + 1] + z * nor[i * 3 + 2]) / l < 0.8) continue;
+      const v = [x, y, z];
+      if (!inSight(v)) continue;
       all++;
       const hit = seenBy.before(v, 0.001, p.id);
       if (hit < 0 || !/^face$/.test(k.parts[hit].kind) || l - seenBy.at > 0.03) continue;
@@ -361,21 +393,25 @@ export function faultsOf(id) {
 
   // 8. a beam goes in under what it ends on, or stops at its edge: it does not run on over the other's face and stop there,
   // cut square or let into the middle of it (what stands before both does not matter: he leans, and sees past it)
-  const laps = new Map();
+  const laps = new Map(),
+    beams = k.parts.map(p => /^(beam|one)$/.test(p.kind));
   for (const { id: own, p: end, on, rim } of k.stops) {
     if (!inSight(end)) continue;
-    const far = new Map();
+    const far = new Map(),
+      crossed = o => beams[o] && k.parts[o].at !== k.parts[own].at; // (rolls of padding side by side are one thing)
     for (const p of rim) {
       const over = new Map();
       let hid = -1; // what covers it nearer its end: a shoe or a corner over the joint is as it should be
       for (let d = 0; d < 0.05; d += 0.002) {
         const q = p.map((v, i) => v - on[i] * d),
-          l = Math.hypot(...q),
-          way = q.map(v => v / l),
-          under = seenBy.cast(0, 0, 0, way, l + 0.0012, l + 0.05, own, o => /^(beam|one)$/.test(k.parts[o].kind) && k.parts[o].at !== k.parts[own].at); // (rolls of padding side by side are one thing)
-        const by = seenBy.before(q, 0.0012);
-        if (by >= 0) hid = by;
-        else if (under >= 0 && (hid < 0 || hid === under || hid === own)) over.set(under, (over.get(under) || 0) + 0.002);
+          by = seenBy.before(q, 0.0012);
+        if (by >= 0) {
+          hid = by;
+          continue;
+        }
+        const l = Math.hypot(...q),
+          under = seenBy.cast(0, 0, 0, q.map(v => v / l), l + 0.0012, l + 0.05, own, crossed);
+        if (under >= 0 && (hid < 0 || hid === under || hid === own)) over.set(under, (over.get(under) || 0) + 0.002);
       }
       const l = Math.hypot(...p);
       for (const [o, d] of over) if (seenBy.cast(0, 0, 0, p.map(v => v / l), l - 0.05, l + 0.05, own, i => i === o) >= 0) far.set(o, Math.max(far.get(o) || 0, d));
@@ -385,7 +421,9 @@ export function faultsOf(id) {
   for (const [at, l] of laps) say('lap', `the beam ${at} ends on the face of another: ${l.join('; ')}`, at);
 
   // nor does one sink into a wall at a slant, so that a thin wedge of it is left with a point on it (a sill the dash's top closes against is no such thing)
-  const wedges = new Map();
+  const wedges = new Map(),
+    boxes = new Map(k.parts.filter(p => p.to > p.from).map(p => [p.id, boxOf(p)])),
+    sheets = [...boxes].filter(([id]) => k.parts[id].kind === 'face');
   for (const { id: own, P, w, h, to, closed, off } of k.beams) {
     for (let i = 0; i < (closed ? P.length : P.length - 1); i++) {
       const sub = (a, b) => a.map((v, q) => v - b[q]),
@@ -403,10 +441,14 @@ export function faultsOf(id) {
       let was = null;
       for (let j = 0; j <= lines; j++) {
         const u = (j - lines / 2) * dx,
-          at = d => a.map((v, q) => v + t[q] * d + x[q] * u + y[q] * (h / 2 + off + 0.0004)),
+          high = h / 2 + off + 0.0004,
+          at = d => [a[0] + t[0] * d + x[0] * u + y[0] * high, a[1] + t[1] * d + x[1] * u + y[1] * high, a[2] + t[2] * d + x[2] * u + y[2] * high],
           into = []; // where along this line it goes into a wall, and out of it
         let seen = null;
-        for (let d = 0; d <= len; d += step) {
+        // (a line with no wall close to it goes into none)
+        const [f, g] = [at(0), at(len)],
+          line = [0, 1, 2].map(q => Math.min(f[q], g[q]) - 0.002).concat([0, 1, 2].map(q => Math.max(f[q], g[q]) + 0.002));
+        for (let d = sheets.some(([id, b]) => id !== own && close(line, b)) ? 0 : Infinity; d <= len; d += step) {
           const p = at(d),
             hit = inSight(p) ? seenBy.before(p, 0.0006, own) : own,
             now = hit < 0;
@@ -450,9 +492,13 @@ export function faultsOf(id) {
 
   // 9. nor does one run through the case of a panel so far forward that it cuts what is seen of it (one that lies in its back is what it hangs on)
   for (const c of k.cases) {
-    const through = new Set();
-    for (const { id: own } of k.stops) {
-      if (own === c.id || through.has(own)) continue;
+    const through = new Set(),
+      // (only what comes near the case, as far beyond its edges as is looked at below)
+      corners = [0, 1, 2, 3, 4, 5, 6, 7].map(n => mul(c.stands, (n & 1 ? 1 : -1) * (c.w / 2 + 0.03), (n & 2 ? 1 : -1) * (c.h / 2 + 0.03), (n & 4 ? 1 : -1) * (c.d / 2 + 0.02))),
+      round = [Math.min, Math.max].flatMap(f => [0, 1, 2].map(q => f(...corners.map(v => v[q])))),
+      stops = k.stops.filter(({ id }) => id !== c.id && boxes.has(id) && close(round, boxes.get(id)));
+    for (const { id: own } of stops) {
+      if (through.has(own)) continue;
       const p = k.parts[own],
         { pos, idx } = p.shape,
         out = [0, 0, 0, 0];
@@ -461,6 +507,7 @@ export function faultsOf(id) {
         for (const [u, v] of [[0, 1], [1, 2], [2, 0]]) {
           const [a, b] = [idx[i + u] * 3, idx[i + v] * 3].map(o => mul(c.m, pos[o], pos[o + 1], pos[o + 2])),
             n = Math.min(60, Math.ceil(Math.hypot(...a.map((x, q) => x - b[q])) / 0.004));
+          if (Math.min(a[2], b[2]) > c.d / 2 + 0.021 || Math.max(a[2], b[2]) < -c.d / 2 - 0.021) continue;
           for (let j = 0; j <= n; j++) {
             const [x, y, z] = a.map((x, q) => x + ((b[q] - x) * j) / (n || 1));
             if (Math.abs(z) > c.d / 2 + 0.02) continue;
@@ -473,8 +520,8 @@ export function faultsOf(id) {
     }
     for (const own of through) say('through', `${name(own)} runs through the case of ${c.at}`, c.at);
     // nor does one come out through its face, across a corner of it or an edge
-    for (const { id: own } of k.stops) {
-      if (own === c.id || through.has(own) || k.parts[own].at.startsWith('deck')) continue;
+    for (const { id: own } of stops) {
+      if (through.has(own) || k.parts[own].at.startsWith('deck')) continue;
       const p = k.parts[own],
         { pos, idx } = p.shape,
         cut = [];
@@ -498,44 +545,63 @@ export function faultsOf(id) {
     }
   }
 
-  // 10. every part hangs on the rest
-  const solid = new Solid(inner),
-    first = inner.reduce((a, p) => (p.to - p.from > a.to - a.from ? p : a)),
-    beside = new Map(inner.map(p => [p.id, new Set()])),
-    points = new Map();
-  for (const p of inner) {
-    const { pos, idx } = p.shape,
-      by = beside.get(p.id),
-      far = [];
-    for (let i = p.from; i < p.to; i += 3) {
-      const [a, b, c] = [0, 1, 2].map(j => [0, 1, 2].map(q => pos[idx[i + j] * 3 + q])),
-        l = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]), Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2])),
-        n = Math.max(1, Math.min(12, Math.ceil(l / 0.007)));
-      for (let u = 0; u <= n; u++) for (let w = 0; w <= n - u; w++) far.push([a[0] + ((b[0] - a[0]) * u + (c[0] - a[0]) * w) / n, a[1] + ((b[1] - a[1]) * u + (c[1] - a[1]) * w) / n, a[2] + ((b[2] - a[2]) * u + (c[2] - a[2]) * w) / n]);
-    }
-    points.set(p.id, far);
-    const step = Math.max(1, Math.floor(far.length / 9000));
-    // (each part it is found to touch is let be from then on)
-    for (let i = 0; i < far.length; i += step)
-      for (let o; (o = solid.near(far[i], TOUCH, q => q !== p.id && !by.has(q))) >= 0; ) {
-        by.add(o);
-        beside.get(o).add(p.id);
+  // 10. every part hangs on the rest: parts that touch are one team, and all are to be in the largest part's
+  const first = inner.reduce((a, p) => (p.to - p.from > a.to - a.from ? p : a)),
+    team = new Map(inner.map(p => [p.id, [p]])),
+    counts = new Map(),
+    // Calls `fn` with points all over the part, no more than 7 mm apart where that takes no more than twelve to a side: every
+    // one, or every `nth`, and only those on triangles for which `ask(box)`. It ends when `fn` says so.
+    points = (p, fn, nth = 1, ask = null) => {
+      const { pos, idx } = p.shape,
+        sides = counts.get(p.id) || new Uint8Array((p.to - p.from) / 3),
+        v = new Array(9);
+      let at = 0; // how many there were before
+      for (let i = p.from, t = 0; i < p.to; i += 3, t++) {
+        for (let j = 0; j < 9; j++) v[j] = pos[idx[i + ((j / 3) | 0)] * 3 + (j % 3)];
+        const n = (sides[t] ||= Math.max(1, Math.min(12, Math.ceil(Math.max(Math.hypot(v[0] - v[3], v[1] - v[4], v[2] - v[5]), Math.hypot(v[0] - v[6], v[1] - v[7], v[2] - v[8]), Math.hypot(v[3] - v[6], v[4] - v[7], v[5] - v[8])) / 0.007))));
+        if (ask && !ask([0, 1, 2].map(q => Math.min(v[q], v[q + 3], v[q + 6])).concat([0, 1, 2].map(q => Math.max(v[q], v[q + 3], v[q + 6]))))) {
+          at += ((n + 1) * (n + 2)) / 2;
+          continue;
+        }
+        for (let u = 0; u <= n; u++)
+          for (let w = 0; w <= n - u; w++)
+            if (at++ % nth === 0 && fn([v[0] + ((v[3] - v[0]) * u + (v[6] - v[0]) * w) / n, v[1] + ((v[4] - v[1]) * u + (v[7] - v[1]) * w) / n, v[2] + ((v[5] - v[2]) * u + (v[8] - v[2]) * w) / n])) return true;
       }
-  }
-  const reach = from => {
-    const l = [from];
-    seen.add(from);
-    for (let i = 0; i < l.length; i++) for (const o of beside.get(l[i])) if (!seen.has(o)) seen.add(o), l.push(o);
-    return l;
-  };
-  const seen = new Set();
-  reach(first.id);
+      counts.set(p.id, sides);
+      return at;
+    };
+  // (some corners of each first, by which most are found to be one; then all points, but only those close to a part of another team)
+  for (const few of [true, false])
+    for (const p of inner) {
+      const box = boxes.get(p.id),
+        // (`has`: the craft's own hull, outside, holds nothing in here)
+        other = o => team.has(o) && team.get(o) !== team.get(p.id);
+      let by = inner.filter(o => other(o.id) && close(box, boxes.get(o.id)));
+      const join = at => {
+        if (!by.some(o => holds(boxes.get(o.id), at))) return false;
+        for (let o; (o = seenBy.near(at, TOUCH, other)) >= 0; ) {
+          const [large, small] = [team.get(p.id), team.get(o)].sort((a, b) => b.length - a.length);
+          for (const q of small) large.push(q), team.set(q.id, large);
+          by = by.filter(q => other(q.id));
+        }
+        return !by.length;
+      };
+      if (!by.length) continue;
+      if (few) {
+        const { pos, idx } = p.shape;
+        for (let i = p.from, nth = Math.max(1, Math.floor((p.to - p.from) / 200)); i < p.to && by.length; i += nth) join(pos.slice(idx[i] * 3, idx[i] * 3 + 3));
+      } else points(p, join, Math.max(1, Math.floor(points(p, () => false, 1, () => false) / 9000)), tri => by.some(o => close(tri, boxes.get(o.id))));
+    }
+  const seen = new Set([team.get(first.id)]);
   for (const p of inner) {
+    const held = team.get(p.id);
     // (a picture made of light hangs on nothing)
-    if (seen.has(p.id) || hulls.has(p.shape) || p.adrift) continue;
-    const l = reach(p.id).map(i => k.parts[i]),
-      c = points.get(p.id)[0];
-    if (inSight(c) && l.some(q => points.get(q.id).some((v, i) => i % 7 === 0 && seenBy.before(v, 0.002) < 0))) say('loose', `${l.length} part${l.length > 1 ? 's' : ''} held by nothing: ${[...new Set(l.map(q => `${q.kind} ${q.at}`))].slice(0, 4).join(', ')} at ${spot(c)}`, p.at);
+    if (seen.has(held) || hulls.has(p.shape) || p.adrift) continue;
+    seen.add(held);
+    const l = held.sort((a, b) => a.id - b.id),
+      { pos, idx } = p.shape,
+      c = pos.slice(idx[p.from] * 3, idx[p.from] * 3 + 3);
+    if (inSight(c) && l.some(q => points(q, v => seenBy.before(v, 0.002) < 0, 7) === true)) say('loose', `${l.length} part${l.length > 1 ? 's' : ''} held by nothing: ${[...new Set(l.map(q => `${q.kind} ${q.at}`))].slice(0, 4).join(', ')} at ${spot(c)}`, p.at);
   }
   return bad;
 }

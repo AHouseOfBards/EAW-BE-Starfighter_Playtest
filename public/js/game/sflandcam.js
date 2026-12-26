@@ -1,6 +1,8 @@
-// No view of a ground raid (sfland.js) is from under its ground or water, or from inside a hill, a building or a tree; and one
-// that shows something (a cutscene's shot, the view of a craft that was lost) is not from behind a hill either. Asked once
-// a frame, when whatever holds the camera has placed it (render.js): it is raised as far as that takes, and turned to what it showed.
+// No view of a ground raid (sfland.js) is from under its ground or water. One that shows something (a cutscene's shot, the
+// view of a craft that was lost) is not from inside a building or a tree or from behind a hill either: it is raised as far as
+// that takes, and turned to what it showed. Asked once a frame, when whatever holds the camera has placed it (render.js).
+// A view of the pilot's own craft stays under the trees with it: it comes in closer instead (ownView). Any other camera is
+// left where it was put. None of them goes up and down again from one frame to the next.
 import * as THREE from 'three';
 
 export const VIEW = {
@@ -14,8 +16,17 @@ export const VIEW = {
   most: 40,
   // a view that moved further than this in a frame is another one
   cut: 220,
-  // how quickly it is raised and let down again (a second)
-  ease: 2.2
+  // how quickly a shot is raised and let down again (a second), and how far ahead of it is looked for what it must rise over
+  // (seconds, at the speed it goes)
+  up: 3.5,
+  down: 0.8,
+  ahead: [0, 0.3, 0.6, 0.9],
+  // a view of the pilot's own craft: how quickly it comes in from behind a tree, the chase view and a cinematic one, how
+  // quickly that goes back out, and how quickly it rises over the top of what it flies over
+  into: 18,
+  near: 9,
+  out: 3.2,
+  over: 7
 };
 
 const _a = new THREE.Vector3(),
@@ -32,12 +43,24 @@ export function showPoint(cam, x, y, z, of = null) {
   seen.showing = true;
 }
 
+// What `step` is told of the pilot's own craft by the view that follows it (ChaseView), or null when no craft is followed:
+// where it is and heads, which view, its size, and how much of its way out the chase view was let go.
+export function ownCraft(chase) {
+  const { on, flightPose: f, pivot: p, mode, size, camClipFrac: clip } = chase || {};
+  return on && f ? { x: p.x, y: p.y, z: p.z, heading: f.heading, apart: mode.startsWith('cine'), mode, clip, size } : null;
+}
+
+// How high the first thing under (x, y, from) is, or -Infinity: `g` is the ground there.
+function thingUnder(land, x, y, from, g) {
+  const t = land.things && from > g ? land.things.hit(x, y, from, x + 0.01, y, g) : -1;
+  return t >= 0 ? from + (g - from) * t : -Infinity;
+}
+
 // How high the top of whatever stands on `land` over (x, y) is, or the ground there; `z`: from how high it is looked for.
-function topAt(land, x, y, z) {
-  const g = land.surfaceAt(x, y),
-    from = Math.max(z, g) + 260,
-    t = land.things ? land.things.hit(x, y, from, x + 0.01, y, g) : -1;
-  let top = t >= 0 ? from + (g - from) * t : g;
+// `bare`: the ground and the raid's own buildings alone.
+function topAt(land, x, y, z, bare = false) {
+  const g = land.surfaceAt(x, y);
+  let top = bare ? g : Math.max(g, thingUnder(land, x, y, Math.max(z, g) + 260, g));
   for (const f of land.footings || []) {
     const dx = x - f.x,
       dy = y - f.y;
@@ -47,8 +70,8 @@ function topAt(land, x, y, z) {
 }
 
 // The least height a view may have over (x, y).
-export function leastAt(land, x, y, z, clear = VIEW.clear) {
-  let top = topAt(land, x, y, z);
+export function leastAt(land, x, y, z, clear = VIEW.clear, bare = false) {
+  let top = topAt(land, x, y, z, bare);
   if (clear > VIEW.chase) for (let k = 0; k < 6; k++) top = Math.max(top, land.surfaceAt(x + Math.cos(k * 1.047) * VIEW.about, y + Math.sin(k * 1.047) * VIEW.about));
   return top + clear;
 }
@@ -61,6 +84,16 @@ export class ClearView {
     this.land = land;
     this.lift = 0;
     this.was = new THREE.Vector3();
+    this.went = 0; // how far it moved in the last frame
+    this.rise = 0; // how fast a shot is being raised
+    // a view of the pilot's own craft: which one, how much of its way out from the craft it is let go (and how fast that
+    // changes), how far it is raised over what is under it, and where a camera that stands still was moved to
+    this.mode = null;
+    this.arm = 1;
+    this.clip = 1;
+    this.pace = 0;
+    this.over = 0;
+    this.spot = new THREE.Vector3();
   }
   // Raises `cam` as far as it must be. `chase`: a view of the pilot's own craft, and where that is.
   step(cam, dt, chase = null) {
@@ -69,18 +102,39 @@ export class ClearView {
       showing = !chase && cam.userData.showing,
       at = showing ? cam.userData.shows : null;
     cam.userData.showing = false;
-    const cut = was.distanceTo(p) > VIEW.cut || !!at !== !!this.shown;
+    const went = was.distanceTo(p),
+      // (one shot may follow another from close by)
+      cut = went > (at ? Math.min(VIEW.cut, 40 + 3 * this.went) : VIEW.cut) || !!at !== !!this.shown,
+      still = went < 0.01,
+      s = Math.min(0.1, dt || 0);
+    if (at) _a.copy(p).sub(was).divideScalar(s || 1); // how fast it goes
     was.copy(p);
+    this.went = cut ? 0 : went;
     this.shown = !!at;
-    let need = 0;
+    if (chase) this.lift = this.ownView(cam, dt, chase, cut || (chase.mode || 'chase') !== this.mode, still);
+    else this.mode = null;
     if (at) {
-      const least = leastAt(land, p.x, p.y, p.z) - p.z;
-      need = Math.max(0, least);
+      let need = 0;
+      for (const t of cut ? [0] : VIEW.ahead) need = Math.max(need, leastAt(land, p.x + _a.x * t, p.y + _a.y * t, p.z) - p.z - Math.max(0, _a.z * t));
       for (let k = 0; k < VIEW.most && hidden(land, p.x, p.y, p.z + need, cam.userData.of); k++) need += VIEW.step;
-      this.lift = cut ? need : this.lift + (need - this.lift) * (1 - Math.exp(-VIEW.ease * Math.min(0.1, dt || 0)));
-      // (never lower than what is under it, however fast that comes)
-      this.lift = Math.max(this.lift, least, 0);
-    } else this.lift = Math.max(0, leastAt(land, p.x, p.y, p.z, chase && !chase.apart ? VIEW.chase : VIEW.clear) - p.z);
+      if (cut) (this.lift = need), (this.rise = 0);
+      else {
+        // (as by a spring that does not swing past, up in time and slowly down: over a wood it stays up between the trees;
+        // one that still rises when nothing more is ahead first comes to rest)
+        const rises = this.rise > 1 && need < this.lift,
+          w = rises || need > this.lift ? VIEW.up : VIEW.down;
+        if (rises) need = this.lift;
+        const k = Math.exp(-w * s),
+          d = this.lift - need,
+          v = this.rise + w * d;
+        this.lift = need + (d + v * s) * k;
+        this.rise = (this.rise - w * v * s) * k;
+      }
+      // (never lower than the ground under it, however fast that comes)
+      let g = land.surfaceAt(p.x, p.y);
+      for (let k = 0; k < 6; k++) g = Math.max(g, land.surfaceAt(p.x + Math.cos(k * 1.047) * VIEW.about, p.y + Math.sin(k * 1.047) * VIEW.about));
+      this.lift = Math.max(this.lift, g + VIEW.clear - p.z, 0);
+    } else if (!chase) this.lift = Math.max(0, land.surfaceAt(p.x, p.y) + VIEW.chase - p.z);
     if (!(this.lift > 0.01)) return;
     if (at) {
       p.z += this.lift;
@@ -96,5 +150,85 @@ export class ClearView {
       cam.quaternion.premultiply(_q.setFromUnitVectors(_a, _b.normalize()));
     }
     p.z += this.lift;
+  }
+
+  // The first thing between `at` and `p`, as a share of the way (1: none), and whether that is a tree (this.tree).
+  between(at, p, side = 0) {
+    const dx = p.x - at.x,
+      dy = p.y - at.y,
+      l = side / (Math.hypot(dx, dy) || 1),
+      t = this.land.things ? this.land.things.hit(at.x, at.y, at.z, p.x - dy * l, p.y + dx * l, p.z) : -1;
+    this.tree = t >= 0 && this.land.things.met.plant;
+    return t >= 0 ? t : 1;
+  }
+
+  // A view of the pilot's own craft (`chase`, ownCraft; `clip`: the share of its way out the chase view was let go by what
+  // is behind the craft, chaseview.js). Under trees it is not raised over them: it comes in along
+  // its line to the craft until none is between, quickly but not at once. Says how far it must still be raised: over the
+  // ground and what it has under it, and over a building that stands between, as ever.
+  ownView(cam, dt, chase, cut, still) {
+    const { land } = this,
+      p = cam.position,
+      s = Math.min(0.1, dt || 0),
+      flyby = chase.mode === 'cine0';
+    this.mode = chase.mode || 'chase';
+    if (flyby) {
+      // (it stands still and the craft comes by: it is only kept out of a tree beside the craft's line, once for each place)
+      if (cut || !still) {
+        const f = Math.max(0, (p.x - chase.x) * Math.cos(chase.heading) + (p.y - chase.y) * Math.sin(chase.heading));
+        _a.set(chase.x + Math.cos(chase.heading) * f, chase.y + Math.sin(chase.heading) * f, p.z);
+        const t = this.between(_a, p);
+        this.spot.set(0, 0, 0);
+        if (this.tree) this.spot.copy(_a).sub(p).multiplyScalar(1 - Math.max(0.3, t - 0.3));
+      }
+      // (turned to the craft from there)
+      _a.set(chase.x, chase.y, chase.z).sub(p).normalize();
+      p.add(this.spot);
+      _b.set(chase.x, chase.y, chase.z).sub(p).normalize();
+      cam.quaternion.premultiply(_q.setFromUnitVectors(_a, _b));
+    } else {
+      const clip = chase.apart ? 1 : Math.max(0.05, chase.clip ?? 1);
+      _a.set(p.x - chase.x, p.y - chase.y, p.z - chase.z).divideScalar(clip);
+      const far = _a.length() || 1;
+      _b.set(chase.x, chase.y, chase.z).add(_a);
+      let want = clip,
+        tree = false;
+      for (const o of [0, -7, 7]) {
+        const t = this.between(chase, _b, o);
+        if (!this.tree) continue;
+        tree = true;
+        if (chase.apart) want = Math.min(want, Math.max(Math.min(0.95, (chase.size * 1.15) / far), t - Math.min(0.45, 5.5 / far)));
+      }
+      const met = !tree && clip < this.clip - 0.001;
+      this.clip = clip;
+      // (the chase view's own way back out is eased already; once the tree is by, it comes in no further)
+      if (chase.apart && want > this.arm) want = this.arm + (want - this.arm) * (1 - Math.exp(-VIEW.out * s));
+      else if (!tree && !met && want < this.arm) want = this.arm;
+      // (out of a building or a hill at once, as ever)
+      if (cut || (met && want < this.arm)) (this.arm = want), (this.pace = 0);
+      else {
+        // (drawn in as by a spring that does not swing past)
+        const w = chase.apart ? VIEW.near : VIEW.into,
+          k = Math.exp(-w * s),
+          d = this.arm - want,
+          v = this.pace + w * d;
+        this.arm = want + (d + v * s) * k;
+        this.pace = (this.pace - w * v * s) * k;
+      }
+      p.set(chase.x, chase.y, chase.z).addScaledVector(_a, this.arm);
+    }
+    const clear = chase.apart ? VIEW.clear : VIEW.chase,
+      g = land.surfaceAt(p.x, p.y),
+      least = leastAt(land, p.x, p.y, p.z, clear, true) - p.z,
+      top = thingUnder(land, p.x, p.y, Math.max(p.z, g) + 260, g);
+    let over = 0;
+    if (top > p.z) {
+      const t = this.between(chase, p);
+      if (t < 1 && !this.tree && !flyby) return (this.over = Math.max(least, top + clear - p.z));
+      over = thingUnder(land, p.x, p.y, p.z, g) + (VIEW.chase - p.z);
+    } else over = top + clear - p.z;
+    over = Math.max(0, over);
+    this.over = cut ? over : this.over + (over - this.over) * (1 - Math.exp(-VIEW.over * s));
+    return Math.max(0, least, this.over);
   }
 }
