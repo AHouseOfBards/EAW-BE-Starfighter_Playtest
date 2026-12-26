@@ -628,7 +628,7 @@ class Bridge {
       ways.guns.forEach((g, i) => {
         if (this.world.sfLand.raid?.some(b => !b.dead && b.player?.team !== c.team && Math.abs(b.x - g.x) + Math.abs(b.y - g.y) < 80)) guns |= 1 << i;
       });
-    return ways.toward(c, x, y, { ...want, high: (want.room - 26) * 0.4, guns, taste: c.id });
+    return ways.toward(c, x, y, { ...want, turn: c.yaw * (c.skill.turnSkill ?? 1) * (c.fg.turnScale ?? 1), high: (want.room - 26) * 0.4, guns, taste: c.id });
   }
 
   flyWay(c, R, o, rising) {

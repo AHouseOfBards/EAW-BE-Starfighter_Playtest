@@ -31,19 +31,31 @@ export function flyLow(B, u, fg, o, T) {
     if (!R) return 0;
     fg.low = R;
   }
-  const by = pursuer(fg);
+  const by = pursuer(fg),
+    met = meets(B, u, fg);
+  // (its target is low as well: it goes after that among what stands there: decide.js hugGround)
+  if (met && B.host.isLow(fg.foe)) return leave(B, u, fg);
   // it is over: a missile or a trap needs all its room, or its target is there to be fought
-  if (!R.up && (fg.evadeTimer > 0 && (fg.evadeMode === 'missile' || fg.evadeMode === 'brake_trap') || fg.retreatTimer > 0 || meets(B, u, fg) || (R.flees && !by && B.time > R.since + 5) || B.time > R.until)) R.up = true;
+  if (
+    !R.up &&
+    ((fg.evadeTimer > 0 && (fg.evadeMode === 'missile' || fg.evadeMode === 'brake_trap')) ||
+      fg.retreatTimer > 0 ||
+      met ||
+      (R.flees && !by && B.time > R.since + 5) ||
+      B.time > R.until)
+  )
+    R.up = true;
   const i = R.at.i,
     most = B.host.flyWay(u, R, o, R.up);
   if (R.at.i !== i) R.movedAt = B.time;
-  else if (B.time - R.movedAt > STILL) R.up = true;
-  if (!most || (R.up && !B.host.isLow(u))) return leave(B, u, fg);
+  else if (!R.at.out && B.time - R.movedAt > STILL) R.up = true;
+  if (!most || ((R.up || R.at.out) && !B.host.isLow(u))) return leave(B, u, fg);
   fg.smoothGx = null;
   if (!R.up) o.want = Math.max(o.want, T.top * 0.9);
   // (behind another of its pair on the same way, not into it)
   const lead = fg.pair && fg.pair[0] !== u ? fg.pair[0] : null;
-  if (lead && !lead.dead && lead.fg?.low && inCone(u, lead.x, lead.y, lead.z, 0.9, 0.9, 260 * 260)) return Math.min(most, Math.max(60, lead.speed + (between(u, lead) - 130) * 0.5));
+  if (lead && !lead.dead && lead.fg?.low && inCone(u, lead.x, lead.y, lead.z, 0.9, 0.9, 260 * 260))
+    return Math.min(most, Math.max(60, lead.speed + (between(u, lead) - 130) * 0.5));
   return most;
 }
 
@@ -92,7 +104,12 @@ function takeWay(B, u, fg, T) {
     most = 2;
   } else if (fg.evadeTimer > 0 || fg.extendTimer > 0 || fg.retreatTimer > 0) return null;
   else {
-    const at = fg.state === STATE.INTERCEPT ? fg.foe : fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || shipOf(u, fg, T) : null;
+    const at =
+      fg.state === STATE.INTERCEPT
+        ? fg.foe
+        : fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH
+          ? T.dashTo || shipOf(u, fg, T)
+          : null;
     if (at) {
       if (at.dead || at.isSquad) return null;
       _to.x = at.x;
@@ -121,12 +138,28 @@ function takeWay(B, u, fg, T) {
     fg.lowAt = now + some(u, now, 99, AGAIN);
     return null;
   }
-  const way = B.host.lowWay(u, _to.x, _to.y, { room: skill.wayRoom, near, far, most, least: flees ? 420 : 560, by: beside, hide: T.bomber || T.squad?.order === 'guard' });
+  const way = B.host.lowWay(u, _to.x, _to.y, {
+    room: skill.wayRoom,
+    near,
+    far,
+    most,
+    least: flees ? 420 : 560,
+    by: beside,
+    hide: T.bomber || T.squad?.order === 'guard'
+  });
   if (!way) {
     fg.lowAt = now + (beside ? 1.5 : some(u, now, 99, AGAIN) * (flees ? 0.4 : 0.8));
     return null;
   }
-  return { line: way, at: { i: 0, off: 0 }, since: now, until: now + 6 + way.length / Math.max(60, T.top * 0.5), movedAt: now, flees, up: false };
+  return {
+    line: way,
+    at: { i: 0, off: 0 },
+    since: now,
+    until: now + 6 + way.length / Math.max(60, T.top * 0.5),
+    movedAt: now,
+    flees,
+    up: false
+  };
 }
 
 // The ship or building an attack run is flown at, while it is on its way in.
