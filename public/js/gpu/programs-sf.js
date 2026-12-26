@@ -1531,12 +1531,14 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 });
 
 // game/sfclouds.js: the clouds over a land map, worked out in a picture smaller than the screen (march), and laid over it.
+// (its tile: TILE there)
+const CLOUD_TILE = 10500;
 const sfCloudMarch = simple({
   name: 'sfCloudMarch',
   match: m => m.isShaderMaterial && m.name === 'sfCloudMarch',
   vertex: () => [['position', 3, 0]],
   textures: ['solid', 'cover'],
-  params: ['eye', 'right', 'up', 'ahead', 'layer', 'size', 'drift', 'sun', 'land'].map(k => [k, 'v4']),
+  params: ['eye', 'right', 'up', 'ahead', 'layer', 'drift', 'sun', 'land'].map(k => [k, 'v4']),
   code: () => `
 struct VIn { @location(0) position: vec3f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
@@ -1547,7 +1549,7 @@ fn block(q: vec3f) -> vec2f {
   let t = textureSampleLevel(solidT, solidS, at, 0.0); return mix(t.rg, t.ba, f);
 }
 fn cloud(p: vec3f, fine: f32) -> f32 {
-  let c = clamp((textureSampleLevel(coverT, coverS, (p.xy + D.drift.xy) / D.size.x, 0.0).r - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x) / (D.layer.y - D.layer.x); var d: f32;
+  let c = clamp((textureSampleLevel(coverT, coverS, (p.xy + D.drift.xy) / ${CLOUD_TILE}.0, 0.0).r - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x) / (D.layer.y - D.layer.x); var d: f32;
   let q = p + D.drift.xyz;
   if (D.right.w < 0.5) { d = 1.25 * pow(c, 0.65) - h - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) { return d; } d = min(d, h * 9.0); }
   else if (D.right.w < 1.5) { d = (h - 0.55 * (1.0 - c)) * 2.2 - 0.1; if (d < -0.6) { return d; } }
@@ -1555,8 +1557,8 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
     let out1 = max(abs(p.x) / D.land.x, abs(p.y) / D.land.y); let wall = smoothstep(0.8, 1.12, out1);
     d = c * 0.17 + wall * (0.5 + 0.45 * c) - h - 0.03; if (d < -0.45) { return d; }
   }
-  let n = block(q / D.size.y); d += (n.x - 0.62) * 0.62;
-  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / D.size.z).y - 0.6) * 0.26 * fine; }
+  let n = block(q / D.eye.w); d += (n.x - 0.62) * 0.62;
+  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / D.sun.w).y - 0.6) * 0.26 * fine; }
   return d;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
@@ -1592,7 +1594,7 @@ const sfCloudLay = simple({
   textures: ['low'],
   soft: true,
   params: [
-    ...['right', 'up', 'ahead', 'mode', 'sun', 'flash'].map(k => [k, 'v4']),
+    ...['right', 'up', 'ahead', 'mode', 'flash'].map(k => [k, 'v4']),
     ['bright', 'c3'],
     ['dim', 'c3'],
     ['glare', 'c3']
@@ -1615,7 +1617,7 @@ struct FOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
       show *= smoothstep(a, b, solid);
     }
   }
-  let to = clamp(dot(ray / len, D.sun.xyz), 0.0, 1.0); let clear = select(1.0, clamp((P.fogRange.y - mid * len * D.mode.w) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  let to = clamp(dot(ray / len, P.sunDir), 0.0, 1.0); let clear = select(1.0, clamp((P.fogRange.y - mid * len * D.mode.w) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   var c = mix(D.dim, D.bright, s.r) + D.glare * pow(max(to, 1e-4), 10.0) * (1.0 - 0.75 * s.g) * s.r;
   let away = (P.cameraPosition + ray * mid).xy - D.flash.xy; c += D.flash.w * exp(-dot(away, away) / (D.flash.z * D.flash.z)) * (0.4 + 0.6 * (1.0 - s.r));
   show *= smoothstep(0.0, 0.25, clear);

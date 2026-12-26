@@ -33,8 +33,8 @@ const KINDS = {
 };
 // How much of the sky fair clouds cover over each kind of land.
 const COVER = { DESERT: 0.14, VOLCANIC: 0.3, URBAN: 0.3, ARCTIC: 0.36, SWAMP: 0.42, FOREST: 0.38, TEMPERATE: 0.36 };
-const TILE = 10500, // (units to one picture of the cover)
-  FAR = 15000;
+export const TILE = 10500; // (units to one picture of the cover)
+const FAR = 15000;
 // By the setting for shaders: how many times smaller than the screen the picture is, and the steps gone (in cloud, or near it, they are less than half as long).
 const LEVELS = [null, [4, 18], [3, 26], [3, 26]];
 const LAYERS = 4;
@@ -46,7 +46,7 @@ const QUAD = `
   void main() { vAt = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 // Out: how light, how much, and how far off it begins and ends (as `far` below has it).
 const MARCH = `
-  uniform sampler2D solid, cover; uniform vec4 eye, right, up, ahead, layer, size, drift, sun, land;
+  uniform sampler2D solid, cover; uniform vec4 eye, right, up, ahead, layer, drift, sun, land;
   varying vec2 vAt;
   // (one dot of the block of cloud: its slice's place in the picture, and the next slice's with it)
   vec2 block(vec3 p) {
@@ -56,7 +56,7 @@ const MARCH = `
   }
   // How much cloud there is at p (0 or less: none). fine: whether its small heaps are looked at.
   float cloud(vec3 p, float fine) {
-    float c = clamp((texture2D(cover, (p.xy + drift.xy) / size.x).r - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x) / (layer.y - layer.x), d;
+    float c = clamp((texture2D(cover, (p.xy + drift.xy) / ${TILE}.0).r - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x) / (layer.y - layer.x), d;
     vec3 q = p + vec3(drift.xy, drift.z);
     if (right.w < 0.5) { d = 1.25 * pow(c, 0.65) - h - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, h * 9.0); }
     else if (right.w < 1.5) { d = (h - 0.55 * (1.0 - c)) * 2.2 - 0.1; if (d < -0.6) return d; }
@@ -64,8 +64,8 @@ const MARCH = `
       float out1 = max(abs(p.x) / land.x, abs(p.y) / land.y), wall = smoothstep(0.8, 1.12, out1);
       d = c * 0.17 + wall * (0.5 + 0.45 * c) - h - 0.03; if (d < -0.45) return d;
     }
-    vec2 n = block(q / size.y); d += (n.x - 0.62) * 0.62;
-    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / size.z).y - 0.6) * 0.26 * fine;
+    vec2 n = block(q / eye.w); d += (n.x - 0.62) * 0.62;
+    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / sun.w).y - 0.6) * 0.26 * fine;
     return d;
   }
   void main() {
@@ -121,6 +121,7 @@ const _v = new THREE.Vector3();
 const quad = () => {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  g.instanceCount = 1;
   return g;
 };
 const picture = (data, w, h) => {
@@ -144,7 +145,7 @@ export class LandClouds {
     const V = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }),
       C = () => ({ value: new THREE.Color() }),
       floor = K.form === 2 ? land.lo : land.hi,
-      { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V() };
+      { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, K.heap[1]) };
     this.uniforms = { right, up, ahead, sun };
     this.march = new THREE.Mesh(
       quad(),
@@ -155,7 +156,7 @@ export class LandClouds {
         depthTest: false,
         depthWrite: false,
         blending: THREE.NoBlending,
-        uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), size: V(TILE, K.heap[0], K.heap[1]), drift: V(), land: V(land.halfX, land.halfY, FAR) }
+        uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(0, 0, 0, K.heap[0]), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), drift: V(), land: V(land.halfX, land.halfY, FAR) }
       })
     );
     const day = lighting.fogTint;
