@@ -216,6 +216,11 @@ export class LowWays {
         const x = px(i),
           y = py(j),
           z = Z[k];
+        // (branches and points no line meets: sflandspan.js)
+        if (things.crowds?.(x - 10, y, z, x + 10, y, z, half, 18)) {
+          wall[k] = 1;
+          continue;
+        }
         for (const s of [0, -13, 13])
           if (
             things.hit(x - half, y + s, z, x + half, y + s, z) >= 0 ||
@@ -692,7 +697,7 @@ export class LowWays {
         b = (dx / d) * room;
       return (
         !this.atBase(x[i], y[i], z[i]) &&
-        !land.things?.crowds(x[i - 1], y[i - 1], z[i - 1], x[i], y[i], z[i], 20, 16) &&
+        !land.things?.crowds?.(x[i - 1], y[i - 1], z[i - 1], x[i], y[i], z[i], 20, 16) &&
         land.hit(x[i - 1], y[i - 1], z[i - 1] - 17, x[i], y[i], z[i] - 17) < 0 &&
         land.hit(x[i - 1], y[i - 1], z[i - 1] + 15, x[i], y[i], z[i] + 15) < 0 &&
         land.hit(x[i - 1] + a, y[i - 1] + b, z[i - 1], x[i] + a, y[i] + b, z[i]) < 0 &&
@@ -709,7 +714,9 @@ export class LowWays {
         dx = x[last] - x[a],
         dy = y[last] - y[a],
         d = Math.hypot(dx, dy) || 1;
+      const out = q => [x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + 0.5 * q];
       if (
+        [0, 105, 210, 315].every(q => !land.things?.crowds?.(...out(q), ...out(q + 105), 26, 18)) &&
         [80, 160, 240, 320, 420].every(q => !this.atBase(x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + 0.5 * q)) &&
         [0, -wide, wide, 0].every(
           (r, i) =>

@@ -90,7 +90,7 @@ function decide(B, u, fg, dt, T) {
       o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
     if (B.host.takeCover && hemmedIn(B, u, fg)) o.gz = Math.max(o.gz, u.z + 0.9 * Math.hypot(o.gx - u.x, o.gy - u.y));
   }
-  if (o && B.starfighter && B.host.foresees?.()) foresee(B, u, fg, o, T, !!most && !fg.low?.up);
+  if (o && B.starfighter && B.host.foresees?.()) foresee(B, u, fg, o, T, !!most && !fg.low?.up && !fg.low?.at.out);
   const foe = foeOf(fg);
   const r = governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
   if (most) r.want = Math.min(r.want, most);

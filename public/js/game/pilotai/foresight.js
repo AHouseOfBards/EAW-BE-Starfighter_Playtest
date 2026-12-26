@@ -12,7 +12,8 @@ const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2
   FAR = 700, // the course it takes is a point this far off that way
   CLIMB = 0.3, // what going over costs beside going round: a pilot who climbs over everything never flies through anything
   ROOM = 0.75, // of the room it likes to have low down (lowClear)
-  ON_WAY = 0.9, // seconds it looks ahead along a low way, whose line was found clear
+  ON_WAY = 1.1, // seconds it looks ahead along a low way, whose line was found clear; as far as anywhere where it climbs
+  RISES = 60,
   CAUGHT = 0.3, // seconds: it is in among something when no way is clear for longer
   SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
 
@@ -44,7 +45,7 @@ function look(B, u, fg, o, T, way) {
   const { host } = B,
     { skill } = u,
     // (as far as its craft needs to turn away, and its own foresight on top)
-    secs = way ? ON_WAY : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
+    secs = way && !(o.gz > u.z + RISES) ? ON_WAY : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
     room = way ? 0 : skill.lowClear * ROOM,
     at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
     was = fg.veers;
