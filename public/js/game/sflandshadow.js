@@ -15,6 +15,35 @@ const FADE = 420, // how high above the ground a craft's shadow is gone (units)
   SIDE = 128, // its picture's size, with room round it for its soft edge
   ROOM = 1.3;
 
+// What takes light off the ground under it, by the picture `map` (white: all of it), less and less into the haze, as the
+// ground itself goes. (its WebGPU twin is sfShade in gpu/programs-sf.js: change both together)
+export const shadeMaterial = (map, more) =>
+  new THREE.ShaderMaterial({
+    name: 'sfShade',
+    uniforms: { map: { value: map }, fogRange: lighting.fogRange },
+    vertexShader: `
+  varying vec2 vUv; varying vec3 vCol, vAt;
+  void main() {
+    vUv = uv; vCol = vec3(1.0);
+    #ifdef USE_COLOR
+      vCol = color;
+    #endif
+    vAt = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+  uniform sampler2D map; uniform vec2 fogRange;
+  varying vec2 vUv; varying vec3 vCol, vAt;
+  void main() {
+    float h = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, vAt)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
+    gl_FragColor = vec4(texture2D(map, vUv).rgb * vCol * h * h, 1.0); }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.ZeroFactor,
+    blendDst: THREE.OneMinusSrcColorFactor,
+    ...more
+  });
+
 // The outline of `u`'s model from above as a picture (white on black), and how much of its own space that shows.
 function outlineOf(u) {
   const inv = new THREE.Matrix4().copy(u.obj.matrixWorld).invert(),
@@ -102,7 +131,7 @@ export class LandShadows {
       const mesh = new THREE.Mesh(
         g,
         // (what is under it keeps all but the picture's share of its light)
-        new THREE.MeshBasicMaterial({ map: art.tex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor })
+        shadeMaterial(art.tex, { vertexColors: true })
       );
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
@@ -130,7 +159,7 @@ export class LandShadows {
       if (!k || k.n >= k.most) continue;
       const near = 1 - Math.max(0, up) / FADE,
         far = Math.hypot(x - eye.x, y - eye.y) / FAR,
-        dark = DARK * near ** 1.5 * (1 - far * far),
+        dark = DARK * (L.shade ? 2 - 2 * L.shade : 1) * near ** 1.5 * (1 - far * far),
         pos = k.mesh.geometry.attributes.position.array,
         col = k.mesh.geometry.attributes.color.array,
         // (its edge spreads as it climbs)
@@ -374,7 +403,9 @@ export class SunShadows {
     r.setRenderTarget(null);
     lighting.shadowMatrix.value.copy(this.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     lighting.shadowMap.value = this.target.depthTexture;
-    lighting.shadowTexel.value = 1 / size;
-    lighting.shadowOn.value = 1;
+    // (weather lets less sun through: fainter, with wider edges. On the ground a shadow is half of `shadowOn`.)
+    const shade = this.land.shade || 0;
+    lighting.shadowTexel.value = (shade ? 2 : 1) / size;
+    lighting.shadowOn.value = shade ? shade * 2 : 1;
   }
 }

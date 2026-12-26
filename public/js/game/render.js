@@ -999,6 +999,7 @@ export class Renderer {
 
   sunBlocked(world, cam) {
     if (!world) return false;
+    if (world.sfLand?.weather) return true; // (a Ground Base raid under storm cloud)
     if (world.starfighterMode) return this.sunHidden || 0; // (how much of it: sfsun.js)
     const o = cam.position,
       d = _sunDir.copy(_sun).sub(o).normalize();
@@ -2174,7 +2175,7 @@ export class Renderer {
   }
 
   poseTurret(t) {
-    _tq.setFromAxisAngle(_up, t.yaw);
+    _tq.setFromAxisAngle(t.turn || _up, t.yaw);
     t.bone.quaternion.copy(t.rest).multiply(_tq);
     if (t.tilt) {
       _tq.setFromAxisAngle(t.axis, t.pitch);

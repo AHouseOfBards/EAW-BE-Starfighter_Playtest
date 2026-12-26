@@ -182,7 +182,7 @@ const FRAG = `
     vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 3.0), 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0015))), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(0.5 * shadowOn, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0015))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   void main() {
     vec4 t = texture2D(map, vUv);
@@ -191,6 +191,10 @@ const FRAG = `
     float far = distance(cameraPosition, vWorld);
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
+    // (petals of one loud colour, yellow or orange above all, were dots of paint: nearer their own grey, and no brighter than
+    // the grass about them by much)
+    float top = max(own.r, max(own.g, own.b)), loud = smoothstep(0.5, 0.8, (top - min(own.r, min(own.g, own.b))) / max(top, 0.001)) * smoothstep(0.12, 0.3, top);
+    own = mix(own, vec3(dot(own, vec3(0.299, 0.587, 0.114))), 0.4 * loud) * (1.0 - 0.25 * loud);
     vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
     vec3 light = ambient + fillColor * max(fillDir.z, 0.0) + fillColor2 * max(fillDir2.z, 0.0) + sunColor * max(sunDir.z, 0.0);
     // (the sky gives more light by night than the game's has: grass is no brighter for it)

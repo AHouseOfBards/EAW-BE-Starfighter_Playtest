@@ -321,12 +321,12 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
     col = mix(col * (1.0 - 0.3 * s), streakCol + 0.15, streak * s);
     return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), edgeFade);
   }
-  let bg = mix(vec3f(0.55, 0.78, 0.92), vec3f(0.02, 0.05, 0.14), smoothstep(0.0, 0.2, exitT));
-  let bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * (0.35 + 0.65 * hole);
+  let bg = mix(mix(col * 0.7, vec3f(0.42, 0.62, 0.8), smoothstep(0.0, 0.1, exitT)), vec3f(0.02, 0.05, 0.14), smoothstep(0.04, 0.26, exitT));
+  let bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * mix(1.0, 0.35 + 0.65 * hole, smoothstep(0.0, 0.15, exitT));
   let sA = streak * (1.0 - smoothstep(0.75, 1.0, exitT));
   let alpha = sA + bgA * (1.0 - sA);
   if (alpha < 0.01) { discard; }
-  let c = (streakCol * sA + bg * bgA * (1.0 - sA)) / alpha;
+  let c = ((streakCol + 0.15 * (1.0 - smoothstep(0.0, 0.15, exitT))) * sA + bg * bgA * (1.0 - sA)) / alpha;
   return vec4f(c * min(1.0, D.uCap / max(max(c.r, max(c.g, c.b)), 0.001)), alpha * edgeFade);
 }`
 });
