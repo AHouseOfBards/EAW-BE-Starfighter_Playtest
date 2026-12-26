@@ -647,6 +647,37 @@ function matched(list, size) {
   return list;
 }
 
+// Nozzles `list` as their light is drawn: each as far back as the hull that is seen in its mouth, which would hide it, and a
+// craft's long slot that follows a curved hull (the Millennium Falcon's) in pieces side by side, each at its own place.
+export function onHull(data, list, craft) {
+  const e = craftEngines(data),
+    view = e && (e.view ??= fromBehind(data));
+  if (!view) return list;
+  const back = n => {
+    const seen = [];
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++) {
+        const x = i * j && Math.abs(i * j) > 2 ? Infinity : view.at(n.y + i * 0.2 * n.wide, n.z + j * 0.2 * n.tall);
+        if (Number.isFinite(x)) seen.push(x);
+      }
+    seen.sort((a, b) => a - b);
+    // (a strut or a gun across it may stand before it, and it never leaves its mouth by much)
+    return seen.length ? Math.max(Math.min(n.x, seen[Math.floor(seen.length * 0.1)]), n.x - Math.min(n.wide, n.tall) * 0.6) : n.x;
+  };
+  return list.flatMap(n => {
+    const at = k => view.at(n.y + k * n.wide * 0.45, n.z),
+      bend = Math.max(at(-1), at(1)) - at(0),
+      pieces = Math.min(9, Math.floor((n.wide / (2 * n.tall) - 1) / 0.9) + 1);
+    if (!craft || !n.slot || n.wide < n.tall || !(bend > n.tall * 0.4) || !Number.isFinite(bend) || pieces < 2) return [{ ...n, x: back(n) }];
+    const wide = n.wide / (1 + 0.9 * (pieces - 1)); // (their soft ends lie over one another)
+    return Array.from({ length: pieces }, (_, i) => {
+      const y = n.y + (i - (pieces - 1) / 2) * wide * 0.9,
+        x = view.at(y, n.z);
+      return { ...n, x: Number.isFinite(x) ? x : n.x, y, wide, points: [], piece: true };
+    });
+  });
+}
+
 // What told a nozzle's size, the surest first.
 const SURE = ['glow', 'hull', 'halo', 'row', 'effect', 'share'];
 

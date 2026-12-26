@@ -1272,7 +1272,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
   var o: VOut;
   let A = (P.view * vec4f(i.at.xyz, 1.0)).xyz; let B = (P.view * vec4f(i.back.xyz, 0.0)).xyz; let S = (P.view * vec4f(i.side.xyz, 0.0)).xyz; let U = cross(S, B);
   let far = max(length(A), 1e-3); let w = i.at.w; let h = i.side.w; let m = min(w, h); let L = i.back.w; let part = i.position.z;
-  let E = -A / far; let q = i.position.xy; let face = dot(E, B); let own = step(0.5, i.look.w) * step(i.look.w, 1.5);
+  let E = -A / far; let q = i.position.xy; let face = dot(E, B); let own = step(0.5, i.look.w) * step(i.look.w, 1.5); let slot = step(1.8, max(w / h, h / w)); var broad = 0.0;
   var p: vec3f; var a: f32;
   if (part < 0.5) {
     p = A + S * q.x * w + U * q.y * h + B * m * 0.08;
@@ -1290,10 +1290,13 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
     let half = length(vec2f(dot(S, side) * w, dot(U, side) * h));
     p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half;
     a = smoothstep(mix(0.04, 0.1, own), mix(0.32, 0.55, own), l) * smoothstep(0.05, 0.6, L / m);
+    let across = abs(dot(S, side)); let up = abs(dot(U, side));
+    broad = slot * select(step(across, up), step(up, across), w > h);
+    a = a * mix(1.0, smoothstep(0.35, 0.7, l) * smoothstep(0.8, 0.96, max(across, up)), slot);
   }
   let shake = select(0.08, 0.0, i.look.w > 1.5);
   a = a * (1.0 + shake * (0.6 * sin(D.time * 47.0 + i.look.y) + 0.4 * sin(D.time * 69.0 + i.look.y * 2.3)));
-  o.vP = vec4f(q, part, 2.0 * m / (far * D.pix));
+  o.vP = vec4f(q, part, select(2.0 * m / (far * D.pix), broad, part > 1.5));
   o.vTint = vec4f(i.tint.rgb, i.tint.a * a); o.vLook = vec4f(i.look.x, w / h, i.look.z, i.look.y);
   o.pos = glDepth(P.proj * vec4f(p, 1.0));
   return o;
@@ -1307,14 +1310,14 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
     let big = smoothstep(36.0, 130.0, v.vP.w);
     let rings = 0.5 + 0.5 * cos(d * 21.0 - D.time * 0.7 + v.vLook.w); let petals = 0.5 + 0.5 * cos(atan2(y, x) * 12.0 + v.vLook.w); let ribs = 0.5 + 0.5 * cos(select(y / r, x * r, r > 1.0) * 7.0);
     let made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
-    c = (t * (0.5 + 0.35 * core) + hot * core * 0.95) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
+    c = (t * (0.5 + 0.35 * core) + hot * core * mix(0.95, 0.6, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
   } else if (v.vP.z < 1.5) {
     let d = length(v.vP.xy); let g = max(0.0, 1.0 - d);
-    c = t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3;
+    c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3) * mix(1.0, 0.5, bar);
   } else {
-    let k = clamp(y * 0.5 + 0.5, 0.0, 1.0); let n = x / mix(1.0, 0.28, pow(k, 0.8)); let g = exp(-n * n * 4.0) * (1.0 - smoothstep(0.8, 1.0, abs(x)));
+    let k = clamp(y * 0.5 + 0.5, 0.0, 1.0); let n = x / mix(1.0, 0.28, pow(k, 0.8)); let edge = 1.0 - smoothstep(0.8, 1.0, abs(x)); let g = mix(exp(-n * n * 4.0), 0.7, v.vP.w) * edge;
     let s = 1.0 - k;
-    c = (t * g * 0.8 + hot * exp(-n * n * 15.0) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
+    c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, v.vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
   }
   return vec4f(c * v.vTint.a, 1.0);
 }`

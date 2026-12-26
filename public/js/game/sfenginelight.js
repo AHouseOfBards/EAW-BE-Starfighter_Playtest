@@ -6,7 +6,7 @@
 //
 // Drawn in one batch, one entry a nozzle. The mod's own engine sprites are not drawn on what this lights (render.js).
 import * as THREE from 'three';
-import { craftEngines, glowPaint, nozzlesFor, shipNozzles } from './sfengines.js';
+import { craftEngines, glowPaint, nozzlesFor, onHull, shipNozzles } from './sfengines.js';
 import { engineNozzlesForUnit } from './sfdefs.js';
 import { craftLook } from './sfcraftlook.js';
 import { loadParticles } from '../particles.js';
@@ -60,7 +60,7 @@ export const ENGINE_VERT = `uniform float time; uniform float pix;
     vec3 A = (viewMatrix * vec4(engAt.xyz, 1.0)).xyz, B = (viewMatrix * vec4(engBack.xyz, 0.0)).xyz, S = (viewMatrix * vec4(engSide.xyz, 0.0)).xyz, U = cross(S, B), p;
     float far = max(length(A), 1e-3), w = engAt.w, h = engSide.w, m = min(w, h), L = engBack.w, part = position.z, a;
     vec3 E = -A / far; vec2 q = position.xy;
-    float face = dot(E, B), own = step(0.5, engLook.w) * step(engLook.w, 1.5);
+    float face = dot(E, B), own = step(0.5, engLook.w) * step(engLook.w, 1.5), slot = step(1.8, max(w / h, h / w)), broad = 0.0;
     if (part < 0.5) {
       p = A + S * q.x * w + U * q.y * h + B * m * 0.08;
       a = smoothstep(0.02, 0.3, face);
@@ -77,10 +77,14 @@ export const ENGINE_VERT = `uniform float time; uniform float pix;
       float half_ = length(vec2(dot(S, side) * w, dot(U, side) * h));
       p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half_;
       a = smoothstep(mix(0.04, 0.1, own), mix(0.32, 0.55, own), l) * smoothstep(0.05, 0.6, L / m);
+      // (a slot's is a flat sheet: seen along its engine or aslant, a card of it would stand at any angle)
+      float flat_ = abs(dot(S, side)), up = abs(dot(U, side));
+      broad = slot * step(w > h ? up : flat_, w > h ? flat_ : up);
+      a *= mix(1.0, smoothstep(0.35, 0.7, l) * smoothstep(0.8, 0.96, max(flat_, up)), slot);
     }
     float shake = engLook.w > 1.5 ? 0.0 : 0.08;
     a *= 1.0 + shake * (0.6 * sin(time * 47.0 + engLook.y) + 0.4 * sin(time * 69.0 + engLook.y * 2.3));
-    vP = vec4(q, part, 2.0 * m / (far * pix));
+    vP = vec4(q, part, part > 1.5 ? broad : 2.0 * m / (far * pix));
     vTint = vec4(engTint.rgb, engTint.a * a); vLook = vec4(engLook.x, w / h, engLook.z, engLook.y);
     gl_Position = projectionMatrix * vec4(p, 1.0); }`;
 export const ENGINE_FRAG = `uniform float time;
@@ -94,14 +98,14 @@ export const ENGINE_FRAG = `uniform float time;
       float big = smoothstep(36.0, 130.0, vP.w);
       float rings = 0.5 + 0.5 * cos(d * 21.0 - time * 0.7 + vLook.w), petals = 0.5 + 0.5 * cos(atan(y, x) * 12.0 + vLook.w), ribs = 0.5 + 0.5 * cos((r > 1.0 ? x * r : y / r) * 7.0);
       float made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
-      c = (t * (0.5 + 0.35 * core) + hot * core * 0.95) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
+      c = (t * (0.5 + 0.35 * core) + hot * core * mix(0.95, 0.6, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
     } else if (vP.z < 1.5) {
       float d = length(vP.xy), g = max(0.0, 1.0 - d);
-      c = t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3;
+      c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3) * mix(1.0, 0.5, bar);
     } else {
-      float k = clamp(y * 0.5 + 0.5, 0.0, 1.0), n = x / mix(1.0, 0.28, pow(k, 0.8)), g = exp(-n * n * 4.0) * (1.0 - smoothstep(0.8, 1.0, abs(x)));
+      float k = clamp(y * 0.5 + 0.5, 0.0, 1.0), n = x / mix(1.0, 0.28, pow(k, 0.8)), edge = 1.0 - smoothstep(0.8, 1.0, abs(x)), g = mix(exp(-n * n * 4.0), 0.7, vP.w) * edge;
       float s = 1.0 - k;
-      c = (t * g * 0.8 + hot * exp(-n * n * 15.0) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
+      c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
     }
     gl_FragColor = vec4(c * vTint.a, 1.0); }`;
 
@@ -180,7 +184,7 @@ async function makeKit(u, k) {
   }
   const has = (k.has = n => colors.get(n) !== undefined || !colors.has(n)),
     rest = craft ? engineNozzlesForUnit({ type, rawModel: data, scale, craftSize: u.craftSize }, 1, has).map(p => ({ x: p.x / scale, y: p.y / scale, z: p.z / scale })) : null,
-    N = craft ? nozzlesFor(data, rest, null, false, model) : shipNozzles(data, null, model);
+    N = onHull(data, craft ? nozzlesFor(data, rest, null, false, model) : shipNozzles(data, null, model), craft);
   if (!N.length) return;
   const name = type.name + ' ' + model,
     family = craft ? FAMILIES.find(([re]) => re.test(type.name) || re.test(model))?.[1] || REBEL : /UNSC/i.test(name) ? UNSC_SHIP : SHIP;
