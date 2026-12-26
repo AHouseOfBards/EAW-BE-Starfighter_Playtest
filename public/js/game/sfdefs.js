@@ -688,7 +688,7 @@ export function starfighterProfileForType(type) {
   else if (/HOUNDSTOOTH/.test(n)) p = STARFIGHTER_PROFILES.houndstooth;
   else if (/STARVIPER/.test(n)) p = STARFIGHTER_PROFILES.starviper;
   else if (/SKIPRAY/.test(n)) p = STARFIGHTER_PROFILES.skipray;
-  else if (/PIRATE[-_ ]?FIGHTER/.test(n)) p = STARFIGHTER_PROFILES.pirate_fighter;
+  else if (/PIRATE[-_ ]?FIGHTER|RIHKXYRK/.test(n)) p = STARFIGHTER_PROFILES.pirate_fighter;
   else if (/LUKE|WEDGE|RED[-_ ]?LEADER|RED[-_ ]?SQUAD|ROGUE[-_ ]?SQUAD/.test(n)) p = STARFIGHTER_PROFILES.hero_xwing;
   else if (/B[-_ ]?WING/.test(n)) p = STARFIGHTER_PROFILES.bwing;
   else if (/Y[-_ ]?WING/.test(n)) p = STARFIGHTER_PROFILES.ywing;
