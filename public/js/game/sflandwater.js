@@ -38,7 +38,7 @@ const BED = `
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
 const TOP = `
-  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend; uniform vec3 ambient, fillColor;
   ${COMMON}
   // (ripples too small to be seen one by one draw what is mirrored out toward the eye, by a share of the picture's height.
   // With one look for each dot the edge of a mirrored wall broke into hard-edged spots, and further off into specks)
@@ -63,7 +63,12 @@ const TOP = `
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
     vec3 glare = sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
-    gl_FragColor = vec4((r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
+    // (thin foam where it laps at the land, broken up, coming and going: how far out by how flat its shore is)
+    float side = vDepth / clamp(length(vec2(dFdx(vDepth), dFdy(vDepth))) / max(length(vec2(length(dFdx(vWorld)), length(dFdy(vWorld)))), 0.0001), 0.1, 0.8);
+    float lump = texture2D(bump, vWorld.xy / 130.0).x, froth = texture2D(bump, vWorld.xy / 23.0 + vec2(time * 0.011, -time * 0.008)).x + 0.5 * texture2D(bump, vWorld.yx / 9.0 - vec2(time * 0.017, time * 0.012)).y;
+    float lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(time * 0.55 + lump * 14.0);
+    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+    gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * 0.4 * white + r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
   }`;
 
 // The scene mirrored in the water at height `level`, for a camera over it.
@@ -81,12 +86,15 @@ class Mirror {
     this.matrix = new THREE.Matrix4();
   }
 
-  draw(renderer, camera, half, skyFar, draw) {
+  // `sheets`: the boxes of the water in sight. Only that part of the picture is drawn which they look into.
+  draw(renderer, camera, half, skyFar, sheets, draw) {
     const { eye, level, target } = this,
       p = eye.projectionMatrix;
     renderer.getDrawingBufferSize(_size);
-    const w = Math.max(4, half ? _size.x >> 1 : _size.x),
-      h = Math.max(4, half ? _size.y >> 1 : _size.y);
+    // (its ripples blur what it mirrors: finer than this was not seen)
+    const share = half ? 0.5 : 0.7,
+      w = Math.max(4, Math.round(_size.x * share)),
+      h = Math.max(4, Math.round(_size.y * share));
     if (target.width !== w || target.height !== h) target.setSize(w, h);
     // the camera's place, way and up, turned over in the water
     _at.setFromMatrixPosition(camera.matrixWorld);
@@ -117,6 +125,10 @@ class Mirror {
     // (no lower than the water)
     e[10] = _clip.z + 1 + 0.00002;
     e[14] = _clip.w;
+    const part = this.partOf(sheets, w, h);
+    crop(p, part, w, h);
+    crop(sky, part, w, h);
+    target.viewport.set(...part);
     eye.projectionMatrixInverse.copy(p).invert();
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
@@ -125,6 +137,49 @@ class Mirror {
     draw(eye);
     renderer.setRenderTarget(was);
   }
+
+  // Which dots of the mirror's `w` by `h` the water within `sheets` takes its colours from: [x, y, wide, high].
+  partOf(sheets, w, h) {
+    const e = this.matrix.elements,
+      lo = [1, 1],
+      hi = [0, 0];
+    for (const b of sheets) {
+      // (its four corners as the mirror has them, cut off where they come too near the eye)
+      const at = [
+        [b.min.x, b.min.y],
+        [b.max.x, b.min.y],
+        [b.max.x, b.max.y],
+        [b.min.x, b.max.y]
+      ].map(([x, y]) => [0, 1, 3].map(k => e[k] * x + e[k + 4] * y + e[k + 8] * this.level + e[k + 12]));
+      at.forEach((a, i) => {
+        const q = at[(i + 1) % 4],
+          ends = a[2] > 1 ? [a] : [];
+        if (a[2] > 1 !== q[2] > 1) {
+          const k = (1 - a[2]) / (q[2] - a[2]);
+          ends.push(a.map((v, c) => v + (q[c] - v) * k));
+        }
+        for (const v of ends)
+          for (let c = 0; c < 2; c++) {
+            lo[c] = Math.min(lo[c], v[c] / v[2]);
+            hi[c] = Math.max(hi[c], v[c] / v[2]);
+          }
+      });
+    }
+    // (and a little more, as its waves bend what it shows)
+    const [x0, y0] = [w, h].map((n, c) => Math.max(0, Math.floor((lo[c] - 0.08) * n))),
+      [x1, y1] = [w, h].map((n, c) => Math.min(n, Math.ceil((hi[c] + 0.08) * n)));
+    return [x0, y0, Math.max(4, x1 - x0), Math.max(4, y1 - y0)];
+  }
+}
+
+// Makes projection `p` that of its part [x, y, wide, high] of `w` by `h` dots.
+function crop(p, [x, y, wide, high], w, h) {
+  const e = p.elements,
+    cut = [
+      [w / wide, (w - 2 * x - wide) / wide],
+      [h / high, (h - 2 * y - high) / high]
+    ];
+  for (let k = 0; k < 4; k++) cut.forEach(([much, off], c) => (e[k * 4 + c] = e[k * 4 + c] * much + e[k * 4 + 3] * off));
 }
 
 const _size = new THREE.Vector2(),
@@ -135,8 +190,7 @@ const _size = new THREE.Vector2(),
   _clip = new THREE.Vector4(),
   _q = new THREE.Vector4(),
   _pv = new THREE.Matrix4(),
-  _frustum = new THREE.Frustum(),
-  _box = new THREE.Box3();
+  _frustum = new THREE.Frustum();
 
 // The water sheet cut into pieces, so what is out of sight is neither drawn nor mirrored for.
 const PIECE = 2400;
@@ -170,7 +224,12 @@ function pieces(geo) {
 // not plain water. `units`: the battle's craft now.
 export function landWater(sheet, land, units) {
   const plain = sheet?.children.find(o => o.material?.uniforms?.over && o.material.uniforms.ripple);
-  if (!plain) return sheet;
+  if (!plain) {
+    // (ice has its own mirror, which the land game calls without the sky's reach)
+    const own = sheet?.userData.mirror;
+    if (own) sheet.userData.mirror = (renderer, camera, skyFar, draw) => own(renderer, camera, draw);
+    return sheet;
+  }
   const U = plain.material.uniforms,
     tint = new THREE.Vector3(...land.source.terrain.water.tint),
     // (many maps name the picture of the waves there, whose colours are slopes and no colour of water)
@@ -178,7 +237,7 @@ export function landWater(sheet, land, units) {
     own = named && !/bump/i.test(named) ? named : 'w_water_fallback_blue',
     mirror = new Mirror(land.water),
     time = { value: 0 },
-    light = lighting.ambient.value,
+    light = lighting.ambient.value.clone().add(lighting.fillColor.value),
     sun = lighting.sunColor.value,
     lit = new THREE.Vector3(light.r + sun.r * 0.4, light.g + sun.g * 0.4, light.b + sun.b * 0.4),
     // (nothing at the very edge, whatever the map asks for: it would end in a line)
@@ -201,7 +260,9 @@ export function landWater(sheet, land, units) {
         sunDir: lighting.sunDir,
         sunColor: lighting.sunColor,
         wave: U.ripple,
-        bend: { value: U.bend.value * 200 }
+        bend: { value: U.bend.value * 200 },
+        ambient: lighting.ambient,
+        fillColor: lighting.fillColor
       },
       THREE.OneFactor,
       THREE.OneFactor
@@ -221,7 +282,8 @@ export function landWater(sheet, land, units) {
   group.userData.mirror = (renderer, camera, skyFar, draw) => {
     if (camera.matrixWorld.elements[14] <= land.water) return;
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (!group.children.some(o => _frustum.intersectsBox(_box.copy(o.geometry.boundingBox)))) {
+    const sheets = [...new Set(group.children.map(o => o.geometry.boundingBox))].filter(b => _frustum.intersectsBox(b));
+    if (!sheets.length) {
       turn = 0;
       return;
     }
@@ -230,7 +292,7 @@ export function landWater(sheet, land, units) {
     const e = camera.matrixWorld.elements,
       craft = full ? units().filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
     group.visible = false;
-    mirror.draw(renderer, camera, !full, skyFar, eye => draw(eye, craft));
+    mirror.draw(renderer, camera, !full, skyFar, sheets, eye => draw(eye, craft));
     group.visible = true;
   };
   group.userData.dispose = () => mirror.target.dispose();

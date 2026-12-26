@@ -5,6 +5,7 @@
 import { db } from '../gamedata.js';
 import { starfighterProfileForType } from './sfdefs.js';
 import { isGun } from './sfheat.js';
+import { playerPhysicsForShip } from './sfplayerflight.js';
 
 //   damage   what it does in all, shared between its bolts (one a muzzle, up to MOST_BOLTS)
 //   every    how long it takes to be ready again (seconds)
@@ -45,6 +46,22 @@ export function sfAltFire(u) {
   return u.sfAlt;
 }
 
+// The points on `u`'s model that its row's `twinGun` names (sffactions.js), or none.
+export function twinPoints(u) {
+  const pair = u.world?.starfighterMode && u.model && playerPhysicsForShip(u.type).twinGun;
+  return pair ? (u.gunTwin ||= u.stillModel(() => [...u.model.boneByName].filter(([name]) => pair.test(name)).map(([, bone]) => u.localOf(bone)))) : [];
+}
+
+// Where the guns `hps` (hardpoints) of a craft fire from: each point once, or those of `twinGun` (an ARC-170 whose
+// only gun hardpoint is its tail gun fires from its wingtips).
+export function gunPoints(u, hps) {
+  const twin = twinPoints(u);
+  if (twin.length > 1) return twin;
+  const out = [];
+  for (const h of hps) for (const m of h.fireLocal || []) if (!out.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) out.push(m);
+  return out;
+}
+
 // The weapon `u` fires its alternate fire with, charged `charge` (0 to 1), as sim.js fireFighterSingle takes one, or
 // null when those guns are gone.
 export function altWeapon(u, kind, charge = 1) {
@@ -60,7 +77,7 @@ export function altWeapon(u, kind, charge = 1) {
       use = own.length ? own : all;
     if (!use.length) return null;
     gun = use[0];
-    for (const h of use) for (const m of h.fireLocal || []) if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
+    muzzles = gunPoints(u, use);
   }
   muzzles = muzzles.slice(0, MOST_BOLTS);
   if (!muzzles.length) muzzles = [{ x: 10, y: 0, z: 0 }];

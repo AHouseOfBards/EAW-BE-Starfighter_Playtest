@@ -197,8 +197,8 @@ export const hostMethods = {
         r3(made.length || 0),
         r3(made.vfx || 1),
         // (32: fired at a point in space, a pilot's free aim or a dumbfire missile, not at a craft; 64: a Fleet Battle
-        // lane ship's, World.shotStrike)
-        (made.homing ? 1 : 0) | (made.missile ? 2 : 0) | (made.cover ? 4 : 0) | (made.shields ? 8 : 0) | (made.hull ? 16 : 0) | (t.free ? 32 : 0) | (made.laneBolt ? 64 : 0),
+        // lane ship's, World.shotStrike; 128: a raid's flak, which strikes nothing)
+        (made.homing ? 1 : 0) | (made.missile ? 2 : 0) | (made.cover ? 4 : 0) | (made.shields ? 8 : 0) | (made.hull ? 16 : 0) | (t.free ? 32 : 0) | (made.laneBolt ? 64 : 0) | (made.harmless ? 128 : 0),
         made.cat,
         Math.round(made.damage || 0),
         r3(made.ion || 0),
@@ -459,9 +459,12 @@ export const hostMethods = {
     this.session.send(from, { k: 'start', late: 1, setup });
   },
 
+  // (not the stand-ins a mod's script has the battle make for a faction that is not in it, on a team of its own (scripts.js
+  // inBattle): a page that joins has no such team, and could not start)
   playerRows(full = false) {
+    const sides = this.game.setup?.teamFactions?.length || Infinity;
     return this.world.players
-      .filter(p => p.id >= 0)
+      .filter(p => p.id >= 0 && p.team.id < sides)
       .map(p => (full ? { id: p.id, team: p.team.id, name: p.name, human: !!p.human, peer: p.peer ?? null, difficulty: p.difficulty, color: '#' + p.color.getHexString() } : [p.id, p.team.id, p.name, p.human ? 1 : 0, p.left ? 1 : 0, p.peer ?? -1]));
   },
 

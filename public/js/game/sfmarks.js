@@ -23,6 +23,13 @@ export const SHIP_MARKS = {
   sfNoHp: [SENT, 'its hull takes every hit: its hardpoints are not there to be shot'],
   sfInvincible: [SENT, 'nothing hurts it'],
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
+  sfDarkened: [HERE, 'how much of sfScar has had the lights near it put out (sfsystems.js)'],
+  sfEnginesOut: [HERE, 'how many of its engines have had their light put out, destroyed (sfsystems.js)'],
+  sfNozzleFires: [HERE, 'dead nozzles that burn in place of a cold damage effect of the model, in its own space (sfsystems.js, sfdamage.js)'],
+  sfLostPlaces: [HERE, 'places on an opened target\'s hull, that its fires are laid out from (sfdamage.js)'],
+  sfOpened: [HERE, 'some of its hardpoints, which its mod lets no one destroy, were opened to a raid as its key systems (sfsystems.js)'],
+  sfFullFire: [HERE, "a craft that takes other craft's hits in full however fast they follow (`fullFire` in its game's source, sffactions.js)"],
+  sfCore: [SENT, "the place on a Deep Strike target's hull that stands for the whole of it, in its own space: ahead, left, up (sfcore.js)"],
   sfIonOnly: [SENT, "a craft's only guns are ion cannons, worked out when first asked (sfdefs.js)"],
   sfIonAt: [SENT, 'when ion fire last caught a craft, and until when it cannot be ioned again (sfIonSafe)'],
   sfIonSafe: [SENT],
@@ -82,9 +89,11 @@ export const SHIP_MARKS = {
   sfSkill: [HERE, "the AI skill a Flight Academy practice drone flies at, whatever its side's (sfdifficulty.js)"],
   sfDrone: [HERE, 'a Flight Academy practice drone: it takes no targets, so it only evades (sfpilotadapter.js)'],
   // Each page's own: not sent.
+  sfJammedAt: [HERE, "when a Hero's jamming last covered it, which makes a craft hard to hit (the host's; a joined page works it out from sfHeroOn)"],
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],
   sfGun: [HERE, "an AI craft's hardpoint guns as one linked gun, made when it first fires"],
+  sfTubes: [HERE, "where a craft's missiles leave its hull, worked out when first asked (sfheroabilities.js)"],
   sfStrayCap: [HERE, "a ship's cap on its anti-ship guns' stray hits on craft, per shot and craft type, worked out when first asked (sfshipguns.js)"]
 };
 

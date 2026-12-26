@@ -136,32 +136,35 @@ function pilot(w, owner, key = XW) {
   assert(q.fighters.length === 1 && Number.isFinite(q.fighters[0].x));
 }
 
-// --- one craft attacked by one pilot: it defends itself, its wingman goes for the pilot, and the rest do not scatter
+// --- one craft attacked by one pilot: it defends itself, its wingman goes for the pilot, and the rest do not scatter (over eight
+// start times: in any one, a craft that happens to cross the pilot's guns breaks for a moment)
 for (const difficulty of ['easy', 'medium', 'hard'])
   for (const count of [4, 6]) {
-    const { w, P, Q } = world(difficulty);
-    const far = squad(w, XW, P, 1, 9000);
-    const q = squad(w, TF, Q, count, 0);
-    q.setOrder({ kind: 'attack', target: far });
-    step(w, 0.5);
-    const v = q.fighters[1],
-      mate = pairOf(v).find(f => f !== v),
-      others = q.fighters.filter(f => !pairOf(v).includes(f));
-    const a = pilot(w, P);
-    let defended = false,
-      answered = -1,
-      broke = 0,
+    let broke = 0,
       n = 0;
-    step(w, 6, t => {
-      pin(w, a, v);
-      if (ai(v).state === 'evade') defended = true;
-      if (answered < 0 && mate.fstate.partner === a) answered = t;
-      n += others.length;
-      broke += others.filter(f => ai(f).state === 'evade' || ai(f).state === 'retreat').length;
-    });
     const what = `${difficulty}, ${count} craft`;
-    assert(defended, `${what}: the craft attacked defends itself`);
-    assert(answered >= 0 && answered < 4, `${what}: its wingman goes for the attacker (${answered.toFixed(1)} s)`);
+    for (let start = 1; start <= 8; start++) {
+      const { w, P, Q } = world(difficulty, start);
+      const far = squad(w, XW, P, 1, 9000);
+      const q = squad(w, TF, Q, count, 0);
+      q.setOrder({ kind: 'attack', target: far });
+      step(w, 0.5);
+      const v = q.fighters[1],
+        mate = pairOf(v).find(f => f !== v),
+        others = q.fighters.filter(f => !pairOf(v).includes(f));
+      const a = pilot(w, P);
+      let defended = false,
+        answered = -1;
+      step(w, 6, t => {
+        pin(w, a, v);
+        if (ai(v).state === 'evade') defended = true;
+        if (answered < 0 && mate.fstate.partner === a) answered = t;
+        n += others.length;
+        broke += others.filter(f => ai(f).state === 'evade' || ai(f).state === 'retreat').length;
+      });
+      assert(defended, `${what}: the craft attacked defends itself`);
+      assert(answered >= 0 && answered < 4, `${what}: its wingman goes for the attacker (${answered.toFixed(1)} s)`);
+    }
     assert(broke / n < 0.15, `${what}: the other pairs do not break with it (${((broke / n) * 100).toFixed(0)}%)`);
   }
 

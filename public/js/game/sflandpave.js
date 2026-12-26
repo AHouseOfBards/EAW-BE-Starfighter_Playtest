@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { getModelData } from '../model.js';
 import { landSolidOf } from './collmesh.js';
-import { lit, pictureFrom, rough } from './sflandfloor.js';
+import { lit, pictureFrom } from './sflandfloor.js';
+import { rough } from './sflandfloorwork.js';
 import { pick } from './sflandcity.js';
 import { FRONT, STEEP, cornerAt, topAt } from './sflandquay.js';
 

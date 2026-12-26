@@ -12,6 +12,7 @@ export const lightCheck = { steps: 0, used: 0 };
 import { isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
 import { flyStep } from './sflandraid.js';
+import { rideStep } from './sfwingin.js';
 import { crashAI } from './sfcrash.js';
 import { ALT_FIRE } from './sfaltfire.js';
 import { topUpSpaceCredits, battlePopulationLifted, liftSpacePopulationCaps } from './cheats.js';
@@ -85,7 +86,7 @@ import { slipHides, slipHidesPart, slipLeft, slipLevel, slipOf, slipRate, slipSo
 import { normalizeLaunched } from './sfstats.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipGrowth, sfShipScale, sfWeaponVfx } from './sfshipscale.js';
 import { powerOn } from './battlepowers.js';
-import { heroAiAbilities, heroAbilities, isHeroCraft, SF_HERO_RULES } from './sfheroabilities.js';
+import { heroAiAbilities, heroAbilities, isHeroCraft, aimSpoil, SF_HERO_RULES } from './sfheroabilities.js';
 import { worldMethods } from './sfworld.js';
 export const spacePop = t =>
   t.has('Space_Override_Population_Value') ? t.num('Space_Override_Population_Value', 0) : t.num('Population_Value', 0);
@@ -1951,7 +1952,7 @@ export class Unit {
     // Corners in the same whole unit are one point. A mod's starfighters are modelled so small that this takes a whole
     // engine card for one point, off to one side, so in a Starfighter mode only a fighter's corners that all but
     // coincide are one.
-    const near = this.isFighter && this.world?.starfighterMode && pos.count <= 64 ? this.model.radius * 0.02 : 0;
+    const near = this.isFighter && this.world?.starfighterMode && pos.count <= 96 ? this.model.radius * 0.02 : 0;
     // (in a Starfighter mode every unit of a type works out the same points from the same mesh: they are kept per mesh
     // geometry, by what else they depend on, and shared; nothing changes them)
     const share = !!this.world?.starfighterMode;
@@ -2115,6 +2116,8 @@ export class Unit {
             yaw: 0,
             rate: (this.type.num('Turret_Rotate_Speed', 3) || 3) * LOGIC_FPS * DEG,
             limit: (Math.min(360, this.type.num('Turret_Rotate_Extent_Degrees', 360)) * DEG) / 2,
+            // the player's turret in a fighter: it is drawn where it is held
+            held: false,
             ref: hp
           };
           break;
@@ -2241,7 +2244,10 @@ export class Unit {
     }
     if (b.health !== (old.health ?? 1)) this.rescaleHealth(b.health / (old.health ?? 1));
     const oldMax = this.maxShield;
-    this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
+    // (in a starfighter mode a craft's or ship's full shields are the mode's own, not its file's (sfstats.js, sfdeepstrike.js):
+    // a bonus raises or lowers those)
+    if ((this.world.starfighterMode || this.world.sfModeAside) && old.shield > 0) this.maxShield *= b.shield / old.shield;
+    else this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
     if (this.maxShield > oldMax) this.shield += this.maxShield - oldMax;
     else if (this.shield > this.maxShield) this.shield = this.maxShield;
     if (this.energy && b.energy !== (old.energy ?? 1)) {
@@ -3916,15 +3922,20 @@ export class World {
   ) {
     // A script's Take_Damage is plain damage, and the engine lets plain damage through Make_Invulnerable.
     if (target.dead || unshown(target) || (target.invulnerable && !script) || target.limbo) return;
+    // (in the Starfighter modes a map's rocks, debris and storms shoot at nothing: Awakening of the Rebellion gives them
+    // hidden guns that weaken, strengthen or hurt whatever is near)
+    if ((this.starfighterMode || this.sfModeAside) && proj && from?.player?.id < 0) return;
     if (this.cheatFlags && this.cheatFlags.isGodlike(target, target.player)) return;
     const retreating = this.retreatState?.list.has(target);
     if (retreating) {
       if (this.retreatState.phase === 'flight') return;
       amount *= this.retreatState.damaged(target.player);
     }
-    if (proj && from && from.mods && from.mods.diminish !== false && normalDamage(proj)) amount *= diminishedHit(target, this.time);
+    // (`sfFullFire`: a craft that takes each hit of another craft in full in the Starfighter modes, sfstats.js)
+    if (proj && from && from.mods && from.mods.diminish !== false && !(target.sfFullFire && from.isFighter) && normalDamage(proj)) amount *= diminishedHit(target, this.time);
     amount *= target.mods.damageTaken * this.defenseOf(target);
-    if (proj) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
+    // (nor does any shot strengthen or weaken a craft there)
+    if (proj && !this.sfFighter(target)) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
       if ((u.cmods ||= new CombatMods()).set(pm.type, pm.key, pm, pm.value)) u.applyBonuses();
       if (fresh && pm.spaceFx && this.viewerSees(u)) this.fx.attachFx?.(u, pm.spaceFx, pm.dur);
     });
@@ -4319,8 +4330,9 @@ export class World {
     if (projectile) this.detonate(projectile, u.player, u.x, u.y, rangedTargetHeight(u));
     for (const pick of survivorPicks(u.type)) {
       // (the Starfighter modes have no credits: a mod's invisible bookkeeping ship, as Remake's death-penalty dummies, would
-      // only be a target nobody can see)
-      if (this.starfighterMode && pick.behaviors().has('DUMMY_STARSHIP')) continue;
+      // only be a target nobody can see; and a craft's, as Age of Legends' ejector seats, would drift about by the hundred
+      // and be shot at)
+      if (this.starfighterMode && (u.isFighter || pick.behaviors().has('DUMMY_STARSHIP'))) continue;
       const a = simRandom() * Math.PI * 2,
         d = (u.hitRadius > 0 ? u.hitRadius : 20) + 20;
       this.spawn(pick, u.player, u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.heading || 0);
@@ -4334,7 +4346,7 @@ export class World {
       size = clamp(big * 1.1, 14, 600),
       ct = this.cloneType(u.type),
       spin = ct.bool('Spin_Away_On_Death') && simRandom() <= ct.num('Spin_Away_On_Death_Chance', 0),
-      boom = particleFile(u.type.list('Death_Explosions')[0]);
+      boom = particleFile((this.starfighterMode && u.isFighter && u.type._sfBoom) || u.type.list('Death_Explosions')[0]);
     if (this.viewerSees(u)) {
       if (spin) {
         this.fx.explosion(u.x, u.y, u.z, size, false, particleFile(ct.list('Spin_Away_On_Death_Explosion')[0]));
@@ -4753,6 +4765,7 @@ export class World {
     if (this.starfighterMode) slipLevel(u, dt);
     const h = u.hyper;
     // A mission can bring one ship in while the arriving fleet waits for Resume_Hyperspace_In.
+    if (h.slot && !h.fly) return rideStep(this, u, dt); // (beside a Starfighter pilot: sfwingin.js)
     if ((this.holdHyperspace && !h.resumes) || (h.holdUntil && this.time < h.holdUntil)) return;
     // (over a land map a starfighter flies in and away: sflandraid.js)
     if (h.fly) return flyStep(this, u, dt);
@@ -7165,6 +7178,12 @@ export class World {
     const aim = aimsOff(cat) || (target && this.isPossessed(target))
       ? { x: lead.x + off.x, y: lead.y + off.y, z: lead.z + off.z }
       : { x: lead.x, y: lead.y, z: lead.z };
+    // (a craft under a Hero's jamming or Evasive Maneuvers is hard to hit: sfheroabilities.js)
+    const spoil = this.starfighterMode && target?.isFighter && cat !== CAT.MISSILE && !this.isPossessed(shooter) ? aimSpoil(this, target) : 0;
+    if (spoil) {
+      const by = 14 + spoil * dist;
+      for (const k of ['x', 'y', 'z']) aim[k] += (simRandom() - 0.5) * 2 * by;
+    }
     if (!craftCone && opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
       if (!aim.x && !aim.y && !aim.z) return false;
       if (!this.inConeFrom(shooter, x, y, z, aim.x, aim.y, aim.z, opts.cone.yaw, opts.cone.pitch, Infinity, this.starfighterMode ? 0 : undefined)) return false;
@@ -7237,7 +7256,8 @@ export class World {
       damage: shotDamage(proj, opts && opts.damage) * mult,
       mult,
       blastRange: proj.num('Projectile_Blast_Area_Range', 0),
-      blastDamage: proj.num('Projectile_Blast_Area_Damage', 0),
+      blastDamage: opts?.harmless ? 0 : proj.num('Projectile_Blast_Area_Damage', 0),
+      harmless: !!opts?.harmless,
       ion: opts ? opts.ion || 0 : 0,
       ionSpeed: opts && opts.ionSpeed,
       ionDelay: opts && opts.ionDelay,
@@ -7866,6 +7886,7 @@ export class World {
   // `shot`, when given, is the shot: one homing on a fighter must pass closer (sfordnance.js), and one from a pilot on
   // another page is tested against where they saw the fighters (sfhits.js).
   shotStrike(team, x0, y0, z0, x1, y1, z1, step, from = null, shot = null) {
+    if (shot?.harmless) return -1;
     let hit = -1,
       hitPart = null,
       ht = 2;
@@ -9726,6 +9747,7 @@ export class World {
       }
       this.sfFireWeapons(u, dt);
     }
+    this.starfighterMode?.keepPlaces?.(moved);
     // Keep every live squadron's RTS icon/position synced with its actual fighters (friendly & enemy alike), with flight
     // on (a plain RTS battle keeps its squadrons' centres as centerSquad sets them).
     if (this.squads && (this.starfighterMode || this.fotgAI)) {

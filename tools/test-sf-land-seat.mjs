@@ -26,9 +26,15 @@ await loadGameData();
 const { getModelData } = await import('../public/js/model.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
-const { crowdedBy, fitOf, footOf } = await import('../public/js/game/sflandseat.js');
+const { crowdedBy, fitOf, footOf, stonesOf } = await import('../public/js/game/sflandseat.js');
 const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
-const { layRaid } = await import('../public/js/game/sflandraid.js');
+const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
+const { ownBase } = await import('../public/js/game/sflandbase.js');
+const { partsOf } = await import('../public/js/game/sflandguns.js');
+const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
+// each of its sides defends once
+const sidesHere = Object.keys(SF_SOURCES[sfSource()]?.factions || {}),
+  pairs = (sidesHere.length > 1 ? sidesHere : ['Empire', 'Rebel']).map((side, i, all) => [all[(i + 1) % all.length], side]);
 
 const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i,
   PLANT = /bush|fern|cattail|weed|grass|grnd|groundcover|bamboo|shroom|tulip|plant|vine/i,
@@ -47,13 +53,15 @@ if (!maps.length) {
   process.exit(0);
 }
 for (const file of maps)
-  for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
+  for (const sides of pairs) {
     const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
     await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: sides, seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
     const land = map.sfLand,
       base = new Set(land.base.map(b => b.x + ' ' + b.y)),
       name = `${file}, ${sides[1]} defending`,
+      gun = baseTypes(sides[1], map.sfLand.source)[1],
       most = {};
+    assert.ok(partsOf(gun), `${name}: its gun ${gun.name} has no turret to fire from`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
       const { gap, sunk } = fitOf(land, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
@@ -65,6 +73,13 @@ for (const file of maps)
         continue;
       }
       assert.ok(gap < 1, `${at} hangs ${gap.toFixed(1)} over the ground`);
+      // (and each stone of a heap by itself: the higher ones hung in the air)
+      if (ROCK.test(t.type.name + ' ' + t.file) && !PLANT.test(t.type.name + ' ' + t.file) && !/crystal/i.test(t.type.name + ' ' + t.file))
+        for (const c of stonesOf(t.shape) || []) {
+          const m = t.m,
+            air = Math.max(...c.ring.map(([x, y, z]) => m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13])));
+          assert.ok(air < 1, `a stone of ${at} hangs ${air.toFixed(1)} over the ground`);
+        }
       if (land.water !== null && land.heightAt(t.x, t.y) < land.water) continue;
       const [kind, , bears] = LEAST.find(([, is]) => is.test(t.type.name + ' ' + t.file));
       assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
@@ -81,6 +96,26 @@ for (const file of maps)
             v = S.oy + (j + 0.5) * SLAB;
           if (S.is(i, j)) assert.equal(rest(f.m[12] + c * u - s * v, f.m[13] + s * u + c * v), 0, `${name}: two floors lie over each other`);
         }
+    }
+    // all that Halo's bases have stands on a floor, wherever it is, with every foot on it
+    for (const f of land.footings) {
+      if (id === '1886416517') assert.ok(f.slab, `${name}: all of the base has a floor`);
+      // (one let into the ground stands on none of it)
+      if (!f.slab || f.sunk) continue;
+      const { at } = footOf(f.shape),
+        low = Math.min(...at.filter((_, i) => i % 3 === 2)),
+        k = Math.hypot(f.m[0], f.m[1]);
+      for (let i = 0; i < at.length; i += 3) {
+        if ((at[i + 2] - low) * k > 1.5) continue;
+        const x = f.m[0] * at[i] + f.m[4] * at[i + 1] + f.m[12],
+          y = f.m[1] * at[i] + f.m[5] * at[i + 1] + f.m[13];
+        assert.ok(land.deckAt(x, y) > 0, `${name}: a foot is off its floor`);
+      }
+    }
+    // no crate, sandbag or parked craft stands half on a floor
+    for (const o of land.stores) {
+      const on = land.deckAt(o.x, o.y);
+      for (let a = 0; a < 6.28; a += 0.3) assert.equal(land.deckAt(o.x + Math.cos(a) * (o.r - 1), o.y + Math.sin(a) * (o.r - 1)), on, `${name}: ${o.type.name} is half off a floor at ${o.x | 0}, ${o.y | 0}`);
     }
     // nothing of the map's stands in the base's buildings, or against them
     const own = new Set([...land.base, ...land.stores, ...land.standing].map(b => b.x + ' ' + b.y));
@@ -100,7 +135,7 @@ for (const file of maps)
       const o = land.footings.find(f => f.stage === s.stage && f.m[12] === s.x && f.m[13] === s.y);
       assert.ok(o, `${name}: ${s.type.name} has a foot`);
       if (s.stage > 1 && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
-        assert.equal(!!o.slab, !o.look?.none?.includes(s.stage), `${name}: ${s.type.name} has a floor`);
+        assert.equal(!!o.slab, !(o.look?.none?.includes(s.stage) || ownBase(sides[1])?.grown), `${name}: ${s.type.name} has a floor`);
         for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) {
           const x = o.x + 0.8 * (o.c * u * o.hu - o.s * v * o.hv),
             y = o.y + 0.8 * (o.s * u * o.hu + o.c * v * o.hv);

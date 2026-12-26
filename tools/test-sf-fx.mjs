@@ -10,7 +10,7 @@ const src = read('game/sffx.js'),
   from = src.indexOf('const SIDE ='),
   to = src.indexOf('function paintSheet()');
 assert.ok(from > 0 && to > from, 'the sheet painter is where it is looked for');
-const { paint } = new Function('CELL', src.slice(from, to).replace(/^export /gm, '') + '; return { paint };')(CELL);
+const { paint } = new Function('CELL', 'len', src.slice(from, to).replace(/^export /gm, '') + '; return { paint };')(CELL, Math.hypot);
 
 const N = 64;
 for (let c = 0; c < 16; c++) {
@@ -46,5 +46,23 @@ assert.ok(!read('game/sfdamage.js').includes("from './sffx.js'"), 'the battle th
   for (let t = 0; t < 8; t += 0.1) (fx.begin(), fx.drawBlasts(0.1, eye), fx.end());
   assert.equal(fx.strikes.length + fx.blasts.length, 0, 'all over');
   assert.equal(fx.fire.count + fx.smoke.count, 0);
+
+  // a big ship's shot on the pilot's own craft, seen from just behind it, leaves most of the view clear
+  for (const shield of [false, true])
+    for (const [far, most] of [[90, 0.22], [900, 0.6]]) {
+      const from = { x: 0, y: -far, z: 0 };
+      fx.strike(0, 0, 0, 15, shield);
+      for (let t = 0; t < 1; t += 0.05) {
+        fx.begin();
+        fx.drawBlasts(0.05, from);
+        const { fire } = fx,
+          at = fire.arrays[0];
+        for (let i = 0; i < fire.count; i++) {
+          const wide = at[i * 4 + 3] / Math.hypot(at[i * 4], at[i * 4 + 1] + far, at[i * 4 + 2]);
+          assert.ok(wide < most, `a ${shield ? 'shield' : 'hull'} strike ${far} off is ${wide.toFixed(2)} of its distance wide`);
+        }
+        fx.end();
+      }
+    }
 }
 console.log('sf fx ok');

@@ -30,6 +30,25 @@ const { loadMap } = await import('../public/js/ted.js');
 const { preloadModels } = await import('../public/js/model.js');
 const { solidOf } = await import('../public/js/game/collmesh.js');
 const S = await import('../public/js/game/sim.js');
+const { openSystems, systemName } = await import('../public/js/game/sfsystems.js');
+const { coreOf, corePlace } = await import('../public/js/game/sfcore.js');
+// What a pilot is told each kind of part is, a gun by the mod's own words first.
+for (const [kind, name, shot, want] of [
+  ['HARD_POINT_ENGINE', 'HP_Engines', null, 'ENGINES'],
+  ['HARD_POINT_SHIELD_GENERATOR', 'HP_Shields', null, 'SHIELDS'],
+  ['HARD_POINT_FIGHTER_BAY', 'HP_Bay', null, 'HANGAR'],
+  ['HARD_POINT_WEAPON_LASER', 'HP_Weapon_01', 'Proj_Ship_Turbolaser_Red_Heavy', 'TURBOLASER'],
+  ['HARD_POINT_WEAPON_LASER', 'HP_Weapon_01', 'Proj_Ship_Laser_Cannon_Red', 'LASER CANNON'],
+  ['HARD_POINT_WEAPON_ION_CANNON', 'HP_Weapon_FL', 'Proj_Ship_Ion_Cannon_Large', 'ION CANNON'],
+  ['HARD_POINT_WEAPON_MASS_DRIVER', 'UNSC_MARATHON_MAC_01', null, 'MAC'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_CAS_BFG', 'Proj_Plasma_Lance', 'ENERGY PROJECTOR'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Vong_Dovin_Basal', null, 'DOVIN BASAL'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Main', null, 'GUN'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Underworld_L3_Station_Main_Cannon', null, 'MAIN CANNON'],
+  ['HARD_POINT_ENABLE_SPECIAL_ABILITY', 'HP_FondYard_Comm_Array_02', null, 'COMMS ARRAY'],
+  ['HARD_POINT_DUMMY_ART', 'HP_ISD1_Hull', null, 'HULL']
+])
+  assert.equal(systemName({ kind, def: { name }, proj: shot && { name: shot } }), want, `${name} is marked ${want}`);
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
 const { StarfighterMode, FACTION_FLEETS, assaultLineFor } = await import('../public/js/game/sfmode.js');
@@ -280,6 +299,10 @@ for (const variant of ['capital', 'station']) {
   assert.equal(hud().phase, 1, 'phase one first');
   assert(hud().clock > DS_PHASE_TIME[1] - 3, 'with its clock showing');
   const t = r.def.target;
+  // What is no target of the phase has no mark and cannot be locked on. (What a hit does to it is as it was.)
+  const labels = () => r.sf.getHudState(r.p0).objectives.map(o => o.label);
+  assert(r.sf.closedTarget(t) && !r.def.frigates.some(c => r.sf.closedTarget(c)) && !labels().includes('FLAGSHIP'), 'phase one: the cruisers are targets, the Flagship is not');
+  assert(t.hardpoints.every(h => r.sf.closedPart(h)) && !r.def.frigates[0].hardpoints.some(h => r.sf.closedPart(h)), 'nor is any part of it');
   assert.equal(hud().targetFloor, 0.85, 'phase one exposes the 85% hull floor for the bar marker');
   kill(r.w, t);
   assert(!t.dead && t.health >= t.maxHealth * 0.6 - 1, 'the target holds before the last phase');
@@ -296,18 +319,129 @@ for (const variant of ['capital', 'station']) {
   assert.equal(r.sf.dsPhase, 2, 'the cruisers gone: phase two');
   assert.equal(hud().targetFloor, 0.7, 'phase two exposes the 70% hull floor');
   assert.equal(r.sf.tickets, r.tickets - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
-  assert(r.sf.getHudState(r.p0).objectives.some(o => o.label === 'SYSTEM'), 'the key systems are marked');
+  const marked = r.sf.getHudState(r.p0).objectives.map(o => o.label);
+  for (const h of t.sfSystems) assert(marked.includes(systemName(h)), `the key system ${h.def.name} is marked by its name`);
+  assert(!marked.includes('SYSTEM') && !marked.includes('FLAGSHIP') && marked.includes('ENGINES'), 'and none only as a system, nor the ship they are on');
+  assert(r.sf.getHudState(r.p0).objectives.filter(o => o.edge === 'nearest').length === t.sfSystems.length, 'out of view, an arrow points to the nearest of them');
+  assert(!r.sf.closedTarget(t) && t.hardpoints.every(h => r.sf.closedPart(h) !== t.sfSystems.includes(h)), 'phase two: of its parts only the key systems are targets');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
   assert(r.sf.phaseTimer > DS_PHASE_TIME[2], 'on its own, longer clock');
   assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
+  const last = r.sf.getHudState(r.p0).objectives.find(o => o.label === 'FLAGSHIP'),
+    core = coreOf(t);
+  assert(last && Math.hypot(last.x - core.x, last.y - core.y, last.z - core.z) < 1, 'phase three: the target is marked');
+  assert.equal(last.edge, true, 'and an arrow points to it from anywhere');
+  const by = [-60, 0, 60].flatMap(x => [-60, 0, 60].flatMap(y => [-60, 0, 60].map(z => [x, y, z])));
+  assert(by.some(([x, y, z]) => r.w.meshStep(t, core.x, core.y, core.z, core.x + x, core.y + y, core.z + z) >= 0), 'on its hull');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the last phase alert fires');
   r.sf.phaseTimer = 0.2;
   r.run(1);
   assert.equal(r.w.winner, r.t1, 'the last phase missed: the defenders win');
+}
+
+// 5a. What the raiders destroy is told to both sides: losses close together in one banner, and a phase's last one only by
+// the next phase's own.
+{
+  const { lossText } = await import('../public/js/game/sfraidnews.js');
+  const { SfNotices } = await import('../public/js/game/sfnotices.js');
+  const r = raid('Rebel', 'Empire', { variant: 'capital' });
+  r.sf.beginLiveBattle();
+  r.run(1);
+  const told = kind => r.events.filter(([k, d]) => k === 'sfPhaseBanner' && d.kind === kind).map(([, d]) => d);
+  const ships = r.sf.stageParts().slice(),
+    n = ships.length;
+  assert(n >= 2 && !told('deep_strike_loss').length, 'nothing lost, nothing told');
+  kill(r.w, ships[0]);
+  r.run(2);
+  const [first] = told('deep_strike_loss');
+  assert(first && first.attackerTeamId === r.t0.id, 'a cruiser lost is told once');
+  assert.deepEqual([first.atkTitle, first.defTitle, first.atkSubtitle, first.defSubtitle], ['WE DESTROYED A CRUISER', 'WE LOST A CRUISER', `${n - 1} LEFT`, `${n - 1} LEFT`]);
+  r.run(3);
+  assert.equal(told('deep_strike_loss').length, 1, 'and not again');
+  for (const c of ships) kill(r.w, c);
+  r.run(3);
+  assert.equal(told('deep_strike_loss').length, 1, 'the last ones are told only by the next phase');
+  const next = told('deep_strike_phase').at(-1);
+  assert.deepEqual([next.atkTitle, next.defTitle], ['ATTACK THE FLAGSHIP SYSTEMS', 'DEFEND THE FLAGSHIP SYSTEMS'], 'whose title is an order');
+  const sys = r.sf.stageParts();
+  if (sys.length > 1) {
+    r.w.destroyHardpoint(r.def.target, sys[0], null);
+    r.run(2);
+    assert.match(told('deep_strike_loss').at(-1).defTitle, /^WE LOST /, 'and a key system too');
+  }
+  // the words
+  const ship = { dead: false },
+    part = (kind, name = 'HP') => ({ kind, unit: ship, def: { name } }),
+    shield = part('HARD_POINT_SHIELD_GENERATOR'),
+    engine = part('HARD_POINT_ENGINE'),
+    bay = part('HARD_POINT_FIGHTER_BAY');
+  assert.deepEqual(Object.values(lossText([shield], [engine])), ['THEIR SHIELDS ARE DOWN', '1 SYSTEM LEFT', 'WE LOST OUR SHIELDS', '1 SYSTEM LEFT']);
+  assert.equal(lossText([shield], [shield, engine]).atkTitle, 'WE DESTROYED A SHIELD GENERATOR');
+  assert.equal(lossText([bay], [engine]).defTitle, 'WE LOST A HANGAR');
+  assert.equal(lossText([part('HARD_POINT_DUMMY_ART', 'HP_ISD1_Hull')], [engine]).defTitle, 'WE LOST A HULL SECTION');
+  assert.equal(lossText([bay, engine], [shield]).defTitle, 'WE LOST 2 SYSTEMS');
+  assert.equal(lossText([ship, ship], [ship]).defTitle, 'WE LOST 2 CRUISERS');
+  // the place: orders first, then a waiting one, and none after new orders
+  let now = 0;
+  const N = new SfNotices(() => now),
+    top = () => N.live('banner')[0]?.title;
+  N.show('banner', { title: 'ORDERS' });
+  N.progress({ title: 'LOSS', progress: 'bad' });
+  assert.equal(top(), 'ORDERS');
+  now = 5000;
+  assert.equal(top(), 'LOSS', 'it waits for the orders to go');
+  N.progress({ title: 'LOSS 2', progress: 'bad' });
+  assert.equal(top(), 'LOSS 2', 'a newer one takes its place');
+  now = 8100;
+  assert.equal(top(), undefined, 'for three seconds');
+  N.show('banner', { title: 'ORDERS' });
+  N.progress({ title: 'LOSS 3', progress: 'bad' });
+  N.newOrders({ title: 'NEXT' });
+  now = 20000;
+  assert.equal(top(), undefined, 'and is dropped by a new phase');
+  N.progress({ title: 'LOSS 4', progress: 'good' });
+  now += 500;
+  N.show('banner', { title: 'STRIKE' });
+  assert.equal(top(), 'STRIKE', 'other orders cut one short');
+  now += 5000;
+  assert.equal(top(), 'LOSS 4', 'and it comes back after them');
+}
+
+// 5a'. The Flagship's heavy guns, which may not aim at craft, fire wide of the raiders and hurt nobody.
+{
+  const r = raid('Rebel', 'Empire', { variant: 'capital' });
+  r.sf.beginLiveBattle();
+  // (as in a mod whose heaviest guns are for ships only; the base game's may all aim at craft)
+  for (const h of r.def.target.hardpoints) if (h.isWeapon) h.restrict = new Set(['FIGHTER', 'BOMBER']);
+  const wide = [],
+    launch = r.w.launch.bind(r.w);
+  r.w.launch = (proj, from, at, ...rest) => {
+    if (at?.free && !from.isFighter) wide.push(rest[6]);
+    return launch(proj, from, at, ...rest);
+  };
+  const bursts = [],
+    told = r.w.onEvent;
+  r.w.onEvent = (kind, data) => (kind === 'sfFlak' && bursts.push(data), told?.(kind, data));
+  r.run(60);
+  assert(wide.length > 10, `the heavy guns fire at the raid (${wide.length} shots in a minute)`);
+  assert(wide.every(o => o.harmless), 'and none of it hurts (what that means: 16)');
+  assert(bursts.length > 10 && bursts.every(b => [b.x, b.y, b.z].every(Number.isFinite) && b.t > 0 && b.t < 30), 'each shot goes off as flak, on every page');
+}
+
+// 5a''. The place that stands for a target is on its hull and open, also where the middle of its box is empty: a ring.
+{
+  const T = [];
+  for (let i = 0; i < 24; i++) {
+    const at = (k, r, z) => [Math.cos((k * Math.PI) / 12) * r, Math.sin((k * Math.PI) / 12) * r, z];
+    const [a, b, c, d] = [at(i, 1000, -80), at(i + 1, 1000, -80), at(i + 1, 1000, 80), at(i, 1000, 80)];
+    T.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const ring = corePlace(solidOf({ bones: [], meshes: [{ name: 'ring', subs: [{ geometry: { format: '', nVerts: T.length / 3, vertices: { pos: T }, indices: T.map((_, i) => i).slice(0, T.length / 3) } }] }] }));
+  assert(Math.abs(Math.hypot(ring.p[0], ring.p[1]) - 1000) < 20, 'on a ring, on the ring');
 }
 
 // 5b. Pilots hurt the target at a share of their usual damage. A bomber strike does a set share of what a ship can take,
@@ -811,6 +945,126 @@ for (const [attackerTeam, how] of [[0, 'time'], [1, 'time'], [0, 'tickets']]) {
   assert(F.hyperFxCount() > 0, 'an arrival leaves a wake');
   F.beginHyperFx('battle B', 1 / 60);
   assert.equal(F.hyperFxCount(), 0, 'and a new battle starts with none of it');
+}
+
+// 14. A target whose game lets none of its hardpoints be shot away (sfsystems.js): some of its own are opened to the raid.
+{
+  const none = u => u.hardpoints.forEach(h => ((h.destroyable = false), (h.sfObjective = undefined)));
+  for (const fac of ['Rebel', 'Empire', 'Underworld'])
+    for (const variant of ['capital', 'station']) {
+      const own = raid('Rebel', fac, { variant }).def.target;
+      assert(!own.sfOpened && own.sfSystems.every(h => h.destroyable), `${fac} ${variant}: a target with systems of its own keeps those`);
+      const r = raid('Rebel', fac, { variant }),
+        t = r.def.target;
+      none(t);
+      r.sf.markSystems(t);
+      const list = t.sfSystems;
+      assert(t.sfOpened && list.length >= 3 && list.length <= 4, `${fac} ${variant}: three or four are opened (${list.length})`);
+      assert.deepEqual(t.hardpoints.filter(h => h.destroyable).length, list.length, 'and no more than those');
+      assert(list.every(h => h.targetable && h.sfObjective && h.route === h && h.health === h.maxHealth), 'each can be aimed at, and is a target of the raid');
+      // (its engines and its shield generators before anything else, where they are near enough to fly to from the rest)
+      const far = h => Math.hypot(h.local.x, h.local.y, h.local.z) > 1500;
+      for (const re of [/ENGINE/, /SHIELD_GENERATOR/])
+        if (t.hardpoints.some(h => re.test(h.kind) && !far(h))) assert(list.some(h => re.test(h.kind)), `${fac} ${variant}: ${re.source} is one of them`);
+    }
+
+  // What each loss puts out.
+  const r = raid('Rebel', 'Empire', { variant: 'capital' }),
+    t = r.def.target,
+    lose = h => r.w.damage(t, 1e6, { hp: h, attacker: r.atk.owner, x: t.x, y: t.y, z: t.z, proj: null, shields: false });
+  none(t);
+  r.sf.markSystems(t);
+  const engine = t.sfSystems.find(h => /ENGINE/.test(h.kind)),
+    shield = t.sfSystems.find(h => /SHIELD_GENERATOR/.test(h.kind)),
+    [gun, twin] = t.hardpoints.filter(h => h.isWeapon && !h.destroyable);
+  assert(engine && shield && gun && twin, 'a Star Destroyer has all of these');
+  // (a mod's heavy gun is often several hardpoints side by side)
+  twin.local = { ...gun.local, y: gun.local.y + 40 };
+  openSystems(t, [gun]);
+  assert(!shutOff(t), 'nothing burns yet');
+  const guns = () => t.hardpoints.filter(h => h.isWeapon && h.alive).length,
+    had = guns();
+  lose(gun);
+  assert(!gun.alive && !twin.alive, 'a gun takes the rest of its battery with it');
+  assert.equal(guns(), had - 2, 'and only that');
+  assert.equal(shutOff(t), 1, 'and burns');
+  assert(t.engineAlive(), 'the engines run');
+  lose(engine);
+  assert(!t.engineAlive() && t.hardpoints.every(h => !/ENGINE/.test(h.kind) || !h.alive), 'the engines are one system: all stop');
+  assert(shutOff(t) >= 2, 'and burn');
+  lose(shield);
+  assert.equal(t.hardpoints.filter(h => /SHIELD_GENERATOR/.test(h.kind) && h.alive).length, 0, 'the shield generators too');
+
+  // A page that joins now is sent the systems, which of them are gone, and where the hull burns.
+  const { hostMethods } = await import('../public/js/game/sfnethost.js'),
+    { clientMethods } = await import('../public/js/game/sfnetclient.js'),
+    page = raid('Rebel', 'Empire', { variant: 'capital' }),
+    there = page.w.units.find(u => u.id === t.id);
+  none(there);
+  there.sfOpened = undefined;
+  there.sfSystems = undefined;
+  const host = { world: r.w, known: new Map([[t.id, t]]), __proto__: hostMethods },
+    joined = { world: page.w, byId: new Map([[t.id, there]]), find: () => ({ entity: () => there, player: () => null, team: () => null }) };
+  clientMethods.flags.call(joined, JSON.parse(JSON.stringify(host.flagsAll())));
+  clientMethods.hardpoints.call(joined, [[t.id, host.hpCode(t)]]);
+  const at = u => u.sfSystems.map(h => [u.hardpoints.indexOf(h), h.alive, h.destroyable, Math.round(h.local.x), Math.round(h.local.y)]);
+  assert(there.sfOpened, 'a joined page opens them too');
+  assert.deepEqual(at(there), at(t), 'the same ones, in the same places, and gone where they are gone');
+  assert(!there.engineAlive() && there.sfSystems.some(h => !h.alive), 'a page that comes late sees its engines out');
+  assert.deepEqual(there.sfScar, t.sfScar, 'and its fires');
+}
+function shutOff(t) {
+  return (t.sfScar || []).length / 5;
+}
+
+// 15. A Flagship whose engines are destroyed slows down, whether they were its own to lose or opened to the raid.
+for (const opened of [false, true]) {
+  const r = raid('Rebel', 'Empire', { variant: 'capital' }),
+    t = r.def.target;
+  if (opened) {
+    for (const h of t.hardpoints) h.destroyable = false;
+    r.sf.markSystems(t);
+  }
+  r.run(3);
+  const v = r.sf.dsCourse.speed;
+  for (const h of t.hardpoints) if (/ENGINE/.test(h.kind)) h.alive = false;
+  r.run(20);
+  const k = r.sf.dsCourse.speed / v;
+  assert(Math.abs(k - 0.35) < 0.04, `without engines (${opened ? 'opened' : 'its own'}) it makes about a third of its way (${k.toFixed(2)})`);
+}
+
+// 16. The heavy guns' flak at the raid (sfbarrage.js) is only seen: a shot in a craft's way goes through it.
+{
+  const r = raid('Rebel', 'Empire', { variant: 'capital' }),
+    { w } = r,
+    t = r.def.target;
+  r.run(8);
+  const craft = w.units.find(u => u.isFighter && !u.dead && u.player?.team === r.t0),
+    ion = db.type('Proj_Ion_Cannon_Medium_Laser_Blue'), // (one that stuns)
+    notes = [];
+  w.isPossessed = u => u === craft;
+  w.pilotNote = (u, kind) => notes.push(kind);
+  assert(ion, 'the game has its ion bolt');
+  let stuns = 0;
+  w.ionStun = u => (stuns += u === craft);
+  const fire = harmless => {
+    stuns = 0;
+    w.projectiles.length = 0;
+    Object.assign(craft, { x: t.x, y: t.y + 1500, z: (t.z || 0) + 900, speed: 0, spawnProtectUntil: 0, lastHitTime: -99, ionUntil: 0, shield: craft.maxShield, health: craft.maxHealth });
+    craft.statuses.length = notes.length = 0;
+    const spot = { x: craft.x, y: craft.y, z: craft.z, dead: false, free: true, hitRadius: 0, heading: 0, speed: 0, sizeClass: '', player: t.player, type: craft.type };
+    let through = 0;
+    for (let i = 0; i < 6; i++) {
+      assert(w.launch(ion, t, spot, null, craft.x, craft.y - 700, craft.z, null, null, { range: 1400, ...(harmless ? { harmless: true } : { damage: 5 }) }), 'the gun fires');
+      for (let k = 0; k < 90 && w.projectiles.length; k++) {
+        w.updateProjectiles(1 / 30);
+        for (const p of w.projectiles) through = Math.max(through, p.y - craft.y);
+      }
+    }
+    return { hit: craft.lastHitTime > -99, warned: notes.includes('sbfDamaged'), stunned: stuns > 0, hurt: craft.shield < craft.maxShield || craft.health < craft.maxHealth, through: through > 100 };
+  };
+  assert.deepEqual(fire(false), { hit: true, warned: true, stunned: true, hurt: true, through: false }, 'a real shot on this line hits the craft, is told to its pilot and stuns it');
+  assert.deepEqual(fire(true), { hit: false, warned: false, stunned: false, hurt: false, through: true }, 'a flak shot on the same line goes through: the shield refills on, no alert, no stun');
 }
 
 console.log('deep strike: ok (Flagship, Starbase and convoy targets for 3 factions, moving targets, launches, three phases, tickets, missed phases, strike damage, small maps, victories)');

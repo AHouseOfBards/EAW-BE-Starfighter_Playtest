@@ -18,7 +18,9 @@ import { sfSound } from './sfvoice.js';
 const FOTR = '1976399102',
   TR = '1125571106',
   CWH = '2794270450',
-  HR = '1886416517';
+  RAW = '1129810972',
+  HR = '1886416517',
+  AOL = '1463042552';
 
 // The opening theme lasts at least this long once the battle is live, and no longer than THEME_MOST (in seconds of
 // battle): in between, it gives way when the pilot's side first fights.
@@ -47,7 +49,11 @@ export const SF_THEMES = {
       win: ['Rebel_Victory.MP3', 'ROTJ_Alliance_Assembly.MP3']
     }
   },
-  EMPIRE: { base: IMPERIAL, [TR]: { start: ['FA_The_Might_Of_The_Empire.MP3', ...IMPERIAL.start], win: IMPERIAL.win } },
+  EMPIRE: {
+    base: IMPERIAL,
+    [TR]: { start: ['FA_The_Might_Of_The_Empire.MP3', ...IMPERIAL.start], win: IMPERIAL.win },
+    [AOL]: { start: IMPERIAL.start, win: ['IMP_Tactical_Victory.mp3', 'IMP_Tactical_Victory_2.mp3', ...IMPERIAL.win] }
+  },
   ZANN: {
     base: {
       start: ['UND_Zann_Consortium_Theme.MP3', 'UND_Tybers_Plan.MP3', 'UND_Corruption_Has_Begun.MP3'],
@@ -59,14 +65,16 @@ export const SF_THEMES = {
       start: ['Clone_Army_Theme.MP3', 'CW_RepublicFleet.MP3', 'RC_Vode_An.MP3', 'Clone_March.MP3', 'TCW_A_Galaxy_Divided.MP3'],
       win: ['CW_Victory_1.MP3', 'CW_Victory_2.MP3', 'CW_Knighthood.MP3', 'RC_Parjai.MP3']
     },
-    [CWH]: { start: ['Space_Republic_P_1.MP3', 'Space_Republic_P_2.MP3'], win: ['Misc_Republic_Victory_2.MP3'] }
+    [CWH]: { start: ['Space_Republic_P_1.MP3', 'Space_Republic_P_2.MP3'], win: ['Misc_Republic_Victory_2.MP3'] },
+    [RAW]: { start: ['Star_Wars_And_Revenge_Of_The_Sith.MP3', 'CW_a_galaxy_divided.MP3', 'Boarding_The_Federation_Battleship.MP3'], win: ['Republic_Tactical_Win_Edit.MP3'] }
   },
   CIS: {
     [FOTR]: {
       start: ['Grievous_Theme.MP3', 'Trade_Federation.MP3', 'TPM_Droid_Invasion_Intro.MP3', 'E_The_Droid_Invasion.MP3'],
       win: ['CIS_Win.MP3', 'Trade_Federation.MP3']
     },
-    [CWH]: { start: ['Space_CIS_P_1.MP3', 'E_The_Droid_Invasion.MP3'], win: ['Misc_CIS_Victory_2.MP3'] }
+    [CWH]: { start: ['Space_CIS_P_1.MP3', 'E_The_Droid_Invasion.MP3'], win: ['Misc_CIS_Victory_2.MP3'] },
+    [RAW]: { start: ['ROTS_Grievous_Speaks_to_Lord_Sidious_Edit.MP3', 'TPM_Core_Edit.MP3'], win: ['CIS_Win.MP3'] }
   },
   HUTTS: {
     base: {
@@ -78,6 +86,10 @@ export const SF_THEMES = {
     [TR]: {
       start: ['ROTJ_Alliance_Assembly.MP3', 'Boscovich_Beyond_the_Stars.MP3', 'ANH_Tales_of_a_Jedi_Knight.MP3', 'TFU_General_Kota.MP3'],
       win: ['Rebel_Victory.MP3', 'ROTJ_Alliance_Assembly.MP3']
+    },
+    [AOL]: {
+      start: ['ROTJ_Alliance_Assembly.MP3', 'ANH_Tales_of_a_Jedi_Knight.MP3', 'RSII_Calamari_Hangar.mp3', 'RSII_Yavin_Hangar.mp3'],
+      win: ['NR_Tactical_Victory.mp3', 'Rebel_Victory.MP3']
     }
   },
   ERIADU: { [TR]: warlord('ROTJ_Approaching_The_Death_Star.MP3') },
@@ -94,19 +106,25 @@ export const SF_THEMES = {
     [TR]: {
       start: ['Boscovich_Thrawn_Theme.MP3', 'Boscovich_Beyond_the_Stars.MP3', 'Fan_Dark_Side_Themes_Reimagined_by_Daniel_Ciurlizza.MP3'],
       win: ['Boscovich_Thrawn_Theme.MP3']
-    }
+    },
+    [AOL]: { start: ['IMP_TIEF_Main_Concourse.mp3', 'IMP_TIEF_Bridge.mp3', 'RSII_Imp_Hangar.mp3'], win: ['IMP_Tactical_Victory_2.mp3'] }
   },
   MANDALORIANS: {
     base: {
       start: ['UND_Zann_Consortium_Theme.MP3', 'UND_Tybers_Plan.MP3', 'UND_Corruption_Has_Begun.MP3'],
       win: ['UND_Zann_Consortium_Theme_Edit.MP3', 'UND_Zann_Consortium_Theme.MP3']
-    }
+    },
+    [AOL]: { start: ['rageoftheshadowwarriorsultimate.mp3', 'GratuaCuun.mp3', 'KartaTor.mp3', 'RC_Mando1.mp3'], win: ['MandosWin.mp3'] }
   },
   BLACK_SUN: {
     base: {
       start: ['UND_Zann_Consortium_Theme.MP3', 'UND_Tybers_Plan.MP3', 'UND_Corruption_Has_Begun.MP3'],
       win: ['UND_Zann_Consortium_Theme_Edit.MP3', 'UND_Zann_Consortium_Theme.MP3']
     }
+  },
+  // (the mod gives them the Empire's music)
+  VONG: {
+    [AOL]: { start: ['Volcanic_Battle_1.mp3', 'IMP_DP_BGM_1.mp3', 'IMP_DP_BGM_2.mp3'], win: ['IMP_Tactical_Victory_2.mp3'] }
   },
   // Humanity's Retaliation: the Halo 3 music it carries
   UNSC: {
@@ -140,11 +158,12 @@ export const SF_OPENING = {
   HUTTS: [...UNDERWORLD_ATTACK, 'KOTOR2_Nar_Shaddaa_Battle.MP3', 'KOTOR2_Jek_Jek_Tarr_Battle.MP3'],
   CSA: ['KOTOR2_Nar_Shaddaa_Battle.MP3', 'KOTOR2_Jek_Jek_Tarr_Battle.MP3', 'Space_Pursuit.MP3'],
   EOTH: ['Imperial_Cruiser_Pursuit.MP3', 'TIE_Fighter_Attack.MP3'],
-  // (the last of each are the Clone Wars Holdout Factions')
-  CIS: ['TPM_Droid_Invasion_Intro.MP3', 'CW_Space_Battle_1.MP3', 'CW_Space_Battle_3.MP3', 'Space_Combat_CIS_P_1.MP3', 'Space_Combat_CIS_P_2.MP3'],
-  REPUBLIC: ['Battle_of_Coruscant.MP3', 'CW_Space_Battle_2.MP3', 'CW_BattleOfQuell.MP3', 'Space_Combat_Republic_P_1.MP3', 'AOTC_Ambush_On_Coruscant.MP3'],
-  MANDALORIANS: UNDERWORLD_ATTACK,
+  // (the last of each are the Clone Wars Holdout Factions' and Republic at War's)
+  CIS: ['TPM_Droid_Invasion_Intro.MP3', 'CW_Space_Battle_1.MP3', 'CW_Space_Battle_3.MP3', 'Space_Combat_CIS_P_1.MP3', 'Space_Combat_CIS_P_2.MP3', 'ROTS_Grievous_and_the_droids_Edit.MP3', 'TCW_Dodging_Debris.MP3'],
+  REPUBLIC: ['Battle_of_Coruscant.MP3', 'CW_Space_Battle_2.MP3', 'CW_BattleOfQuell.MP3', 'Space_Combat_Republic_P_1.MP3', 'AOTC_Ambush_On_Coruscant.MP3', 'TCW_Battle_Of_Quell.MP3'],
+  MANDALORIANS: [...UNDERWORLD_ATTACK, 'RC_Mando2.mp3', 'RC_Mando3.mp3'],
   BLACK_SUN: UNDERWORLD_ATTACK,
+  VONG: ['Volcanic_Battle_1.mp3', 'IMP_Space_Battle_7.mp3'],
   UNSC: ['halo3battlemusicinfiltrate.mp3', 'halo3battlemusicjourney.mp3'],
   COVENANT: ['halo3battlemusicintrusion.mp3', 'halo3battlemusickillademon.mp3']
 };
@@ -153,10 +172,13 @@ export const SF_OPENING = {
 export const SF_HERO_THEMES = {
   DARTH_VADER_TIE_FIGHTER_SQUADRON: ['Vaders_Presence.MP3', 'Imperial_March.MP3'],
   MILLENNIUM_FALCON: ['ANH_Millenium_Falcon.MP3'],
+  MILLENNIUM_FALCON_30_ABY: ['ANH_Millenium_Falcon.MP3', 'Und_han_solo_returns.mp3'],
   RED_SQUADRON: ['DS_The_Battle_of_Yavin.MP3'],
   WEDGE_ANTILLES_ROGUE_XWING_MP: ['Rogue_Squadron_Main_Theme.MP3'],
+  ANAKIN_JEDI_ETA2: ['Battle_Over_Coruscant.MP3'],
   // the bounty hunters' own, where a mod has it (the base game does not)
-  SLAVE_I: ['BH_Main_Theme.MP3'],
+  SLAVE_I: ['BH_Main_Theme.MP3', 'AOTC_Bounty_Hunters_Pursuit_Edit.MP3'],
+  AOL_SLAVE_I: ['BH_Main_Theme.MP3'],
   KATH_SCARLET: ['BH_Main_Theme.MP3']
 };
 

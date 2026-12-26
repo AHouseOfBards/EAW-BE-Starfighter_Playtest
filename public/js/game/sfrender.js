@@ -6,9 +6,10 @@ import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { SF_SOURCES, fleetGunColours, gunColour, sfSource, shotLight } from './sffactions.js';
 import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
-import { nearBolt } from './sfflightfx.js';
+import { clearOfEye, nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
-import { drawHyper } from './sfhyperfx.js';
+import { drawDropIn, drawFallBack, drawHyper } from './sfhyperfx.js';
+import { DROP, dropIn, fallBack } from './sfwingin.js';
 import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
@@ -42,6 +43,12 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
         u.obj.updateMatrix();
       }
       if (u.hyperGlow) u.hyperGlow[3] = 0;
+      // (the pilot is out, and this one is still to come)
+      const k = dropIn(u, u.squad?.fighters[0]);
+      if (k !== null) return drawDropIn(u, k, DROP, sp, this.camera.position);
+      // (the pilot is still in the tunnel, and this one lets them go first)
+      const back = fallBack(u, u.squad?.fighters[0]);
+      if (back !== null) return drawFallBack(u, back, this.camera.position);
       ownSlip(u);
       return;
     }
@@ -90,13 +97,21 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   // While a battle loads: takes every picture of the battle beyond it, so it is all there when the battle first shows. Gives
   // up after `most` milliseconds (the rest are then taken as the battle runs).
   async readySfBackdrop(world, most = 45000) {
-    if (world.sfLand) await layLandView(this, world);
+    if (world.sfLand) await (await layLandView(this, world)).warm();
     const until = performance.now() + most;
     do {
       this.updateSfBackdrop(world, 0, this.renderer);
       if (!this.sfBackdrop || (this.sfBackdropArt.done && this.sfBackdropArt.mesh?.parent)) return;
       await new Promise(r => setTimeout(r, 0));
     } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
+  },
+
+  // How much of its light an explosion at (x, y) adds: over a planet in a Starfighter battle, less over snow the brighter
+  // it is, as the games' fire added to it is plain white. All of it elsewhere, in space and outside the Starfighter modes.
+  sfGlow(x, y) {
+    if (!this.sfLandView || !this.sfFx?.on || !this.sfKick) return 1;
+    const G = this.sfKick.at(x, y);
+    return G?.kind === 'snow' ? 1 - 0.45 * Math.min(1, Math.max(0, (G.colour[0] - 0.6) / 0.3)) : 1;
   },
 
   // Shot p with no model of its own (sfbolts.js); `inv` is one over its speed. The pilot's own (`own`) are as long as
@@ -110,6 +125,13 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       const near = nearBolt(length, width, p.age, p.flown, _near);
       _shape[0] = near.width;
       _shape[1] = near.length;
+      if (this.chase?.inCockpit) {
+        const shown = clearOfEye(this.camera.position, p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1]);
+        if (!shown) return;
+        // (the less of it shows, the thinner it is: it grows as it leaves the middle of the view)
+        _shape[0] *= 0.3 + 0.7 * (shown / _shape[1]);
+        _shape[1] = shown;
+      }
     } else boltShape(width, length, isDart(p.def), p.speed, p.flown, _shape);
     const c = isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b);
     this.sfFx.dims?.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], c);
@@ -145,7 +167,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     if (kick) kick.draw(world, fx, dt || 0, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
-      fx.blasts.length = fx.strikes.length = 0;
+      fx.blasts.length = fx.strikes.length = fx.flaks.length = fx.bursts.length = fx.scars.length = fx.grazes.length = fx.grazeAt = 0;
       fx.clear();
     } else fx.drawBlasts(dt || 0, eye);
     fx.end();

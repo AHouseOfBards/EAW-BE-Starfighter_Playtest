@@ -16,6 +16,7 @@ const GAME_DIR =
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
+  RAW = '1129810972',
   TR = '1125571106',
   EAWR = '1770851727',
   CWH = '2794270450',
@@ -23,14 +24,15 @@ const FOTR = '1976399102',
   EAWR50 = '3689306867',
   BFC = '2712013423',
   AOTR = '1397421866',
-  HR = '1886416517';
+  HR = '1886416517',
+  AOL = '1463042552';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, RAW, TR, EAWR, BFC, AOTR, HR, AOL, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -90,6 +92,10 @@ for (const [name, u] of craft) {
     slack = size * 0.06;
   const open = engineNozzlesForUnit(u, 1, hasEffect),
     closed = engineNozzlesForUnit(u, 0, hasEffect);
+  if (u.type._sfNoFlames) {
+    assert.equal(open.length + closed.length, 0, `${name}: nothing burns behind it`);
+    continue;
+  }
   const maxEng = GAME === AOTR && name === 'Millennium_Falcon' ? 12 : 7;
   assert(open.length >= 1 && open.length <= maxEng, `${name} has ${open.length} engines`);
   assert.equal(closed.length, open.length, `${name}: as many engines with its S-foils closed`);
@@ -102,6 +108,8 @@ for (const [name, u] of craft) {
   }
   // (a few models are built a little off the middle; GCW's B-Wing is modelled sideways with its asymmetric T-wing)
   const middle = open.reduce((t, p) => t + p.y, 0) / open.length;
+  // (nor has Age of Legends's Pursuer a wing on its other side)
+  if (GAME === AOL && name === 'Pursuer_Enforcement_Ship') continue;
   const tol = GAME === BFC && name === 'B-Wing' ? size * 0.25 : size * 0.03;
   assert(Math.abs(middle) < tol, `${name}: its engines balance about its middle (${middle.toFixed(2)})`);
 }
@@ -111,7 +119,8 @@ const tri = new THREE.Triangle(),
   spot = new THREE.Vector3(),
   close = new THREE.Vector3();
 for (const [name, u] of craft) {
-  const T = solidOf(u.rawModel)?.T;
+  const T = solidOf(u.rawModel || getModelData(u.type.str('Space_Model_Name')))?.T;
+  assert(T, `${name} has a hull`);
   if (!T) continue;
   const s = u.scale,
     size = (u.model.box.max.y - u.model.box.min.y) * s;
@@ -123,7 +132,8 @@ for (const [name, u] of craft) {
       tri.a.fromArray(T, i);
       tri.b.fromArray(T, i + 3);
       tri.c.fromArray(T, i + 6);
-      gap = Math.min(gap, tri.closestPointToPoint(spot, close).distanceTo(spot));
+      const off = tri.closestPointToPoint(spot, close).distanceTo(spot);
+      if (off < gap) gap = off; // (a triangle with no area gives NaN)
     }
     assert(gap * s < size * 0.12, `${name}: an engine ${(gap * s).toFixed(1)} off its hull (${[p.x, p.y, p.z].map(v => v.toFixed(1)).join(', ')})`);
   }
@@ -159,6 +169,20 @@ const known = {
     Nssis: [2, 'none'],
     StarViper: [2, 'none'],
     StarViper_II_Escort: [2, 'none']
+  },
+  [RAW]: {
+    Arc_170: [2, 'proxy'],
+    V19_Fighter: [3, 'glow'],
+    Clone_Z95_Fighter: [2, 'glow'],
+    BTLB_YWing: [2, 'glow'],
+    Republic_Vwing_Fighter: [2, 'proxy'],
+    NTB630: [3, 'glow'],
+    Anakin_Jedi_Eta2: [3, 'proxy'],
+    Vulture_Droid_Fighter: [2, 'none'],
+    Tri_Droid_Fighter: [3, 'proxy'], // its list's three: its one proxy sits amidships
+    Umbaran_Fighter: [2, 'glow'], // its list's two, on the back of its pod
+    P38_Fighter: [4, 'proxy'],
+    Slave_I: [7, 'proxy']
   },
   [FOTR]: {
     Eta2_Actis: [2, 'proxy'],
@@ -248,6 +272,17 @@ const known = {
     Banshee: [2, 'proxy'],
     Cerastes: [3, 'proxy'],
     Tarasque: [2, 'proxy']
+  },
+  [AOL]: {
+    T65XWing_Red: [4, 'proxy'],
+    XJ3XWing: [4, 'proxy'],
+    'A-Wing': [2, 'proxy'],
+    'K-Wing': [3, 'proxy'],
+    TIE_Fighter: [2, 'proxy'],
+    TIE_Defender: [2, 'proxy'],
+    Alpha_Star_Wing: [2, 'proxy'],
+    Millennium_Falcon_30_ABY: [5, 'glow'],
+    Vong_Coralskipper: [0, 'none'] // (dovin basals)
   }
 }[GAME];
 for (const [name, want] of Object.entries(known)) {
@@ -286,13 +321,15 @@ const cards = {
     Scarssis: [[2], [1]]
   },
   [FOTR]: { Eta2_Actis: [[2], [1]] },
+  [RAW]: {},
   [EAWR]: {},
   [CWH]: {},
   [EAWR35]: {},
   [EAWR50]: {},
   [BFC]: {},
   [AOTR]: {},
-  [HR]: {}
+  [HR]: {},
+  [AOL]: {}
 }[GAME];
 for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), true), inMode, `${name}'s corners in a Starfighter mode`);

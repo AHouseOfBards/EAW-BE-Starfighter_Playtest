@@ -52,10 +52,10 @@ const beams = simple({
   ],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) tail: vec4f, @location(2) head: vec4f, @location(3) tint: vec3f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec3f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec3f, @location(2) vSoft: f32 }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vTint = i.tint; o.vUv = vec2f(i.position.x * 0.5 + 0.5, i.position.y);
+  o.vTint = i.tint; o.vUv = vec2f(i.position.x * 0.5 + 0.5, i.position.y); o.vSoft = i.head.w;
   let a = P.view * vec4f(i.tail.xyz, 1.0); let b = P.view * vec4f(i.head.xyz, 1.0);
   var d = b.xy - a.xy; let l = length(d); d = select(vec2f(0.0, 1.0), d / l, l > 1e-4);
   var p = mix(a, b, i.position.y); p = vec4f(p.xy + vec2f(-d.y, d.x) * i.position.x * i.tail.w, p.zw);
@@ -64,7 +64,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  return vec4f(v.vTint * t.r * 2.2 + vec3f(t.a) * 0.55, 1.0);
+  return vec4f(v.vTint * t.r * 2.2 + vec3f(t.a) * 0.55 * (1.0 - v.vSoft), 1.0);
 }`
 });
 
@@ -245,9 +245,10 @@ const hyperTunnel = simple({
   name: 'hyperTunnel',
   params: [
     ['uTime', 'f'],
-    ['uHyper', 'f']
+    ['uHyper', 'f'],
+    ['uCap', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.includes('Film hyperspace'),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uCap') && m.fragmentShader.includes('Film hyperspace'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -318,7 +319,7 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
   if (dropped < 0.5) {
     let s = smoothstep(0.72, 0.95, ride);
     col = mix(col * (1.0 - 0.3 * s), streakCol + 0.15, streak * s);
-    return vec4f(col, edgeFade);
+    return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), edgeFade);
   }
   let bg = mix(vec3f(0.55, 0.78, 0.92), vec3f(0.02, 0.05, 0.14), smoothstep(0.0, 0.2, exitT));
   let bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * (0.35 + 0.65 * hole);
@@ -326,14 +327,17 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
   let alpha = sA + bgA * (1.0 - sA);
   if (alpha < 0.01) { discard; }
   let c = (streakCol * sA + bg * bgA * (1.0 - sA)) / alpha;
-  return vec4f(c, alpha * edgeFade);
+  return vec4f(c * min(1.0, D.uCap / max(max(c.r, max(c.g, c.b)), 0.001)), alpha * edgeFade);
 }`
 });
 
 const hyperTunnelCap = simple({
   name: 'hyperTunnelCap',
-  params: [['uHyper', 'f']],
-  match: m => m.isShaderMaterial && only(m, 'uHyper') && m.fragmentShader.includes('float d = length(vUv - 0.5) * 2.0;'),
+  params: [
+    ['uHyper', 'f'],
+    ['uCap', 'f']
+  ],
+  match: m => m.isShaderMaterial && only(m, 'uHyper', 'uCap') && m.fragmentShader.includes('float d = length(vUv - 0.5) * 2.0;'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -352,7 +356,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
   let s = smoothstep(0.8, 1.0, ride);
   var col = mix(core, mix(vec3f(0.3, 0.45, 0.62), vec3f(0.62, 0.8, 0.92), d), s);
   col = mix(col, vec3f(0.02, 0.05, 0.14), smoothstep(0.0, 0.12, exitT));
-  return vec4f(col, a);
+  return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), a);
 }`
 });
 
@@ -361,9 +365,11 @@ const slipTunnel = simple({
   name: 'slipTunnel',
   params: [
     ['uTime', 'f'],
-    ['uHyper', 'f']
+    ['uHyper', 'f'],
+    ['uEmber', 'f'],
+    ['uCap', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber', 'uCap') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -400,9 +406,10 @@ fn band(x: f32, z: f32, t: f32) -> f32 {
   let wisp = smoothstep(0.55, 0.95, tunNoiseP(vec2f(u * 9.0, z * 3.0 - t * 1.3), 9.0));
   var col = vec3f(0.004, 0.01, 0.028) + bands * vec3f(0.16, 0.5, 0.74) * (0.3 + 0.8 * ahead);
   col += vec3f(0.15, 0.1, 0.36) * wisp * (0.4 + 0.5 * ahead) + vec3f(0.14, 0.46, 0.66) * pow(max(z, 0.0001), 9.0);
+  col = mix(col, vec3f(1.0, 0.27, 0.12) * dot(col, vec3f(0.2, 0.5, 0.35)), D.uEmber);
   let alpha = smoothstep(0.0, 0.08, z);
   if (alpha < 0.01) { discard; }
-  return vec4f(col, alpha);
+  return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), alpha);
 }`
 });
 
@@ -410,9 +417,11 @@ const slipTunnelCap = simple({
   name: 'slipTunnelCap',
   params: [
     ['uTime', 'f'],
-    ['uHyper', 'f']
+    ['uHyper', 'f'],
+    ['uEmber', 'f'],
+    ['uCap', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber', 'uCap') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
   vertex: () => [['position', 3, 0]],
   code: () => `
 struct VIn { @location(0) position: vec3f }
@@ -424,7 +433,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let r = min((125.0 - 0.1403 * (away + 25.0)) * 1.04, away * 2.6 + 2.0);
   o.vUv = i.position.xy / 42.0;
   o.vTan = select(-1.0, r / away, i.position.z < 0.0);
-  o.pos = glDepth(P.proj * D.modelView * vec4f(o.vUv * r, sign(i.position.z) * away, 1.0));
+  o.pos = glDepth(P.proj * D.modelView * vec4f(vec3f(o.vUv * r, sign(i.position.z) * away) * max(1.0, 120.0 / away), 1.0));
   return o;
 }
 fn tunHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
@@ -460,7 +469,8 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
     if (in1 < 0.0) { discard; }
     col += vec3f(0.3, 0.78, 1.0) * exp(-in1 * 2.2) * smoothstep(0.0, 0.1, exitT);
   }
-  return vec4f(col, 1.0);
+  col = mix(col, vec3f(1.0, 0.27, 0.12) * dot(col, vec3f(0.2, 0.5, 0.35)), D.uEmber);
+  return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), 1.0);
 }`
 });
 

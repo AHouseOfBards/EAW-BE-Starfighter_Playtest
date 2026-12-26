@@ -6,6 +6,8 @@
 
 import { db } from '../gamedata.js';
 import { ionLeft } from './sfion.js';
+import { breeze, skimLand, stormOf, windLoud } from './sfair.js';
+import { padFeel } from './sfrumble.js';
 import { slipOut } from './sfslip.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
@@ -45,6 +47,28 @@ const STRAIN = { from: 0.55, build: 1.1, pass: 0.4 };
 // times the craft's top speed and fully at `full` times (cruising), building and passing over `build` and `pass`
 // seconds. `loud` is the rush's volume at its fullest, `low` and `high` its pitch (Hz) from faint to full.
 export const SKIM = { reach: 260, from: 0.6, full: 1.6, build: 0.15, pass: 0.6, loud: 0.3, low: 320, high: 1500 };
+
+// The wind over a planet: its volume at its fullest, and its pitch (Hz).
+const WIND = { loud: 0.34, low: 170, high: 1100 };
+
+// Endless noise through a filter of `type`, silent until its `gain` is raised.
+function noise(ctx, out, type, Q) {
+  const len = Math.floor(ctx.sampleRate * 2),
+    buf = ctx.createBuffer(1, len, ctx.sampleRate),
+    data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(),
+    band = ctx.createBiquadFilter(),
+    gain = ctx.createGain();
+  src.buffer = buf;
+  src.loop = true;
+  band.type = type;
+  band.Q.value = Q;
+  gain.gain.value = 0;
+  src.connect(band).connect(gain).connect(out);
+  src.start();
+  return { src, band, gain };
+}
 
 // How hard the craft is turning, 0 to 1 of the hardest it can.
 export function turnLoad(u) {
@@ -129,6 +153,7 @@ export class FlightFeel {
     const now = performance.now(),
       hard = clamp((d?.dmg || 1) / 30, 0, 1);
     chase?.addShake(d?.shield ? 0.08 + 0.14 * hard : 0.18 + 0.3 * hard);
+    padFeel.feel(d?.shield ? 'shield' : 'hull', 0.7 + 0.5 * hard);
     if (now - (this.lastHit || 0) < 110) return;
     this.lastHit = now;
     this.say(d?.shield ? SND.shield : SND.hull, d?.shield ? 0.4 + 0.3 * hard : 0.75 + 0.6 * hard);
@@ -136,6 +161,12 @@ export class FlightFeel {
 
   // Every frame: `lead` is the pilot's craft, if they have one.
   update(world, lead, input, chase) {
+    // (the end of a craft is felt with the controller it was flown with)
+    if (this.craft?.dead && !world.winner) padFeel.feel('lost');
+    this.craft = lead && !lead.dead ? lead : null;
+    if (world.winner) padFeel.flying(false);
+    else if (this.craft) padFeel.flying(input?.usingGamepad);
+    else padFeel.on = false;
     const riding = !!lead?.hyper && !lead.hyper.fly && !world.winner && !slipOut(lead);
     // In hyperspace the battle cannot be heard; coming out of it, all of it can at once.
     if (riding !== !!this.riding) {
@@ -150,14 +181,17 @@ export class FlightFeel {
     this.strainAt = at;
     if (!lead || lead.dead || riding || world.winner) {
       this.strain = this.skim = 0;
-      if (chase) chase.strain = chase.skim = 0;
-      this.rush(0);
+      if (chase) chase.strain = chase.skim = chase.sway = 0;
+      this.hush();
       this.forget(0);
       return;
     }
     if (lead.id !== this.id) this.forget(lead.id);
     this.warnings(lead, chase);
-    if (input?.boosting && !this.boosting) this.say(SND.boost, 0.55);
+    if (input?.boosting && !this.boosting) {
+      this.say(SND.boost, 0.55);
+      padFeel.feel('boost');
+    }
     this.boosting = !!input?.boosting;
     // Cruising lifts the engine's note; when it ends the note sinks with the speed, after a brief sag (sfcruise.js)
     const cr = lead.fstate?.cruise,
@@ -172,16 +206,26 @@ export class FlightFeel {
     const skim = this.skimOf(world, lead);
     this.skim = (this.skim || 0) + (skim - (this.skim || 0)) * (1 - Math.exp(-dt / (skim > (this.skim || 0) ? SKIM.build : SKIM.pass)));
     this.rush(this.skim);
+    // Over a planet: the wind about the craft, and gusts that sway the view (never the craft, nor where it aims)
+    const land = world.sfLand,
+      wind = land ? breeze(land, world.time + (world.sfAhead || 0)) : null;
+    this.blow(land ? windLoud(lead, input?.boosting ? 1 : 0, wind) : 0);
+    if (chase) chase.sway = land ? stormOf(wind.speed) * (0.35 + 0.65 * wind.gust) : 0;
     if (chase) {
       chase.strain = this.strain;
       chase.skim = this.skim;
       // A hard turn rumbles the view, except from the hull camera, where it reads as the craft jittering.
-      chase.rumble = Math.max(this.wake(world, lead), this.strain * 0.8 * (1 - Math.min(1, chase.hullBlend || 0)));
+      chase.rumble = Math.max(this.wake(world, lead), land ? this.skim * 0.8 : 0, this.strain * 0.8 * (1 - Math.min(1, chase.hullBlend || 0)));
     }
   }
 
   // How hard the pilot is skimming a big hull, 0 to 1: how near it is, out to SKIM.reach, by how fast they fly.
+  // (or the ground of a planet, and what stands on it: sfair.js)
   skimOf(world, lead) {
+    const low = world.sfLand ? skimLand(world.sfLand, lead) : 0;
+    return Math.max(low, this.skimHulls(world, lead));
+  }
+  skimHulls(world, lead) {
     const top = (lead.maxSpeed || 1) * sfCraftFlight(lead.type).pace,
       fast = clamp(((lead.speed || 0) / top - SKIM.from) / (SKIM.full - SKIM.from), 0, 1);
     if (!fast) return 0;
@@ -209,6 +253,28 @@ export class FlightFeel {
     return close * close * (3 - 2 * close) * fast;
   }
 
+  // The wind about the craft over a planet, `k` from 0 to 1: deeper than the rush, and always there.
+  blow(k) {
+    const a = this.audio,
+      ctx = a?.ctx;
+    if (!ctx || !a.master || (!this.wind && !(k > 0.01))) return;
+    this.wind ||= noise(ctx, a.master, 'lowpass', 0.4);
+    const now = ctx.currentTime;
+    this.wind.gain.gain.setTargetAtTime(a.sealed ? 0 : a.ducked(a.sfxVolume) * WIND.loud * k ** 1.4, now, 0.18);
+    this.wind.band.frequency.setTargetAtTime(WIND.low + (WIND.high - WIND.low) * k, now, 0.2);
+  }
+
+  // Paused: nothing is heard or felt.
+  hold() {
+    this.hush();
+    padFeel.stop();
+  }
+  // No rush and no wind.
+  hush() {
+    this.rush(0);
+    this.blow(0);
+  }
+
   // The rush of air that is not there, `k` from 0 to 1: noise, louder and higher the harder the pilot skims.
   rush(k) {
     const a = this.audio,
@@ -216,20 +282,7 @@ export class FlightFeel {
     if (!ctx || !a.master) return;
     if (!this.rushGain) {
       if (!(k > 0.01)) return;
-      const len = Math.floor(ctx.sampleRate * 2),
-        buf = ctx.createBuffer(1, len, ctx.sampleRate),
-        data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-      const src = ctx.createBufferSource(),
-        band = ctx.createBiquadFilter(),
-        gain = ctx.createGain();
-      src.buffer = buf;
-      src.loop = true;
-      band.type = 'bandpass';
-      band.Q.value = 0.7;
-      gain.gain.value = 0;
-      src.connect(band).connect(gain).connect(a.master);
-      src.start();
+      const { src, band, gain } = noise(ctx, a.master, 'bandpass', 0.7);
       this.rushSource = src;
       this.rushGain = gain;
       this.rushBand = band;
@@ -392,10 +445,14 @@ export class FlightFeel {
 
   // The battle is left: the page's one Audio goes on to the next screen, so nothing of this may play on there.
   stop() {
+    this.craft = null;
+    padFeel.flying(false);
     this.riding = false;
     this.audio.sealed = false;
     this.rushSource?.stop();
     this.rushGain?.disconnect();
-    this.rushSource = this.rushGain = this.rushBand = null;
+    this.wind?.src.stop();
+    this.wind?.gain.disconnect();
+    this.rushSource = this.rushGain = this.rushBand = this.wind = null;
   }
 }

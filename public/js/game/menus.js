@@ -231,7 +231,7 @@ const TWEAK_PAGES = [
       }
     ]
   },
-  SF_TWEAKS
+  ...SF_TWEAKS
 ];
 
 const NATIVE = { nativeImages: true, nativeFonts: true, nativeLists: true };
@@ -728,7 +728,7 @@ export class Menus {
       for (const a of rows) {
         const inp = dlg.edit(editOf(a));
         if (inp) {
-          inp.value = keyNames(work[a.id]);
+          inp.value = keyNames(work[a.id], a.id.startsWith('FLIGHT_'));
           inp.title = inp.value;
           fit(inp);
         }

@@ -5,6 +5,7 @@ import { ALT_FIRE } from './sfaltfire.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { ionLeft, shieldsJammed } from './sfion.js';
 import { cockpitFor } from './sfcockpitvariants.js';
+import { sfTurretShot } from './sffactions.js';
 import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.js';
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
@@ -13,8 +14,13 @@ import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
-import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
+import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, sunShut, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
+import { SF_PREFS, flashLit, powerDips } from './sfprefs.js';
+import { radarMark, sideColour } from './sfcolours.js';
+
+// The lamps that flash fast: quick on and quick off, or they hang half lit between and their words cannot be read.
+const FLASHES = new Set(['hull', 'fire', 'gunsLocked', 'lock', 'warn']);
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
@@ -135,6 +141,35 @@ function createExtrudedFrameGeo(outerPts, innerPts, depth = 0.055, bevel = 0.008
 }
 
 // Watertight mitered 3D beam swept along an arbitrary 3D polyline (zero overlapping joints.)
+// A rib that grew: round, thick where it meets the next one and lumpy between, for the cockpits of living ships
+// (`grown` in sfcockpitthemes.js).
+function createGrownRibGeo(pts, halfW, halfH, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), closed, 'catmullrom', 0.22),
+    spans = closed ? pts.length : pts.length - 1,
+    along = spans * 7,
+    round = 9,
+    r = (halfW + halfH) / 2,
+    geo = new THREE.TubeGeometry(curve, along, r, round, closed),
+    pos = geo.getAttribute('position'),
+    mid = new THREE.Vector3(),
+    p = new THREE.Vector3();
+  for (let i = 0; i <= along; i++) {
+    const u = i / along,
+      at = closed ? (i % along) / along : u;
+    curve.getPointAt(at, mid);
+    const fat = 1 + 0.2 * Math.cos(u * spans * Math.PI * 2) + 0.09 * Math.sin(at * spans * Math.PI * 6 + spans);
+    for (let j = 0; j <= round; j++) {
+      const k = i * (round + 1) + j,
+        lump = fat * (1 + 0.07 * Math.sin((j % round) * 2.1 + i * 1.3 * (closed && i === along ? 0 : 1)));
+      p.fromBufferAttribute(pos, k).sub(mid).multiplyScalar(lump).add(mid);
+      pos.setXYZ(k, p.x, p.y, p.z);
+    }
+  }
+  geo.computeVertexNormals();
+  applyBoxProjectedUVs(geo, 1.8);
+  return geo;
+}
+
 function createSweptBeamGeo(pts, halfW, halfH, closed = false) {
   const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
   const n = vecs.length;
@@ -397,10 +432,12 @@ export class CockpitView {
   prewarm(shipType = '') {
     this.buildProceduralCockpit(shipType);
   }
+  // What a craft of this type name carries: missile, torpedo or none ('': not known). Set by sfui.js, which has the game's data.
+  static loadOf = () => '';
   // The craft a pilot may well pick (type names, the likeliest first): their cabins are made ahead, away from the page.
   static expect(shipTypes) {
-    const ids = shipTypes.map(s => cabinFor(s, CockpitView.variantForShip(s)));
-    expectCabins([...new Set(ids)].filter(id => CABINS[id]));
+    const ids = shipTypes.map(s => [cabinFor(s, CockpitView.variantForShip(s)), CockpitView.loadOf(s)]);
+    expectCabins([...new Set(ids.filter(([id]) => CABINS[id]).map(l => l.join('@')))]);
   }
 
   initMfdScreens() {
@@ -447,7 +484,7 @@ export class CockpitView {
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = THREE.NoColorSpace; // (shown as it is drawn, like the screens: the WebGL picture was darker than the WebGPU one)
     drawScope(ctx, style, null);
     this.scopes.push({ tex, ctx, style });
     return tex;
@@ -567,9 +604,9 @@ export class CockpitView {
         const sx = cx + (right / range) * (rad - 6);
         const sy = cy - (fwd / range) * (rad - 6);
         const isLocked = target && (u === target || u.squad === target);
-        g.fillStyle = isLocked ? '#ffe07a' : isEnemy ? '#ff5544' : '#5ef29a';
+        g.fillStyle = isLocked ? '#ffe07a' : sideColour(isEnemy ? '#ff5544' : '#5ef29a');
         const sz = u.isFighter ? 5 : 7.5;
-        g.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+        radarMark(g, sx, sy, sz, isEnemy);
         if (isLocked) {
           g.strokeStyle = '#ffe07a';
           g.lineWidth = 2;
@@ -663,7 +700,7 @@ export class CockpitView {
         ? 'S-FOILS: ATTACK'
         : 'S-FOILS: CRUISE'
       : state?.hasAutoTurret
-        ? 'ION TURRET: ACTIVE'
+        ? sfTurretShot(fighter) ? 'TURRET: ACTIVE' : 'ION TURRET: ACTIVE'
         : 'WEAPONS: ONLINE';
     drawFit(g, statusLine, 276, 199, 214, 12, MFD_FONT);
 
@@ -988,13 +1025,14 @@ export class CockpitView {
 
   // A cabin made from the kit (sfcockpitcabins.js), which a worker puts together: the cockpit is not shown until it is
   // here (`making`). What was asked for last is what is kept.
-  orderCabin(variant) {
+  orderCabin(variant, load) {
     this.making = variant;
     surfaces(() =>
-      cabinOf(variant, made => {
-        if (this.making !== variant || this.builtCabin !== variant) return;
+      cabinOf(variant + '@' + load, made => {
+        if (this.making !== variant || this.builtCabin !== variant || this.builtLoad !== load) return;
         this.takeCabin(variant, made);
-      })
+      }),
+      CABINS[variant].look?.surfaces
     );
   }
   // Puts a cabin that is made on the card, some 2 MB of it a frame: its pictures and shapes are 30 to 45 MB, which at once
@@ -1020,7 +1058,7 @@ export class CockpitView {
       }
     steps.push(() => {
       this.buildCabin(CABINS[variant], made, pics);
-      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name === 'sfPit' || o.material.name === 'sfPitGlass') each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
+      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name.startsWith('sfPit')) each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
     });
     const go = () => {
       if (dropped()) return Object.values(pics).forEach(t => t?.dispose());
@@ -1045,7 +1083,7 @@ export class CockpitView {
   // What stands still, what is outside, each moving part, and the glass.
   buildCabin(def, made, pics) {
     const light = cabinLight(),
-      mats = pitMaterials({ light, ...pics });
+      mats = pitMaterials({ light, look: def.look, ...pics });
     const add = (shape, mat, order = 10) => {
       const m = new THREE.Mesh(geometryOf(shape), mat);
       m.renderOrder = order;
@@ -1055,11 +1093,11 @@ export class CockpitView {
     };
     add(made.inside, mats.solid);
     add(made.outside, mats.solid, 10.2).userData.exterior = true;
-    const moving = made.moving.map(({ name, shape, pivot, hull }) => {
+    const moving = made.moving.map(({ name, shape, pivot, hull, swing, face }) => {
       const mesh = add(shape, mats.solid, hull ? 10.2 : 9.9);
       mesh.userData.exterior = hull;
       mesh.matrixAutoUpdate = false;
-      return { name, mesh, at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
+      return { name, mesh, swing, face: new THREE.Vector3(...face), at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
     });
     add(made.glass, mats.glass, 11).userData.glass = true;
     // the live screens: each its own piece of the one picture
@@ -1094,7 +1132,12 @@ export class CockpitView {
       s.userData.screen = true;
       this.procedural.add(s);
     }
-    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, is: {} };
+    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, windows: made.mask, is: {} };
+  }
+
+  // Whether the sun is behind the cabin's walls, for the pilot: then it has no flare on the view (render.js).
+  hidesSun() {
+    return !!this.cabin && this.root.visible && sunShut(this.cabin.windows, this.cabin.light);
   }
 
   // The cabin's light, lamps and moving parts, each frame. Lamps ease up and down as filaments do.
@@ -1104,11 +1147,11 @@ export class CockpitView {
       now = performance.now() / 1000,
       is = c.is,
       ease = (n, to, rate = 9) => (is[n] = is[n] === undefined ? to : is[n] + (to - is[n]) * Math.min(1, dt * rate)),
-      blink = (on, rate) => (on && (now * rate) % 1 < 0.6 ? 1 : 0);
+      blink = (on, rate) => (on && flashLit(now, rate) ? 1 : 0);
     const starfighter = !!f?.world?.starfighterMode || !!state?.world?.starfighterMode,
       ion = starfighter && f ? ionLeft(f) : 0,
       // (an ion hit takes the power: the lights stumble and come back)
-      power = ion > 0 ? 0.25 + 0.5 * Math.max(0, Math.sin(now * 23) * Math.sin(now * 7.3)) : 1,
+      power = ion > 0 ? 0.25 + 0.5 * powerDips(now) : 1,
       share = (v, m) => (m > 0 ? Math.max(0, Math.min(1, (v || 0) / m)) : 0),
       shield = f && f.maxShield > 0 ? share(f.shield, f.maxShield) : 0,
       hull = f && f.maxHealth > 0 ? share(f.health, f.maxHealth) : 1,
@@ -1116,26 +1159,26 @@ export class CockpitView {
       lock = state?.ordnanceKind === 'missile' ? (ammo > 0 && !(state?.torpReload > 0.05) && state?.target ? 1 : 0) : (state?.torpedoLock || 0) / 2,
       boost = Math.max(0, Math.min(1, this.boostNow || 0)),
       open = state?.hasSFoils === false || state?.sFoils !== false ? 1 : 0,
-      busy = Math.sin(now * 11) + Math.sin(now * 17.3 + 1) + Math.sin(now * 4.1);
+      busy = Math.sin(now * 8) + Math.sin(now * 12.6 + 1) + Math.sin(now * 3);
     const to = {
       power,
       panel: power * 0.55,
       shield: f?.maxShield > 0 && !shieldsJammed(f) ? shield : 0,
       shieldLow: blink(f?.maxShield > 0 && shield < 0.25, 2),
       hull: blink(hull < 0.5, 1.5),
-      fire: blink(hull < 0.25, 4),
+      fire: blink(hull < 0.25, 3),
       ion: ion > 0 ? 1 : 0,
       boost,
       heat: state?.heat >= (state?.heatWarn ?? HEAT.warn) ? 1 : 0,
       gunsLocked: blink(state?.gunsLocked, 3),
-      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 5) : 0,
-      warn: blink(state?.warned, 5),
+      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 3) : 0,
+      warn: blink(state?.warned, 3),
       open,
       shut: 1 - open,
       alt: state?.altFire && !(state.altWait > 0) ? 1 : 0,
       target: state?.target && !state.target.dead ? 1 : 0,
       comms: state?.wingmanMode ? 1 : 0.15,
-      droid: busy > 0.4 ? 1 : 0.35,
+      droid: busy > 0.4 || SF_PREFS.flash < 1 ? 1 : 0.35,
       thrust: Math.max(0, Math.min(1, state?.throttle ?? 0.66)),
       hullLeft: hull,
       heatNow: Math.max(0, Math.min(1, state?.heat || 0)),
@@ -1143,13 +1186,15 @@ export class CockpitView {
     };
     for (let i = 1; i <= 6; i++) to['arm' + i] = ammo >= i ? 1 : 0;
     LAMPS.forEach((n, i) => {
-      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], 18) * (n === 'power' || n === 'panel' ? 1 : power));
+      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], FLASHES.has(n) ? 48 : 18) * (n === 'power' || n === 'panel' ? 1 : Math.max(0.4, power))); // (no lower, or the word on a dim lamp is lost: FRAG)
     });
     lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn);
     c.light[1].w = c.def.far;
     c.light[2].w = c.def.mid[1];
     c.light[3].w = c.def.mid[2];
     c.light[4].w = power * 0.55;
+    // (the light of a living ship's organs, or of the lines in a Covenant one: its own color)
+    if (c.def.lines) for (let i = 0; i < 3; i++) c.light[7 + i].w = c.def.lines[i] * power;
     // the controls go with the pilot's hands and feet
     const lim = (v, m = 1) => Math.max(-m, Math.min(m, v)),
       x = ease('stickX', lim(pitch), 12),
@@ -1165,23 +1210,29 @@ export class CockpitView {
       else if (m.name === 'foils') _e.x = 0.45 - foil * 0.9;
       else if (m.name === 'pedalL') slide = feet * 0.045;
       else if (m.name === 'pedalR') slide = -feet * 0.045;
-      else if (m.name === 'level') _e.z = -(f?.roll || 0);
       else if (m.name === 'foilA') _e.z = foil * c.def.foils;
       else if (m.name === 'foilB') _e.z = -foil * c.def.foils;
-      m.mesh.matrix.makeRotationFromEuler(_e).setPosition(m.at.x, m.at.y, m.at.z + slide).multiply(m.back);
+      // (one with something close ahead of it moves less: "swing")
+      if (m.swing !== 1) _e.set(_e.x * m.swing, 0, _e.z * m.swing);
+      // (a level turns in the plane of its own face, however that leans)
+      if (m.name === 'level') m.mesh.matrix.makeRotationAxis(m.face, -(f?.roll || 0));
+      else m.mesh.matrix.makeRotationFromEuler(_e);
+      m.mesh.matrix.setPosition(m.at.x, m.at.y, m.at.z + slide).multiply(m.back);
       m.mesh.matrixWorldNeedsUpdate = true;
     }
   }
 
   buildProceduralCockpit(shipType = '') {
     const variant = CockpitView.variantForShip(shipType),
-      cabin = cabinFor(shipType, variant); // (some craft that share a cockpit have a canopy of their own round it)
-    if (this.built && this.builtVariant === variant && this.builtCabin === cabin) return;
+      cabin = cabinFor(shipType, variant), // (some craft that share a cockpit have a canopy of their own round it)
+      load = CockpitView.loadOf(shipType); // (and craft that share both, other marks on the racks)
+    if (this.built && this.builtVariant === variant && this.builtCabin === cabin && this.builtLoad === load) return;
     if (this.built) this.disposeGroup(this.procedural);
     this.scopes = []; // (their textures went with the group)
     this.built = true;
     this.builtVariant = variant;
     this.builtCabin = cabin;
+    this.builtLoad = load;
     // (the screens' mesh is placed by the cabin: made again for each)
     if (this.mfdMesh) {
       this.interior.remove(this.mfdMesh);
@@ -1192,7 +1243,7 @@ export class CockpitView {
     }
     this.cabin = null;
     this.making = null;
-    if (CABINS[cabin]) return this.orderCabin(cabin);
+    if (CABINS[cabin]) return this.orderCabin(cabin, load);
 
     const isImperial = variant.startsWith('tie_');
     const isTieBall = isImperial && variant !== 'tie_phantom';
@@ -1247,7 +1298,9 @@ export class CockpitView {
     };
 
     // Ship- and faction-specific dark matte sRGB textures (vertexColors provides crisp 3D volume)
-    const strutTex = CockpitView.makePanelTexture('metal', theme ? shades(theme.frame) : isPhantom
+    // (a living ship's ribs, rims and panels are of what its walls are: bone and coral, or stem and leaf)
+    const grownTex = (colors, texture) => CockpitView.makePanelTexture('wall', { texture, colors, accent: colors[0] });
+    const strutTex = theme?.grown ? grownTex(theme.frame, theme.grown) : CockpitView.makePanelTexture('metal', theme ? shades(theme.frame) : isPhantom
       ? { base: '#181c28', dark: '#0b0e16', hi: '#2f3750' }
       : isIg2000
         ? { base: '#343940', dark: '#171a1f', hi: '#5f6874' }
@@ -1258,7 +1311,7 @@ export class CockpitView {
             : isZann
               ? { base: '#342920', dark: '#1a140f', hi: '#524132' }
               : { base: '#2a3340', dark: '#151a22', hi: '#445266' });
-    const trimTex = CockpitView.makePanelTexture('trim', theme ? shades(theme.trim) : isPhantom
+    const trimTex = theme?.grown ? grownTex(theme.trim, theme.grown) : CockpitView.makePanelTexture('trim', theme ? shades(theme.trim) : isPhantom
       ? { base: '#2f3854', dark: '#171c2b', hi: '#566494' }
       : isIg2000
         ? { base: '#626b76', dark: '#2d3238', hi: '#9aa6b5' }
@@ -1271,7 +1324,7 @@ export class CockpitView {
               : isZann
                 ? { base: '#6e5233', dark: '#362717', hi: '#9c774c' }
                 : { base: '#49586b', dark: '#242c38', hi: '#70849c' });
-    const cowlTex = CockpitView.makePanelTexture('cowl', theme ? shades(theme.dash) : isPhantom
+    const cowlTex = theme?.grown ? grownTex(theme.dash, theme.texture) : CockpitView.makePanelTexture('cowl', theme ? shades(theme.dash) : isPhantom
       ? { base: '#131621', dark: '#080a10', hi: '#23293d' }
       : isIg2000
         ? { base: '#1c2026', dark: '#0c0e12', hi: '#323842' }
@@ -1349,7 +1402,8 @@ export class CockpitView {
       if (shape === 'cyl') {
         const r = size * 0.5;
         addMesh(new THREE.CylinderGeometry(r, r * 0.9, d, 28).rotateX(Math.PI / 2), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box).userData.screen = true;
-        addMesh(new THREE.RingGeometry(r * 0.88, r, 28), trimMat, 0, 0, 0.001, 0, 0, 0, box);
+        if (theme?.grown) addMesh(createGrownRibGeo(Array.from({ length: 9 }, (_, k) => [Math.cos((k * Math.PI * 2) / 9) * r * 0.95, Math.sin((k * Math.PI * 2) / 9) * r * 0.95, 0]), 0.0055, 0.0055, true), trimMat, 0, 0, 0, 0, 0, 0, box);
+        else addMesh(new THREE.RingGeometry(r * 0.88, r, 28), trimMat, 0, 0, 0.001, 0, 0, 0, box);
         addMesh(new THREE.CircleGeometry(r * 0.88, 28), scMat, 0, 0, 0.002, 0, 0, 0, box);
       } else {
         addMesh(new THREE.BoxGeometry(size, size, d), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box).userData.screen = true;
@@ -1386,13 +1440,25 @@ export class CockpitView {
       [0.233, 0.066], [-0.233, 0.066]
     ];
     const mfdBezelGeo = createExtrudedFrameGeo(mfdOuter, mfdInner, 0.026, 0.005);
-    addMesh(mfdBezelGeo, trimMat, 0, -0.156, -0.551, -0.11, 0, 0);
+    addMesh(mfdBezelGeo, theme?.grown ? cowlMat : trimMat, 0, -0.156, -0.551, -0.11, 0, 0);
+    if (theme?.grown)
+      for (const [ring, w] of [[mfdOuter, 0.013], [mfdInner, 0.006]])
+        addMesh(createGrownRibGeo(ring.map(([x, y]) => [x, y, 0.004]), w, w, true), trimMat, 0, -0.156, -0.545, -0.11, 0, 0);
     addMesh(new THREE.BoxGeometry(0.48, 0.142, 0.014), darkRecessMat, 0, -0.156, -0.568, -0.11, 0, 0);
 
     for (const side of [-1, 1]) {
       const px = side * 0.292;
-      addMesh(new THREE.BoxGeometry(0.036, 0.138, 0.028), cowlMat, px, -0.156, -0.556, -0.11, 0, 0);
       const lMat = side < 0 ? ledLMat : ledRMat;
+      if (theme?.grown) {
+        // three glowing nodules in a swelling of the coral
+        addMesh(new THREE.SphereGeometry(1, 14, 12).scale(0.027, 0.088, 0.02), cowlMat, px, -0.156, -0.556, -0.11, 0, side * 0.08);
+        for (let k = 0; k < 3; k++) {
+          const r = 0.0085 - 0.0014 * ((k + (side > 0 ? 1 : 0)) % 3);
+          addMesh(new THREE.SphereGeometry(r, 12, 10).scale(1, 1.2, 0.7), lMat, px + side * 0.004 * (k - 1), -0.12 - k * 0.035, -0.538, -0.11, 0, 0);
+        }
+        continue;
+      }
+      addMesh(new THREE.BoxGeometry(0.036, 0.138, 0.028), cowlMat, px, -0.156, -0.556, -0.11, 0, 0);
       for (let k = 0; k < 3; k++) {
         addMesh(new THREE.BoxGeometry(0.016, 0.012, 0.008), lMat, px, -0.122 - k * 0.034, -0.540, -0.11, 0, 0);
       }
@@ -1415,7 +1481,7 @@ export class CockpitView {
       const hullTex = CockpitView.makePanelTexture('hull', { base: theme.wall[2], dark: theme.wall[0], stripe: theme.trim[0] });
       buildTheme(variant, {
         add: (geo, mat, lit = null, at = [0, 0, 0], turn = [0, 0, 0]) => addMesh(geo, mat, ...at, ...turn, this.procedural, lit),
-        beam: (pts, w, h, closed, mat) => addMesh(createSweptBeamGeo(pts, w, h, closed), mat, 0, 0, 0, 0, 0, 0, this.procedural, { ambient: 0.46, keyStrength: 0.68 }),
+        beam: (pts, w, h, closed, mat) => addMesh((theme.grown ? createGrownRibGeo : createSweptBeamGeo)(pts, w, h, closed), mat, 0, 0, 0, 0, 0, 0, this.procedural, { ambient: 0.46, keyStrength: 0.68 }),
         boxUv: geo => applyBoxProjectedUVs(geo, 1.8),
         wall: bulkheadMat,
         trim: trimMat,
@@ -2439,7 +2505,7 @@ export class CockpitView {
     this.swayZ += (targetZ - this.swayZ) * k;
     this.swayRoll += (targetRoll - this.swayRoll) * k;
 
-    const rumble = boostVisual > 0.05 ? boostVisual * 0.0028 : 0;
+    const rumble = boostVisual > 0.05 ? boostVisual * 0.0028 * SF_PREFS.shake : 0;
     const rx = rumble ? Math.sin(performance.now() * 0.09) * rumble : 0;
     const ry = rumble ? Math.cos(performance.now() * 0.11) * rumble : 0;
 

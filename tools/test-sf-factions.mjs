@@ -106,6 +106,8 @@ for (const [src, s] of Object.entries(F.SF_SOURCES)) {
 assert.equal(F.sfIdentity('Empire', '1976399102'), 'REPUBLIC', "Fall of the Republic's Empire is the Republic");
 assert.equal(F.sfIdentity('Rebel', '1976399102'), 'CIS', "and its Rebels the Confederacy");
 assert.equal(F.sfIdentity('Hutt_Cartels', '1976399102'), 'HUTTS');
+assert.equal(F.sfIdentity('Empire', '1129810972'), 'REPUBLIC', "Republic at War's Empire is the Republic");
+assert.equal(F.sfIdentity('Rebel', '1129810972'), 'CIS', 'and its Rebels the Confederacy');
 // what the menus offer: factions with a whole fleet (or all, where none has one), a pick that is not offered swapped for
 // one that is and is not the other side's; the picks themselves are left alone, and asking marks no types
 {
@@ -131,5 +133,11 @@ assert.equal(F.sfIdentity('Hutt_Cartels', '1976399102'), 'HUTTS');
   assert(p.canTorp && p.ordnanceKind === 'missile' && p.torpMax === 6, 'six missiles');
   assert(p.sfShield >= 38 && p.laserDmg > base.laserDmg, "an Elite's edge");
   assert(!base.canTorp && base.torpMax === 0, 'the archetype has none');
+  // and torpedoes, where the archetype has missiles
+  const e = fake(2, ['FIGHTER']);
+  D.setCraftArchetype(e, 'shieldedInterceptor', { elite: true, torpedoes: 6 });
+  const t = D.starfighterProfileForType(e);
+  assert(t.canTorp && t.ordnanceKind === 'torpedo' && t.torpMax === 6 && t.torpLockTime > 0, 'six torpedoes, which take a lock');
+  assert(t.laserDmg > D.STARFIGHTER_PROFILES.awing.laserDmg, "an Elite's edge with them");
 }
 console.log('sf factions: ok (base game rows full, fighter rule, older fields unchanged, seeded weighted picks, mod rows complete)');

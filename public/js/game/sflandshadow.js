@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { depthMaterial, lighting } from '../model.js';
 import { gfx, shadowSize } from '../gfx.js';
 import { blocksOf } from './sflandcrowd.js';
+import { cutOf } from './sflandplant.js';
 
 const FADE = 420, // how high above the ground a craft's shadow is gone (units)
   FAR = 2600, // how far from the view shadows are drawn
@@ -190,6 +191,7 @@ export class SunShadows {
     this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     this.still = [];
     this.crowds = new Map(); // a city's things, by shape: one draw for all of a kind that reach the map
+    this.cuts = new Map();
     this.units = new Map(); // by geometry: the parts of craft and buildings
     this.parts = new WeakMap(); // each unit's meshes that throw a shadow
     for (const m of ground.children) {
@@ -214,17 +216,18 @@ export class SunShadows {
   stand(tiles, low = LOW) {
     for (const t of tiles) {
       if (t.tall < low) continue;
-      for (const o of t.meshes) {
+      for (const o of t.shade || t.meshes) {
         const m = o.material;
         // (grass would lay thin dark streaks across the ground it stands in)
         if (o.userData.tuft) continue;
-        if (m.transparent && !m.alphaTest && m.depthWrite === false) continue;
+        const faint = m.transparent && !m.alphaTest && m.depthWrite === false;
+        if (faint && !(t.tree && t.shade && m.uniforms?.alphaRef)) continue;
         // (leaves keep their holes: only a solid one has a plain twin)
         if (this.land.city) {
           this.gather(o, depthMaterial(m) || m);
           continue;
         }
-        const im = new THREE.InstancedMesh(o.geometry, depthMaterial(m) || m, o.count);
+        const im = new THREE.InstancedMesh(o.geometry, faint ? this.cutOut(m) : depthMaterial(m) || m, o.count);
         im.instanceMatrix = o.instanceMatrix;
         this.add(im, o.boundingSphere);
       }
@@ -283,7 +286,22 @@ export class SunShadows {
     }
   }
 
+  // Leaves that some mods have drawn see-through, with no edge to them, as a shadow is thrown by them: cut out.
+  cutOut(m) {
+    let c = this.cuts.get(m);
+    if (!c) {
+      c = m.clone();
+      c.uniforms = { ...m.uniforms, alphaRef: { value: cutOf(m) } };
+      c.userData = m.userData;
+      c.depthWrite = true;
+      c.side = THREE.DoubleSide;
+      this.cuts.set(m, c);
+    }
+    return c;
+  }
+
   dispose() {
+    for (const c of this.cuts.values()) c.dispose();
     this.target?.depthTexture.dispose();
     this.target?.dispose();
     this.target = null;
@@ -389,7 +407,7 @@ export class SunShadows {
         dz = z - _c.z;
       return Math.abs(dx * e[0] + dy * e[1] + dz * e[2]) < half + r && Math.abs(dx * e[4] + dy * e[5] + dz * e[6]) < half + r;
     };
-    for (const { mesh, ball } of this.still) mesh.visible = reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+    for (const { mesh, ball } of this.still) mesh.visible = this.whole || reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
     this.crowd(reaches, half);
     for (const b of this.units.values()) b.n = 0;
     // (the stamp the instance pass gives this frame: render.js updateShadows)

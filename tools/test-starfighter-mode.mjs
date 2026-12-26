@@ -321,7 +321,10 @@ const bigMap = await loadMap(dynamicName('large', 7));
   sf.bf2Corvettes(st1);
   const corvettes = st1.escorts.filter(e => e.sfFocus && !e.dead);
   assert.equal(corvettes.length, 2, 'a side has two focus-fire corvettes out at most');
-  assert(Math.hypot(corvettes[0].hyper ? corvettes[0].hyper.tx - corvettes[1].hyper.tx : corvettes[0].x - corvettes[1].x, corvettes[0].hyper ? corvettes[0].hyper.ty - corvettes[1].hyper.ty : corvettes[0].y - corvettes[1].y) > 1000, 'and they are not together');
+  // (well apart in all three directions, as the game places them: one may come in high above the other)
+  const [here, there] = corvettes.map(e => ({ x: e.hyper ? e.hyper.tx : e.x, y: e.hyper ? e.hyper.ty : e.y, z: e.z || 0 }));
+  const apart = Math.hypot(here.x - there.x, here.y - there.y, here.z - there.z);
+  assert(apart > 1000, `and they are not together (${Math.round(apart)} apart, ${Math.round(Math.abs(here.z - there.z))} of it in height)`);
   assert(!events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'corvettes'), 'corvettes arrive without a banner');
   for (const e of corvettes) e.hyper = null;
   w.kill(corvettes[0], p0);
@@ -615,6 +618,18 @@ const bigMap = await loadMap(dynamicName('large', 7));
   const prof = starfighterProfileForType(f.type);
   assert.equal(f.maxHealth, prof.sfHull, 'the craft flies on its starfighter hull');
   assert.equal(f.maxShield, prof.sfShield, 'and its starfighter shields');
+  // (a combat bonus used to put its file's shields back in place of those)
+  const { CombatMods, MOD } = await import('../public/js/game/combatmods.js');
+  const mods = (f.cmods ||= new CombatMods());
+  mods.set(MOD.DAMAGE, 'test', f, 0.1);
+  f.applyBonuses();
+  assert.equal(f.maxShield, prof.sfShield, 'a bonus to its guns leaves its shields alone');
+  mods.set(MOD.SHIELD, 'test', f, 0.5);
+  f.applyBonuses();
+  assert(Math.abs(f.maxShield - prof.sfShield * 1.5) < 1e-6, 'one to its shields raises its own');
+  mods.drop(f);
+  f.applyBonuses();
+  assert(Math.abs(f.maxShield - prof.sfShield) < 1e-6, 'and they are as before once it is gone');
   const zu = starfighterProfileForType(db.type('Z95_Headhunter_Underworld_Squadron') && 'Z-95_Headhunter_Underworld');
   assert.equal(zu.id, 'z95_underworld', 'the Underworld Z-95 has its own torpedo profile');
   assert.equal(zu.ordnanceKind, 'torpedo');
@@ -624,7 +639,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
 // 5. Flash Action's pacing: a full opening dogfight, kills and damage that move morale (with the pilot told so), the
 // Flagship's screen coming back once at most, a Hero slot kept for the pilots, and a battle clock with a tiebreak.
 {
-  const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/sfmode.js');
+  const { FA_LEAD, FA_MATCH_TIME, FA_LAST_FIGHT, FA_FRIGATE_TOLL } = await import('../public/js/game/sfmode.js');
   const { sfSquadsPerSide } = await import('../public/js/game/sfmodes.js');
   const make = (seed, kind = 'flash_action', options = undefined) => {
     S.resetEntityIds();
@@ -850,13 +865,54 @@ const bigMap = await loadMap(dynamicName('large', 7));
   st1.corvetteRespawnTimer = 0;
   sf.update(0.05);
   assert.equal(st1.escorts.length, 0, 'and not again');
-  // the clock: the side further into the other's fleet wins, and the loser retreats
+  // the clock: both Flagships come in for a last fight, a side's weaker for the frigates it has lost
+  const lost = sf.frigatesLost(st0),
+    had = st1.flagship.health / st1.flagship.maxHealth;
   sf.time = FA_MATCH_TIME - 0.01;
   sf.update(0.05);
-  assert.equal(w.winner, st0.team, 'on time, the side that took more tiers wins');
+  assert.equal(w.winner, null, 'the battle goes on');
+  assert.equal(sf.phase, 'last_fight');
+  assert(st0.flagship && !st0.flagship.dead && st0.tier === 3, 'the Flagship that was not here comes in');
+  assert(Math.abs(st0.flagship.health / st0.flagship.maxHealth - (1 - FA_FRIGATE_TOLL * lost)) < 0.02, `short of ${lost} frigates' worth of hull`);
+  assert(Math.abs(st1.flagship.health / st1.flagship.maxHealth - had) < 0.02, 'and the one that was here is as hurt as before');
+  assert(Math.abs(sf.getHudState(ai1).matchTimeLeft - FA_LAST_FIGHT) < 0.1, 'with a clock of its own');
+  assert.equal(sf.bomberTargetOf(st1), st1.flagship, 'and the bombers go for the Flagship');
+  sf.shiftMorale(0, 500);
+  assert.equal(sf.phase, 'last_fight', 'no side takes the offense now');
+  // both sides' bombers come at the same moment, wave after wave
+  const waves = [];
+  let was = false,
+    alone = 0;
+  for (let i = 0; i < 1000; i++) {
+    sf.update(0.1);
+    const on = [st0, st1].map(st => sf.strikeOf(st)),
+      left = [st0, st1].map(st => st.aiBombers.some(q => q && !q.dead));
+    if (left[0] && left[1] && on[0] !== on[1]) alone++;
+    if (!was && (on[0] || on[1])) waves.push(on.join());
+    was = on[0] || on[1];
+  }
+  assert(waves.length >= 1 && waves.every(x => x === 'true,true'), `both sides' bomber strikes come together (${waves.join(' ')})`);
+  assert.equal(alone, 0, 'and leave together');
+  // its end: the side whose Flagship is less hurt wins, and the loser retreats
+  st1.flagship.health = st1.flagship.maxHealth * 0.2;
+  st0.flagship.health = st0.flagship.maxHealth * 0.5;
+  sf.time = FA_MATCH_TIME + FA_LAST_FIGHT - 0.01;
+  sf.update(0.05);
+  assert.equal(w.winner, st0.team, 'on time, the side with the less hurt Flagship wins');
   assert.equal(sf.endReason, 'time');
   const end = events.find(([k]) => k === 'sfEndCutscene')[1];
   assert.equal(end.winText, 'ENEMY FLEET RETREATING', 'and the beaten fleet retreats');
+  // Both Flagships come in facing each other on one line, with a rock field in the way of either one's own.
+  for (const side of [-1, 1]) {
+    const b = make(41 + side);
+    b.sf.beginLiveBattle();
+    const plain = b.sf.mapBlocks?.bind(b.sf);
+    b.sf.mapBlocks = () => [...(plain?.() || []), { x: side * 1900, y: 60, r: 700 }];
+    b.sf.beginLastFight();
+    const [f0, f1] = [b.st0, b.st1].map(st => b.sf.hullBox(st.flagship));
+    assert(Math.abs(f0.y - f1.y) < 1, `the Flagships of the last fight face each other (${Math.round(f0.y)}, ${Math.round(f1.y)})`);
+    assert(Math.hypot((side < 0 ? f0.x : f1.x) - side * 1900, f0.y - 60) > 700, 'and clear of the rocks');
+  }
   // The beaten ships turn away from the fleet in front of them, and none jumps through another: with each side's last
   // tier at the closest the fleets ever come, whichever side loses.
   for (const lose of [0, 1]) {

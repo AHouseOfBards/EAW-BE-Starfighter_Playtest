@@ -10,7 +10,7 @@ import { followPilot } from './sflogbook.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput } from './sfplayerflight.js';
 import { gunsLocked } from './sfheat.js';
-import { CHARGE_TIME, sfAltFire } from './sfaltfire.js';
+import { CHARGE_TIME, altFireOf, sfAltFire } from './sfaltfire.js';
 import { starfighterCapabilities } from './sfdefs.js';
 import { heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
@@ -18,6 +18,7 @@ import { playerZLeash } from './sfflight.js';
 import { floorAt } from './sffloor.js';
 import { BattlefrontHUD } from './sfhud.js';
 import { actionNear, directShots, followUp, frameShot, openingShots, seen, startNow } from './sfcinema.js';
+import { showPoint } from './sflandcam.js';
 import { BattleWatch, FleetScene } from './sfscene.js';
 import { FLEET_ENDING } from './sfshots.js';
 import { HangarPicker } from './sfhangar.js';
@@ -26,10 +27,12 @@ import { sbfLog } from './sflog.js';
 import { officerForFaction, rosterForFaction } from './sffactions.js';
 import { CockpitView } from './sfcockpitview.js';
 import { lastFlown, setLastFlown } from './sfprefs.js';
+import { padFeel } from './sfrumble.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
-import { slipHides, slipOut } from './sfslip.js';
+import { slipHides, slipLook, slipOut } from './sfslip.js';
+import { isField } from './sfscenery.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -58,9 +61,19 @@ const SF_SKIP_AFTER = 1.5;
 // pick the Hangar opens on is made in its first frame, as the load screen lifts, and a new pick when it is made)
 const SF_COCKPIT_WARM_AT = 60;
 // The craft a squadron flies, by the squadron's name.
+// The view after a pilot's squadron is lost (s): their own craft going, then who did it, up to `all`; after a crash their
+// own craft only, as when who did it is lost too. The Hangar opens after it, before the wait for a new craft is over (sfstats.js RESPAWN_DELAY_BASE).
+const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5 };
+
 const craftOf = key => {
   const t = db.type(key || '');
   return t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
+};
+// (what a craft's own cockpit says it carries: craft that share a cabin differ)
+CockpitView.loadOf = name => {
+  const t = db.type(name || ''),
+    c = t && starfighterCapabilities(t);
+  return !c ? '' : c.canTorp && !altFireOf(t) ? c.ordnanceKind : 'none';
 };
 
 export const uiMethods = ({ rideFrac }) => ({
@@ -232,8 +245,9 @@ export const uiMethods = ({ rideFrac }) => ({
   targetableHardpointsOf(t) {
     // A Fleet Battle ship's hardpoints are no target (sfNoHp): it is aimed at, and hit, as one hull.
     if (!t || t.dead || t.isFighter || t.sfNoHp || !t.hardpoints || !t.hardpoints.length) return [];
-    const dest = t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable);
-    return dest.length ? dest : t.hardpoints.filter(hp => hp.alive && hp.targetable);
+    // (nor is one that cannot be destroyed, or not yet)
+    const mode = this.world.starfighterMode;
+    return t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable && !mode?.closedPart?.(hp));
   },
 
   // Target Ahead (T, a controller's LT): what the nose is on is locked, every time. A hardpoint the aim is on, with its
@@ -387,14 +401,15 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   // 'ceiling' or 'floor' for a moment after the pilot's craft reaches the top or bottom of the battle (its altitude
-  // limit, or a planet below), so the push back is understood; '' otherwise. (sfhud.js draws it.)
+  // limit, or a planet below), so the push back is understood; '' otherwise. Over a land map the ground is there to see,
+  // and has no warning. (sfhud.js draws it.)
   zEdgeWarn(lead, nowMs) {
     if (!lead || lead.hyper || !this.world?.starfighterMode) return '';
     const [lo, hi] = playerZLeash(),
       z = lead.z || 0,
       floor = Math.max(lo, floorAt(this.world, lead.x, lead.y));
     if (z >= hi - 8) this.zEdgeHit = { at: nowMs, side: 'ceiling' };
-    else if (z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
+    else if (!this.world.sfLand && z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
     const h = this.zEdgeHit;
     return h && nowMs - h.at < ZEDGE_SHOW ? h.side : '';
   },
@@ -407,14 +422,14 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   updateFlightFeel() {
-    if (!this.world?.starfighterMode) return this.flightFeel?.rush(0);
+    if (!this.world?.starfighterMode) return this.flightFeel?.hold();
     const lead = this.flownLead();
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
-    else this.flightFeel?.rush(0);
+    else this.flightFeel?.hold();
   },
 
   flightLoops(list) {
@@ -478,6 +493,23 @@ export const uiMethods = ({ rideFrac }) => ({
     return !(/DROID|R2/i.test(ev) && this.announcer() && this.announcer() !== 'RHD');
   },
 
+  // The view of a craft just lost: from where the view was (`from`), backing off from the craft (`at`) to `back` away.
+  watchItGo(L, dt) {
+    const cam = this.r.camera,
+      [x, y, z] = L.at;
+    if (L.from) {
+      const dx = L.from.x - x,
+        dy = L.from.y - y,
+        dz = L.from.z - z,
+        d = Math.hypot(dx, dy, dz) || 1,
+        to = Math.max(d, L.back),
+        r = d + (to - d) * Math.min(1, (dt || 0) * 4);
+      cam.position.set(x + (dx / d) * r, y + (dy / d) * r, z + (dz / d) * r);
+      L.from.copy(cam.position);
+    }
+    showPoint(cam, x, y, z);
+  },
+
   onStarfighterEvent(kind, d) {
     if (!this.world?.starfighterMode) return;
     if (kind === 'sfPlayerSpawned' && d?.player === this.player && d.squad) {
@@ -496,14 +528,23 @@ export const uiMethods = ({ rideFrac }) => ({
       this.sfArrival = null;
       if (lostVoice) this.game.audio?.play?.(lostVoice);
       else this.playCall([], ['*_Unit_Destroyed', 'GUI_Button_Press_2_SFX']);
+      const from = this.r?.camera?.position.clone(),
+        squadron = this.direct?.isSquad && this.direct.fighters.length > 1,
+        // (the craft lost last, which is the one the pilot was in)
+        own = this.world.units.find(u => u.id === this.possessedLeadId) || this.flownCraft || deadLead;
       if (this.direct) this.releaseDirect();
-      if (d.killer && !d.killer.dead) {
+      const killer = d.killer && !d.killer.dead ? d.killer : null,
+        seen = from && Number.isFinite(own?.x) ? { from, at: [own.x, own.y, own.z || 0], back: Math.max(40, (own.hitRadius || 8) * 5) } : null;
+      if (killer || (d.lost && seen)) {
+        // The pilot sees their own craft go first, then who did it; after a crash, their own craft only.
+        const all = killer ? DEATH_CAM.all : DEATH_CAM.crash;
         this.sfDeathCam = {
-          killer: d.killer,
-          killerName: d.killerName || displayName(d.killer.type),
-          left: 2.8
+          killer,
+          own: seen,
+          left: all,
+          all,
+          banner: killer ? { title: squadron ? 'SQUADRON DESTROYED' : 'SHOT DOWN', subtitle: `BY ${d.killerName || displayName(killer.type)}` } : { title: d.lost === 'out' ? 'LEFT THE BATTLEFIELD' : 'CRASHED', subtitle: '' }
         };
-        this.sfNotices.show('banner', { title: 'SQUADRON DESTROYED', subtitle: `BY ${this.sfDeathCam.killerName}` }, 2800);
       } else {
         this.openHangarPicker();
       }
@@ -582,6 +623,13 @@ export const uiMethods = ({ rideFrac }) => ({
       if (d.kind === 'hero_arrival' && d.pilotId !== undefined && d.pilotId === this.player?.id) return;
       // A Hero's arrival and a clock running low change nothing a pilot has to do: news. The rest are orders.
       if (d.kind === 'hero_arrival' || d.kind === 'deep_strike_alert') this.sfNotices.show('news', { text: [title, subtitle].filter(Boolean).join(' · ') });
+      else if (d.kind === 'deep_strike_loss') {
+        this.sfNotices.progress({ title, subtitle, progress: isAtk ? 'good' : 'bad' });
+        // (quieter than new orders)
+        if (this.game.audio) this.game.audio.boostNext = 0.6;
+        this.game.audio?.play?.(isAtk ? 'GUI_Ability_Recharge_SFX' : 'GUI_Button_Press_2_SFX');
+        return;
+      } else if (d.kind === 'deep_strike_phase') this.sfNotices.newOrders({ title, subtitle });
       else this.sfNotices.show('banner', { title, subtitle });
       if (d.kind === 'bomber_raid') {
         this.playStrikeVoice(isAtk);
@@ -710,6 +758,7 @@ export const uiMethods = ({ rideFrac }) => ({
     if (sf.kind === 'flight_academy') (this.academy ||= new AcademyLessons(this)).update(dt);
     // The battle clock's last minute and last ten seconds, heard with the HUD off too.
     const left = hud?.matchTimeLeft;
+    if (left > SF_CLOCK_CALLS[0]) this.sfClockCalled = undefined; // (Flash Action's last fight has a clock of its own)
     if (left != null && !this.world.winner)
       for (const at of SF_CLOCK_CALLS)
         if (left <= at && left > 0 && (this.sfClockCalled ?? Infinity) > at) {
@@ -789,15 +838,29 @@ export const uiMethods = ({ rideFrac }) => ({
     }
     if (this.sfDeathCam) {
       this.sfDeathCam.left = Math.max(0, this.sfDeathCam.left - dt);
-      const k = this.sfDeathCam.killer;
-      if (k && !k.dead && this.sfDeathCam.left > 0) {
-        this.r.cameraOverride = () => {
+      const dc = this.sfDeathCam,
+        k = dc.killer && !dc.killer.dead ? dc.killer : null,
+        past = dc.all - dc.left,
+        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : DEATH_CAM.crash),
+        showing = dc.left > 0 && (own || !!k);
+      (this.battlefrontHud ||= new BattlefrontHUD()).show(showing);
+      if (showing) this.pendingHudState = { width: this.r.width, height: this.r.height, cutsceneOnly: true, lost: true, sfBanner: dc.banner };
+      this.r.sfWatched = showing && !own ? k : null; // (drawn, though nobody on this side may see it any more)
+      if (showing && own) {
+        if (this.r.chase?.cockpit) this.r.chase.cockpit.root.visible = false;
+        this.r.cameraOverride = t => this.watchItGo(dc.own, t);
+        return;
+      }
+      if (showing) {
+        dc.turned = true;
+        this.r.cameraOverride = t => {
           const cam = this.r.camera;
-          const h = k.heading || 0;
+          // (its turns followed softly)
+          const to = k.heading || 0,
+            h = (dc.h = dc.h == null ? to : dc.h + Math.atan2(Math.sin(to - dc.h), Math.cos(to - dc.h)) * Math.min(1, (t || 0) * 5));
           const dist = Math.max(48, (k.visualRadius || k.hitRadius || 16) * 2.8);
           cam.position.set(k.x - Math.cos(h) * dist, k.y - Math.sin(h) * dist, (k.z || 0) + dist * 0.32);
-          cam.up.set(0, 0, 1);
-          cam.lookAt(k.x, k.y, k.z || 0);
+          showPoint(cam, k.x, k.y, k.z || 0);
         };
         return;
       }
@@ -863,6 +926,7 @@ export const uiMethods = ({ rideFrac }) => ({
       if (this.r.chase) this.r.chase.hyperFrac = 0;
       // Extended Hyperspace Reinforcement Cutscene (6.5s-7.5s wide sweeping look at arriving frigates/flagship, ALL UI OFF for all players)
       this.sfCutscene.playing = true;
+      if (this.r.sfLandView) this.r.sfLandView.away = true; // (the cutscene is not seen from the craft)
       // The controller is not read during a cutscene, so a held Menu button cannot be seen let go: drop its scoreboard.
       if (this.liveScoreHeld?.has('pad')) this.holdLiveScoreboard('pad', false);
       this.sfCutscene.left = Math.max(0, this.sfCutscene.left - dt);
@@ -917,15 +981,18 @@ export const uiMethods = ({ rideFrac }) => ({
         this.sfCutscene = null;
         // (the pilot's own jump takes the view on the next frame: the battle must not be seen from above for one frame)
         if (!lead?.hyper) this.r.cameraOverride = null;
+        else if (lead.hyper.fly && this.r.chase) this.flyInView(lead);
       }
+    } else if (lead?.hyper?.fly && this.r.chase) {
+      this.flyInView(lead);
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
-      this.sfWasHyper = !lead.hyper.fly;
+      this.sfWasHyper = true;
       // (through a slipspace portal: the view is out of it before the craft is at its place)
       const slipped = slipOut(lead);
       if (slipped && !this.sfSlipped && this.r.chase) this.r.chase.hyperShake = 0.48;
       this.sfSlipped = slipped;
-      if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper, lead);
+      if (this.r.chase) (this.r.chase.hyperFrac = rideFrac(lead.hyper, lead)), (this.r.chase.rideLook = slipLook(lead));
       if (isCockpit && this.r.chase) {
         // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.
         if (this.r.cameraOverride) this.r.cameraOverride = null;
@@ -982,30 +1049,15 @@ export const uiMethods = ({ rideFrac }) => ({
         const ang = (home.heading || 0) + Math.PI * 0.78 + Math.sin(performance.now() * 0.00015) * 0.18;
         // (well clear of a Flagship's hull)
         const back = Math.max(440, (home.hitA || 0) * 1.6);
-        cam.position.set(home.x + Math.cos(ang) * back, home.y + Math.sin(ang) * back, back * 0.33);
-        cam.up.set(0, 0, 1);
-        cam.lookAt(home.x, home.y, 18);
+        const z = this.world.sfLand ? this.world.sfLand.surfaceAt(home.x, home.y) : 0; // (over a planet, from its ground up)
+        cam.position.set(home.x + Math.cos(ang) * back, home.y + Math.sin(ang) * back, z + back * 0.33);
+        showPoint(cam, home.x, home.y, z + 18);
       };
     } else if (this.leadLost?.at && this.direct?.handoverAt > this.world.time) {
       // The pilot's craft is gone: the view backs off from where it was and watches it go (steerDirect).
       const L = this.leadLost;
       if (this.r.chase?.cockpit) this.r.chase.cockpit.root.visible = false;
-      this.r.cameraOverride = dt => {
-        const cam = this.r.camera,
-          [x, y, z] = L.at;
-        if (L.from) {
-          const dx = L.from.x - x,
-            dy = L.from.y - y,
-            dz = L.from.z - z,
-            d = Math.hypot(dx, dy, dz) || 1,
-            to = Math.max(d, L.back),
-            r = d + (to - d) * Math.min(1, (dt || 0) * 4);
-          cam.position.set(x + (dx / d) * r, y + (dy / d) * r, z + (dz / d) * r);
-          L.from.copy(cam.position);
-        }
-        cam.up.set(0, 0, 1);
-        cam.lookAt(x, y, z);
-      };
+      this.r.cameraOverride = dt => this.watchItGo(L, dt);
     } else {
       if (this.r.cameraOverride) this.r.cameraOverride = null;
       if (this.sfWasHyper && lead && !lead.hyper) {
@@ -1021,18 +1073,39 @@ export const uiMethods = ({ rideFrac }) => ({
           this.r.chase.chasePitch = lead.pitch || 0;
         }
       }
-      if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) {
-        this.sfNeedChaseEnter = false;
-        this.r.chase.mode = this.flightInput?.cameraMode || 'chase';
-        this.r.chase.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
-        // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off smoothly with zero jump.
-        this.r.chase.k = 1;
-        this.r.chase.dist = Math.max(this.r.chase.min, Math.min(this.r.chase.max, (lead.hitRadius || 8) * 3.8));
-        this.r.chase.yaw = lead.heading || 0;
-        this.r.chase.chaseHead = lead.heading || 0;
-        this.r.chase.chasePitch = lead.pitch || 0;
-      }
+      if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) this.enterFlight(lead);
     }
+  },
+
+  // The flight view goes to the pilot's craft `lead` at once, whole and in place behind it (or in it).
+  enterFlight(lead) {
+    const C = this.r.chase;
+    this.sfNeedChaseEnter = false;
+    C.mode = this.flightInput?.cameraMode || 'chase';
+    C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
+    // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off smoothly with zero jump.
+    C.k = 1;
+    C.dist = Math.max(C.min, Math.min(C.max, (lead.hitRadius || 8) * 3.8));
+    C.yaw = lead.heading || 0;
+    C.chaseHead = lead.heading || 0;
+    C.chasePitch = lead.pitch || 0;
+  },
+
+  // Over land there is no hyperspace: the pilot's craft flies in (sflandraid.js), and the flight view is with it from the
+  // first frame, so that nothing changes hands as it becomes the pilot's.
+  flyInView(lead) {
+    const C = this.r.chase;
+    if (this.r.sfLandView) this.r.sfLandView.away = false;
+    C.hyperFrac = 0;
+    const was = this.sfRide?.of === lead.hyper ? this.sfRide : null;
+    if (!lead.hyper.out && (!was || this.r.cameraOverride)) this.enterFlight(lead);
+    // (while it waits to start all is black, and a joined page may have it elsewhere until then)
+    if (!was || was.held || this.r.cameraOverride) {
+      C.cut();
+      C.camClipFrac = 1;
+    }
+    this.sfRide = { of: lead.hyper, held: lead.hyper.holdUntil > this.world.time };
+    this.r.cameraOverride = null;
   },
 
   hopBattlefrontSquadron(dir = 1) {
@@ -1097,6 +1170,7 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   onBattlefrontTorp(d) {
+    if (this.world?.starfighterMode) padFeel.feel('launch');
     if (d && typeof d.ammo === 'number') this.torpAmmo = d.ammo;
     if (d && typeof d.reload === 'number') this.torpReloadTimer = d.reload;
     this.fireTorpPulse = 0;
@@ -1221,9 +1295,10 @@ export const uiMethods = ({ rideFrac }) => ({
   canLockTarget(u, lead) {
     if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
     if ((u.spawnProtectUntil || 0) > this.world.time || slipHides(u, u.x, u.y)) return false;
+    if (this.world.starfighterMode?.closedTarget?.(u)) return false;
     if (u.isFighter && this.world.jammed(u)) return false; // (a Hero's jamming or flares)
     if (u.isPad && !(u.maxHealth > 0)) return false;
-    return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
+    return !isField(u);
   },
 
   // Who has hit the craft the pilot is flying, the latest first (a few of them, for Target My Attacker): the same craft

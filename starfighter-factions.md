@@ -76,7 +76,19 @@ balanced within itself.
 | Hutt Cartels, Fall of the Republic | Second Hero | A gunship. The mod has one fighter Hero. |
 | Republic Hardliners, Clone Wars Holdout Factions | `carrier` | Acclamator, which carries fighters |
 | Empire of the Hand, Thrawn's Revenge | Craft | Craft the mod defines and leaves out of its build list |
+| Galactic Republic, Republic at War | `carrier` | Modular Taskforce Cruiser, which carries a squadron |
+| Galactic Republic, Republic at War | `convoy` | AA-9 transport, which the mod uses for its landings |
+| Confederacy, Republic at War | `convoy` | C-9979 landing craft |
+| Confederacy, Republic at War | `escortFrigate` | Diamond-class cruiser alone. The Lupus frigate is a corvette there. |
+| Confederacy, Republic at War | Hyena and droid bomber | Craft the mod defines and leaves out of its skirmish build list |
 | UNSC and Covenant, Humanity's Retaliation | Heroes and some second craft | Named aces: stronger copies of the mod's own craft |
+| Galactic Empire, Yuuzhan Vong and Mandalorians, Age of Legends | One Hero each | Named aces: the Shadow Droids, Shimrra's Slayers and Mirta Gev, from the mod's own craft |
+| Every faction but the New Republic, Age of Legends | Torpedoes or missiles | These have no launcher in the mod and carry their class's: Cabur, Clawcraft, Krsiss, Scarsiss, Sekotan biofighter, Throat Slasher, 181st, Spike Squadron, Gray Squadron and Shimrra's Slayers |
+| Galactic Empire, Age of Legends | Scimitar's torpedoes | The mod gives it concussion missiles. It carries torpedoes to do a bomber's work. |
+| Yuuzhan Vong, Age of Legends | `station` | A Dreadship at rest. No Yuuzhan Vong station in the mod has a gun. |
+| Yuuzhan Vong, Age of Legends | Second multirole craft | The Sekotan biofighter, which the mod gives them |
+| Mandalorians, Age of Legends | `escortFrigate` and `corvette` | The Crusader and Jehavey'ir are in both |
+| Mandalorians, Age of Legends | `carrier` and `frigate` | The Beskad Type II is in both |
 
 ## Factions that aren't offered
 
@@ -85,5 +97,6 @@ balanced within itself.
 - **The Republic and the Separatists,** Remake 3.5: the mod defines their units, but its skirmish doesn't offer them. Clone
   Wars Holdout Factions doesn't work over 3.5 either.
 - **The base game's factions under Remake.** Remake replaces the base game's units, so it has rows of its own.
+- **The Corporate Sector,** Age of Legends: it has the craft and ships, but its named Heroes all command capital ships.
 - **Factions a submod adds,** unless the submod has rows of its own, as Clone Wars Holdout Factions does. The parent
   mod's factions are used.

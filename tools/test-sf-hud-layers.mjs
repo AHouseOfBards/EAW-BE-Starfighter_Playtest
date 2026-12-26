@@ -3,6 +3,7 @@
 // remembered row draws exactly what a measured one does.
 import assert from 'node:assert/strict';
 import { topBarKey } from '../public/js/game/sftopbar.js';
+import { clearOfPanel, edgeCover, wordsUnder } from '../public/js/game/sfhud.js';
 import { drawRow } from '../public/js/game/hudtext.js';
 
 const fb = () => ({
@@ -74,5 +75,35 @@ memo.key = '';
 const reset = ctx();
 drawRow(reset, items(142), 14, 83, 120, 11.5, 'mono', 8, memo);
 assert(reset.measured > 0, 'an emptied memo (fonts loaded) measures again');
+
+// A mark's words go under it while the crosshair is on them, and do not jump to and fro at the edge.
+{
+  const on = (x, y, was = false) => wordsUnder({ x, y }, 500, 400, 60, 1, was);
+  assert.equal(on(500, 385), true, 'aimed just over a gun: under it');
+  assert.equal(on(500, 440), false, 'aimed under the mark: above it');
+  assert.equal(on(600, 385), false, 'aimed beside it: above it');
+  assert.equal(on(500, 425), false, 'at the edge, words above stay above');
+  assert.equal(on(500, 425, true), true, 'and words under it stay under');
+}
+
+// Looking aside, with the cabin's wall in the middle of the view, an arrow at the edge goes up to the window.
+{
+  const wall = (x, y) => y > 200;
+  const [x, y] = clearOfPanel(wall, 500, 400, 40, 600, 40);
+  assert.equal(x, 40);
+  assert(y < 200 && y > 100, 'it is on the window, no higher than it has to be: ' + y);
+  assert.deepEqual(clearOfPanel(() => true, 500, 400, 40, 600, 40), [40, 600], 'no window there: where it was');
+}
+
+// In the chase view an arrow at the edge stays off the minimap and the ship's card.
+{
+  const over = edgeCover(null, 200, { left: 800, top: 650 }, 800, 10);
+  const [x, y] = clearOfPanel(over, 500, 400, 40, 700, 40);
+  assert(!over(x, y) && x > 210, `moved in off the minimap: ${x}, ${y}`);
+  const [a, b] = clearOfPanel(over, 500, 400, 960, 760, 40);
+  assert(!over(a, b) && a < 960, `and off the card: ${a}, ${b}`);
+  assert.deepEqual(clearOfPanel(over, 500, 400, 40, 300, 40), [40, 300], 'one above the minimap stays at the edge');
+  assert.equal(edgeCover(null, 0, null, 800, 10), null, 'nothing to keep off with both away');
+}
 
 console.log('sf hud layers: ok');

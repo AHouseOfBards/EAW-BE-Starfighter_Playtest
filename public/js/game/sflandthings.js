@@ -5,12 +5,12 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { crowdedBy, fitOf, footBox, footOf, lean, lieOf } from './sflandseat.js';
+import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
 import { buildingsOf, isLine, isTower, isWild } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 // (a street light is no tree, nor a spine a pine)
-const PLANT = /(?<!s)tree|bush|fern|palm|maple|(?<!s)pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
+export const PLANT = /(?<!s)tree|bush|fern|palm|maple|(?<!s)pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
   ROCK = /rock|crystal|boulder/i,
   SOFT = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine/i;
 // How far past the battle's edge there are any.
@@ -35,7 +35,7 @@ function steep(land, x, y) {
   return Math.hypot(land.heightAt(x + 24, y) - land.heightAt(x - 24, y), land.heightAt(x, y + 24) - land.heightAt(x, y - 24)) / 48;
 }
 // (`room`: how far it keeps from the base besides, so that there is a way in to each target)
-const cleared = (land, x, y, room = 0) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + (land.opts.groves ? 120 : 30) + room) ** 2);
+const cleared = (land, x, y, room = 0) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + (land.opts.apart ?? (land.opts.groves ? 120 : 30)) + room) ** 2);
 // The steepest ground a whole grove past the map's own stands on.
 const GROVE = 0.24;
 
@@ -207,10 +207,12 @@ export function placed(o) {
 
 // How far a thing of height `tall` may be let into the ground to have all its foot on it (units).
 const deepOf = (o, tall) => (TREE.test(o.name) ? 5 + 0.16 * tall : PLANT.test(o.name) ? 3 + 0.35 * tall : o.grows || ROCK.test(o.name) ? 3 + 0.5 * tall : 3 + 0.1 * tall);
-const HANG = 0.8;
+const HANG = 0.8,
+  SUNK = 4;
 // Sets `o`, a thing of the map's whose shape is `shape`, to the ground: false where nothing would make it fit.
 function seat(land, o, shape) {
   if (!shape || !footOf(shape).at.length) return true;
+  if (ROCK.test(o.name) && !PLANT.test(o.name) && !/crystal/i.test(o.name)) layStones(shape);
   const tall = footOf(shape).tall * o.scale,
     wide = footOf(shape).wide * o.scale * (o.long || 1),
     grows = PLANT.test(o.name) || ROCK.test(o.name);
@@ -236,8 +238,10 @@ function seat(land, o, shape) {
     if (l > 0.01) o.lean = [p * k, q * k];
   }
   const { gap, sunk } = fitOf(land, shape, placed(o).m, shore ? land.water - 2 : -Infinity),
-    drop = Math.max(0, gap - HANG);
-  o.z -= drop;
+    // (`sunk`: a map's plants with open, cut-off stems, which are let in so far that no end shows)
+    drop = Math.max(0, gap - HANG),
+    under = land.opts.sunk?.test(o.name) ? Math.max(0, gap - drop) + SUNK : 0;
+  o.z -= drop + under;
   // (how uneven the ground under it is, which is no more than its kind bears, or than its own place on the map was)
   const uneven = gap + sunk - footOf(shape).flat * o.scale,
     bears = deepOf(o, tall) * (o.own && !(o.long > 1) ? 1.2 : 1) + (o.long > 1 ? 0.6 * tall : 0);
@@ -260,12 +264,27 @@ const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.tes
 // The tops of trees with no trunks, which a map has among whole ones: they lie on the ground where those do not stand all
 // round them.
 const CROWN = /canopy/i;
-function crownsIn(all) {
+const isWhole = o => TREE.test(o.name) && !CROWN.test(o.name) && !/cluster/i.test(o.name);
+// Makes crown `o` a tree of the kind of one that grows about it (`whole`: all those of the map), if its trunk goes through
+// none of `built` and is not beside another's (`stems`: those about it), nor the wood there thick enough: a crown that stays
+// fills its place, and in a wood of nothing but crowns they are the trees.
+function wholeAt(land, o, i, whole, built, stems) {
+  const like = whole.filter(q => Math.hypot(q.x - o.x, q.y - o.y) < 640);
+  if (!like.length || built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r)) return;
+  let n = 0;
+  for (const q of stems) {
+    const d = q === o || q.gone ? 1e9 : Math.hypot(q.x - o.x, q.y - o.y);
+    if (d < (CROWN.test(q.name) ? 150 : 22) || (d < 150 && ++n > 2)) return;
+  }
+  const { type, name, scale } = like[(i * 7) % like.length];
+  Object.assign(o, { type, name, scale, rot: [0, 0, o.rot[2]], gone: false, z: land.heightAt(o.x, o.y), map: null });
+}
+function crownsIn(land, all, built, far = false) {
   if (!all.some(o => CROWN.test(o.name))) return all;
   const SIDE = 160,
     at = new Map(),
     key = (x, y) => Math.floor(x / SIDE) * 65536 + Math.floor(y / SIDE),
-    crowns = all.filter(o => !o.far && CROWN.test(o.name));
+    crowns = all.filter(o => !!o.far === far && CROWN.test(o.name));
   for (const o of all) if (TREE.test(o.name)) at.set(key(o.x, o.y), [...(at.get(key(o.x, o.y)) || []), o]);
   // (the outermost go, and then those which that left outermost, for as far as one reaches)
   for (let n = 0; n < 2; n++) {
@@ -283,7 +302,20 @@ function crownsIn(all) {
     });
     for (const o of gone) o.gone = true;
   }
-  return all.filter(o => !o.gone);
+  // (a whole tree stands where each was, or the woods would thin out: solid near by, as the crown was)
+  const whole = all.filter(o => !!o.far === far && !o.gone && isWhole(o));
+  crowns.forEach((o, i) => o.gone && wholeAt(land, o, i, whole, built, [-1, 0, 1].flatMap(a => [-1, 0, 1].flatMap(b => at.get(key(o.x + a * SIDE, o.y + b * SIDE)) || []))));
+  // (then those far off: near by, where they are solid, none goes for want of one of them)
+  all = all.filter(o => !o.gone);
+  return far ? all : crownsIn(land, all, built, true);
+}
+
+// Whether sflandview.js draws `o` of land.things or what grows between them, `flowers()` telling whether it is in flower and
+// `snow(x, y)` where snow lies: nothing flowers in the snow. All that is solid is drawn, whatever it is: craft flew into
+// plants that were not to be seen. (one that moves is drawn by itself: sflanddress.js)
+export async function isDrawn(o, flowers, snow) {
+  if (o.moves) return false;
+  return o.solid || !snow(o.x, o.y) || !(await flowers());
 }
 
 // What a city's own map has a little over the ground goes down onto it (`o`, moved). False: it is a grating that would lie deep
@@ -320,7 +352,8 @@ export function standThings(land, modelOf) {
     const wreck = !!shape;
     shape ||= landSolidOf(data);
     axisOf(o, shape);
-    if (o.loose && !o.far && !seat(land, o, shape)) return;
+    // (one far off that the slope buries on one side stays, or the skyline would be bare: not one that is half in the ground)
+    if (o.loose && !seat(land, o, shape) && !(o.far && land.heightAt(o.x, o.y) - o.z < 0.5 * footOf(shape).tall * o.scale)) return;
     if (land.city && !o.far && shape && !wreck && !settled(land, o, shape)) return;
     // (what hovers has its glow lowest, which may go into the ground)
     if (o.drop) o.z -= o.drop;
@@ -346,10 +379,11 @@ export function standThings(land, modelOf) {
       low = Math.min(low, h);
     }
     const g = land.heightAt(o.x, o.y),
-      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0 };
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own };
     if (!wreck) list.push(t);
     if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);
+    t.solid = true;
     if (wreck && (land.opts.city || t.tall <= LOW)) land.keepOver(t);
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
       for (let iy = Math.floor((o.y - wide) / CELL); iy <= Math.floor((o.y + wide) / CELL); iy++) {
@@ -359,8 +393,19 @@ export function standThings(land, modelOf) {
         c.list.push(t);
         c.top = Math.max(c.top, top);
       }
+    t.plant = PLANT.test(o.name);
   };
-  let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(placesOf(land, modelOf));
+  let all = placesOf(land, modelOf);
+  // (what stands there that no tree may grow through, and how far round its middle)
+  if (!land.opts.city)
+    all = crownsIn(
+      land,
+      all,
+      all.flatMap(o => {
+        const shape = !o.far && !PLANT.test(o.name) && !ROCK.test(o.name) && landSolidOf(modelOf(landModelOf(o.type, land.source)));
+        return shape ? [{ x: o.x, y: o.y, r: footOf(shape).wide * o.scale * (o.long || 1) + 24 }] : [];
+      })
+    );
   if (land.opts.sparse) {
     let n = 0;
     all = all.filter(o => !CROWN.test(o.name) || n++ % 2);
@@ -398,7 +443,8 @@ export function standThings(land, modelOf) {
     put(o);
   }
 
-  let turn = 0;
+  let turn = 0,
+    met = null;
   const n = { x: 0, y: 0, z: 1 };
   // How far along one thing is met by a step (0 to 1), or -1; the way its surface faces there in `o`.
   const hitThing = (t, ax, ay, az, bx, by, bz, o) => {
@@ -453,6 +499,7 @@ export function standThings(land, modelOf) {
           const at = hitThing(t, ax, ay, az, bx, by, bz, o ? _o : null);
           if (at >= 0 && (best < 0 || at < best)) {
             best = at;
+            met = t;
             if (o) Object.assign(o, _o);
           }
         }
@@ -474,7 +521,8 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => land.opts.city || t.tall <= LOW) };
+  // (`met`: the thing that was hit last)
+  land.things = { list, solid, hit, get met() { return met; }, near, put, skyline, low: solid.filter(t => land.opts.city || t.tall <= LOW) };
   land.levelled();
   return land.things;
 }

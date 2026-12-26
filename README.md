@@ -7,7 +7,7 @@ own copy of the game.
 
 ## What's in this playtest
 
-- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and six mods
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and eight mods
   (see [Mod support](#mod-support)).
 - Flight Academy, a solo tutorial in three parts, and Target Practice against drones.
 - AI pilots on four difficulties. On Hardcore, craft go down in a few hits, crashes are deadlier and the HUD is
@@ -20,17 +20,42 @@ own copy of the game.
 
 ## What's new in this version
 
-- **Flight Academy** has two new parts, Heroes and Villains and Fighter Types, and Target Practice.
-- **The chase view** keeps your craft low in the picture, so the middle is clear to aim, and your craft banks harder in
-  a turn.
-- **Your shields and hull** show under the reticle when they change. A mark by the reticle shows which side an enemy
-  behind you is on.
-- **Easy and Medium** are better for chases: an enemy you follow flies long, slow turns you can stay with.
-- **Cutscenes** are redone. In the Fleet Battle opening the two sides arrive in turn.
-- **Corvettes in Fleet Battle** steer round ships and turn smoothly.
-- **Shots, impacts, fires and explosions** look new, and larger ships' guns sound deeper.
-- **Humanity's Retaliation** has slipspace portals, the mod's own skies and new weapon effects. Ships there no longer
-  destroy a healthy craft with one hit.
+**Newest on the site, after 0.4.1:**
+
+- **Flying over a planet:** you hear the wind, haze and thin cloud stream past, wingtips leave vapor in hard turns, and
+  destroyed craft fall and burn.
+- **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
+- **Flash Action ends in a last fight:** after 12 minutes both Flagships come in and both sides send bombers.
+- **Ground Base:** buildings and guns stand properly in the ground around them.
+- **Steadier flying:** the view no longer jumps in turns, and craft bank harder.
+- **Faster over land:** every craft flies 10% faster over a planet, and cruising builds up sooner and holds in harder turns.
+- **Deep Strike says what happens:** banners tell you when a cruiser, a system or a gun is lost, and only the current phase's
+  targets are marked, with an arrow at the screen's edge to the nearest one.
+- **Squadrons fly in pairs:** computer squadrons spread out as pairs on their way to a fight, not as one group.
+- **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
+
+Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.
+
+**New in 0.4.0:**
+
+- **Deep Strike has a new target, a Ground Base.** You fly low over a planet: destroy the anti-aircraft guns, then the
+  shield generators, then the command center. Each faction defends with its own buildings and guns.
+- **Low flying:** on these maps AI pilots follow you down between hills and buildings. The harder ones stay closer, and
+  use the ground to get away from you.
+- **Every Hero has an ability,** each with its own look and sound, and a way for the other pilot to get out of it.
+- **Hits sound different** on shields and on hulls, and so do torpedo hits and kills.
+- **Hardcore:** five blaster hits bring down a craft's shields.
+- **Easy:** enemies hit you a little more often.
+- **Deep Strike** is more even between attackers and defenders.
+- **Flight Academy:** Heroes and Villains teaches the new abilities, with the same two Heroes each time you play it.
+- **Fixes:** your craft no longer disappears at the edge of the battlefield, Rapid Fire works for every Hero that has it,
+  and opening chat no longer freezes your view.
+
+New in 0.4.1: joining an online battle works in mods where some players were stuck on the way in, and a host whose
+computer cannot keep up no longer leaves the others waiting. Reload the page before you play online.
+
+New in 0.3.1: Remake 3.5 and Clone Wars Holdout Factions, a new look for hyperspace, and tracer rounds in Humanity's
+Retaliation.
 
 ## Coming next
 
@@ -104,13 +129,13 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 | Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
+| Republic at War | `...\steamapps\workshop\content\32470\1129810972` |
+| Age of Legends | `...\steamapps\workshop\content\32470\1463042552` |
 
 ### Being worked on
 
 - *Empire at War Remake 5.0*
-- *Age of Legends*
 - *Revan's Revenge*
-- *Republic at War*
 - *Phoenix Rising*
 - *Star Wars Alliance Rebellion*
 - *Awakening of the Clone Wars*
@@ -118,7 +143,8 @@ You can play the Starfighter modes with the base game or with one of these mods:
 ### Add a mod
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
-on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter roster are offered in the Starfighter menus.
+on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter
+roster are offered in the Starfighter menus.
 
 Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
 those browsers to play with a mod.
@@ -150,7 +176,8 @@ At the end of a part, go on to the next one, fly it again or leave.
 
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
-  side, for up to 20 minutes.
+  side. After 12 minutes both flagships come in, each weaker for every frigate its side has lost, and the first one
+  destroyed loses the battle.
 - **Fleet Battle.** Dogfight in the middle of two full-size fleets, led by each faction's best-known capital ships,
   with a background battle going on far beyond the map. By default 30 ships and 64 squadrons a side; up to 60 ships and
   96 squadrons a side, with up to 2,200 more ships and 4,200 more starfighters fighting in the background battle. Shoot
@@ -199,7 +226,8 @@ Controller buttons are named as on an Xbox controller.
 
 You can change the flying keys in the keyboard options, on the **Flight Controls** page. **Controller** on that page
 changes the controller's buttons and what each stick does. Mouse and controller sensitivity,
-the minimap and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**.
+controller vibration and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**. The minimap,
+colourblind-safe markers, camera shake, flash strength and the water's detail are under **Starfighter display**.
 
 ## Join a battle (multiplayer)
 
