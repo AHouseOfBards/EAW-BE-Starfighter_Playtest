@@ -1,10 +1,11 @@
 // Choosing a map by its picture: a grid of the maps, filters that say how many each leaves, and a search by name. What the
 // filters go by is read from the map files: nothing is guessed.
-import { loadMap, loadMapPreview, mapHeader, mapPlaySize, mapTitle } from '../ted.js';
+import { loadMap, loadMapPreview, mapHeader, mapPlaySize } from '../ted.js';
 import { loadTextureCanvas } from '../dds.js';
 import { loadLandTables } from './landtables.js';
 import { weatherKinds } from './sfweather.js';
-import { LAND_NAMES, fitSkies } from './sfland.js';
+import { fitSkies } from './sfland.js';
+import { sfMapName } from './sfmapnames.js';
 import { TIMES, timesOf } from './sftimeofday.js';
 import { esc } from './sfscreen.js';
 
@@ -34,7 +35,6 @@ export function mapFacts(file, land) {
   if (!known.has(file)) known.set(file, read(file, land).catch(() => ({})));
   return known.get(file);
 }
-export const mapName = file => LAND_NAMES[file.toUpperCase()] || mapTitle(file);
 const sizeOf = async file => {
   const s = await mapPlaySize(file).catch(() => null);
   return s ? SIZES.find(([most]) => s.width * s.height < most)[1] : '';
@@ -61,7 +61,7 @@ export class MapPick {
     this.land = land;
     // (the list shown before this one, by another picker, stops writing here)
     this.box.sfPick = this;
-    this.maps = files.map(file => ({ file, land, name: mapName(file), planet: mapHeader(file)?.planet || '' })).sort((a, b) => a.name.localeCompare(b.name));
+    this.maps = files.map(file => ({ file, land, name: sfMapName(file), planet: mapHeader(file)?.planet || '' })).sort((a, b) => a.name.localeCompare(b.name));
     this.sets = {};
     this.find = '';
     this.chosen = this.maps.find(m => m.file === file) || this.maps[0] || null;

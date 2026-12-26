@@ -13,6 +13,7 @@ import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { layRaid } from './sflandraid.js';
 import { weatherLine } from './sfweather.js';
+import { ownSpaceName } from './sfmapnames.js';
 import { LAND_NAMES, isLandSite, wantsLand } from './sfland.js';
 import { academyPart } from './sfacademyparts.js';
 import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
@@ -183,6 +184,8 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   // (a raid's map with a name of our giving goes by that, whatever planet its file has)
   const own = setup.sfOptions?.variant === 'ground' && LAND_NAMES[String(setup.sfOptions.landMap || '').toUpperCase()];
   if (own) place = own;
+  // (nor a space map whose name is ours)
+  else if (ownSpaceName(setup.mapFile)) [place, mapName] = ['', ownSpaceName(setup.mapFile)];
   const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
   const where = (place || mapName).replace(/^The /, 'the ');
   // (Flight Academy's part has its own name, and one line on what it teaches)

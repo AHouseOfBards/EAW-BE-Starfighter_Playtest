@@ -2,6 +2,7 @@ import { inApp, topFrame } from './platform.js';
 import { db } from './gamedata.js';
 import { loadedMods } from './vfs.js';
 import { mapTitle } from './ted.js';
+import { sfMapName } from './game/sfmapnames.js';
 
 const KEY = 'swr-discord';
 const EVERY_MS = 5000;
@@ -71,7 +72,7 @@ function describe(g) {
       state: kind + ' battle at ' + planetName(s.campaign.planetType) + as(me)
     };
   }
-  const map = s.mapFile ? mapTitle(s.mapFile) : '';
+  const map = s.mapFile ? (s.starfighterMode ? sfMapName : mapTitle)(s.mapFile) : '';
   return {
     details: (net ? 'Multiplayer ' : '') + kind + ' skirmish' + (map ? ' on ' + map : ''),
     state: watching ? 'Watching' : g.over ? 'Battle over' : 'Playing' + as(me)

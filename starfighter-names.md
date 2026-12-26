@@ -170,6 +170,41 @@ There are two kinds of work on them.
 | AoL | Age of Legends |
 | Revised | *Empire at War: Revised*, another project and not a mod |
 
+### Halo's space maps
+
+Most of them are the base game's. In Starfighter Command they go by names of ours, by what a pilot sees there (`sfmapnames.js`);
+the strategy game keeps the old ones.
+
+| Name | In the strategy game |
+| --- | --- |
+| Border Colony | Alderaan Defense |
+| Amber Clouds | Bespin Beatdown |
+| Twin Storms | Bothan Frenzy |
+| Silver Moon | Coruscant Siege |
+| Green Shroud | Dagobah Under Fire |
+| Debris Trail | Dathomir Hostility |
+| Giant's Shadow | Endor Ablaze |
+| Eye of the Storm | High Point Felucia |
+| Dust Ring | Battle Over Geonosis |
+| Winter Watch | Hoth Conflict |
+| Crimson Front | Hypori Heat |
+| Ocean World | Kamino Storm |
+| Storm Corridor | Chaos Above Kashyyyk |
+| Red Rock | Kessel Run II |
+| Orbital Shipyards | Shipyards of Kuat |
+| Blue Haven | Naboo Blockade |
+| Ice Moons | Peril above Polus |
+| Copper Drift | Race for Ryloth |
+| Violet Expanse | Saleucami Unseen |
+| Ember Field | Resistance Over Shola |
+| Nebula Gate | Tatooine Straits |
+| Dark Station | The Maw Installation |
+| Dusty Orbit | Utapau Insurgence |
+| Distant Giant | Yavin Lost |
+| Blue Planet | DEMO_PROMO.TED, the mod's own |
+| Gas Giant | DEMO_SPACE_GAS_GIANT.TED, the mod's own |
+| Purple Nebula | _MP_SPACE_PURPLE_NEBULA.TED, the mod's own |
+
 ## Online
 
 | Name | What it is | In the code |

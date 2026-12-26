@@ -24,6 +24,7 @@ import { inApp } from '../platform.js';
 import { browserMath, helloRefusal } from './mathcheck.js';
 import { battleChecks, optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText, localCraftScale } from './campaignsettings.js';
 import { sfFactionsOf, sfSideLabel } from './sffactions.js';
+import { sfMapName } from './sfmapnames.js';
 import { hardcoreLabel } from './sfhardcore.js';
 
 // The AI difficulty a Starfighter battle's listing names (`ai`), as its AI list shows it.
@@ -745,7 +746,7 @@ export async function openMultiplayer({
         (g.locked ? '* ' : '') + g.name + (g.started && !isSfMode(g.mode) ? ' (in battle)' : '') + (ours(g) ? '' : ' (other version)') + (isSfMode(g.mode) ? '' : `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`),
         typeLabel(g.mode),
         `${g.players}/${g.slots}`,
-        g.mode === 'galactic' ? campaignName(g.map) : mapName(g.map),
+        g.mode === 'galactic' ? campaignName(g.map) : isSfMode(g.mode) ? sfMapName(g.map) : mapName(g.map),
         isSfMode(g.mode) ? aiName(g.ai) : ''
       ]
     }));
@@ -1311,7 +1312,7 @@ async function openStaging(args) {
   if (isSfMode(options?.type)) setTitle(dlg, `${gameTypeName(gameType(options.type))} Setup`);
   const ownLabel = f => T(db.faction(f).str('Text_ID'), f);
   const fLabel = f => (starfighter() ? sfSideLabel(f, factions, ownLabel(f)) : ownLabel(f));
-  const mapName = mapTitle;
+  const mapName = file => (starfighter() ? sfMapName : mapTitle)(file);
   // The factions to choose from: the Starfighter modes offer only some.
   const offered = type => (isSfMode(type) ? sfFactionsOf(factions) : factions);
   const open = offered(options?.type);
