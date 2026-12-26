@@ -2008,7 +2008,7 @@ export class Renderer {
       if (list.length > 12) list.shift();
     }
     if (file && this.fxParticles.state(file) === 'ready') {
-      const glow = this.sfGlow(x, y);
+      const glow = this.sfGlow(x, y, size);
       // (a craft's explosion, by its size: a mod's may be far too large for a pilot beside it. A ship's are each of a size of
       // its own, or a row of them over its hull are all one picture)
       this.fxParticles.burst(file, x, y, z, !this.sfFx?.on ? 1 : size < 60 ? effectScale(file) : 0.65 + 0.6 * Math.random(), 2.5, glow);

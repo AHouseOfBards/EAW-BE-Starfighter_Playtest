@@ -165,7 +165,8 @@ export class LandAir {
     this.wind = breeze(land, 0);
     this.pull = FALL.g; // (what sparks and plates fall by: sffx.js)
     this.trails = new Map(); // craft -> its vapour
-    this.falls = new Set(); // wrecks on their way down
+    this.falls = new Set(); // wrecks on their way down, and craft that trail smoke
+    this.hurt = new Map(); // craft -> its smoke, one of those
   }
   // Each frame. `boost` is how much the pilot's craft `lead` is boosting.
   step(dt, lead, eye) {
@@ -189,10 +190,15 @@ export class LandAir {
       while (T.P.length && this.now - T.P[0].t > VAPOUR.life) T.P.shift();
       if (!T.P.length && this.now - T.seen > 1) this.trails.delete(u);
     }
+    for (const [u, w] of this.hurt)
+      if (this.now - w.seen > 0.15) {
+        w.down = true;
+        this.hurt.delete(u);
+      }
     for (const w of this.falls) {
       const l = w.P[w.P.length - 1];
       if (!w.down && (!l || this.now - l.t > SMOKE.every)) w.P.push({ x: w.h.x, y: w.h.y, z: w.h.z, t: this.now, i: w.i++ });
-      while (w.P.length && this.now - w.P[0].t > SMOKE.life) w.P.shift();
+      while (w.P.length && this.now - w.P[0].t > (w.life || SMOKE.life)) w.P.shift();
       if (w.down && !w.P.length) this.falls.delete(w);
     }
   }
@@ -218,6 +224,14 @@ export class LandAir {
     this.falls.add(w);
     return w;
   }
+  // Craft `u` trails smoke from `at` this frame, `thick` 0 to 1 (sfflightfx.js HurtCraft).
+  smoking(u, at, size, thick) {
+    let w = this.hurt.get(u);
+    if (!w) this.hurt.set(u, (w = Object.assign(this.falling({ ...at }, size), { bare: true, life: 1.7, size: size * 1.5 })));
+    Object.assign(w.h, at);
+    w.seen = this.now;
+    w.thick = thick;
+  }
   // The bands of vapour (sfherolight.js), drawn with the Heroes'.
   bands(light) {
     const { now, tint } = this,
@@ -237,10 +251,12 @@ export class LandAir {
       }
     }
   }
-  // The smoke of the wreck `w`: puffs all along its way, no two alike in size, turn, or how long they hang, thick here and thin
+  // The smoke of `w`, a wreck or a hurt craft (`bare`: no fire of its own here): puffs all along its way, no two alike in size, turn, or how long they hang, thick here and thin
   // there, so that it tears into rags as it ages. (One even band of it is a caterpillar across the sky.)
   smoke(w, fx, eye) {
     const { now, wind } = this,
+      life = w.life || SMOKE.life,
+      whole = 0.95 * (w.thick ?? 1),
       n = w.P.length;
     for (let i = 0; i < n; i++) {
       const p = w.P[i],
@@ -255,7 +271,7 @@ export class LandAir {
         const h = (j + odd(p.i, j)) / SMOKE.per,
           secs = now - p.t - (q.t - p.t) * h,
           own = SMOKE.first + (1 - SMOKE.first) * odd(p.i, j + 10),
-          age = secs / SMOKE.life;
+          age = secs / life;
         if (secs < 0 || age >= own) continue;
         const size = w.size * (SMOKE.size + SMOKE.grown * age ** 0.6) * (0.55 + 0.9 * odd(p.i, j + 20)),
           off = w.size * (0.2 + 1.5 * age),
@@ -266,7 +282,7 @@ export class LandAir {
           near = clamp(Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (size * 1.4) - 0.5),
           grey = SMOKE.grey * (0.7 + 0.8 * odd(p.i, j + 60)),
           warm = Math.max(0, 1 - secs * 5) * 0.5;
-        fx.smoke.add(x, y, z, size, grey + warm, grey * 0.96 + warm * 0.4, grey * 0.96 + warm * 0.12, 0.95 * thick * (1 - age / own) ** 1.1 * near, CELL.smoke + ((p.i + j) & 3), (odd(p.i, j + 70) + age * (odd(p.i, j + 80) - 0.5)) * 6.3, 1, 0.92);
+        fx.smoke.add(x, y, z, size, grey + warm, grey * 0.96 + warm * 0.4, grey * 0.96 + warm * 0.12, whole * thick * (1 - age / own) ** 1.1 * near, CELL.smoke + ((p.i + j) & 3), (odd(p.i, j + 70) + age * (odd(p.i, j + 80) - 0.5)) * 6.3, 1, 0.92);
       }
     }
   }
@@ -276,7 +292,7 @@ export class LandAir {
     const { lead, land, off, now } = this;
     for (const w of this.falls) {
       this.smoke(w, fx, eye);
-      if (w.down) continue;
+      if (w.down || w.bare) continue;
       const f = 0.75 + 0.25 * Math.sin(now * 31 + w.seed) * Math.sin(now * 19);
       fx.fire.add(w.h.x, w.h.y, w.h.z, w.size * 0.9 * f, 1, 0.45, 0.13, 0.9, CELL.ball + ((now * 14) & 3), now * 3 + w.seed, 1, 0.5);
       const l = w.P[w.P.length - 1];

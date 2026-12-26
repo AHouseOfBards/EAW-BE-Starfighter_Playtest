@@ -110,13 +110,10 @@ export class HurtCraft {
     this.near.push({ u, d2 });
   }
 
-  // `puff` is the renderer's spawnParticle, `air` the air of the planet below (sfair.js), if there is one: its wind takes the
-  // smoke along, which rises.
+  // `puff` is the renderer's spawnParticle, `air` the air of the planet below (sfair.js), if there is one: it draws the smoke,
+  // which hides what is behind it. (A puff here is light, added: pale smoke before the black of space, a lamp in a bright sky.)
   end(now, dt, sprites, puff, air = null) {
-    const near = this.near,
-      bx = air ? air.wind.x * air.wind.speed : 0,
-      by = air ? air.wind.y * air.wind.speed : 0,
-      up = air ? 9 : 0;
+    const near = this.near;
     if (!near.length) {
       if (this.owed.size) this.owed.clear();
       return;
@@ -140,6 +137,7 @@ export class HurtCraft {
         z = (u.z || 0) - fz * size * 0.8 + size * 0.2,
         burning = u.health < u.maxHealth * HURT.fire,
         speed = u.speed || 0;
+      air?.smoking(u, { x, y, z }, size, burning ? 0.85 : 0.5);
       let owed = (was.get(u.id) || 0) + dt * HURT.rate;
       // (puffs spread along the way it came since the last frame, so a fast craft's trail has no gaps)
       const n = Math.min(4, Math.floor(owed));
@@ -150,7 +148,7 @@ export class HurtCraft {
           py = y - fy * back,
           pz = z - fz * back,
           drift = () => (Math.random() - 0.5) * 7;
-        puff(px, py, pz, fx * speed * 0.12 + drift() + bx, fy * speed * 0.12 + drift() + by, fz * speed * 0.12 + drift() + up, size * (0.4 + 0.6 * Math.random()), size * (1.1 + 1.8 * Math.random()), 0.5 + 0.7 * Math.random(), grey, grey * 1.02, grey * 1.1, 0.4 + 0.5 * Math.random());
+        if (!air) puff(px, py, pz, fx * speed * 0.12 + drift(), fy * speed * 0.12 + drift(), fz * speed * 0.12 + drift(), size * (0.4 + 0.6 * Math.random()), size * (1.1 + 1.8 * Math.random()), 0.5 + 0.7 * Math.random(), grey, grey * 1.02, grey * 1.1, 0.4 + 0.5 * Math.random());
         if (burning) puff(px, py, pz, fx * speed * 0.4 + drift(), fy * speed * 0.4 + drift(), fz * speed * 0.4 + drift(), size * 0.35, size * 0.5, 0.3, 1, 0.5, 0.16, 0.7);
       }
       owed -= Math.floor(owed);

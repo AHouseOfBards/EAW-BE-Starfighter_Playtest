@@ -580,14 +580,14 @@ class System {
     const t = w.at * w.at * (3 - 2 * w.at),
       [thin, side, up] = w.from.map((v, i) => v + (w.to[i] - v) * t),
       push = (s.big * WANDER) / p.life,
-      a = push * (side + Math.random() * 0.8 - 0.4),
-      b = push * (up + Math.random() * 0.8 - 0.4),
+      a = push * (side + Math.random() * 0.3 - 0.15),
+      b = push * (up + Math.random() * 0.3 - 0.15),
       flat = Math.hypot(f.vx, f.vy) || 1;
     p.vx -= (f.vy / flat) * a;
     p.vy += (f.vx / flat) * a;
     p.vz += b * (flat / speed);
     p.angle = Math.random() * TAU;
-    p.size *= 0.6 + 0.4 * Math.random();
+    p.size *= 0.85 + 0.15 * Math.random();
     p.thin = thin;
     p.life *= 0.5 + 0.5 * thin * (0.6 + 0.4 * Math.random());
   }
