@@ -126,7 +126,8 @@ const OWN = {
     gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },
     shot: 'SF_COVN_AA_Plasma',
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
-    // (its anti-aircraft Wraith is red, the rest of its army purple; and both have parts with no picture at all, black)
+    // (the mod's own picture of the anti-aircraft Wraith is red: here it wears the purple one of the rest of its army. Both
+    // have parts with no picture at all, black)
     skins: { COVN_AA_WRAITH: 'EV_SPMAT', EV_SPMAT: 'EV_SPMAT' },
     // (its turret's bare metal is grey under a purple shell)
     paints: { 'HEAVYPLASMA_BASE COLOR_FINAL': { gain: [0.74, 0.62, 1] } },
