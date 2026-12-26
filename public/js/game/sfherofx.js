@@ -662,7 +662,7 @@ const LOOK = {
       // light creeps over its hull in surges and cuts out, a scan runs along it, and what it breaks sparks and smokes
       const on = clamp((t - 0.35) / 0.2) * k,
         mine = own(q, 1.25, q.mine ? 0.7 : 1);
-      G.light.skin(v, c, 1.4 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
+      G.light.skin(v, c, 0.8 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
       // (and torn green static clings to it as long as it is held, so that there is never a doubt which craft has it)
       field(v, q, c, (0.75 + 0.6 * first) * on * mine * (0.75 + 0.25 * n1(slot, 78)), FIELD.static, G.now, 1, 0, 1.15 + 0.25 * first, 0.5 * (1 - first), 1);
       // what it does to it: its shield fails, seen to flicker and burn into holes as it drains, and then gives way all at once;
@@ -707,7 +707,7 @@ const LOOK = {
         const y = (t * 0.7 + i / 5) % 1;
         puff(q.at(-q.L * (0.2 + 1.9 * y), (n1(i, 6) - 0.5) * q.W, q.H * 0.5 + q.r * 0.3 * y), q.r * (0.1 + 0.3 * y), [0.13, 0.17, 0.13], 0.5 * on * sin(y * Math.PI) * mine, i + s.seed, 0.92);
       }
-      heroLamp(q, q.r * 5, c, (0.5 + 0.6 * n1(slot, 5)) * on);
+      heroLamp(q, q.r * 5, c, (0.22 + 0.3 * n1(slot, 5)) * on); // (a white hull keeps its lines)
       if (!q.inside) glow(q, q.r * 2.8, c, own(q, 0.13, 0.04) * on);
     }
   },
