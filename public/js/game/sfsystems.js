@@ -383,7 +383,11 @@ export function lightsOut(u, effect) {
     if (!u.sfOpened)
       for (const p of nozzles) if (!u.proxies?.some(px => px.damage && between(p, px.local) < NOZZLE * long * (u.scale || 1))) burnAt(u, p);
     if (nozzles.length) scorch(u, nozzles, long);
-    else if (lamps.length) darkening.set(u, [...(darkening.get(u) || []), discs(u, glowing, lamps, long)]);
+    else if (lamps.length) {
+      const near = lamps.some(p => engines.some(h => between(h.local, p) < ROUND * long * (u.scale || 1))),
+        engine = new Set([...u.model.meshByName].filter(([name]) => ENGINE_LIGHTS.test(name)).flatMap(([, mesh]) => (mesh.isMesh ? [mesh] : mesh.children)));
+      darkening.set(u, [...(darkening.get(u) || []), near ? discs(u, glowing, lamps, long) : discs(u, glowing.filter(o => engine.has(o)), [], long)]);
+    }
     if (lamps.length) darken(u, lamps.flatMap(p => [[...inModel(u, p), LAMP * long, Infinity], [...inModel(u, p), LAMPS * long, Infinity, true]]), () => false);
   }
   const S = u.sfOpened && u.sfScar;
@@ -416,9 +420,14 @@ function scorch(u, nozzles, long) {
 }
 // A model that says nothing of its nozzles but their glow (Thrawn's Revenge's Nebula): of its glowing places aft, those
 // with a disc of light this large facing along the ship (a share of its half length, squared) are nozzles, not windows.
-const DISC = 0.002;
+// Where the glow's place is not at any engine (the end of a long wake, on its MC80B), the discs are looked for round the
+// dead engines instead, in the meshes named for them: `places` is empty then.
+const DISC = 0.002,
+  ROUND = 0.4; // (how far round an engine, as a share of the half length)
 function* discs(u, meshes, places, long) {
   const hull = u.obj.matrixWorld.clone().invert(),
+    round = !places.length && u.hardpoints.filter(h => h.kind === 'HARD_POINT_ENGINE' && !h.alive).map(h => inModel(u, h.local)),
+    lit = [],
     at = places.map(p => inModel(u, p)),
     size = at.map(() => 0);
   for (const o of meshes) {
@@ -428,16 +437,33 @@ function* discs(u, meshes, places, long) {
       if (i % 900 === 0) yield;
       const [a, b, c] = [index[i], index[i + 1], index[i + 2]];
       if (!endOn(where, a, b, c)) continue;
+      const mid = [0, 1, 2].map(r => (where[a * 3 + r] + where[b * 3 + r] + where[c * 3 + r]) / 3),
+        wide = Math.abs(facing(where, a, b, c)[1]) / 2;
+      if (round) {
+        if (round.some(h => Math.hypot(...mid.map((v, r) => v - h[r])) < ROUND * long)) lit.push([wide, mid]);
+        continue;
+      }
       let best = -1,
         near = LAMP * 2 * long;
       for (let n = 0; n < at.length; n++) {
-        const d = Math.hypot(...[0, 1, 2].map(r => (where[a * 3 + r] + where[b * 3 + r] + where[c * 3 + r]) / 3 - at[n][r]));
+        const d = Math.hypot(...mid.map((v, r) => v - at[n][r]));
         if (d < near) ((near = d), (best = n));
       }
-      if (best >= 0) size[best] += Math.abs(facing(where, a, b, c)[1]) / 2;
+      if (best >= 0) size[best] += wide;
     }
   }
-  const nozzles = places.filter((p, n) => size[n] > DISC * long * long);
+  // (each disc from its largest piece out. None of these is a window, so a smaller one counts too)
+  lit.sort((a, b) => b[0] - a[0]);
+  for (const [wide, mid] of lit) {
+    let n = at.findIndex(p => Math.hypot(...mid.map((v, r) => v - p[r])) < (LAMP / 2) * long);
+    if (n < 0) {
+      n = at.push(mid) - 1;
+      size.push(0);
+      places.push({ x: -mid[1] * (u.scale || 1), y: mid[0] * (u.scale || 1), z: mid[2] * (u.scale || 1) });
+    }
+    size[n] += wide;
+  }
+  const nozzles = places.filter((p, n) => size[n] > (round ? DISC / 3 : DISC) * long * long);
   if (!nozzles.length) return;
   for (const p of nozzles) burnAt(u, p);
   scorch(u, nozzles, long);
@@ -555,7 +581,7 @@ function* blacken(o, hull, at, soot) {
       if (whole || !looks.length) return far;
       const [nx, ny, nz] = looks.slice(v * 3, v * 3 + 3),
         to = ((p[0] - x) * nx + (p[1] - y) * ny + (p[2] - z) * nz) / (Math.hypot(p[0] - x, p[1] - y, p[2] - z) || 1),
-        sees = unit((Math.max(to, ny) / (Math.hypot(nx, ny, nz) || 1) - 0.35) * 2.5);
+        sees = unit((Math.max(to, ny) / (Math.hypot(nx, ny, nz) || 1) - 0.25) * 4);
       return far / (AWAY + (1 - AWAY) * sees);
     },
     apart = (a, b) => Math.hypot(where[a * 3] - where[b * 3], where[a * 3 + 1] - where[b * 3 + 1], where[a * 3 + 2] - where[b * 3 + 2]),
