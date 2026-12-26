@@ -847,7 +847,7 @@ const sfPitGlass = pit({
   var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   let fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); let R = reflect(-V, N);
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - v.vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
-  c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
+  c += skyAt(N) * smear * 0.012 * cabin[12].w + cabin[10].rgb * (smear * 0.03);
   return vec4f(min(c * v.vTint.rgb, vec3f(1.0)), 0.0);
 }`
 });

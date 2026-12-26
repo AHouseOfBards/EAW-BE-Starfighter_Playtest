@@ -7,14 +7,18 @@ import { coverIn } from './sfordnance.js';
 
 // Of the frame on show: which way the sun is from the eye, how much of its disc is seen (0 to 1), and whether storm
 // clouds hide it (they are in the sun's colour already); `day`: 0 to 1, over a land map by day, where the haze is pale
-// and the sun far stronger than the sky (a moon is not).
-export const sunNow = { dir: new THREE.Vector3(0, 0, 1), seen: 1, storm: false, day: 0 };
+// and the sun far stronger than the sky (a moon is not); `sky`: how much
+// of the sky overhead is open, 0 under a roof.
+export const sunNow = { dir: new THREE.Vector3(0, 0, 1), seen: 1, storm: false, day: 0, sky: 1 };
 
 // The disc is asked at five points, one a frame: it goes behind an edge bit by bit.
 const DISC = [[0, 0], [0.009, 0.004], [-0.004, 0.009], [-0.009, -0.004], [0.004, -0.009]],
+  // (straight up, and four ways well up: a bridge or a wall takes some of the sky, a roof all of it)
+  UP = [[0, 0, 1], [0.6, 0, 0.8], [0, 0.6, 0.8], [-0.6, 0, 0.8], [0, -0.6, 0.8]],
   FAR = 14000, // how far off a hill still hides the sun (units)
   JUMP = 400; // the eye moved so far in one frame: another view, asked at all five at once
 const open = [1, 1, 1, 1, 1],
+  above = [1, 1, 1, 1, 1],
   _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _d = new THREE.Vector3(),
@@ -62,9 +66,16 @@ export function watchSun(world, eye, sun) {
   const all = of !== world || _eye.distanceToSquared(_was) > JUMP * JUMP;
   of = world;
   _was.copy(_eye);
+  // (one of these a frame too, in storms as well)
+  if (world.sfLand) for (let i = 0; i < (all ? UP.length : 1); i++) {
+    const k = all ? i : (turn + 1) % UP.length;
+    above[k] = shut(world, _eye, _d.set(...UP[k])) ? 0 : 1;
+  }
+  sunNow.sky = world.sfLand ? above.reduce((n, o) => n + o, 0) / UP.length : 1;
   if (sunNow.storm) {
-    // (its light comes through the cloud, its disc does not)
-    sunNow.seen = 1;
+    turn++;
+    // (its light comes through the cloud from all over the sky, its disc does not)
+    sunNow.seen = sunNow.sky;
     return 0;
   }
   _a.set(-sunNow.dir.y, sunNow.dir.x, 0);

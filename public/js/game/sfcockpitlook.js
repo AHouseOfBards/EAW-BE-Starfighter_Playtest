@@ -442,7 +442,7 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 // cabin[0] the sun: which way (in the cabin's frame), and how strong; [1] its color, and how far the windows are;
 // [2] the light from above, and the height of the cabin's middle; [3] from below, and its depth; [4] which way is up, and
 // how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
-// [9] a shot's or a blast's light: which way, and [10] its color, and 1 while there is any (and how far the eye has narrowed, looking into the sun: on top of the 1, or below 0); [11] the metal under the paint, and how worn the paint is; [12] the sunlight that what is lit throws round the cabin. Then the lamps.
+// [9] a shot's or a blast's light: which way, and [10] its color, and 1 while there is any (and how far the eye has narrowed, looking into the sun: on top of the 1, or below 0); [11] the metal under the paint, and how worn the paint is; [12] the sunlight that what is lit throws round the cabin, and how much of the sky no roof covers. Then the lamps.
 export const LIGHT = `
 uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
@@ -536,7 +536,7 @@ void main() {
   vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   float fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N);
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
-  c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
+  c += skyAt(N) * smear * 0.012 * cabin[12].w + cabin[10].rgb * (smear * 0.03);
   gl_FragColor = vec4(min(c * vTint.rgb, 1.0), 0.0);
 }`;
 
@@ -584,8 +584,8 @@ const _q = new THREE.Quaternion(),
 // Sets a cabin's light from the battle's (`lighting`, and `bolts`: the lights of shots and blasts near by, both of
 // model.js). `q`: the craft's orientation, `eye`: where it is. `glow`: [[x, y, z, reach], [r, g, b]] twice.
 // `seen`: the sun of the battle's picture (sfsun.js sunNow), `flood`: how much of the cabin it falls into (sunIn),
-// `dazzled`: how far the pilot's eye has narrowed (0 to 1).
-export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare, worn = 0, seen = null, flood = 0, dazzled = 0) {
+// `dazzled`: how far the pilot's eye has narrowed (0 to 1), `open`: how much of the sky overhead no roof covers.
+export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare, worn = 0, seen = null, flood = 0, dazzled = 0, open = 1) {
   const inv = _q.copy(q).invert(),
     L = lighting;
   _d.copy(seen ? seen.dir : L.sunDir.value).applyQuaternion(inv).normalize();
@@ -623,7 +623,7 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
     row.y = g * up + e;
     row.z = v * up + e * 1.1;
   };
-  const sky = 1 - 0.3 * day;
+  const sky = (1 - 0.3 * day) * (0.55 + 0.45 * open);
   side(rows[2], 1, land ? 0.7 * sky : 0.34, land ? 1.1 * sky : 0.6);
   side(rows[3], -1, land ? 0.3 * sky : 0.2, land ? 0.6 * sky : 0.4);
   if (seen && !storm) {
@@ -648,7 +648,7 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
   // (and the lamps and screens never leave it all black)
   const bounce = seen && !land ? 1.15 * Math.sqrt(flood) * share : 0,
     own = seen && !land ? 0.05 : 0;
-  rows[12].set(rows[1].x * bounce + own, rows[1].y * bounce + own, rows[1].z * bounce + own, 0);
+  rows[12].set(rows[1].x * bounce + own, rows[1].y * bounce + own, rows[1].z * bounce + own, open);
   _up.set(0, 0, 1).applyQuaternion(inv);
   rows[4].x = _up.x;
   rows[4].y = _up.y;

@@ -1200,7 +1200,8 @@ export class CockpitView {
       into = sun && !sun.storm ? (1 - this.hidesSun()) * sun.seen * Math.max(0, camera.getWorldDirection(_dir).dot(sun.dir) - 0.72) / 0.28 : 0;
     ease('dazzled', into, into > (is.dazzled || 0) ? 3.5 : 1.4);
     ease('flood', sunIn(c.windows, c.light), 10);
-    lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn, sun, is.flood, is.dazzled);
+    ease('sky', sun ? sun.sky : 1, 5);
+    lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn, sun, is.flood, is.dazzled, is.sky);
     c.light[4].w = power * 0.55;
     // (the light of a living ship's organs, or of the lines in a Covenant one: its own color)
     if (c.def.lines) for (let i = 0; i < 3; i++) c.light[7 + i].w = c.def.lines[i] * power;
