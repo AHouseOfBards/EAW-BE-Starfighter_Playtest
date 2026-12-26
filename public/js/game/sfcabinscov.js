@@ -319,7 +319,7 @@ export function banshee(k) {
     pad = (C, h = 0.02, r = 0.024) => tile(k, FLOOR, rounded(C, r, 0.05, 5), [[0, 0.001, PAD], [0.0004, h * 0.45, PAD], [0.003, h * 0.75, PAD], [0.008, h * 0.93, PAD], [0.016, h, PAD]], { rings: 2, dome: 0.003, face: up });
   tile(k, FLOOR, rounded([[-0.4, 0.24], [0.4, 0.24], [0.42, -0.5], [0.26, -0.83], [-0.26, -0.83], [-0.42, -0.5]], 0.09, 0.05, 5), [[-0.004, -0.05, DARK], [0, -0.008, SHELL], [0.003, -0.002, BRIGHT], [0.008, 0, BRIGHT], [0.014, 0, SHELL]], { rings: 5, face: up });
   pad([[-0.066, 0.04], [0.066, 0.04], [0.058, -0.42], [0.05, -0.78], [-0.05, -0.78], [-0.058, -0.42]], 0.042, 0.04);
-  tile(k, FLOOR, rounded([[-0.026, 0.0], [0.026, 0.0], [0.022, -0.74], [-0.022, -0.74]], 0.02, 0.06, 5), [[0, 0.03, DARK], [0, 0.0445, SHELL], [0.0012, 0.0468, BRIGHT], [0.003, 0.0475, BRIGHT], [0.0055, 0.0468, DARK], [0.0075, 0.0435, DARK]], { rings: 2, face: up });
+  tile(k, FLOOR, rounded([[-0.026, 0.0], [0.026, 0.0], [0.022, -0.74], [-0.022, -0.74]], 0.02, 0.06, 5), [[0, 0.03, DARK], [0, 0.0445, SHELL], [0.0012, 0.0468, BRIGHT], [0.003, 0.0475, BRIGHT], [0.0055, 0.0472, DARK], [0.0075, 0.0462, DARK]], { rings: 2, face: up });
   metal(k, BRIGHT, () => limb(k, [-0.715, -0.7, -0.45, -0.2, -0.035, -0.02].map(z => FLOOR(0, z, 0.052)), [0.006, 0.0115, 0.0125, 0.0125, 0.0115, 0.006], any, { seg: 16, steps: 3, close: 'roll' }));
   k.both(e => {
     for (const C of [
@@ -410,8 +410,9 @@ export function banshee(k) {
       metal(k, BRIGHT, () => k.at(0, 0.066, -0.027, 0.2, 0, 0, () => k.box(0.007, 0.024, 0.006, any, 0.002)));
     });
   };
-  k.mover('stick', [0.4, -0.45, -0.38], () => hand(1));
-  k.mover('throttle', [-0.4, -0.45, -0.38], () => hand(-1));
+  // (a little out from the floor's edge, and it moves no further than the edge is away)
+  k.mover('stick', [0.42, -0.45, -0.38], () => k.at(0.02, 0.012, 0, () => hand(1)), false, 0.4);
+  k.mover('throttle', [-0.42, -0.45, -0.38], () => k.at(-0.02, 0.012, 0, () => hand(-1)), false, 0.4);
   // ---- behind him: the core that lifts it, in a ring
   k.at(0, 0.02, 0.36, 0, Math.PI, 0, () => {
     metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.2, -0.05], [0.195, 0.012], [0.17, 0.03], [0.14, 0.026], [0.128, 0.004], [0.126, -0.01]], any, { seg: 40, sharp: 0.3 })));

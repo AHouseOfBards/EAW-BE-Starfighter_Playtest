@@ -189,22 +189,22 @@ export function separatist(k, own = null) {
       limb(k, p([0.612, -0.35, 0.3], [0.605, -0.05, 0.31], [0.505, 0.13, 0.31], [0.375, 0.37, 0.31], [0.27, 0.525, 0.31], [0.13, 0.55, 0.31], [0, 0.555, 0.31]), [0.06, 0.044, 0.034, 0.032, 0.036, 0.04, 0.044], bone, { flat: 1.1, to, seg: 24, steps: 9 });
       // the lip of the cast along the glass, a knuckle at each rib
       limb(k, p([0.4, -0.155, -1.12], at.a, [0.565, -0.125, -0.65], at.b, [0.615, -0.075, 0.14], at.c), [0.02, 0.03, 0.022, 0.034, 0.024, 0.034], s.frame, { flat: 0.9, to, seg: 22, steps: 9 });
-      for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.052], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 32 }));
+      for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.047], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 32 }));
       // the light that runs in the lip's groove: it is how the hive marks an edge
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.03], [0.555, -0.106, -0.62], [0.592, -0.082, -0.29])), 0.0032, 0x8cf04c, { level: 0.75, d: 0.0052 });
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.035], [0.555, -0.106, -0.62], [0.592, -0.082, -0.28])), 0.0105, 0x14160e, { level: 0.05, d: 0.004 });
       // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
-      quilt(k, s, flip(e, [[0.584, -0.028, -0.15], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.337, 0.435, 0.0]]), 4, 7, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
+      quilt(k, s, flip(e, [[0.584, -0.028, -0.15], [0.573, -0.012, 0.225], [0.316, 0.47, 0.225], [0.337, 0.435, 0.0]]), 4, 7, { stud: null, out: 0.006, make: (q, w, h, i, j) => {
         const r = Math.min(w, h) * 0.52;
         q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
-        if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 0.695, -0.0055], [r * 0.69, 0.0005], [r * 0.6, 0.0036], [r * 0.38, 0.0062], [0, 0.0072]], amber, { seg: 6, sharp: 0.1 }));
+        if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 0.72, -0.004], [r * 0.715, 0.0035], [r * 0.62, 0.0066], [r * 0.38, 0.0092], [0, 0.0102]], amber, { seg: 6, sharp: 0.1 }));
       } });
     });
     // the spine overhead, where the ribs join, and a seam of light down it
     limb(k, [[0, 0.585, -0.47], [0, 0.6, -0.4], [0, 0.625, -0.1], [0, 0.63, 0.2], [0, 0.6, 0.5]], [0.034, 0.036, 0.042, 0.046, 0.05], bone, { flat: 1, to: [0, 0, 0], seg: 24, steps: 8 });
     // (a knuckle where the two halves of each rib meet under it, as at their sides)
     for (const [y, z, r] of [[0.583, -0.472, 0.049], [0.628, 0.01, 0.052], [0.553, 0.31, 0.053]]) k.at(0, y, z, () => k.ball(r, bone, { seg: 32 }));
-    for (const z of [-0.32, -0.2, 0.1, 0.2]) k.at(0, 0.585, z, HALF, 0, 0, () => k.lamp(0.02, 0.05, 0.006, 0x8cf04c, 'panel', { round: true, level: 0.7, body: old }));
+    for (const z of [-0.32, -0.2, 0.1, 0.2]) k.at(0, z < -0.25 ? 0.567 : z < 0 ? 0.575 : 0.582, z, HALF, 0, 0, () => k.lamp(0.02, 0.05, 0.006, 0x8cf04c, 'panel', { round: true, level: 0.7, body: old }));
   }
   onePilot(k, s, {
     sill,
@@ -369,12 +369,12 @@ export function droid(k) {
   k.at(0.481, 0.194, Z + 0.186, 0, 0, HALF - 0.3, () => k.cyl(0.0095, 0.0095, 0.014, brass, 6));
   // the brow: what splits the lens in two eyes from outside, a rod with a gauge head that keeps it in focus
   k.beam([[0, 0.49, Z + 0.02], [0, 0.44, Z + 0.02]], 0.05, 0.03, s.frame, { to, r: 0.006 });
-  k.at(0, 0.433, Z + 0.024, () => k.lamp(0.022, 0.012, 0.006, 0xff3a26, 'panel', { level: 1.1, body: s.gun }));
+  k.at(0, 0.448, Z + 0.038, () => k.lamp(0.022, 0.012, 0.006, 0xff3a26, 'panel', { level: 1.1, body: s.gun }));
   // red under each slit and blue along the racks: the paths what it sees takes
   k.both(e => {
     const f = l => (e > 0 ? l : l.map(([x, y, z]) => [-x, y, z]).reverse());
     strip(k, f([[0.504, -0.091, -0.755], [0.56, -0.0565, -0.26]]), 0.009, 0xff2a18, { level: 1.5, body: s.dark });
-    strip(k, f([[0.448, 0.385, -0.57], [0.44, 0.367, -0.2]]), 0.006, 0xff2a18, { level: 1.1, body: s.dark });
+    strip(k, f([[0.4473, 0.3833, -0.532], [0.44, 0.367, -0.2]]), 0.006, 0xff2a18, { level: 1.1, body: s.dark });
   });
   onePilot(k, s, {
     sill,
@@ -443,7 +443,7 @@ export function droid(k) {
     for (const z of [0.35, 0.05, -0.25, -0.5]) k.at(e * (along(sill, z)[0] - 0.012), (z < -0.2 ? -0.139 + (z + 0.2) * 0.067 : -0.139 + (z + 0.2) * 0.023), z, () => k.box(0.03, 0.12, 0.018, china, 0.005));
     // the rods to its legs and guns, one a side: they work as it steers
     k.mover(e > 0 ? 'pedalR' : 'pedalL', [e * 0.13, -0.68, 0.1], () => {
-      k.tube([[e * 0.13, -0.62, -1.08], [e * 0.13, -0.62, -0.1]], 0.012, s.steel, { straight: true });
+      k.tube([[e * 0.13, -0.62, -1.07], [e * 0.13, -0.62, -0.1]], 0.012, s.steel, { straight: true });
       k.at(e * 0.13, -0.62, -0.1, () => k.box(0.036, 0.036, 0.06, s.gun, 0.006));
       k.at(e * 0.13, -0.62, -0.56, HALF, 0, 0, () => k.cyl(0.021, 0.021, 0.26, s.gun, 16));
     });
@@ -455,15 +455,17 @@ export function droid(k) {
   });
   // the ball in its rings: which way is up, and how fast that is changing; the inner ring leans as it turns
   k.at(0, -0.5, -0.33, () => {
-    k.at(0, -0.17, 0, () => k.lathe([[0.15, -0.1], [0.15, -0.05], [0.12, -0.04], [0.1, 0], [0.085, 0.004], [0, 0.004]], s.shell, { seg: 28, sharp: 0.85 }));
+    k.at(0, -0.17, 0, () => k.lathe([[0.15, -0.158], [0.15, -0.05], [0.12, -0.04], [0.1, 0], [0.085, 0.004], [0, 0.004]], s.shell, { seg: 28, sharp: 0.85 }));
     for (const q of [0, HALF]) k.at(0, 0, 0, 0, q + 0.78, 0, () => k.beam([[-0.13, -0.17, 0], [-0.142, 0, 0], [-0.1, 0.1, 0]], 0.024, 0.012, s.frame, { to: [0, 0, 0], r: 0.003 }));
-    for (const q of [2.35, 3.93]) k.at(0, 0, 0, 0, q, 0, () => k.beam([[-0.13, -0.17, 0], [-0.142, 0, 0], [-0.1, 0.1, 0]], 0.024, 0.012, s.frame, { to: [0, 0, 0], r: 0.003 }));
+    for (const q of [3.93, 5.5]) k.at(0, 0, 0, 0, q, 0, () => k.beam([[-0.13, -0.17, 0], [-0.142, 0, 0], [-0.1, 0.1, 0]], 0.024, 0.012, s.frame, { to: [0, 0, 0], r: 0.003 }));
     k.at(0, 0.1, 0, HALF * 0, 0, 0, () => k.at(0, 0, 0, () => k.torus(0.1, 0.007, s.steel, { seg: 32, tube: 8 })));
   });
+  // (a cup on a post, that the rings turn in)
+  k.at(0, -0.5, -0.33, () => k.lathe([[0.014, -0.168], [0.012, -0.137], [0.036, -0.108], [0.036, -0.0917], [0.02, -0.0964], [0, -0.0984]], s.gun, { seg: 24, sharp: 0.5 }));
   k.mover('stick', [0, -0.5, -0.33], () => k.at(0, -0.5, -0.33, () => {
     k.ball(0.078, blue, { seg: 26 });
-    k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.1, 0.0055, brass, { seg: 30, tube: 8 }));
-    k.at(0, 0, 0, 0, 0.6, 0, () => k.torus(0.114, 0.0055, copper, { seg: 30, tube: 8 }));
+    k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.093, 0.0055, brass, { seg: 30, tube: 8 }));
+    k.at(0, 0, 0, 0, 0.6, 0, () => k.torus(0.105, 0.0055, copper, { seg: 30, tube: 8 }));
     k.at(0, 0.0, 0, HALF, 0, 0, () => k.torus(0.0785, 0.0025, s.web, { seg: 30, tube: 6 }));
     k.at(0, 0.078, 0, -HALF, 0, 0, () => k.lamp(0.016, 0.016, 0.004, 0x6fd0ff, 'droid', { round: true, level: 1.6, body: brass }));
   }));
@@ -496,7 +498,7 @@ export function droid(k) {
     for (const y of [-0.0475, 0.0475]) k.at(e * 0.584, -0.255 + y, 0.204, () => k.box(0.03, 0.008, 0.44, copper, 0.002));
     for (let i = 0; i < 13; i++) k.at(e * 0.585, -0.255, 0.0 + i * 0.034, () => k.box(0.03, 0.09, 0.007, s.gun, 0.0015));
     for (let i = 0; i < 9; i++) k.at(e * (0.05 + i * 0.042), 0.405, -0.38, 0, 0, 0, () => k.box(0.007, 0.03, 0.32, i % 4 === 1 ? copper : s.frame, 0.0015));
-    k.at(e * 0.488, 0.1, Z + 0.085, 0, -e * 0.43, 0, () => {
+    k.at(e * 0.47, 0.1, Z + 0.085, 0, -e * 0.43, 0, () => {
       k.box(0.05, 0.13, 0.02, s.dark, 0.004);
       for (let i = 0; i < 4; i++) k.at(0, -0.045 + i * 0.03, 0.012, () => k.lamp(0.026, 0.008, 0.004, i ? 0x6fd0ff : 0xff3a26, 'droid', { level: 1 }));
     });

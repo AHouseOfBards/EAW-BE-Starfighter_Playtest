@@ -129,7 +129,7 @@ export class Kit {
     this.hull = 0;
   }
   // A part that moves: made where it is at rest, and turned about `pivot` later (CockpitView).
-  mover(name, pivot, fn, hull = false) {
+  mover(name, pivot, fn, hull = false, swing = 1) {
     const was = this.out,
       h = this.hull,
       shape = new Shape(),
@@ -137,7 +137,7 @@ export class Kit {
     this.out = shape;
     this.hull = hull ? 1 : 0;
     fn(this);
-    this.moving.push({ name, shape, pivot: p.toArray(), hull, face: V3(0, 0, 1).transformDirection(this.m).toArray() });
+    this.moving.push({ name, shape, pivot: p.toArray(), hull, swing, face: V3(0, 0, 1).transformDirection(this.m).toArray() });
     this.out = was;
     this.hull = h;
   }

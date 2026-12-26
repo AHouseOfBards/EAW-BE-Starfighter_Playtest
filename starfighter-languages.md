@@ -189,7 +189,7 @@ Readouts:
 | ahead, left | ENGINE HEAT, FORE - AFT, BOMB RUN, WING | SHIELD, POWER, LOW, ION |
 | ahead, middle | PWR, NAV, COMM, IFF, ENG L, ENG R, VANES, ION, BOMBS, LTS, HTR, BTL-S3, L, R, TRIM | LOCK, MISSILE |
 | ahead, right | BOMB SIGHT, FUZE | HEAT, PROTON TORPEDOES, GUNS OUT |
-| left side console | THROTTLE, FULL, IDLE, COMMS, CHANNEL, INT, SQD, FLT, BREAKERS - PULL TO CUT, L1, L2, ION, VNS, GEN, SHD, NAV, COM, DRD, AIR, LTS, TGT, TB1, TB2, GENERATOR, COOLANT |  |
+| left side console | THROTTLE, MAX, IDLE, COMMS, CHANNEL, INT, SQD, FLT, BREAKERS - PULL TO CUT, L1, L2, ION, VNS, GEN, SHD, NAV, COM, DRD, AIR, LTS, TGT, TB1, TB2, GENERATOR, COOLANT |  |
 | right side console | BOMB BAY, ARM, DROP, JETT, LIFE SUPPORT, MASK, CABIN AIR, O2, WARM, FAN, TURRET DRIVE, AUX, HYD, BRK, DROID RELAY |  |
 | overhead, middle | FIXED, TRACK, STOW, EJECT | ION TURRET |
 | behind, left | TURRET GUNNER, INTERCOM, CALL | FIRE |
@@ -197,7 +197,7 @@ Readouts:
 
 Readouts:
 
-- ASTROMECH: Droid linked. Both engines warm. Turret power good.
+- ASTROMECH: Droid linked. Engines warm. Turret ready.
 
 ### TIE Fighter
 
@@ -316,7 +316,7 @@ Readouts:
 
 Readouts:
 
-- HYPERDRIVE: Hyperdrive ready. Backup drive standing by. Course not set.
+- HYPERDRIVE: Hyperdrive ready. Backup drive ready. Course not set.
 - CARGO: Holds sealed. Ramp up and locked. Load secured.
 
 ### TIE Interceptor
@@ -447,7 +447,8 @@ Readouts:
 | ahead, middle | ENG 1, ENG 2, ENG 3, ARM, QUAD, TURRET, CAGES | ALT, LOCK, MISSILE |
 | ahead, right | BOUNTY | HEAT, ORDNANCE, HULL, FIRE |
 | left side console | COMMS, CH, GUILD, PUP, QUARRY |  |
-| right side console | CAGES 1 - 4, STUN, VENT, OPEN, HOLD, FLOOD, CELL 3, 3 | CELL 1, CELL 2, CELL 4, numbers 1 to 4 |
+| right side |  | CELL 1, CELL 2 |
+| right side console | CAGES 1 - 4, STUN, VENT, OPEN, HOLD, FLOOD, CELL 3, 3 | CELL 4, numbers 1 to 4 |
 | behind, left | BREAKERS, E1, E2, E3, QU, TUR, ION, SHD, CGE, LTS, AIR, DOR, COM | HEAT |
 | behind, right | HUMID, WARM, DARK, SUIT | HEAT, HOLD |
 
