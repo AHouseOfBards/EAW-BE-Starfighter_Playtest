@@ -22,13 +22,14 @@ import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsO
 import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
-import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
+import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
 import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
+import { overcast, weatherEnv } from './sfweatherview.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -715,7 +716,7 @@ function diveCloud(scene) {
 
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
-    env = land.source.environment,
+    env = weatherEnv(land.source.environment, land.weather),
     ticks = [];
   light(env);
   // (their pictures are made off this thread while the rest is laid)
@@ -725,6 +726,12 @@ export async function layLandView(renderer, world) {
   // (first: all that is lit or fades out goes by its colours)
   const sky = await landSky(renderer, land.source, ticks),
     under = await groundUnder(land);
+  // (bad weather has its own cloud and haze, whatever sky the map has over it)
+  if (land.weather) {
+    lighting.fogTint.value.setRGB(...env.fog.color);
+    hazeSun.value.setRGB(0, 0, 0);
+    sky.above = overcast(land.weather, env);
+  }
   skyLight(sky.above, under.mean);
   const t = land.source.terrain,
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
@@ -934,7 +941,9 @@ export async function layLandView(renderer, world) {
       dress.frame(dt, r);
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
-      lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
+      // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
+      const [clear, hidden] = dress.weather?.haze || HAZE;
+      lighting.fogRange.value.set(clear, hidden);
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
@@ -950,7 +959,7 @@ export async function layLandView(renderer, world) {
       let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = this.whole || (d < t.far && d >= (t.near ?? -Infinity));
+          on = this.whole || (d < Math.min(t.far, hidden) && d >= (t.near ?? -Infinity));
         // (a few tiles a frame, and only those the eye has gone some way past)
         if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
           nearestFirst(t, eye.x, eye.y);

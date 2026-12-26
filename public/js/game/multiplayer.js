@@ -12,6 +12,7 @@ import { channel } from './galacticmpbattle.js';
 import { advancedOptions, battlefrontLayout, battlefrontLists, fillMapLists, planetaryPairs, skirmishMapRows, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
 import { seatsFor } from './hotjoin.js';
 import { escapeLeaves, setTitle, sfMapSummary, sfOptionGroups, sfSetupOptions } from './sfoptions.js';
+import { weatherLabel } from './sfweather.js';
 import { openInstantBattle } from './instantmenu.js';
 import { dynamicMaps, isDynamic, parseDynamic, adoptDynamic, seedBar, dockSeedBar, shareDynamicMap } from './dynamicmap.js';
 import { startMarks } from './mapstarts.js';
@@ -2260,7 +2261,7 @@ async function openStaging(args) {
                 T('TEXT_MAP', 'Map'),
                 `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
               ],
-              ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random']] : []),
+              ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random'], ...(st.dsVariant === 'ground' || !st.dsVariant ? [['Ground Base weather', weatherLabel(st.dsWeather)]] : [])] : []),
               ...(st.type === 'bf2_fleet_battle'
                 ? [
                     ['Squadrons', `${sfSquadsPerSide(st.type, sfSetupOptions(st, st.type))} a side`],

@@ -179,7 +179,7 @@ const FRAG = `
     vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 3.0), 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0015))), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(0.5 * shadowOn, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0015))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   void main() {
     vec4 t = texture2D(map, vUv);
