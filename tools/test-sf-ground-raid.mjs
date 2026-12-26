@@ -41,7 +41,8 @@ const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.j
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { gunReach, landWind, lockRange, weatherHides, weatherTime } = await import('../public/js/game/sfweather.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
-const { smaller } = await import('../public/js/game/sflandtex.js');
+const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
+const { forWork } = await import('../public/js/game/sflandtex.js');
 const { encodeDXT } = await import('../public/js/ddsmips.js');
 const { decodeDXT } = await import('../public/js/ddsdecode.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
@@ -52,27 +53,79 @@ const { lighting, getModelData } = await import('../public/js/model.js');
 const MAPS = await findRaidMaps();
 assert.equal(MAPS.length, 6, 'every map of the base game');
 
-// a mod's ground picture with no smaller copies is drawn as itself, not as plain grey
+// a mod's ground picture with no smaller copies is drawn as itself, not as plain grey, whatever size it is wanted at
 {
   const w = 1024,
     rgba = new Uint8Array(w * w * 4).map((_, i) => [200, 160, 40, 255][i & 3]),
-    one = { compressed: true, format: THREE.RGBA_S3TC_DXT1_Format, width: w, height: w, mipmaps: [{ data: encodeDXT(rgba, w, w, 1), width: w, height: w }] },
-    made = smaller(one, 512);
-  assert.equal(made.length, 10, 'a copy of every size from 512 down');
-  made.forEach((d, k) => assert.equal(d.length, Math.max(1, (512 >> k) >> 2) ** 2 * 16));
-  for (const k of [0, 9]) decodeDXT(made[k], Math.max(4, 512 >> k), Math.max(4, 512 >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
-  assert.equal(smaller({ ...one, mipmaps: [one.mipmaps[0], { data: new Uint8Array(0), width: 512, height: 512 }] }, 512), null, 'one that has them is left alone');
-  // DXT3, which the ground does not read, with its smaller copies or without, and under the ground's size
+    mips = [{ data: encodeDXT(rgba, w, w, 1), width: w, height: w }];
+  for (const size of [512, 1024, 2048]) {
+    const { mips: made, mean } = pictureOf({ mips, kind: 1, size }),
+      n = Math.log2(size);
+    assert.equal(made.length, n + 1, 'a copy of every size from the largest down');
+    made.forEach((d, k) => assert.equal(d.length, Math.max(1, (size >> k) >> 2) ** 2 * 16));
+    for (const k of [0, n]) decodeDXT(made[k], Math.max(4, size >> k), Math.max(4, size >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
+    mean.forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9));
+  }
+  // DXT3, with its smaller copies or without, and under the size wanted
   const three = w => {
     const d = encodeDXT(rgba.subarray(0, w * w * 4), w, w, 5);
     for (let i = 0; i < d.length; i += 16) d.fill(255, i, i + 8);
     return { data: d, width: w, height: w };
   };
   for (const sizes of [[1024, 512, 256], [1024], [512, 256], [256, 128]]) {
-    const got = smaller({ ...one, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) }, 512);
-    assert.equal(got?.length, 10, `DXT3 at ${sizes}`);
+    const file = forWork({ compressed: true, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) });
+    assert.equal(file?.kind, 3, 'read as DXT3');
+    const { mips: got } = pictureOf({ ...file, size: 512 });
+    assert.equal(got.length, 10, `DXT3 at ${sizes}`);
     decodeDXT(got[0], 512, 512, 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
   }
+}
+
+// a plant keeps as much of itself in every smaller copy as it has near by, and no edge has the colour hidden beside it
+{
+  const w = 64,
+    rgba = new Uint8Array(w * w * 4);
+  for (let i = 0; i < w * w; i++) rgba.set((i % w) % 6 < 2 && ((i / w) | 0) % 5 < 3 ? [30, 120, 20, 255] : [255, 255, 255, 0], i * 4);
+  const { mips } = leafOf({ mips: [{ data: rgba, width: w, height: w }], kind: 0, cut: 0.5, most: 1024 }),
+    seen = mips.slice(0, 5).map(m => {
+      const px = decodeDXT(m.data, m.width, m.height, 5);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        assert.ok(px[i] < 60, 'no white beside a leaf');
+        if (px[i + 3] > 127) n++;
+      }
+      return n / (px.length / 4);
+    });
+  assert.equal(mips[0].width, 256, 'a small one is enlarged');
+  for (const n of seen) assert.ok(Math.abs(n - seen[0]) < 0.12, 'as much of it in each: ' + seen);
+}
+
+// bark is found in a tree's picture by itself, with the way its grain runs, and a stem a dot wide and half clear stays whole
+{
+  const w = 128,
+    rgba = new Uint8Array(w * w * 4);
+  for (let y = 0; y < w; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (x < 30 && y < 80) rgba.fill(60 + 90 * ((x >> 1) & 1), i, i + 3), (rgba[i + 3] = 255);
+      else rgba.set([40, 110, 30, x === 80 ? 115 : x > 90 && x < 100 && y % 12 < 6 ? 255 : 0], i);
+    }
+  const [box, ...more] = barkOf(rgba, w, w, 0.5);
+  assert.equal(more.length, 0);
+  assert.ok(Math.abs(box[2] - 30) < 3 && Math.abs(box[3] - 80) < 3 && box[4] === 1, 'bark: ' + box);
+  const top = leafOf({ mips: [{ data: rgba, width: w, height: w }], kind: 0, cut: 0.5, most: 1024 }).mips[0],
+    px = decodeDXT(top.data, top.width, top.height, 5),
+    k = top.width / w;
+  for (let y = 4 * k; y < top.height - 4 * k; y++) assert.ok([...Array(3 * k).keys()].some(i => px[(y * top.width + 79 * k + i) * 4 + 3] > 127), 'the stem has no gap');
+}
+
+// the ground's fine detail neither lightens nor darkens it, and is the same for every player
+for (const name of DETAILS) {
+  const { data } = detailOf({ name, n: 64 }),
+    sum = [0, 0, 0, 0];
+  data.forEach((v, i) => (sum[i & 3] += v));
+  sum.forEach(v => assert.ok(Math.abs(v / 4096 - 128) < 3, name));
+  assert.deepEqual(detailOf({ name, n: 64 }).data, data);
 }
 
 const STEP = 1 / 30,

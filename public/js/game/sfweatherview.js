@@ -105,6 +105,9 @@ export function weatherEnv(env, W) {
   };
 }
 
+// The colour overhead in weather W, whose environment is `env`: its cloud's.
+export const overcast = (W, env) => env.fog.color.map(c => c * (LOOKS[W.kind]?.sky[0] ?? 1));
+
 // --- the shaders (each has its twin for WebGPU in gpu/programs-sf.js: change both together)
 
 const SKY_VERT = `
