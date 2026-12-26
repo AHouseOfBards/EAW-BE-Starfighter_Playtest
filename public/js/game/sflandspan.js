@@ -23,8 +23,8 @@ function boardOf(shape) {
       ca = (cx - ax) ** 2 + (cy - ay) ** 2,
       most = Math.max(ab, bc, ca);
     if (most > size * size) {
-      if (most === bc) return put(bx, by, bz, cx, cy, cz, ax, ay, az);
-      if (most === ca) return put(cx, cy, cz, ax, ay, az, bx, by, bz);
+      if (most > ab && most === bc) return put(bx, by, bz, cx, cy, cz, ax, ay, az);
+      if (most > ab) return put(cx, cy, cz, ax, ay, az, bx, by, bz);
       const mx = (ax + bx) / 2,
         my = (ay + by) / 2,
         mz = (az + bz) / 2;
