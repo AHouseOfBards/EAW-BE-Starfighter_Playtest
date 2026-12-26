@@ -81,6 +81,8 @@ export const DIFFICULTY = {
     // How far it misjudges where its gun target will be: up to this share of the lead, at anyone but a human pilot
     // (scatterVsPlayer is theirs).
     leadError: 1.4,
+    leadStrike: 0.4, // leadError in a ground raid, at the bombers of a strike
+    strikeMiss: 0.25, // there, how many of a strike's torpedoes come down beside the building they were sent at
     leadFrac: 0.6, // share of the target's motion its shots lead, against a human pilot
     scatterVsPlayer: 1.4, // spread of fighter shots at a human pilot
     flakVsPlayer: 1.3, // spread of capital ship and turret shots at a human pilot
@@ -160,6 +162,7 @@ export const DIFFICULTY = {
     fireScale: 0.65,
     dualFire: true,
     leadError: 1.0,
+    strikeMiss: 0.05,
     leadFrac: 0.75,
     scatterVsPlayer: 1.05,
     flakVsPlayer: 1.0,
@@ -227,6 +230,7 @@ export const DIFFICULTY = {
     fireScale: 0.5,
     dualFire: true,
     leadError: 0.6,
+    strikeMiss: 0,
     leadFrac: 1,
     scatterVsPlayer: 0.36,
     flakVsPlayer: 0.8,
