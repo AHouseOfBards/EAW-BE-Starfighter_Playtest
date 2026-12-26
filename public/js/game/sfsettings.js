@@ -259,7 +259,7 @@ export function openSettings({ options = null, onClose } = {}) {
     const pad = group.binds === 'pad',
       work = pad ? padBindings() : bindings(),
       list = pad ? PAD_ACTIONS : FLIGHT_KEYS;
-    return `<div class="dim">${pad ? 'Choose an action, then press its new button' : 'Choose an action, then press its new key'}</div><div class="binds">${list
+    return `<div class="dim ask">${pad ? 'Choose an action, then press its new button' : 'Choose an action, then press its new key'}</div><div class="binds">${list
       .map(a => {
         const on = wait?.id === a.id,
           has = pad ? padBindingsName(work[a.id], work) : keyNames(work[a.id], true);
