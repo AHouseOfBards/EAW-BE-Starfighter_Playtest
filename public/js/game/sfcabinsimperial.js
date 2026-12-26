@@ -245,11 +245,12 @@ function tieFloor(k, T, top) {
   pedals(k, 0.13, -0.56, -0.5, T);
 }
 
-function tieYoke(k, T) {
+function tieYoke(k, T, swing = 1) {
   k.at(0, -0.7, -0.33, () => {
     k.at(0, 0.02, 0, () => k.box(0.16, 0.04, 0.16, T.gun, 0.008));
-    k.lathe([[0.058, 0.04], [0.05, 0.052], [0.055, 0.062], [0.045, 0.074], [0.05, 0.084], [0.038, 0.098], [0.026, 0.104]], T.rubber, { seg: 22, sharp: 0.2 });
     k.mover('stick', [0, 0.04, 0], () => {
+      // (its boot leans with it, and reaches down into the block)
+      k.lathe([[0.056, 0.022], [0.058, 0.04], [0.05, 0.052], [0.055, 0.062], [0.045, 0.074], [0.05, 0.084], [0.038, 0.098], [0.026, 0.104]], T.rubber, { seg: 22, sharp: 0.2 });
       k.tube([[0, 0.05, 0], [0, 0.2, -0.012], [0, 0.31, 0.005]], 0.019, T.gun, { seg: 14 });
       k.at(0, 0.325, 0.008, -0.35, 0, 0, () => {
         k.box(0.12, 0.05, 0.045, T.shell, 0.009);
@@ -264,7 +265,7 @@ function tieYoke(k, T) {
           });
         });
       });
-    });
+    }, false, swing);
   });
 }
 
@@ -412,6 +413,7 @@ export function tieFighter(k) {
     long: 0.085,
     wide: 0.05,
     deep: 0.13,
+    swing: 0.8,
     knob: () => {
       k.at(0, 0.004, 0, () => k.box(0.05, 0.026, 0.034, T.dark, 0.007));
       k.at(0, 0.0175, 0, -HALF, 0, 0, () => k.lamp(0.03, 0.007, 0.003, T.lamp, 'boost', { level: 2 }));
@@ -539,7 +541,7 @@ export function tieBomber(k, own = null) {
   tieRoots(k, T, own ? { cells: false, open: false } : { cells: false, sides: [1] });
   tieHatch(k, T);
   tieFloor(k, T, 0.26);
-  tieYoke(k, T);
+  tieYoke(k, T, 0.8); // (the release stands close by its left grip)
   // the left wall: the round door to the ordnance pod, its hand wheel, its dogs, and a gauge of what is on the other side
   if (!own) k.at(-0.9, 0.06, -0.04, 0, HALF, 0, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => {
@@ -786,7 +788,7 @@ export function tieAdvanced(k) {
           const leaf = (q > 0 ? [6, 7, 0, 1] : [2, 3, 4, 5]).map(i => door(0.315)[i]);
           k.prism([[q * 0.007, leaf[0][1]], ...leaf, [q * 0.007, leaf[3][1]]], 0.03, T.shell, 0.007);
         }
-        k.at(0, 0, 0.004, 0, 0, HALF, () => k.lamp(0.5, 0.006, 0.004, red, 'power', { level: 1.1, body: T.dark }));
+        k.at(0, 0, 0.004, 0, 0, HALF, () => k.lamp(0.44, 0.006, 0.004, red, 'power', { level: 1.1, body: T.dark }));
         // hinges at the outer edges, and the turn-lock across the seam
         for (const q of [1, -1]) for (const y of [-0.09, 0.09]) k.at(q * 0.302, y, 0.012, () => k.cyl(0.011, 0.011, 0.07, T.gun, 14));
         k.at(0, -0.01, 0.0145, HALF, 0, 0, () => k.lathe([[0, 0.022], [0.03, 0.022], [0.036, 0.016], [0.04, -0.006]].reverse(), T.gun, { seg: 28 }));
