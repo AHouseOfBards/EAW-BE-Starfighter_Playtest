@@ -646,7 +646,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     if (share > 0.0) { lay(i, U, V, share); }
   }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
-  if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much); }
+  if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much); }
   let damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * thick * thick, vWorld.z - G.wet)) * (0.25 + 0.75 * thick); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
   var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
