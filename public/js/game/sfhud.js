@@ -1554,13 +1554,18 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               continue;
             }
             ctx.lineWidth = 1.4;
+            // (its box does not run through the words of a nearer one)
+            const box = { x: p.x - 7 * uiScale, y: p.y - 7 * uiScale, w: 14 * uiScale, h: 14 * uiScale };
+            ctx.save();
+            keepOut(ctx, width, height, words.filter(o => meet(o, box)));
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
+            ctx.restore();
             // (above a craft that is near, not across it)
             const wide = ctx.measureText(said).width,
               above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
               // (or under it, where they would be behind the plaque)
               y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
-            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) {
+            if (free(p.x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale)) {
               wordPlate(p.x, y, wide);
               ctx.fillText(said, p.x, y);
             }
