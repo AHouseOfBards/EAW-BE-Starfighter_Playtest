@@ -1,6 +1,7 @@
 // The pilot's warning that an enemy Hero's ability is on them (sfheroabilities.js heroThreat): what it is, how long, and
 // what to do about it, above the reticle; and what it does to the view. Drawing only.
 
+import { foeRGB } from './sfcolours.js';
 import { SF_PREFS } from './sfprefs.js';
 
 // What gets a pilot out of each.
@@ -23,7 +24,7 @@ const noise = n => {
   return v - Math.floor(v);
 };
 
-export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, label = true, high = false, font = 'sans-serif' }) {
+export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, label = true, high = false, floor = 0, font = 'sans-serif' }) {
   const text = heroWarning(t);
   if (!text) return;
   const cx = width / 2,
@@ -54,14 +55,16 @@ export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, labe
     const w = Math.max(ctx.measureText(text[0]).width, ctx.measureText(text[1]).width) + 34 * scale,
       h = (text[1] ? 40 : 26) * scale,
       x = cx - w / 2,
-      y = Math.max(46 * scale, cy - (high ? 212 : 172) * scale); // (over an incoming missile's warning, and the battlefield edge's)
+      y = Math.max(46 * scale, floor, cy - (high ? 212 : 172) * scale), // (over an incoming missile's warning, and the battlefield edge's; `floor`: under the banner)
+      // (an enemy's doing, so in the enemy's colour: a tractor beam's own blue would read as a friend's)
+      foe = t.kind === 'SF_TRACTOR' ? foeRGB() : rgb;
     ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = `rgba(${rgb}, ${pulse.toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${foe}, ${pulse.toFixed(3)})`;
     ctx.lineWidth = 1.4 * scale;
     ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center';
-    ctx.fillStyle = `rgba(${rgb}, ${pulse.toFixed(3)})`;
+    ctx.fillStyle = `rgba(${foe}, ${pulse.toFixed(3)})`;
     ctx.fillText(text[0], cx, y + 17 * scale);
     ctx.fillStyle = '#eef6ff';
     ctx.font = `bold ${Math.round(11.5 * scale)}px ${font}`;

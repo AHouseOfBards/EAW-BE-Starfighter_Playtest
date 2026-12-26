@@ -340,8 +340,10 @@ export function actionName(id) {
   return a ? (/^TEXT_/.test(a.label) ? db.t(a.label) || a.label : a.label) : id;
 }
 
-export function keyNames(keys) {
-  return keys.length ? keys.map(keyName).join(', ') : keyName(null);
+// (`once`: a key with a left and a right one, both bound, is named once, as in keysText)
+export function keyNames(keys, once = false) {
+  const names = keys.map(keyName);
+  return keys.length ? (once ? [...new Set(names)] : names).join(', ') : keyName(null);
 }
 
 // The keys bound to an action, as the controls card shows them ('W', 'Q / Shift + S').

@@ -797,7 +797,7 @@ export class StarfighterMode {
           const hangarAlive = this.teamHangarAlive(vicSt);
           ps.respawnTimer = hangarAlive ? RESPAWN_DELAY_BASE : RESPAWN_DELAY_NO_HANGAR;
           ps.needsPick = true;
-          this.world.onEvent('sfSquadWiped', { player: ps.player, respawnTimer: ps.respawnTimer, killer: killerUnit, killerName });
+          this.world.onEvent('sfSquadWiped', { player: ps.player, respawnTimer: ps.respawnTimer, killer: killerUnit, killerName, crashed: !attacker });
         }
       }
     }
@@ -1425,7 +1425,7 @@ export class StarfighterMode {
     // While a Deep Strike's key systems are the objective they are marked, and the target they are on is not.
     const systems = this.kind === 'deep_strike' && this.dsPhase === 2 ? (this.deepStrikeSides().def?.target?.sfSystems || []).filter(h => h.alive) : [];
     // (`edge`: an arrow at the screen's edge while it is out of view; 'nearest', for the nearest of those out of view alone)
-    const mark = (u, label, color, edge = false) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color, plate: true, ...(edge && { edge }) });
+    const mark = (u, label, color, edge = false) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color, ...(edge && { edge }) });
     const convoy = this.variant === 'convoy' || this.variant === 'ground';
     if (this.variant === 'ground' && mySt) objectives.push(...this.groundMarks(!!enSt?.target));
     else if (convoy && mySt) {
@@ -1441,7 +1441,7 @@ export class StarfighterMode {
       // Flash Action's raider: the corvette leading the push of the side on offense.
       if (this.kind === 'flash_action' && arrived(enSt.raider)) objectives.push({ x: enSt.raider.x, y: enSt.raider.y, z: enSt.raider.z || 0, label: 'RAIDER', color: '#ff9a3c' });
       if (this.rules.shipMarkers) {
-        for (const f of enSt.frigates) if (arrived(f)) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: f.sfCruiser ? 'CRUISER' : 'FRIGATE', color: '#ff5a36', plate: true });
+        for (const f of enSt.frigates) if (arrived(f)) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: f.sfCruiser ? 'CRUISER' : 'FRIGATE', color: '#ff5a36' });
         for (const c of enSt.capitals) if (arrived(c)) objectives.push({ x: c.x, y: c.y, z: c.z || 0, label: 'CAPITAL SHIP', color: '#ff4632' });
       }
       // (a Deep Strike's Flagship or Starbase from its last phase: until then it is no target, and its systems are marked)
@@ -1462,7 +1462,7 @@ export class StarfighterMode {
     }
     if (mySt && !convoy && arrived(mySt.target)) {
       if (this.dsPhase >= 3) mark(this.aimPlace(mySt.target) || mySt.target, 'PROTECT', '#7dff9c', true);
-      for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c', plate: true, edge: true });
+      for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c', edge: true });
     }
     // Flight Academy: what the lessons are flown at, marked so it can be found from anywhere (sfacademy.js).
     if (this.kind === 'flight_academy') objectives.push(...this.academyMarks());
