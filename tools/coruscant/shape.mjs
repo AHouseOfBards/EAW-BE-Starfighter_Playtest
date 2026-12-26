@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] } };
+    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] }, town: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -211,6 +211,8 @@ const MATERIALS = {
   // the metal of the walls, its windows cool or warm; the decks; the signs
   skin: (_, tint) => sheet('SF_CO_METAL', COOL, tint),
   skinw: (_, tint) => sheet('SF_CO_METAL', WARM, [tint[0] * 1.1, tint[1], tint[2] * 0.9]),
+  town: (_, tint) => sheet('SF_CO_TOWN', [1.1, 0.98, 0.82], tint),
+  paint: (_, tint) => sheet('SF_CO_PAINT', COOL, tint),
   deck: (_, tint) => sheet('SF_CO_DECK', COOL, tint),
   signs: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGNS.dds')],
   // (a mesh one sees through)

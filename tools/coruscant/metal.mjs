@@ -351,7 +351,7 @@ export function walls() {
       }
     }
   }
-  return { base: dds(base, W, H), bump: dds(bump, W, H, true, true), spec: dds(spec, W, H), raw: { base, bump, W, H } };
+  return { base: dds(base, W, H), bump: dds(bump, W, H, true, true), spec: dds(spec, W, H), raw: { base, bump, spec, W, H } };
 }
 function blurred(src, W, H, r) {
   let a = src;
