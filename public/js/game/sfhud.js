@@ -1897,9 +1897,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           underPlaque = x => !!plaque && x < plaque.right && x + lw + 10 > plaque.left && tp.y + 3 > plaque.top && tp.y - 14 < plaque.top + plaque.high,
           lx = labelBeside(overPanel, overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, tp.y - 14, lw + 10, 17);
         if (lx !== null) {
-          // (under a missile's warning, or the pilot's own bars, never across them)
+          // (under a missile's warning, the ion warning or the pilot's own bars, never across them)
           let ly = tp.y - 14;
-          for (const o of [missileBox, ownBars]) if (o && meet(o, { x: lx, y: ly, w: lw + 10, h: 17 })) ly = o.y + o.h + 2;
+          for (const o of [missileBox, ionNote?.w ? ionNote : null, ownBars]) if (o && meet(o, { x: lx, y: ly, w: lw + 10, h: 17 })) ly = o.y + o.h + 2;
           ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
           ctx.fillRect(lx, ly, lw + 10, 17);
           ctx.fillStyle = sideColour('#ffbfa8');
