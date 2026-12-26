@@ -55,7 +55,17 @@ const factions = [...db.factions.values()].filter(f => /^(yes|true)$/i.test(f.st
 const sides = freeSides(factions);
 assert(sides.length >= 2, 'the Hangar has the craft of both sides at least: ' + sides);
 const craft = sides.flatMap(f => rosterForFaction(f));
-assert.equal(new Set(craft.map(r => r.key)).size, craft.length, 'no craft is in two tabs');
+// (sides of a mod may share craft: the same key is then the same craft, as freeEntry takes the first)
+for (const f of sides) {
+  const own = rosterForFaction(f);
+  assert.equal(new Set(own.map(r => r.key)).size, own.length, `${f}: no craft twice in its tab`);
+}
+const byKey = new Map();
+for (const r of craft) {
+  const same = JSON.stringify([r.label, r.hero, r.elite, r.squad]);
+  assert.equal(byKey.get(r.key) ?? same, same, `${r.key} is one craft in every tab`);
+  byKey.set(r.key, same);
+}
 assert(craft.some(r => r.hero), 'Heroes too');
 const names = new Set();
 for (const r of craft) S.modelsForType(db.type(r.key), null, names, new Set());

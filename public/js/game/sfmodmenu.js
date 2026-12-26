@@ -5,29 +5,11 @@ import { ACTIONS } from './keybinds.js';
 // first one, and nothing of the RTS (its modes, saved games, keys and settings) is offered. As a site of its own, the build
 // keeps the game's whole menu and none of this applies.
 
-// The first screen: Starfighter Command's, with Options and the game and mod page under its entries, and Back to the host.
-export async function openModMenu(front) {
+// The first screen: Starfighter Command's own menu, with Options and the game and mod page in it, and Back to the host.
+export function openModMenu(front) {
   // (back from Flight Academy: this is that screen)
   sessionStorage.removeItem('swr-menu-at');
-  const under = front.menus.stack.length;
-  await front.starfighterMenu();
-  const dlg = front.menus.stack[under];
-  if (!dlg) return false;
-  // (everything above Back moves up two steps: Back stays where the game put it, on the screen in every mod)
-  const back = dlg.ctl('IDC_OK_MAIN'),
-    top = el => parseFloat(el?.style.top) || 0,
-    step = top(back) - top(dlg.ctl('IDC_SF_PILOT_STATS') || dlg.ctl('IDC_MAIN_OPTIONS_NETWORK'));
-  for (const el of back?.parentNode.children || [])
-    if (el.dataset.id && el.dataset.id !== 'IDC_MENU_PETRO_LOGO' && top(el) < top(back)) el.style.top = top(el) - step * 2 + 'px';
-  const add = (up, id, label, fn) => {
-    if (!dlg.clone('IDC_OK_MAIN', id, null, top(back) - step * up)) return;
-    dlg.setText(id, label);
-    dlg.on(id, fn);
-  };
-  add(2, 'IDC_SF_OPTIONS', 'Options', () => front.options());
-  add(1, 'IDC_SF_GAME_AND_MODS', 'Game and Mods', () => front.leave('index.html'));
-  dlg.setText('IDC_OK_MAIN', 'Back');
-  dlg.on('IDC_OK_MAIN', () => front.leave());
+  front.starfighterMenu({ host: true });
   return true;
 }
 
