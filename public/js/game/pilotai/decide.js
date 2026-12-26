@@ -85,12 +85,30 @@ function decide(B, u, fg, dt, T) {
     clearArrivals(B, u, o, T.top);
     avoidScenery(B, u, fg, o);
     // (above a planet or moon below the battle, where it is going and where it is)
-    if (Number.isFinite(o.gz) && !(low && B.host.clearLow(u, o))) o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
+    if (Number.isFinite(o.gz) && !(low && B.host.clearLow(u, o)))
+      o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
+    if (B.host.takeCover && hemmedIn(B, u, fg)) o.gz = Math.max(o.gz, u.z + 0.9 * Math.hypot(o.gx - u.x, o.gy - u.y));
   }
   const foe = foeOf(fg);
   const r = governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
   if (most) r.want = Math.min(r.want, most);
   return r;
+}
+
+// Whether craft u, down among what stands there, goes round and round in too small a place to get out of level: then it
+// climbs out, turning.
+const HEMMED = 4, // a craft that got no further than this in so many seconds down there climbs out for as long again
+  HEMMED_IN = 240;
+function hemmedIn(B, u, fg) {
+  const now = B.time;
+  if (now < fg.climbsUntil) return B.host.isLow(u);
+  if (now < fg.hemmedAt) return false;
+  const was = fg.hemmedAt > now - 1 && Math.hypot(u.x - fg.hemmedX, u.y - fg.hemmedY) < HEMMED_IN && B.host.isLow(u);
+  fg.hemmedAt = now + HEMMED;
+  fg.hemmedX = u.x;
+  fg.hemmedY = u.y;
+  if (was) fg.climbsUntil = now + HEMMED;
+  return was;
 }
 
 // Over a land map, whether craft u is to fly lower than craft keep to by themselves: after a target that does, or to get
