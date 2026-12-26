@@ -54,7 +54,7 @@ for (const file of maps)
     const land = map.sfLand,
       name = `${file}, ${def} defending`,
       subjects = [];
-    assert.equal(land.standing.length, 7, `${name}: four guns, two generators and a command center`);
+    assert.equal(land.standing.length, 7 + 9, `${name}: four guns, two generators, a command center and nine small guns`);
     for (const s of land.standing) {
       const shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
         k = s.type.num('Scale_Factor', 1),

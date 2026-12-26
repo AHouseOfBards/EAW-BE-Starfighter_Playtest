@@ -1734,7 +1734,8 @@ export class UI {
         if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520) && !(threatOnSix?.d2 <= d2)) threatOnSix = { x: u.x, y: u.y, z: u.z || 0, d2, d: Math.sqrt(d2) };
         if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
           const gid = u.squad ? `sq:${u.squad.id}` : `u:${u.id}`;
-          if (!seenSet.has(gid)) {
+          // (nor a building of a ground raid's base before its stage: starfighter-hud.md)
+          if (!seenSet.has(gid) && !(u.sfGround && this.world.starfighterMode?.closedTarget(u))) {
             seenSet.add(gid);
             if (!spottedHostile && nowMs - (this.lastSpotAlertAt || 0) > 4500) {
               this.lastSpotAlertAt = nowMs;

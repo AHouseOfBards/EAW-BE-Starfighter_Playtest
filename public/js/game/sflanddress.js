@@ -15,7 +15,7 @@ import { Decals } from './landdecals.js';
 import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
-import { ownBase } from './sflandbase.js';
+import { isGunStage, ownBase } from './sflandbase.js';
 import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
 import { smoulder } from './sflandfight.js';
@@ -240,7 +240,7 @@ export class LandDress {
       if (w.shown === at) continue;
       w.shown = at;
       w.inst.alts?.forEach((list, k) => list?.forEach(m => (m.visible = k === s.alt && !m.userData.hiddenByDefault)));
-      if (s.gone) this.mark(s.stage === 1 ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
+      if (s.gone) this.mark(isGunStage(s.stage) ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
       const most = Math.max(0, ...w.fx.map(p => p.alt));
       for (const p of w.fx) {
         const on = p.alt === Math.min(at, most);

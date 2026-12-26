@@ -48,6 +48,7 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | last fight | Flash Action | After 12 minutes: both flagships come in, and the first to fall loses | phase `last_fight` |
 | tickets | Fleet Battle, Deep Strike | What a side can lose before it is out | `tickets` |
 | phase 1, 2, 3 | Deep Strike | Its defenses, then its systems, then the target itself. At a Ground Base: anti-aircraft guns, shield generators, command center. In a convoy, 2 and 3 are the rear and front transports. Never shown to players as "phase" | `dsPhase` |
+| anti-aircraft guns, small guns | Ground Base | The four large guns of phase 1, and the nine by the generators and the command center, which are never a target | `sfGround` 1 and 4, `SMALL_GUN` |
 | bomber strike | all | A wave of AI bombers that the battle sends itself. "Strike" alone means this | `bomber_raid`, `sfEventBomber` |
 | background battle | Fleet Battle | The ships far outside the map, only to be seen | `sfbackdrop*.js` |
 | cutscene | all | The opening and ending scenes | `sfscene.js`, `sfshots.js` |

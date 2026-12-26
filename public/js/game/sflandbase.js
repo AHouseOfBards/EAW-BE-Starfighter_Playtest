@@ -46,10 +46,24 @@ const REBELS = [
       ['REPUBLIC_BARRACKS', 'REPUBLIC_HEAVY_FACTORY', 'REPUBLIC_LIGHT_FACTORY', 'REB_CLONE_BARRACKS', 'REB_HEAVY_FACTORY', 'REB_LIGHT_FACTORY']
     ]
   };
+// The small guns about a base's generators and command center are numbered as if they were a raid's fourth stage, but no
+// stage is about them. Which of a base's things are guns:
+export const SMALL_GUN = 4;
+export const isGunStage = stage => stage === 1 || stage === SMALL_GUN;
+// A side's small gun, by the model of its anti-aircraft gun.
+const SMALL = {
+  'RB_AA-TURRET': 'RB_TURRET',
+  EB_AATURRET: 'EB_INFANTRYTURRET',
+  UB_TURRETMST50: 'UB_TURRETPTL05',
+  SEPERATIST_ANTI_AIRCRAFT_TURRET: 'SEPERATIST_ANTI_INFANTRY_TURRET',
+  REPUBLIC_ANTI_AIRCRAFT_TURRET: 'REPUBLIC_ANTI_INFANTRY_TURRET',
+  SEB_TURRET_AA: 'SEB_TURRET_AI',
+  REB_TURRET_AA: 'REB_AI_TURRET'
+};
 // Sides whose base is made of what their mod has, by type and not by model: `parts` as above, by name. `made`: types it
 // has not, each from one it has with other properties (a building at another size, or a thing it has only the model of).
 // `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
-// has that its own type does not say (`SF_Mouth`: it is a living thing, with no turret to turn, and spits from its top). `shot`: what it fires. `fields`: the ground vehicles that fight about it
+// has that its own type does not say (`SF_Mouth`: it is a living thing, with no turret to turn, and spits from its top). `small`: the same for its small guns, and `type`, which they are. `shot`: what it fires. `fields`: the ground vehicles that fight about it
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
 // of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js): by stage,
 // how far it leans (degrees) and how much of its height is under the ground, where not as the others. `sink`:
@@ -69,6 +83,7 @@ const OWN = {
     power: false,
     floor: { all: true },
     parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth', 'UNSC_PELICAN']],
+    small: { type: 'Rebel_Anti_Infantry_Turret' },
     made: {
       SF_UNSC_Reactor: ['Power_Generator_R', { Land_Model_Name: 'W_GENERIC_GENERATOR.ALO', Scale_Factor: 2, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_UNSC_Command: ['UNSC_LIGHT_AIR_COMMAND', { Scale_Factor: 3.6 }],
@@ -88,8 +103,11 @@ const OWN = {
   COVENANT: {
     power: false,
     parts: ['COVN_AA_WRAITH', 'SF_COVN_Pylon', 'SF_COVN_Citadel', ['SF_COVN_Scarab', 'SF_COVN_Hall', 'SF_COVN_Foundry', 'SF_COVN_Works']],
+    // (the mod has the model of its plasma turret and no such turret)
+    small: { type: 'SF_COVN_Turret', SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38', SF_Tip: 'FP_01' },
     made: {
       SF_COVN_AA_Plasma: ['Proj_Covie_Fighter_Plasma_Cannon', {}],
+      SF_COVN_Turret: ['Empire_Anti_Infantry_Turret', { Land_Model_Name: 'COVN_HEAVYPLASMATURRETBASE.ALO', Scale_Factor: 5, Turret_Bone_Name: 'TURRET', Barrel_Bone_Name: 'BARREL', Text_ID: 'TEXT_PLASMA_TURRET', Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_COVN_Pylon: ['Power_Generator_E', { Land_Model_Name: 'COVN_HEAVYPLASMATURRETBASE.ALO', Scale_Factor: 22, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_COVN_Citadel: ['COVN_CAPITAL', { Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_COVN_Scarab: ['AT_AA_Walker', { Scale_Factor: 6 }],
@@ -124,7 +142,8 @@ const stands = t => !!t?.str('Land_Model_Name'),
   isBuilding = t => stands(t) && /structure/i.test(t.tag) && !/^(cin|multi|template)/i.test(t.tag) && !/^UC_|template|build_pad|dummy|spawner/i.test(t.name),
   found = new Map();
 
-// The names of the types side `faction` has its base of: [gun, generator, command center, [what stands about it]].
+// The names of the types side `faction` has its base of: [gun, generator, command center, [what stands about it], small gun
+// (undefined: it has none)].
 export function baseOf(faction) {
   const F = String(faction || '').toUpperCase(),
     key = F + '|' + (sfIdentity(faction) || '');
@@ -133,6 +152,7 @@ export function baseOf(faction) {
   if (own?.parts) {
     for (const [name, [from, props]] of Object.entries(own.made)) if (db.type(from)) db.derive(name, db.type(from), props);
     const base = own.parts.map(n => (Array.isArray(n) ? n.filter(k => stands(db.type(k))) : stands(db.type(n)) ? n : undefined));
+    base[PARTS + 1] = stands(db.type(own.small?.type)) ? own.small.type : undefined;
     if (base.slice(0, PARTS).every(Boolean)) found.set(key, base);
     return base;
   }
@@ -152,6 +172,8 @@ export function baseOf(faction) {
       return (files.map(built).find(Boolean) || like.find(t => sidesOf(t).includes(F)) || like[0])?.name;
     });
   base.push(parts[PARTS].map(built).filter(Boolean).slice(0, 3).map(t => t.name));
+  const gun = db.type(base[0]);
+  base.push(gun && built(SMALL[fileOf(gun)])?.name);
   // (before the game's data is in there are none)
   if (base.slice(0, PARTS).every(Boolean)) found.set(key, base);
   return base;

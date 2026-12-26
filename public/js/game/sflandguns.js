@@ -31,6 +31,8 @@ export const GUN = {
   // how often it looks for a craft to follow, and how long it stays with one that is behind a hill (s)
   look: 0.4,
   lost: 1.2,
+  // it takes the nearest, and one of a strike's bombers for this share as far off as it is
+  bomber: 0.4,
   // with none, it watches the sky this way and that: how far to either side, how high, and how long that takes (s)
   watch: { side: 45 * DEG, up: 16 * DEG, secs: 16 }
 };
@@ -53,8 +55,8 @@ function along(tips, b) {
     far = Math.hypot(x, y, z);
   return far < 5 || (x * d.ax + y * d.ay + z * d.az) / far > 0.5 ? d : { ax: x / far, ay: y / far, az: z / far };
 }
-export function gunParts(name, turret, barrel) {
-  const key = [name, turret, barrel].join('|').toUpperCase();
+export function gunParts(name, turret, barrel, tip = '') {
+  const key = [name, turret, barrel, tip].join('|').toUpperCase();
   if (made.has(key)) return made.get(key);
   made.set(key, null);
   const data = getModelData(name),
@@ -77,6 +79,9 @@ export function gunParts(name, turret, barrel) {
       const b = inst.bone(`Muzzle${letter}_0${k}`);
       if (b && rides(b)) tips.push(at(b));
     }
+  // (a model with none of those: the bone its type says)
+  const own = tip && !tips.length && inst.bone(tip);
+  if (own) tips.push(at(own));
   if (!tips.length) return null;
   const t = at(T),
     b = at(B),
@@ -170,7 +175,7 @@ function choose(world, u, G, reach) {
     if (!t.isFighter || t.dead || t.hyper || t.cloaked || !t.player || t.player.team === u.player.team || t.player.id < 0) continue;
     const d = Math.hypot(t.x - u.x, t.y - u.y, (t.z || 0) - u.z);
     // (one it may not hit yet it follows only when there is no other; and it stays with what it has unless another is much nearer)
-    const cost = d * (t.id === u.sfGunAt ? 0.7 : 1) + (t.spawnProtectUntil > world.time ? 5000 : 0);
+    const cost = d * (t.sfEventBomber ? GUN.bomber : 1) * (t.id === u.sfGunAt ? 0.7 : 1) + (t.spawnProtectUntil > world.time ? 5000 : 0);
     if (d < reach && cost < least && sees(world.sfLand, u, G, t)) {
       best = t;
       least = cost;
@@ -291,7 +296,7 @@ export function gunStep(world, u) {
 
 // What a gun of type `T` fires from, or null for one that never can.
 export const partsOf = T =>
-  gunParts(T.str('Space_Model_Name'), T.str('Turret_Bone_Name'), T.str('Barrel_Bone_Name')) || (T.str('SF_Mouth') ? mouthOf(T.str('Space_Model_Name')) : null);
+  gunParts(T.str('Space_Model_Name'), T.str('Turret_Bone_Name'), T.str('Barrel_Bone_Name'), T.str('SF_Tip')) || (T.str('SF_Mouth') ? mouthOf(T.str('Space_Model_Name')) : null);
 
 function makeGun(u) {
   const parts = partsOf(u.type);
