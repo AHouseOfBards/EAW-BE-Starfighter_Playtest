@@ -432,7 +432,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let c = cos(i.leaf.z); let s = sin(i.leaf.z);
   d = vec2f(d.x * c - d.y * s, d.x * s + d.y * c);
   let up = normalize(vec3f(-d * steep * 1.2, 1.0 - 0.4 * steep));
-  o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * i.leaf.y) * size;
+  var rise = up * i.leaf.y * size;
+  rise.z = mix(min(rise.z, max(0.5 * to.z, 0.0)), rise.z, smoothstep(40.0, 120.0, length(to)));
+  o.vWorld = at + vec3f(-d.y, d.x, 0.0) * i.leaf.x * size + rise;
   o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = i.ground;
   o.pos = glDepth(P.proj * P.view * vec4f(o.vWorld, 1.0));
   return o;
