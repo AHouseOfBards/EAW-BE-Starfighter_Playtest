@@ -12,8 +12,12 @@ import { lieOf, smallsOf, work } from './sflandtex.js';
 import { WORK } from './sflandtexwork.js';
 
 const REACH = 26, // how far from a gun's foot the ground is darker
+  LET_IN = 0.55, // a gun's plates lie in the ground all round: how much of it is up against them at least (muchAt)
   DOTS = 1300; // a floor's picture is no wider than this
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const BOX = [6, 8, 6.5], // a gun's power box: along the cables, across them and up
+  SOCKET = 2.4; // and how high its cables go in
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
+  smooth = v => ((v = clamp(v, 0, 1)), v * v * (3 - 2 * v));
 
 // The pictures are made off the page's thread (sflandfloorwork.js), or here where that cannot be.
 const done = async (what, job) => (await work(what, job)) || WORK[what](job);
@@ -276,45 +280,111 @@ async function colourOf(l) {
   return sum.map((v, c) => clamp(v * (l.diffuse?.[c] ?? 1), 0.02, 0.95));
 }
 
-// Cables on the ground from the guns to what stands by them, over a gun's floor and what is banked up against that (`banked`:
-// how high those are over the ground at a place, a function for each floor).
+// Cables on the ground from the guns to a box of their power by what stands about them, a group for each gun
+// (`userData.gun`: its place), over a gun's floor and what is banked up against that (`banked`: how high those are over the
+// ground at a place, a function for each floor).
 function cablesOf(land, seed, banked) {
   const rnd = randoms(seed),
-    parts = [],
     upAt = (x, y) => banked.reduce((n, f) => Math.max(n, f(x, y)), 0),
     // (at the edge of a floor it is as high as the floor a little before it, so it goes round that and not through it)
-    top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0);
+    top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0),
+    [deep, wide, high] = BOX,
+    out = [];
   for (const o of land.stores || []) {
     if (!o.from) continue;
+    const [x, y] = o.from,
+      gap = Math.hypot(o.x - x, o.y - y),
+      cx = (o.x - x) / gap,
+      cy = (o.y - y) / gap,
+      room = Math.hypot(deep, wide) / 2 + 1,
+      // (the box stands before what is there, clear of all of it)
+      clear = l => land.stores.every(q => Math.hypot(q.x - x - cx * l, q.y - y - cy * l) > q.r + room);
+    let l = gap - o.r - room;
+    while (l > gap * 0.4 && !clear(l)) l -= 2;
+    const ex = x + cx * l,
+      ey = y + cy * l,
+      foot = land.heightAt(ex, ey) + upAt(ex, ey),
+      end = l - deep / 2 - 0.9,
+      cables = [];
     for (let k = 0; k < 2; k++) {
-      const [x, y] = o.from,
-        l = Math.hypot(o.x - x, o.y - y),
-        sx = -(o.y - y) / l,
-        sy = (o.x - x) / l,
-        bow = (rnd() - 0.5) * 34,
+      const bow = (rnd() - 0.5) * 34,
         turn = 1 + rnd() * 2,
         n = Math.max(14, Math.ceil(l / 2.5)),
         at = Array.from({ length: n }, (_, i) => {
           const t = i / (n - 1),
-            off = Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5 + (k - 0.5) * 3,
-            X = x + (o.x - x) * t + sx * off,
-            Y = y + (o.y - y) * t + sy * off;
-          return new THREE.Vector3(X, Y, top(X, Y) + 0.5);
+            left = (1 - t) * end,
+            // (straight into its socket)
+            off = (Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5) * smooth(left / 26) + (k - 0.5) * 3.4,
+            X = x + cx * end * t - cy * off,
+            Y = y + cy * end * t + cx * off,
+            // (up from the ground into its socket)
+            rise = 1 - smooth((left - 1) / 11);
+          return new THREE.Vector3(X, Y, top(X, Y) * (1 - rise) + (foot + SOCKET) * rise + 0.5 * (1 - rise));
         });
-      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
+      cables.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
     }
+    // `g`, made with x along the cables and z up, at the box's place
+    const put = (g, ahead, across, up) => g.translate(ahead, across, up).rotateZ(Math.atan2(cy, cx)).translate(ex, ey, foot),
+      block = (d, w, h, up, ahead = 0, across = 0) => put(new THREE.BoxGeometry(d, h, w).rotateX(Math.PI / 2), ahead, across, up + h / 2),
+      dark = [
+        ...cables,
+        // its foot, its lid in two steps, its feet's rails and the slats of its sides
+        block(deep + 1.4, wide + 1.4, 3.6, -3),
+        block(deep + 0.7, wide + 0.7, 0.5, high),
+        block(deep - 1, wide - 1, 0.45, high + 0.5),
+        ...[-1, 1].flatMap(v => [0, 1, 2, 3].map(i => block(deep * 0.56, 0.3, 0.42, 2.2 + i * 0.95, 0, (v * wide) / 2))),
+        // where the cables go in
+        ...[-1, 1].map(v => put(new THREE.CylinderGeometry(1.15, 1.3, 1.1, 12).rotateZ(Math.PI / 2), -deep / 2 - 0.45, v * 1.7, SOCKET)),
+        // and a handle on its lid
+        block(0.35, 2.6, 0.3, high + 1.3),
+        ...[-1, 1].map(v => block(0.35, 0.35, 0.5, high + 0.9, 0, v * 1.15))
+      ],
+      all = new THREE.Group();
+    const lamp = joined([block(0.25, 1.1, 0.5, high - 1.3, -deep / 2 - 0.1)], [255, 176, 72, 255], 0);
+    lamp.material.uniforms.emissive.value.setScalar(0.6);
+    all.add(joined(dark, [34, 33, 32, 255], 70), joined([block(deep, wide, high, 0)], null, 45), lamp);
+    all.userData.gun = o.from;
+    out.push(all);
   }
-  if (!parts.length) return null;
+  return out;
+}
+// The paint of such a box, a side of it: darker and dirtier to the ground, worn along its edges, a seam round its door.
+function boxPaint() {
+  const n = 64,
+    px = new Uint8Array(n * n * 4),
+    rnd = randoms(7),
+    streak = Array.from({ length: n }, () => rnd());
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const edge = Math.min(x, y, n - 1 - x, n - 1 - y),
+        door = Math.min(Math.abs(x - 8), Math.abs(x - 55), Math.abs(y - 9), Math.abs(y - 56)) === 0 && edge >= 8,
+        low = 1 - y / n,
+        k = (door ? 0.5 : edge < 2 && rnd() < 0.65 ? 1.35 : 1) * (1 - 0.35 * low * low - 0.16 * streak[x] * low) * (0.93 + 0.14 * rnd());
+      [104, 106, 98].forEach((v, c) => (px[(y * n + x) * 4 + c] = clamp(v * k + [16, 9, 0][c] * low * low, 0, 255)));
+      px[(y * n + x) * 4 + 3] = 255;
+    }
+  return [px, n];
+}
+// Shapes in the world's own places as one mesh, of one colour and gloss (or without a colour in a box's paint).
+function joined(parts, color, gloss) {
   const pos = [],
     nor = [],
+    uv = [],
     idx = [];
   for (const g of parts) {
     const n = pos.length / 3;
     pos.push(...g.attributes.position.array);
     nor.push(...g.attributes.normal.array);
+    uv.push(...g.attributes.uv.array);
     for (const i of g.index.array) idx.push(i + n);
   }
-  return meshOf(pos, nor, idx, [34, 33, 32, 255], [128, 128, 255, 70]);
+  const m = meshOf(pos, nor, idx, color || [104, 106, 98, 255], [128, 128, 255, gloss]);
+  if (!color) {
+    const [px, n] = boxPaint();
+    m.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    m.material.uniforms.map.value = pictureFrom(px, n, n);
+  }
+  return m;
 }
 
 // A mesh in the world's own places, of one colour and gloss all over.
@@ -357,7 +427,7 @@ function rimsOf(lines) {
 // slot: sflandview.js groundMesh), so that no line shows where one ends. `sheet`: what will have how dark it is about the
 // floor (`dark`, a dot a unit with WALK to spare round it). `bareAt`: how much of it lies open at a place. What it adds goes on
 // to `to`. Returns how high it is over the ground at a place in the floor's axes, and `rise`, all of that as a field.
-function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false) {
+function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false, least = 0) {
   const { axisX, axisY, nx, ny, cellAt } = land.grid,
     wide = S.nx * SLAB + 2 * BANK,
     w = Math.ceil(wide / FINE),
@@ -394,7 +464,7 @@ function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false) {
       d = Math.sqrt(d);
       const on = onFloor(S, u, v),
         bare = bareAt(X, Y),
-        much = muchAt(X, Y, bare),
+        much = Math.max(least * bare, muchAt(X, Y, bare)),
         run = 10 + (BANK - 14) * much,
         k = clamp(1 - d / run, 0, 1),
         ground = land.heightAt(X, Y);
@@ -603,7 +673,7 @@ export async function layFloors(land, ground = null) {
       if (o.look?.light) for (const [a, b] of rim) rims.push([...out(a), ...out(b), z + THICK, o.look.light]);
       // (the ground by its edge is darker, right against it)
       const sheet = shadeSheet(land, null, m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4),
-        over = bank && bankOf(land, S, m[12], m[13], c, s, sheet, bareAt, banks, !!o.look);
+        over = bank && bankOf(land, S, m[12], m[13], c, s, sheet, bareAt, banks, !!o.look, o.look && o.kind === 'worn' ? LET_IN : 0);
       banked.push((x, y) => {
         const u = (x - m[12]) * c + (y - m[13]) * s,
           v = (y - m[13]) * c - (x - m[12]) * s;
@@ -618,7 +688,8 @@ export async function layFloors(land, ground = null) {
   await Promise.all(pictures);
   for (const mesh of await Promise.all(floors)) root.add(mesh);
   const cables = cablesOf(land, land.seed || 1, banked);
-  if (cables) root.add(cables);
+  if (cables.length) root.add(...cables);
+  land.cables = cables;
   if (rims.length) root.add(rimsOf(rims));
   if (banks.idx.length) root.add(banksMesh(land, banks, await ground));
   root.add(sheetOf(sheets, 'SfLandShade'));

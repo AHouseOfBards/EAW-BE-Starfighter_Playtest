@@ -34,7 +34,9 @@ export const VIEW = {
   // how far from the middle of the picture a shot leaves its craft (radians)
   aside: 0.12,
   out: 3.2,
-  over: 7
+  over: 7,
+  // what stands no higher than this on the ground, a gun, a cinematic view rises over from before it, as up a slope
+  low: 60
 };
 
 const _a = new THREE.Vector3(),
@@ -96,6 +98,21 @@ function topAt(land, x, y, z, bare = false) {
     if (Math.abs(dx * f.c + dy * f.s) < f.hu + 8 && Math.abs(dy * f.c - dx * f.s) < f.hv + 8) top = Math.max(top, g + f.shape.box[5] * f.m[10]);
   }
   return top;
+}
+
+// How high a slope up to the top of what is low there (a gun of the raid) is over (x, y), or -Infinity: at 45 degrees from
+// where topAt has its edge.
+function slopeAt(land, x, y) {
+  let top = -Infinity;
+  for (const f of land.footings || []) {
+    const dx = x - f.x,
+      dy = y - f.y,
+      tall = f.shape.box[5] * f.m[10];
+    if (tall > VIEW.low) continue;
+    const off = Math.hypot(Math.max(0, Math.abs(dx * f.c + dy * f.s) - f.hu - 8), Math.max(0, Math.abs(dy * f.c - dx * f.s) - f.hv - 8));
+    if (off < tall) top = Math.max(top, tall - off);
+  }
+  return land.surfaceAt(x, y) + top;
 }
 
 // The least height a view may have over (x, y).
@@ -298,7 +315,7 @@ export class ClearView {
     }
     const clear = chase.apart ? VIEW.clear : VIEW.chase,
       g = land.surfaceAt(p.x, p.y),
-      least = leastAt(land, p.x, p.y, p.z, clear, true) - p.z,
+      least = Math.max(leastAt(land, p.x, p.y, p.z, clear, true), chase.apart ? slopeAt(land, p.x, p.y) + clear : -Infinity) - p.z,
       top = thingUnder(land, p.x, p.y, Math.max(p.z, g) + 260, g);
     let over = 0;
     if (top > p.z) {
