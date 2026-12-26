@@ -399,6 +399,7 @@ An entry in `crafts` can also have:
 | `tweak` | A small, visible difference: any fields of `STARFIGHTER_PROFILES` |
 | `missiles: n` | `n` concussion missiles for a craft its archetype gives none |
 | `torpedoes: n` | `n` proton torpedoes for a craft its archetype gives missiles |
+| `flownAs` | How AI pilots fly it (`fighter`, `interceptor` or `bomber`), where its name says otherwise. The AI goes by the name: "StarViper" and "Z-95" are interceptors to it. |
 | `profile` | Another profile to fly on, by its key in `STARFIGHTER_PROFILES` |
 | `as` | For `heroAce`: the class it flies as (`multirole`, `interceptor`, `heavy` or `bomber`, `HERO_ACE_CLASS`) |
 | `foils: false` | The mod gives the craft the S-foil ability (`SPOILER_LOCK`), but its model has no `_deploy_` animation: no S-foils in its cockpit, and no key for them |
