@@ -1,9 +1,13 @@
 // How near a craft's way comes to what stands on a land map (sflandthings.js). The exact test (land.hit) follows a thin line,
 // and a treetop or an aerial is thinner still: a craft's wing meets one that no line beside its way ever did. So each model
-// is also kept as a board of small squares seen from above, each with the lowest and the highest of it there: an arch
-// leaves its opening free, a tree its shade.
+// is also kept as a board of small squares seen from above, each with the heights at which there is any of it: an arch
+// leaves its opening free, a tree its shade, a tunnel what lies between its floor and its roof.
 const SIDE = 30, // squares along the longer side of a model
+  LEVELS = 32, // and steps of height from its lowest point to its highest: a bit of a number each
   COARSE = 24; // units: a square larger than this says too little (a whole street in one model)
+
+// The bits of the steps from a to b.
+const steps = (a, b) => (-1 << a) & (-1 >>> (LEVELS - 1 - b));
 
 const boards = new WeakMap();
 function boardOf(shape) {
@@ -13,9 +17,10 @@ function boardOf(shape) {
     size = Math.max(box[3] - box[0], box[4] - box[1], 1e-3) / SIDE,
     nx = Math.max(1, Math.ceil((box[3] - box[0]) / size)),
     ny = Math.max(1, Math.ceil((box[4] - box[1]) / size)),
-    low = new Float32Array(nx * ny).fill(Infinity),
-    high = new Float32Array(nx * ny).fill(-Infinity),
-    at = (v, from, n) => Math.max(0, Math.min(n - 1, Math.floor((v - from) / size)));
+    step = Math.max(box[5] - box[2], 1e-3) / LEVELS,
+    has = new Int32Array(nx * ny),
+    at = (v, from, n) => Math.max(0, Math.min(n - 1, Math.floor((v - from) / size))),
+    level = z => Math.max(0, Math.min(LEVELS - 1, Math.floor((z - box[2]) / step)));
   // (each triangle halved along its longest side till it is no larger than a square)
   const put = (ax, ay, az, bx, by, bz, cx, cy, cz) => {
     const ab = (ax - bx) ** 2 + (ay - by) ** 2,
@@ -32,19 +37,14 @@ function boardOf(shape) {
       put(mx, my, mz, bx, by, bz, cx, cy, cz);
       return;
     }
-    const lo = Math.min(az, bz, cz),
-      hi = Math.max(az, bz, cz),
+    const here = steps(level(Math.min(az, bz, cz)), level(Math.max(az, bz, cz))),
       x1 = at(Math.max(ax, bx, cx), box[0], nx),
       y1 = at(Math.max(ay, by, cy), box[1], ny);
     for (let y = at(Math.min(ay, by, cy), box[1], ny); y <= y1; y++)
-      for (let x = at(Math.min(ax, bx, cx), box[0], nx); x <= x1; x++) {
-        const i = y * nx + x;
-        if (lo < low[i]) low[i] = lo;
-        if (hi > high[i]) high[i] = hi;
-      }
+      for (let x = at(Math.min(ax, bx, cx), box[0], nx); x <= x1; x++) has[y * nx + x] |= here;
   };
   for (let i = 0; i + 8 < T.length; i += 9) put(T[i], T[i + 1], T[i + 2], T[i + 3], T[i + 4], T[i + 5], T[i + 6], T[i + 7], T[i + 8]);
-  boards.set(shape, (b = { size, nx, ny, x: box[0], y: box[1], low, high }));
+  boards.set(shape, (b = { size, nx, ny, x: box[0], y: box[1], z: box[2], step, has }));
   return b;
 }
 
@@ -76,12 +76,16 @@ export function comesNear(t, ax, ay, az, bx, by, bz, room, tall) {
   for (let i = 1; i <= n; i++) {
     const x = (x0 + (dx * i) / n - B.x) / B.size,
       y = (y0 + (dy * i) / n - B.y) / B.size,
-      z = z0 + (dz * i) / n,
+      z = z0 + (dz * i) / n - B.z,
+      a = Math.floor((z - rz) / B.step),
+      b = Math.floor((z + rz) / B.step),
       u0 = Math.max(0, Math.floor(x - rx / B.size)),
       u1 = Math.min(B.nx - 1, Math.floor(x + rx / B.size)),
       v0 = Math.max(0, Math.floor(y - ry / B.size)),
       v1 = Math.min(B.ny - 1, Math.floor(y + ry / B.size));
-    for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) if (z - rz < B.high[v * B.nx + u] && z + rz > B.low[v * B.nx + u]) return true;
+    if (b < 0 || a >= LEVELS) continue;
+    const here = steps(Math.max(0, a), Math.min(LEVELS - 1, b));
+    for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) if (B.has[v * B.nx + u] & here) return true;
   }
   return false;
 }

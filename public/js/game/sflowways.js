@@ -132,6 +132,8 @@ export class LowWays {
     this.mark = new Int32Array(n);
     this.end = new Float64Array(n);
     this.dives = new Uint8Array(n); // (how a craft gets in there: inTo)
+    this.side = new Int8Array(n); // (and from which of its open sides, or -1 straight from where it is)
+    this.sky = new Uint8Array(n * 16); // (which ways it is open to the sky: open)
     this.turn = 0;
   }
 
@@ -431,9 +433,15 @@ export class LowWays {
             break;
           }
           const t = d ? s / d : 0,
-            x = a[0] + (b[0] - a[0]) * t,
-            y = a[1] + (b[1] - a[1]) * t,
-            z = a[2] + (b[2] - a[2]) * t,
+            [x, y, z] = this.roomAt(
+              a[0] + (b[0] - a[0]) * t,
+              a[1] + (b[1] - a[1]) * t,
+              a[2] + (b[2] - a[2]) * t,
+              (a[1] - b[1]) / (d || 1),
+              (b[0] - a[0]) / (d || 1),
+              L.w - LEAST,
+              last
+            ),
             meets = [];
           // (not through a building of the base)
           if (this.kept.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < p.r * p.r)) {
@@ -446,6 +454,7 @@ export class LowWays {
           const k = this.add(x, y, z, L.w, L.s);
           mine.add(k);
           for (const q of last >= 0 ? [last, ...meets] : meets) {
+            if (!this.fits(this.X[q], this.Y[q], this.Z[q], x, y, z)) continue;
             this.next[k].push(q);
             this.next[q].push(k);
           }
@@ -454,6 +463,48 @@ export class LowWays {
       }
       this.leadOn(mine);
     }
+  }
+
+  // Whether a craft fits along there: between branches, posts and all else that stands there.
+  fits(ax, ay, az, bx, by, bz) {
+    return !this.land.things?.crowds?.(ax, ay, az, bx, by, bz, 20, 16) && this.land.hit(ax, ay, az, bx, by, bz) < 0;
+  }
+
+  // The place nearest to (x, y, z) on a line made by hand where a craft fits, coming from point `last`: up to `most` to one
+  // side of it (sx, sy) or a little higher or lower; or that place itself where there is none.
+  roomAt(x, y, z, sx, sy, most, last) {
+    for (let off = 0; off <= Math.max(0, most); off += 12)
+      for (const side of off ? [off, -off] : [0])
+        for (const up of [0, 14, -10]) {
+          const nx = x + sx * side,
+            ny = y + sy * side,
+            nz = z + up;
+          if (last < 0 ? this.fits(nx - sy * 12, ny + sx * 12, nz, nx + sy * 12, ny - sx * 12, nz) : this.fits(this.X[last], this.Y[last], this.Z[last], nx, ny, nz))
+            return [nx, ny, nz];
+        }
+    return [x, y, z];
+  }
+
+  // Whether a craft can climb from (x, y, z) straight on toward (ux, uy), or come down there from it: how steeply, 0 where
+  // it cannot. In the open with room to its sides, or through a gap.
+  openAt(x, y, z, ux, uy, wide = 42) {
+    const land = this.land,
+      free = (up, far, side) => {
+        const on = q => [x + ux * q, y + uy * q, z + up * q];
+        for (let q = 0.25; q <= 1; q += 0.25)
+          if (this.atBase(...on(q * far)) || land.things?.crowds?.(...on((q - 0.25) * far), ...on(q * far), 26, 18)) return false;
+        const [bx, by, bz] = on(far);
+        return [0, -side, side].every((r, i) => land.hit(x - uy * r, y + ux * r, z + 5 * i, bx - uy * r, by + ux * r, bz + 5 * i) < 0);
+      };
+    return free(0.5, 420, wide) ? 0.5 : free(PLUNGE, 380, 30) ? PLUNGE : 0;
+  }
+
+  // The same from point k toward the heading `a`, to the nearest sixteenth of a circle; worked out once for each.
+  open(k, a) {
+    const d = Math.round((a * 8) / Math.PI) & 15,
+      at = k * 16 + d;
+    if (!this.sky[at]) this.sky[at] = this.openAt(this.X[k], this.Y[k], this.Z[k], Math.cos((d * Math.PI) / 8), Math.sin((d * Math.PI) / 8)) ? 2 : 1;
+    return this.sky[at] === 2;
   }
 
   // From both ends of a line made by hand on to the ways outside it: into the street its mouth opens on.
@@ -526,29 +577,77 @@ export class LowWays {
     return this.seen[k];
   }
 
+  // The curve a craft comes in on: on ahead a little from where it is, then round to point k; from its open side `d` in
+  // line with that, as one lines up with a street before one dives into it. [x, y] at `t` from 0 to 1.
+  comesIn(c, k, d, t) {
+    const X = this.X[k],
+      Y = this.Y[k],
+      far = Math.hypot(X - c.x, Y - c.y),
+      ax = c.x + Math.cos(c.heading) * far * 0.4,
+      ay = c.y + Math.sin(c.heading) * far * 0.4,
+      q = 1 - t;
+    if (d < 0) return [q * q * c.x + 2 * q * t * ax + t * t * X, q * q * c.y + 2 * q * t * ay + t * t * Y];
+    const a = (d * Math.PI) / 8,
+      bx = X + Math.cos(a) * far * 0.4,
+      by = Y + Math.sin(a) * far * 0.4;
+    return [
+      q * q * q * c.x + 3 * q * q * t * ax + 3 * q * t * t * bx + t * t * t * X,
+      q * q * q * c.y + 3 * q * q * t * ay + 3 * q * t * t * by + t * t * t * Y
+    ];
+  }
+
   // Whether craft c can get to point k, down in between what stands there: 1 where it dives at once, 2 where it stays up
-  // and dives at the last, 3 the same but steeply, through a gap in a roof of trees, 0 where no way is clear. (Along the curve lineOf begins with.)
+  // and dives at the last, 3 the same but steeply, through a gap in a roof of trees, 0 where no way is clear. (Along
+  // comesIn, from the side kept in `side`.)
   inTo(c, k) {
+    const dx = this.X[k] - c.x,
+      dy = this.Y[k] - c.y,
+      far = Math.hypot(dx, dy);
+    this.side[k] = -1;
+    // (level with it, or nearly: straight in, below all that hangs over it)
+    if (c.z - this.Z[k] < Math.max(60, 0.3 * far)) return this.clearIn(c, k, -1, far);
+    // the side it comes from anyway, or one a little round from that
+    const from = Math.atan2(-dy, -dx),
+      at = Math.round((from * 8) / Math.PI);
+    if (this.open(k, Math.atan2(Math.sin(c.heading) * far * 0.4 - dy, Math.cos(c.heading) * far * 0.4 - dx))) {
+      const how = this.clearIn(c, k, -1, far);
+      if (how) return how;
+    }
+    for (const o of LINED_UP) {
+      const d = (at + o) & 15;
+      if (!this.open(k, (d * Math.PI) / 8)) continue;
+      const how = this.clearIn(c, k, d, far);
+      if (!how) continue;
+      this.side[k] = d;
+      return how;
+    }
+    return 0;
+  }
+
+  clearIn(c, k, side, far) {
     const land = this.land,
       X = this.X[k],
       Y = this.Y[k],
       Z = this.Z[k],
-      far = Math.hypot(X - c.x, Y - c.y),
-      ax = c.x + Math.cos(c.heading) * far * 0.4,
-      ay = c.y + Math.sin(c.heading) * far * 0.4,
-      n = Math.max(2, Math.ceil(far / 90));
+      n = Math.max(2, Math.ceil(far / 60)),
+      P = [[c.x, c.y, 0]]; // (and how far along the curve)
+    for (let i = 1; i <= n; i++) {
+      const [x, y] = this.comesIn(c, k, side, i / n),
+        q = P[i - 1];
+      P.push([x, y, q[2] + Math.hypot(x - q[0], y - q[1])]);
+    }
+    const all = P[n][2];
     for (const how of c.z > Z + 60 ? [2, 1, 3] : [1]) {
+      // (so far that it gets down there; where it does not, it comes down along the first of the way, with nothing over it)
+      const left = c.z - Z - (how === 3 ? PLUNGE : DIVE) * all;
+      if (left > 20 && (how !== 1 || land.things?.crowds?.(X, Y, Z + left, X, Y, Z, 24, 18) || land.hit(X, Y, Z + left, X, Y, Z) >= 0)) continue;
       let x = c.x,
         y = c.y,
         z = c.z,
         i = 1;
       for (; i <= n; i++) {
-        const t = i / n,
-          a = (1 - t) * (1 - t),
-          b = 2 * t * (1 - t),
-          nx = a * c.x + b * ax + t * t * X,
-          ny = a * c.y + b * ay + t * t * Y,
-          nz = c.z < Z ? Math.min(Z, c.z + CLIMB * t * far) : how === 1 ? Math.max(Z, c.z - DIVE * t * far) : Math.min(c.z, Z + (how === 3 ? PLUNGE : DIVE) * (1 - t) * far);
+        const [nx, ny, on] = P[i],
+          nz = c.z < Z ? Math.min(Z, c.z + CLIMB * on) : how === 1 ? Math.max(Z, c.z - DIVE * on) : Math.min(c.z, Z + (how === 3 ? PLUNGE : DIVE) * (all - on));
         if (land.things?.crowds?.(x, y, z, nx, ny, nz, 24, 18) || land.hit(x, y, z - 15, nx, ny, nz - 15) >= 0) break;
         x = nx;
         y = ny;
@@ -627,7 +726,8 @@ export class LowWays {
       const off = Math.hypot(gx - X[k], gy - Y[k]);
       if (off < far && off > near) {
         end[k] = cost[k] + off * 1.15;
-        if (end[k] < bestCost && from[k] >= 0) {
+        // (somewhere it can climb out)
+        if (end[k] < bestCost && from[k] >= 0 && this.open(k, Math.atan2(Y[k] - Y[from[k]], X[k] - X[from[k]]))) {
           best = k;
           bestCost = end[k];
         }
@@ -639,8 +739,9 @@ export class LowWays {
           dy = Y[q] - Y[k],
           d = Math.hypot(dx, dy);
         // (never back round a sharp corner)
-        const ax = X[k] - (p >= 0 ? X[p] : c.x),
-          ay = Y[k] - (p >= 0 ? Y[p] : c.y),
+        const side = p < 0 ? this.side[k] : -1,
+          ax = side >= 0 ? -Math.cos((side * Math.PI) / 8) : X[k] - (p >= 0 ? X[p] : c.x),
+          ay = side >= 0 ? -Math.sin((side * Math.PI) / 8) : Y[k] - (p >= 0 ? Y[p] : c.y),
           bend = (ax * dx + ay * dy) / ((Math.hypot(ax, ay) || 1) * (d || 1));
         if (bend < (p >= 0 ? 0.1 : 0.45)) continue;
         let m = 1 + 0.35 * clamp(1 - S[q] / 110, 0, 1) + (p >= 0 ? 0.35 : 4) * (1 - bend);
@@ -675,16 +776,11 @@ export class LowWays {
       ox = new Float64Array(N),
       oy = new Float64Array(N),
       slack = new Float64Array(N);
-    // (toward the first of them it goes on ahead a little before it turns)
-    const ax = c.x + Math.cos(c.heading) * join * 0.4,
-      ay = c.y + Math.sin(c.heading) * join * 0.4;
+    // (in line with the first of them by the time it is there: comesIn)
     for (let i = 0; i < first; i++) {
-      const t = i / first,
-        a = (1 - t) * (1 - t),
-        b = 2 * t * (1 - t);
-      ox[i] = a * c.x + b * ax + t * t * this.X[n0];
-      oy[i] = a * c.y + b * ay + t * t * this.Y[n0];
-      slack[i] = i ? 160 : 0;
+      const t = i / first;
+      [ox[i], oy[i]] = this.comesIn(c, n0, this.side[n0], t);
+      slack[i] = i ? 12 + (1 - t) * 40 : 0; // (it was found clear as it is: clearIn)
     }
     nodes.forEach((k, i) => {
       ox[first + i] = this.X[k];
@@ -758,18 +854,8 @@ export class LowWays {
       const a = Math.max(0, last - 3),
         dx = x[last] - x[a],
         dy = y[last] - y[a],
-        d = Math.hypot(dx, dy) || 1,
-        on = (q, up) => [x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + up * q],
-        free = (up, far, side) =>
-          [0.25, 0.5, 0.75, 1].every(q => !this.atBase(...on(q * far, up)) && !land.things?.crowds?.(...on((q - 0.25) * far, up), ...on(q * far, up), 26, 18)) &&
-          [0, -side, side].every((r, i) => {
-            const [ax, ay, az] = on(0, up),
-              [bx, by, bz] = on(far, up),
-              sx = (-dy / d) * r,
-              sy = (dx / d) * r;
-            return land.hit(ax + sx, ay + sy, az + 5 * i, bx + sx, by + sy, bz + 5 * i) < 0;
-          });
-      rise = free(0.5, 420, wide) ? 0.5 : free(PLUNGE, 380, 30) ? PLUNGE : 0;
+        d = Math.hypot(dx, dy) || 1;
+      rise = this.openAt(x[last], y[last], z[last], dx / d, dy / d, wide);
       if (rise) break;
     }
     if (last <= first || s[last] - s[first] < least) return null;
@@ -783,6 +869,7 @@ export class LowWays {
   }
 }
 const SQUARE = 400,
+  LINED_UP = [0, 1, -1, 2, -2, 3, -3, 4, -4], // (sixteenths of a circle)
   ROUNDABOUT = [
     [38, 0],
     [-38, 0],
