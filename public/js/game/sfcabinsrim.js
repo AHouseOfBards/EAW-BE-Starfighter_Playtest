@@ -712,17 +712,23 @@ export function corporate(k, own = null) {
       limb(k, [end, lerp(end, top[5], 0.5), top[5]].map(p => m(e, p)), [0.034, 0.028, 0.032], white, { flat: 1.2, seg: 12, to });
       limb(k, [end, [0.675, -0.075, 0.2], c].map(p => m(e, p)), [0.024, 0.026, 0.026], white, { flat: 1.2, seg: 12, to: [0, -0.1, 0] });
       // where one length of the frame is pushed into the next: a square collar round both, and a steel clip round the collar
-      const collar = (at, way, half, w, h) => {
-        const l = Math.hypot(...way),
-          along = q => m(e, at.map((v, i) => v + (way[i] / l) * q));
-        k.beam([along(-half), along(half)], w, h, dark, { r: 0.005, to });
-        k.beam([along(-half * 0.24), along(half * 0.24)], w + 0.004, h + 0.004, s.steel, { r: 0.006, to });
+      const unit = v => v.map(x => x / Math.hypot(...v)),
+        cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const collar = (at, way, half, w, d) => {
+        const o = m(e, at),
+          y = unit(m(e, way)),
+          x = unit(cross(y, o.map((v, i) => to[i] - v))),
+          corner = (a, b) => o.map((v, i) => v + (x[i] * a * w) / 2 + y[i] * b * half);
+        k.on([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], () => {
+          k.box(w, half * 2, d, dark, 0.005);
+          k.box(w + 0.004, half * 0.5, d + 0.004, s.steel, 0.002);
+        });
       };
       const less = (a, b) => a.map((v, i) => v - b[i]),
         mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)),
         high = lerp(end, top[5], 0.5);
       collar(lerp(low[2], mid, 0.2), less(mid, low[2]), 0.016, 0.047, 0.064);
-      collar(lerp(end, high, 0.34), less(high, end), 0.02, 0.077, 0.09);
+      collar(lerp(end, high, 0.34), less(high, end), 0.02, 0.071, 0.084);
       collar(low[3], less(low[4], low[2]), 0.018, 0.05, 0.062);
       collar(lerp(end, [0.675, -0.075, 0.2], 0.32), less([0.675, -0.075, 0.2], end), 0.02, 0.061, 0.072);
       // the shell behind: one moulding from the glass back, a soft step pressed round it
