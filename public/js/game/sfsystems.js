@@ -4,6 +4,8 @@
 import { meshHitNormal, meshSet, solidOf } from './collmesh.js';
 import { craftEngines } from './sfengines.js';
 import { MATCH } from './sfshipguns.js';
+import { SF_SOURCES, sfSource } from './sffactions.js';
+import { db } from '../gamedata.js';
 import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector3 } from '../../vendor/three/build/three.module.js';
 
 // The kinds of hardpoint a raid's words mean by a key system, one of each first. A living ship's dovin basal, which is
@@ -74,6 +76,16 @@ export function systemName(h) {
   return /WEAPON/i.test(kind) ? 'GUN' : /(^|_)BRIDGE(?=_|$|\d)/i.test(h.def?.name || '') ? 'BRIDGE' : 'HULL';
 }
 
+// Gives `u` the engine hardpoint its mod left out though the model has the engines (raidEngines in sffactions.js), last of
+// its hardpoints. The host's page does before it picks the systems, a joined one before it reads which they are.
+export function fitEngines(u) {
+  const def = db.hardpoint(SF_SOURCES[sfSource()]?.raidEngines?.[u.type?.name]);
+  if (!def || !u.model || !u.hardpoints?.length || u.hardpoints.some(h => /ENGINE/i.test(kindOf(h)))) return;
+  const h = new u.hardpoints[0].constructor(u, def);
+  u.stillModel(() => u.attachHardpoint(h));
+  u.hardpoints.push(h);
+}
+
 // The hardpoints of `u` that stand in for the systems its mod does not let be destroyed.
 export function pickSystems(u) {
   const all = (u.hardpoints || []).filter(h => h.maxHealth > 0 && Math.hypot(h.local.x, h.local.y, h.local.z) <= REACH),
@@ -90,6 +102,8 @@ export function pickSystems(u) {
   const shut = h => (BAY.test(kindOf(h)) && mouthOf(u, h)?.shut ? 1 : 0);
   const tough = (a, b) => shut(a) - shut(b) || b.maxHealth - a.maxHealth || Math.abs(a.local.y) - Math.abs(b.local.y);
   for (const kind of KINDS) add(all.filter(h => kind.test(kindOf(h))).sort(tough)[0]);
+  const gun = SF_SOURCES[sfSource()]?.raidGun;
+  if (gun) add(all.filter(h => h.isWeapon && gun.test(h.def?.name || '')).sort(tough)[0]);
   // then the systems furthest from those
   const rest = all.filter(h => KINDS.some(k => k.test(kindOf(h))) && !list.includes(h));
   while (list.length < MOST && rest.length) {

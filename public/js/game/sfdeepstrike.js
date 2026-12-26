@@ -24,7 +24,7 @@ import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
 import { sfOwn } from './sffactions.js';
-import { openSystems, pickSystems } from './sfsystems.js';
+import { fitEngines, openSystems, pickSystems } from './sfsystems.js';
 import { lossText } from './sfraidnews.js';
 import { coreAt, coreOf } from './sfcore.js';
 import { floorAt } from './sffloor.js';
@@ -852,6 +852,7 @@ export const deepStrikeMethods = {
   // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns. A mod may let none
   // of its hardpoints be destroyed: then some of them are opened for the raid (sfsystems.js).
   markSystems(u) {
+    fitEngines(u);
     let parts = (u.hardpoints || []).filter(h => h.destroyable);
     const opened = parts.length < 2 ? pickSystems(u) : [];
     if (opened.length) openSystems(u, (parts = opened));
