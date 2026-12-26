@@ -351,7 +351,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     // (and a little in the ground: bushes stood on the tips of their lowest leaves)
     const grown = !more && low && !grassy.has(o.file) ? 1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37) : 1;
     if (grown > 1) at.scale(_grown.setScalar(grown));
-    if (!more) at.elements[14] -= (low && !grassy.has(o.file) ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
+    if (!more) at.elements[14] -= (low && (few.has(o.file) || !grassy.has(o.file)) ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
     t.at.push(at);
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
@@ -476,7 +476,7 @@ function bendUnder(land, m, box) {
     h = (i, j) => land.heightAt(m[12] + i * r, m[13] + j * r),
     mid = 2 * h(0, 0),
     b = [(h(1, 0) + h(-1, 0) - mid) / (2 * r * r), (h(0, 1) + h(0, -1) - mid) / (2 * r * r), (h(1, 1) + h(-1, -1) - h(1, -1) - h(-1, 1)) / (4 * r * r)];
-  return Math.max(...b.map(Math.abs)) * r > 0.35 ? [0, 0, 0, 0] : [...b, Math.max(0, Math.min(4, mid / 2 - m[14] - 0.2))];
+  return Math.max(...b.map(Math.abs)) * r > 0.1 ? [0, 0, 0, 0] : [...b, Math.max(0, Math.min(4, mid / 2 - m[14] - 0.2))];
 }
 
 // What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low
