@@ -92,7 +92,8 @@ const FONT_UI = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", s
 const FONT_MONO = '"EmpireAtWar-Medium", Consolas, "Cascadia Code", monospace';
 // A teammate's name shows above their craft within NAME_RANGE, cut to NAME_MOST letters (also on an enemy's target pill).
 const NAME_RANGE = 6000,
-  NAME_MOST = 20;
+  NAME_MOST = 20,
+  GROUP_NEAR = 170; // how near on the screen a strike's bombers share one label
 
 function projectPoint(camera, x, y, z, w, h) {
   _v.set(x, y, z).project(camera);
@@ -130,6 +131,15 @@ function edged(ctx, color, wide, dark = 0.6) {
   ctx.strokeStyle = color;
   ctx.lineWidth = wide;
   ctx.stroke();
+}
+
+// Words in the colour already set, with a dark outline (`dark`: how strong), to be read over a white hull, snow or a blast.
+function outlined(ctx, text, x, y, dark = 0.75) {
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(0, 0, 0, ${dark.toFixed(2)})`;
+  ctx.strokeText(text, x, y);
+  ctx.fillText(text, x, y);
 }
 
 // Whether two places on the screen ({ x, y, w, h }) meet.
@@ -1264,10 +1274,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           if (a <= 0) return;
           const x = cx + 54 * uiScale,
             y = cy + (30 + i * 13) * uiScale;
-          ctx.fillStyle = `rgba(0, 0, 0, ${(0.7 * a).toFixed(2)})`;
-          ctx.fillText(n.text, x + 1, y + 1);
           ctx.fillStyle = n.assist ? `rgba(160, 190, 205, ${(0.8 * a).toFixed(2)})` : `rgba(236, 248, 255, ${a.toFixed(2)})`;
-          ctx.fillText(n.text, x, y);
+          outlined(ctx, n.text, x, y, 0.8 * a);
         });
         ctx.restore();
       }
@@ -1533,8 +1541,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
           const free = (x, y, w, h) => !words.some(o => meet(o, { x, y, w, h })) && !!words.push({ x, y, w, h });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
-          for (const { obj, d } of near) {
-            const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
+          // (the small marks' boxes, which no other mark's words may lie on, and the groups that have their one label)
+          for (const o of near) o.p = projectPoint(camera, o.obj.x, o.obj.y, o.obj.z || 0, width, height);
+          const boxOf = p => ({ x: p.x - 7 * uiScale, y: p.y - 7 * uiScale, w: 14 * uiScale, h: 14 * uiScale }),
+            boxes = near.filter(o => o.p && !o.obj.big).map(o => boxOf(o.p)),
+            told = [];
+          for (const { obj, d, p } of near) {
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
@@ -1572,19 +1584,29 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             }
             ctx.lineWidth = 1.4;
             // (its box does not run through the words of a nearer one)
-            const box = { x: p.x - 7 * uiScale, y: p.y - 7 * uiScale, w: 14 * uiScale, h: 14 * uiScale };
+            const box = boxOf(p);
             ctx.save();
             keepOut(ctx, width, height, words.filter(o => meet(o, box)));
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
             ctx.restore();
+            // (bombers of one strike that fly close together: the nearest one's label is for all)
+            if (obj.group !== undefined) {
+              if (told.some(o => o.group === obj.group && Math.hypot(o.x - p.x, o.y - p.y) < GROUP_NEAR * uiScale)) continue;
+              told.push({ group: obj.group, x: p.x, y: p.y });
+            }
             // (above a craft that is near, not across it)
             const wide = ctx.measureText(said).width,
               above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
               // (or under it, where they would be behind the plaque)
-              y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
-            if (free(p.x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale)) {
-              wordPlate(p.x, y, wide);
-              ctx.fillText(said, p.x, y);
+              y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above,
+              plate = at => ({ x: p.x - wide / 2 - 4 * uiScale, y: at - 9 * uiScale, w: wide + 8 * uiScale, h: 12 * uiScale }),
+              open = at => !boxes.some(o => meet(o, plate(at))),
+              // (under it, or a line higher, where another mark's box is in the way)
+              at = [y, p.y + 20 * uiScale, y - 14 * uiScale].find(open) ?? y,
+              r = plate(at);
+            if (free(r.x, r.y, r.w, r.h)) {
+              wordPlate(p.x, at, wide);
+              ctx.fillText(said, p.x, at);
             }
           }
           markWords.push(...words);
@@ -1726,17 +1748,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
       // (how far off each is, the nearest first: left out where it would cover a nearer one's or the pilot's own bars)
       const said = [missileBox, ownBars].filter(Boolean);
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-      ctx.fillStyle = `rgba(${foeRGB(true)}, 0.9)`;
+      ctx.fillStyle = `rgba(${foeRGB(true)}, 0.95)`;
       for (const [dist, x, y] of ranges.sort((a, b) => a[0] - b[0])) {
         const text = `${dist}m`,
           at = { x: x - 2, y: y - 9 * uiScale, w: ctx.measureText(text).width + 4, h: 11 * uiScale };
         if (said.some(o => meet(o, at))) continue;
         said.push(at);
-        ctx.strokeText(text, x, y);
-        ctx.fillText(text, x, y);
+        outlined(ctx, text, x, y);
       }
       ctx.restore();
     }
@@ -1770,10 +1788,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           wide = ctx.measureText(name).width,
           // (a line higher, or under the craft, where an enemy's diamond would be on it and make it read as theirs)
           y = p.y + ([-14, -27, 24].find(d => !foes.some(o => meet(o, { x: p.x - wide / 2, y: p.y + (d - 9) * uiScale, w: wide, h: 11 * uiScale }))) ?? -14) * uiScale;
-        ctx.fillStyle = `rgba(0, 0, 0, ${(0.35 + 0.35 * k).toFixed(2)})`;
-        ctx.fillText(name, p.x + 1, y + 1);
-        ctx.fillStyle = `rgba(150, 214, 255, ${(0.55 + 0.4 * k).toFixed(2)})`;
-        ctx.fillText(name, p.x, y);
+        ctx.fillStyle = `rgba(150, 214, 255, ${(0.7 + 0.28 * k).toFixed(2)})`;
+        outlined(ctx, name, p.x, y, 0.65 + 0.2 * k);
       }
       if (opened) ctx.restore();
     }
@@ -2078,13 +2094,15 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           this.smoothLeadY += (lp.y - this.smoothLeadY) * 0.42;
         }
         if (onScreen) {
-          ctx.strokeStyle = 'rgba(242, 201, 107, 0.42)';
+          ctx.save();
+          // (it stops at the top bar)
+          if (modeBar) keepOut(ctx, width, height, [{ x: modeBar.left - 4, y: 0, w: modeBar.right - modeBar.left + 8, h: modeBar.bottom + 2 }]);
           ctx.setLineDash([4, 4]);
           ctx.beginPath();
           ctx.moveTo(tp.x, tp.y);
           ctx.lineTo(this.smoothLeadX, this.smoothLeadY);
-          ctx.stroke();
-          ctx.setLineDash([]);
+          edged(ctx, 'rgba(242, 201, 107, 0.6)', 1.2, 0.45);
+          ctx.restore();
         }
         ctx.beginPath();
         ctx.arc(this.smoothLeadX, this.smoothLeadY, 7.5 * uiScale, 0, Math.PI * 2);

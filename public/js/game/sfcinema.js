@@ -105,7 +105,8 @@ export function frameShot(cam, shot, t) {
     case 'track': {
       // Behind and above the subject, looking past it at `other` (or on along its course).
       const o = seen(shot.other) || shot._o ? place(shot, shot.other, '_o') : null,
-        back = r * 7 + 40;
+        // (nearer to a starfighter, or it is only a few dots in the picture)
+        back = u?.isFighter ? r * 4 + 22 : r * 7 + 40;
       cx = p.x - fx * back + lx * r * 1.6;
       cy = p.y - fy * back + ly * r * 1.6;
       cz = p.z + r * 1.8 + 8;
