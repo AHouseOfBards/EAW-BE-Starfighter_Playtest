@@ -143,7 +143,8 @@ function buildingType(name, stage, faction, map) {
     Shield_Points: 0,
     HardPoints: '',
     // (its mark on the small map, as large as the base game's: some mods' satellites have next to none, or none)
-    Is_Visible_On_Radar: 'Yes',
+    // (the small guns have none: they are no target of any phase)
+    Is_Visible_On_Radar: stage === SMALL_GUN ? 'No' : 'Yes',
     Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
