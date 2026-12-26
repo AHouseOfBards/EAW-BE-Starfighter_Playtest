@@ -51,7 +51,7 @@ export const LAMPS = [
   'speed'
 ];
 export const LAMP = Object.fromEntries(LAMPS.map((n, i) => [n, i + 1]));
-const ROWS = 12; // rows of `cabin` before the lamps
+const ROWS = 13; // rows of `cabin` before the lamps
 
 // ---------------------------------------------------------------- the surfaces
 
@@ -298,10 +298,12 @@ const MASK_W = 1024,
 export function windowPixels(windows, mid, inside, far) {
   const W = MASK_W,
     H = MASK_H,
-    m = new Float32Array(W * H),
-    bars = new Uint8Array(W * H),
-    fill = roundMap(m, W, H, mid, true),
-    bar = roundMap(bars, W, H, mid);
+    // (filled in at twice the size, or a slanting edge comes down the wall in steps)
+    F = W * 2,
+    m = new Uint8Array(F * H * 2),
+    bars = new Uint8Array(F * H * 2),
+    fill = roundMap(m, F, H * 2, mid, true),
+    bar = roundMap(bars, F, H * 2, mid);
   for (const w of windows) for (let i = 1; i < w.length - 1; i++) fill(w[0], w[i], w[i + 1]);
   const { position: p, index } = inside,
     at = i => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
@@ -311,12 +313,24 @@ export function windowPixels(windows, mid, inside, far) {
     if (t.every(clear)) bar(...t);
   }
   for (let i = 0; i < m.length; i++) if (bars[i]) m[i] = 0;
-  // (soft edges: the sun is not a point)
+  // (soft edges: the sun is not a point, and what it comes by is not sharp)
   const b = new Float32Array(W * H),
-    out = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b[y * W + x] = (m[y * W + ((x + W - 2) % W)] + 2 * m[y * W + ((x + W - 1) % W)] + 3 * m[y * W + x] + 2 * m[y * W + ((x + 1) % W)] + m[y * W + ((x + 2) % W)]) / 9;
-  const row = y => Math.max(0, Math.min(H - 1, y)) * W;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out.fill(byte((b[row(y - 2) + x] + 2 * b[row(y - 1) + x] + 3 * b[row(y) + x] + 2 * b[row(y + 1) + x] + b[row(y + 2) + x]) / 9), (y * W + x) * 4, (y * W + x) * 4 + 4);
+    out = new Uint8Array(W * H * 4),
+    soft = [1, 3, 5, 6, 5, 3, 1],
+    half = new Float32Array(W * H);
+  for (let y = 0; y < H * 2; y++) for (let x = 0; x < F; x++) half[(y >> 1) * W + (x >> 1)] += m[y * F + x] / 4;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let n = 0;
+      for (let i = -3; i < 4; i++) n += half[y * W + ((x + i + W) % W)] * soft[i + 3];
+      b[y * W + x] = n / 24;
+    }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let n = 0;
+      for (let i = -3; i < 4; i++) n += b[Math.max(0, Math.min(H - 1, y + i)) * W + x] * soft[i + 3];
+      out.fill(byte(n / 24), (y * W + x) * 4, (y * W + x) * 4 + 4);
+    }
   return out;
 }
 
@@ -368,7 +382,7 @@ function roundMap(m, W, H, mid, fine = false) {
       y1 = Math.max(A[1], B[1], C[1]);
     // (near straight up and down a straight edge is a sharp curve on the map: smaller pieces there, or a window's light has a
     // scalloped edge)
-    const most = fine ? Math.max(4, 14 * Math.cos(Math.max(Math.abs(y0 / H - 0.5), Math.abs(y1 / H - 0.5)) * Math.PI)) : 14;
+    const most = (fine ? Math.max(4, 14 * Math.cos(Math.max(Math.abs(y0 / H - 0.5), Math.abs(y1 / H - 0.5)) * Math.PI)) : 14) * Math.max(1, W / MASK_W);
     if (deep < 7 && (x1 - x0 > most || y1 - y0 > most)) {
       const ab = mixed(a, b),
         bc = mixed(b, c),
@@ -428,7 +442,7 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 // cabin[0] the sun: which way (in the cabin's frame), and how strong; [1] its color, and how far the windows are;
 // [2] the light from above, and the height of the cabin's middle; [3] from below, and its depth; [4] which way is up, and
 // how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
-// [9] a shot's or a blast's light: which way, and [10] its color, and 1 while there is any (and how far the eye has narrowed, looking into the sun: on top of the 1, or below 0); [11] the metal under the paint, and how worn the paint is. Then the lamps.
+// [9] a shot's or a blast's light: which way, and [10] its color, and 1 while there is any (and how far the eye has narrowed, looking into the sun: on top of the 1, or below 0); [11] the metal under the paint, and how worn the paint is; [12] the sunlight that what is lit throws round the cabin. Then the lamps.
 export const LIGHT = `
 uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
@@ -485,7 +499,7 @@ void main() {
   if (kind > 0.5 && kind < 1.5) N0 = normalize(mix(N0, N, 0.08)); else N0 = N;
   bool hull = vPart.x < -0.5; float nv = clamp(dot(N, V), 0.02, 1.0); vec3 F0 = mix(vec3(0.04), base, met); float a = rough * rough;
   vec3 L = cabin[0].xyz; float nl = max(dot(N, L), 0.0); float lit = 1.0; if (!hull && nl > 0.0) lit = openAt(vP, L, 0.0); vec3 sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
-  float open = hull ? 1.0 : openAt(vP, N0, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  float open = hull ? 1.0 : openAt(vP, N0, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao; if (!hull) amb += cabin[12].rgb * (0.8 - 0.2 * dot(N, L)) * ao;
   vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, reflect(-V, N0), 2.0 + rough * 6.0 + 1.6 * (1.0 - met))) + skyAt(-R) * 0.06;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
@@ -511,7 +525,7 @@ ${LIGHT}
 void main() {
   vec3 V = normalize(-vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
   vec4 w = texture(wear, vUv); vec4 w2 = texture(wear, vUv.yx * 0.43 + 0.2);
-  float smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); float hair = smoothstep(0.7, 0.78, w2.b);
+  float smear = smoothstep(0.34, 1.0, w.a * 0.6 + w2.a * 0.4); float hair = smoothstep(0.7, 0.78, w2.b);
   float into = max(dot(-V, cabin[0].xyz), 0.0); float s = into * into; s *= s; s *= s;
   // (round the sun the whole pane is misty and its dust stands out in points. Of its many fine scratches those shine that lie
   // across the way to the sun, so together they make rings round it)
@@ -519,7 +533,7 @@ void main() {
   smear *= 0.5 + 0.5 * smoothstep(0.25, 0.75, w2.g);
   if (near > 0.004) for (int i = 0; i < 2; i++) { vec2 q = round2(-V) * vec2(2.0 * PI, PI) / (0.021 + 0.016 * float(i)) + 7.3 * float(i), id = floor(q), f = q - id - 0.5; float h = fract(sin(dot(id, vec2(12.9, 78.2))) * 437.5), h2 = fract(h * 57.3), a = h * PI; vec2 l = vec2(cos(a), sin(a)); vec3 side = normalize(cross(V, vec3(0.0, 1.0, 0.01))), to = cabin[0].xyz - V * dot(cabin[0].xyz, V); vec2 way = normalize(vec2(-dot(to, side), dot(to, cross(side, V))) + 1e-5);
     fine += smoothstep(0.94, 1.0, 1.0 - abs(dot(way, l))) * (1.0 - smoothstep(0.012, 0.05, abs(f.x * l.y - f.y * l.x + (h2 - 0.5) * 0.4))) * (1.0 - smoothstep(0.2, 0.42, abs(dot(f, l)))) * h2; }
-  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.035 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
+  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   float fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N);
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
   c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
@@ -630,6 +644,11 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
       rows[3].z += rows[1].z * up * pale * (F ? 0.4 + 0.6 * F.b : 1);
     }
   }
+  // (in space nothing else lights a wall that the sun itself misses, and it falls in hard: what it strikes lights up the rest)
+  // (and the lamps and screens never leave it all black)
+  const bounce = seen && !land ? 1.15 * Math.sqrt(flood) * share : 0,
+    own = seen && !land ? 0.05 : 0;
+  rows[12].set(rows[1].x * bounce + own, rows[1].y * bounce + own, rows[1].z * bounce + own, 0);
   _up.set(0, 0, 1).applyQuaternion(inv);
   rows[4].x = _up.x;
   rows[4].y = _up.y;
