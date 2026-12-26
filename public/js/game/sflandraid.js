@@ -3,8 +3,8 @@
 // then its command centre. Phases, tickets, clocks and bomber strikes are Deep Strike's (sfdeepstrike.js), which asks
 // here for what differs.
 //
-// Also how craft come and go over a planet: every squadron drops out of hyperspace high over its edge of the battle and
-// dives through the clouds to the height it fights at, sooner than a jump takes, and a strike that is done flies away again.
+// Also how craft come and go over a planet, where nothing jumps: every squadron comes in from above, over its edge of the
+// battle, down through the clouds to the height it fights at, and a strike that is done flies away again.
 import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
@@ -41,6 +41,8 @@ export const RAID = {
     1125571106: { any: 60, NEWREPUBLIC: { EMPIRE: 66 }, EMPIRE: { NEWREPUBLIC: 52 } },
     // Fall of the Republic
     1976399102: { any: 40, CIS: { REPUBLIC: 42 }, REPUBLIC: { CIS: 38 } },
+    // Republic at War
+    1129810972: { any: 40 },
     // Battlefront Commander GCW
     2712013423: { any: 48, REBELLION: { EMPIRE: 45, MANDALORIANS: 64 }, EMPIRE: { REBELLION: 50, MANDALORIANS: 69 }, MANDALORIANS: { REBELLION: 24, EMPIRE: 27 } },
     // Remake

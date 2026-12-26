@@ -20,6 +20,7 @@ import { drawOnce } from './sfwarm.js';
 import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
+import { landGlow, lightOf } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
 import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
@@ -416,6 +417,8 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       }
     }
     for (const o of plant && more ? [] : partsOf(t.inst)) {
+      // (`unlit`: lamps whose beam of light looks solid by day)
+      if (o.material.userData.additive && land.opts.unlit?.test(t.file)) continue;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const tuft = tuftOf(o)?.geo,
         from = tuft || o.geometry,
@@ -427,7 +430,10 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (!g.index?.count && plain) continue;
       if (!plain && !tuft && !halves.has(from)) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
-      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
+      const tint = new Float32Array(t.at.length * 4);
+      // (a glowing plant's lights are not all as bright as the next one's)
+      if (land.opts.glow && o.material.userData.additive) t.at.forEach((w, i) => tint.set([...Array(3).fill(0.3 + 0.55 * (0.5 + 0.5 * noise(w.elements[12] / 37, w.elements[13] / 37))), -1], i * 4));
+      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(tint, 4));
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
       if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => slopeUnder(land, w.elements, from.boundingBox))), 2));
       if (tuft?.attributes.leaf) g.setAttribute('bend', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => bendUnder(land, w.elements, from.boundingBox))), 4));
@@ -455,6 +461,11 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     list.push(t);
   }
   group.userData.tiles = list;
+  if (land.opts.glow)
+    group.userData.lights = list.flatMap(t => {
+      const color = lightOf(t.inst.model);
+      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], color, strength: 1 })) : [];
+    });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
 }
@@ -695,8 +706,11 @@ export async function layLandView(renderer, world) {
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
   const showy = await showyOnes,
-    props = await propsOf(land, leaves, under);
+    // (`tile`: a map with many kinds of things, a few of each about, draws them in larger pieces)
+    props = await propsOf(land, leaves, under, land.things.list, land.opts.tile || 1600);
   soon(props);
+  const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
+  if (glow) root.add(glow);
   const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
   soon(small);
   const sway = new Sway(land);
@@ -785,6 +799,7 @@ export async function layLandView(renderer, world) {
     leaves.free();
     shine.free();
     water?.userData.dispose?.();
+    glow?.userData.dispose();
     return dispose.apply(this, a);
   };
   let ridden = 0,
@@ -839,6 +854,7 @@ export async function layLandView(renderer, world) {
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
+      glow?.userData.frame(renderer.camera.position);
       shadows.root.visible = !gfx.shadows;
       if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,

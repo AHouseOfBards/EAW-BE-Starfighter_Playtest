@@ -944,13 +944,17 @@ const MODEL_NOZZLES = {
   rev_z95_headhunter: [[-9.1, 2.92, -0.19]],
   // Empire at War Remake 4.0 (a model whose glow meshes are mostly running lights)
   empire_tie_avenger: [[-5.0, 0.8, 0]],
+  // Republic at War: the tri-fighter's three thrusters (its model names one, amidships), and the back of the Umbaran
+  // starfighter's pod (its glow meshes are lights all over it)
+  sev_tridroid: [[-2.9, 0, 0.5], [-2.9, 0.8, -0.9]],
+  nv_umbaran_fighter: [[-3.7, 0.5, 13.1]],
   // Age of Legends: the lit slit under its one wing (a fourth number: that place alone, with none across from it)
   mv_pursuer: [[-11.4, 11.4, -0.5, 1]]
 };
 
 // Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback (the Remake TIE Avenger's
 // glow is mostly running lights).
-const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger', 'mv_pursuer']);
+const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger', 'sev_tridroid', 'nv_umbaran_fighter', 'mv_pursuer']);
 
 // A TIE's twin engines, close together in the middle of its back. A TIE whose model says nothing of its engines has these
 // when the pattern of the class it flies as is another craft's: a hero flying as an X-wing would have four of them round
@@ -960,7 +964,8 @@ const TIE_NOZZLES = [
   { x: -3, y: -0.5, z: 0 }
 ];
 
-const bothSides = ([x, y, z, alone]) => (alone ? [{ x, y, z }] : [{ x, y, z }, { x, y: -y, z }]);
+// (listed for one side; one on the middle line is a single engine)
+const bothSides = ([x, y, z, alone]) => (alone || !y ? [{ x, y, z }] : [{ x, y, z }, { x, y: -y, z }]);
 
 // A craft's engine nozzles in its own frame at its scale (x forward, y left, z up): where its model puts its engines
 // (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open); glow-mesh engines instead

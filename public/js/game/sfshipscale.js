@@ -120,6 +120,23 @@ const CRAFT_SIZE_M = {
   neutral_cis_hmp_gunship: [12.3, 'y'],
   'cis_porax-38': [12.7, 'y'],
   nv_xanadu_blood: [12.7, 'y'],
+  // Republic at War
+  rev_v19: [6, 'y'],
+  rev_z95: [11.8, 'y'],
+  rev_arc170: [12.71, 'y'],
+  rev_arc170_razor: [12.71, 'y'],
+  rev_vwing: [7.9, 'y'],
+  rev_btlb_ywing: [23.4, 'y'],
+  rev_ntb_630: [15.4, 'y'], // * (as in Fall of the Republic)
+  rev_eta2_anakin: [5.47, 'y'],
+  sev_vulture: [6.96, 'y'],
+  sev_tridroid: [5.4, 'y'],
+  nv_umbaran_fighter: [11, 'y'], // * (its round cabin is then 1.9 m across: room for one seated pilot, no more)
+  sev_p38: [12.7, 'y'],
+  sev_hyena_bomber: [12.5, 'y'],
+  sev_droid_bomber: [10, 'y'], // *
+  nv_sabaoth_bomber: [14, 'y'], // *
+  sev_ginivex: [11, 'y'], // * (as in Fall of the Republic)
   // Star Wars Battlefront Commander GCW
   rev_z95_headhunter: [11.8, 'y'],
   rv_e_wing: [11.2, 'y'],
