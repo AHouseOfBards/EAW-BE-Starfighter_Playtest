@@ -743,7 +743,10 @@ export class Kit {
     this.out = this.glass;
     const s = { of: 0, c: [1, 1, 1], metal: 0, rough: 0.1 },
       A = V3(...pts[0]),
-      n = V3(...pts[1]).sub(A).cross(V3(...pts[2]).sub(A)).normalize();
+      n = V3(...pts[1]).sub(A).cross(V3(...pts[2]).sub(A));
+    // (where a window runs to a point, a pane can have two of its corners in one place: the way it faces is taken from the others)
+    if (n.length() < 1e-12 && pts[3]) n.copy(V3(...pts[2])).sub(A).cross(V3(...pts[3]).sub(A));
+    n.normalize();
     const u = Math.abs(n.y) > 0.6 ? p => [p[0], p[2]] : Math.abs(n.x) > 0.6 ? p => [p[2], p[1]] : p => [p[0], p[1]];
     const first = this.out.count;
     for (const p of pts) this.v(...p, n.x, n.y, n.z, u(p)[0] * 1.6, u(p)[1] * 1.6, s);

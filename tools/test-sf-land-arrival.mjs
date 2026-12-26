@@ -35,7 +35,7 @@ const { SfNet } = await import('../public/js/game/sfnet.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
 const { RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
 const { handAt, handOf, lengthOf } = await import('../public/js/game/sflandhand.js');
-const { ClearView } = await import('../public/js/game/sflandcam.js');
+const { ClearView, ownCraft } = await import('../public/js/game/sflandcam.js');
 const { ChaseView } = await import('../public/js/game/chaseview.js');
 const { uiMethods } = await import('../public/js/game/sfui.js');
 
@@ -111,7 +111,7 @@ class Page {
       row.hyperFrac = Math.max(row.hyperFrac, C.hyperFrac || 0);
       C.frameAt = performance.now();
       C.frame(r.camera, 0, 0, 0, null, null, this.w);
-      if (mode === 'chase') clear.step(r.camera, STEP, { x: lead.x, y: lead.y, z: lead.z, apart: false });
+      if (mode === 'chase') clear.step(r.camera, STEP, ownCraft(C));
       const c = r.camera,
         at = c.position,
         d = c.getWorldDirection(new THREE.Vector3());
