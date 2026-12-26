@@ -429,8 +429,8 @@ export class Menus {
       dlg.setText(id, label === label.toUpperCase() ? label.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : label);
       dlg.on(id, onClick);
     };
-    // (a Starfighter battle has no saves: its settings take Save Game's place)
-    if (g.world?.starfighterMode && dlg.clone('IDC_GAME_OPTIONS_RESUME', 'IDC_SF_SETTINGS', null, parseFloat(dlg.ctl('IDC_SAVE_GAME')?.style.top) || 0)) {
+    // (a Starfighter battle has no saves: its settings take the place of one of the two, over Options)
+    if (g.world?.starfighterMode && dlg.clone('IDC_GAME_OPTIONS_RESUME', 'IDC_SF_SETTINGS', null, parseFloat(dlg.ctl(rehost ? 'IDC_SAVE_GAME' : 'IDC_LOAD_GAME')?.style.top) || 0)) {
       dlg.setText('IDC_SF_SETTINGS', 'Flight Settings');
       dlg.on('IDC_SF_SETTINGS', () => {
         dlg.veil.style.display = 'none';

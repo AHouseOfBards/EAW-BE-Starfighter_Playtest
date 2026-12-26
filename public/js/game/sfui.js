@@ -443,6 +443,13 @@ export const uiMethods = ({ rideFrac }) => ({
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
+    // (Free Flight: told once a battle how to get back, out of hyperspace, which hides the HUD. After that it is on the
+    // controls card)
+    if (lead && !lead.hyper && this.world.starfighterMode.kind === 'free_flight' && this.sfToldReturn !== this.world) {
+      this.sfToldReturn = this.world;
+      const key = (this.flightInput?.usingGamepad && padName('FLIGHT_HANGAR')) || keysText('FLIGHT_HANGAR');
+      this.sfNotices.show('banner', { title: 'FREE FLIGHT', subtitle: `HOLD ${key.toUpperCase()} TO RETURN TO THE HANGAR` }, 6000);
+    }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
     else this.flightFeel?.hold();
   },
@@ -549,12 +556,6 @@ export const uiMethods = ({ rideFrac }) => ({
       // (how many flew out: a squadron that is all lost has none left to count)
       this.sfFlewOut = d.squad.isSquad ? d.squad.fighters.length : 1;
       followPilot(this.game);
-      // (told once a battle how to get back: after that it is on the controls card)
-      if (this.world.starfighterMode.kind === 'free_flight' && this.sfToldReturn !== this.world) {
-        this.sfToldReturn = this.world;
-        const key = (this.flightInput?.usingGamepad && padName('FLIGHT_HANGAR')) || keysText('FLIGHT_HANGAR');
-        this.sfNotices.show('banner', { title: 'FREE FLIGHT', subtitle: `HOLD ${key.toUpperCase()} TO RETURN TO THE HANGAR` }, 6000);
-      }
       // (the pilot speaks as their craft drops out of hyperspace, which is heard then too: updateFlightFeel)
       const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
       this.sfArrival = craftVoice(lead?.type, 'SFXEvent_Select') || craftVoice(d.squad?.type, 'SFXEvent_Select') || null;

@@ -1805,7 +1805,7 @@ export class UI {
         oobTimer: lead && !lead.hyper ? lead.oobTimer || 0 : 0,
         zEdge: this.zEdgeWarn(lead, nowMs),
         sfRepairing: !!lead?.sfRepairing,
-        spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
+        spawnProtectLeft: this.world?.starfighterMode?.kind === 'free_flight' ? 0 : Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
         hyperExitFrac: 0,
         sfMode: sfHud,
         sfBanner: this.sfNotices.live('banner')[0] || null,
