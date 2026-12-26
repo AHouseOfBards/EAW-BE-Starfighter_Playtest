@@ -145,6 +145,8 @@ There are two kinds of work on them.
 | city map | A raid map with buildings to fly between | `sflandcity.js` |
 | weather | Rain, snow or sand over a raid map. It affects both sides, and is random or chosen by the host | |
 | seating | Making everything on a land map meet the ground under it | `sflandseat.js` |
+| low way | A path below the ground, roofs or treetops round it that an AI pilot can fly: a valley, a street, a gap between buildings, an arch | `sflowways.js`, `pilotai/lowflight.js` |
+| look-ahead | What an AI pilot does over land before it turns: it checks that the way is clear, and takes the nearest clear one if not | `pilotai/foresight.js`, `sfforesee.js` |
 
 ## Factions, games and mods
 
