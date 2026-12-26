@@ -1892,8 +1892,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const label = `${who}${displayName(target.type)}  ${dist}m`;
         ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_MONO}`;
         const lw = ctx.measureText(label).width,
-          // (beside a ground target, not over it)
-          side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box,
+          // (beside a ground target, not over it, and clear of the ring that closes round any other while a lock is made)
+          side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box + 9 * uiScale,
           // (on the left where it would run into the mode's bar or the banner; beside the cockpit's sight, not across it)
           left = tp.x - side - 16 - lw,
           right = tp.x + side + 6,
