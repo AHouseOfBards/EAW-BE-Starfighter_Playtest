@@ -675,7 +675,7 @@ fn round2(d: vec3f) -> vec2f { return vec2f(atan2(d.x, -d.z) / (2.0 * PI) + 0.5,
 fn outTo(p: vec3f, d: vec3f) -> vec3f { let o = p - vec3f(0.0, cabin[2].w, cabin[3].w); let b = dot(o, d); let r = max(cabin[1].w, length(o) * 1.15); return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
 fn openAt(p: vec3f, d: vec3f, lod: f32) -> f32 { return textureSampleLevel(maskT, maskS, round2(outTo(p, d)), lod).r; }
 fn skyAt(d: vec3f) -> vec3f { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
-fn seen(c0: vec3f, at: vec2f) -> vec3f { let c = 1.0 - exp(-c0 * 1.25); return pow(c, vec3f(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+fn seen(c0: vec3f, at: vec2f) -> vec3f { let z = cabin[10].w; let c = 1.0 - exp(-c0 * (1.25 - 0.45 * select(-z, z - 1.0, z > 0.5))); return pow(c, vec3f(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
 ${spec.fragment}`
     });
   f.layout.push({ binding: at, visibility: 3, buffer: { type: 'uniform' } });
@@ -838,13 +838,17 @@ const sfPitGlass = pit({
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let V = normalize(-v.vP); var N = normalize(v.vN); if (dot(N, V) < 0.0) { N = -N; }
   let w = textureSample(wearT, wearS, v.vUv); let w2 = textureSample(wearT, wearS, v.vUv.yx * 0.43 + 0.2);
-  let smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.7, 0.78, w2.b);
+  var smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.7, 0.78, w2.b);
   let into = max(dot(-V, cabin[0].xyz), 0.0); var s = into * into; s *= s; s *= s;
-  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.16 * s) + hair * 0.05 * s + 0.012 * s);
+  var near = s * s; near *= near; let dust = smoothstep(0.8, 0.86, textureSample(wearT, wearS, v.vUv * 7.3 + 0.11).r); var fine = 0.0;
+  smear *= 0.5 + 0.5 * smoothstep(0.25, 0.75, w2.g);
+  if (near > 0.004) { for (var i = 0; i < 2; i++) { let q = round2(-V) * vec2f(2.0 * PI, PI) / (0.021 + 0.016 * f32(i)) + 7.3 * f32(i); let id = floor(q); let f = q - id - 0.5; let h = fract(sin(dot(id, vec2f(12.9, 78.2))) * 437.5); let h2 = fract(h * 57.3); let a = h * PI; let l = vec2f(cos(a), sin(a)); let side = normalize(cross(V, vec3f(0.0, 1.0, 0.01))); let to = cabin[0].xyz - V * dot(cabin[0].xyz, V); let way = normalize(vec2f(-dot(to, side), dot(to, cross(side, V))) + 1e-5);
+    fine += smoothstep(0.94, 1.0, 1.0 - abs(dot(way, l))) * (1.0 - smoothstep(0.012, 0.05, abs(f.x * l.y - f.y * l.x + (h2 - 0.5) * 0.4))) * (1.0 - smoothstep(0.2, 0.42, abs(dot(f, l)))) * h2; } }
+  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.035 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   let fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); let R = reflect(-V, N);
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - v.vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
   c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
-  return vec4f(c * v.vTint.rgb, 0.0);
+  return vec4f(min(c * v.vTint.rgb, vec3f(1.0)), 0.0);
 }`
 });
 

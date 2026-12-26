@@ -293,12 +293,58 @@ const MASK_W = 1024,
   MASK_H = 512;
 
 // The windows as seen from the middle of the cabin, all the way round (across: from behind round by the left; up:
-// straight down to straight up). White is open. The sun's light is looked up in it.
-export function windowPixels(windows, mid) {
+// straight down to straight up). White is open. The sun's light is looked up in it. What stands at the panes (of `inside`, the
+// cabin packed, all that is `far` from the middle or nearly), such as the frame of a canopy, throws its shadow in the cabin.
+export function windowPixels(windows, mid, inside, far) {
   const W = MASK_W,
     H = MASK_H,
-    m = new Float32Array(W * H);
-  // Each window is cut in small triangles, each filled in as it falls on the map.
+    m = new Float32Array(W * H),
+    bars = new Uint8Array(W * H),
+    fill = roundMap(m, W, H, mid, true),
+    bar = roundMap(bars, W, H, mid);
+  for (const w of windows) for (let i = 1; i < w.length - 1; i++) fill(w[0], w[i], w[i + 1]);
+  const { position: p, index } = inside,
+    at = i => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+    clear = q => Math.hypot(q[0] - mid[0], q[1] - mid[1], q[2] - mid[2]) > far * 0.75;
+  for (let i = 0; i < index.length; i += 3) {
+    const t = [at(index[i]), at(index[i + 1]), at(index[i + 2])];
+    if (t.every(clear)) bar(...t);
+  }
+  for (let i = 0; i < m.length; i++) if (bars[i]) m[i] = 0;
+  // (soft edges: the sun is not a point)
+  const b = new Float32Array(W * H),
+    out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b[y * W + x] = (m[y * W + ((x + W - 2) % W)] + 2 * m[y * W + ((x + W - 1) % W)] + 3 * m[y * W + x] + 2 * m[y * W + ((x + 1) % W)] + m[y * W + ((x + 2) % W)]) / 9;
+  const row = y => Math.max(0, Math.min(H - 1, y)) * W;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out.fill(byte((b[row(y - 2) + x] + 2 * b[row(y - 1) + x] + 3 * b[row(y) + x] + 2 * b[row(y + 1) + x] + b[row(y + 2) + x]) / 9), (y * W + x) * 4, (y * W + x) * 4 + 4);
+  return out;
+}
+
+// What the pilot's eye meets, all the way round: 1 where part of the cabin or of the craft outside it stands, 0 where the
+// sky is seen (`shapes`: packed, sfcockpitkit.js packShape). A sun behind any of it has no flare.
+const SIGHT_W = 720,
+  SIGHT_H = 360;
+export function sightMap(shapes) {
+  const m = new Uint8Array(SIGHT_W * SIGHT_H),
+    fill = roundMap(m, SIGHT_W, SIGHT_H, [0, 0, 0]);
+  for (const { position: p, index } of shapes) {
+    const at = i => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+    for (let i = 0; i < index.length; i += 3) fill(at(index[i]), at(index[i + 1]), at(index[i + 2]));
+  }
+  return m;
+}
+// How much of the sun's disc is hidden so (0 to 1), when it is that way (`d`, in the cabin's frame).
+export function sightShut(map, d) {
+  const x = Math.floor((Math.atan2(d.x, -d.z) / (2 * Math.PI) + 0.5) * SIGHT_W),
+    y = Math.floor((Math.asin(Math.max(-1, Math.min(1, d.y))) / Math.PI + 0.5) * SIGHT_H);
+  let n = 0;
+  for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n += map[Math.max(0, Math.min(SIGHT_H - 1, y + j)) * SIGHT_W + ((x + i + SIGHT_W) % SIGHT_W)];
+  return n / 9;
+}
+
+// Fills triangles into the map `m`, W by H, of all that is seen round `mid`: each is cut in small ones, each filled in as
+// it falls on the map.
+function roundMap(m, W, H, mid, fine = false) {
   const at = p => {
     const x = p[0] - mid[0],
       y = p[1] - mid[1],
@@ -307,7 +353,7 @@ export function windowPixels(windows, mid) {
     return [(Math.atan2(x, -z) / (2 * Math.PI) + 0.5) * W, (Math.asin(y / l) / Math.PI + 0.5) * H];
   };
   const mixed = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  const fill = (a, b, c, deep) => {
+  const fill = (a, b, c, deep = 0) => {
     const A = at(a),
       B = at(b),
       C = at(c);
@@ -320,7 +366,10 @@ export function windowPixels(windows, mid) {
       x1 = Math.max(A[0], B[0], C[0]),
       y0 = Math.min(A[1], B[1], C[1]),
       y1 = Math.max(A[1], B[1], C[1]);
-    if (deep < 7 && (x1 - x0 > 14 || y1 - y0 > 14)) {
+    // (near straight up and down a straight edge is a sharp curve on the map: smaller pieces there, or a window's light has a
+    // scalloped edge)
+    const most = fine ? Math.max(4, 14 * Math.cos(Math.max(Math.abs(y0 / H - 0.5), Math.abs(y1 / H - 0.5)) * Math.PI)) : 14;
+    if (deep < 7 && (x1 - x0 > most || y1 - y0 > most)) {
       const ab = mixed(a, b),
         bc = mixed(b, c),
         ca = mixed(c, a);
@@ -341,14 +390,7 @@ export function windowPixels(windows, mid) {
         if (u >= -0.02 && v >= -0.02 && u + v <= 1.02) m[y * W + (((x % W) + W) % W)] = 1;
       }
   };
-  for (const w of windows) for (let i = 1; i < w.length - 1; i++) fill(w[0], w[i], w[i + 1], 0);
-  // (soft edges: the sun is not a point)
-  const b = new Float32Array(W * H),
-    out = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b[y * W + x] = (m[y * W + ((x + W - 2) % W)] + 2 * m[y * W + ((x + W - 1) % W)] + 3 * m[y * W + x] + 2 * m[y * W + ((x + 1) % W)] + m[y * W + ((x + 2) % W)]) / 9;
-  const row = y => Math.max(0, Math.min(H - 1, y)) * W;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out.fill(byte((b[row(y - 2) + x] + 2 * b[row(y - 1) + x] + 3 * b[row(y) + x] + 2 * b[row(y + 1) + x] + b[row(y + 2) + x]) / 9), (y * W + x) * 4, (y * W + x) * 4 + 4);
-  return out;
+  return fill;
 }
 export function windowMask(data) {
   const t = pixels(data, MASK_W, MASK_H, true, 'pit windows');
@@ -357,22 +399,24 @@ export function windowMask(data) {
   return t;
 }
 
-// Whether the cabin's walls stand between the pilot's eye and the sun (`rows`: its light, which lightCabin has set):
-// outTo and round2 of the shader below, for one line of sight.
-export function sunShut(data, rows) {
+// How much of the cabin the sun falls into (0 to 1): what lies there lit throws its light round the rest.
+const LIT = [[0, 0, 0], [0, -0.3, -0.45], [-0.35, -0.3, -0.25], [0.35, -0.3, -0.25], [0, -0.45, -0.1], [-0.3, -0.05, 0.05], [0.3, -0.05, 0.05], [0, -0.15, 0.25]];
+export const sunIn = (data, rows) => LIT.reduce((n, p) => n + openFrom(data, rows, ...p), 0) / (255 * LIT.length);
+// (outTo and round2 of the shader below, for one line of sight; `rows`: the cabin's light, which lightCabin has set)
+function openFrom(data, rows, px, py, pz) {
   const d = rows[0],
-    y = -rows[2].w,
-    z = -rows[3].w,
-    b = y * d.y + z * d.z,
-    o = Math.hypot(y, z),
+    y = py - rows[2].w,
+    z = pz - rows[3].w,
+    b = px * d.x + y * d.y + z * d.z,
+    o = Math.hypot(px, y, z),
     r = Math.max(rows[1].w, o * 1.15),
     far = Math.sqrt(Math.max(b * b - o * o + r * r, 0)) - b,
-    X = d.x * far,
+    X = px + d.x * far,
     Y = y + d.y * far,
     Z = z + d.z * far,
     at = Math.floor((Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * MASK_W) % MASK_W,
     up = Math.min(MASK_H - 1, Math.max(0, Math.floor((Math.asin(Math.max(-1, Math.min(1, Y / Math.hypot(X, Y, Z)))) / Math.PI + 0.5) * MASK_H)));
-  return data[(up * MASK_W + at) * 4] < 128;
+  return data[(up * MASK_W + at) * 4];
 }
 
 // ---------------------------------------------------------------- the material
@@ -384,7 +428,7 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 // cabin[0] the sun: which way (in the cabin's frame), and how strong; [1] its color, and how far the windows are;
 // [2] the light from above, and the height of the cabin's middle; [3] from below, and its depth; [4] which way is up, and
 // how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
-// [9] a shot's or a blast's light: which way, and [10] its color; [11] the metal under the paint, and how worn the paint is. Then the lamps.
+// [9] a shot's or a blast's light: which way, and [10] its color, and 1 while there is any (and how far the eye has narrowed, looking into the sun: on top of the 1, or below 0); [11] the metal under the paint, and how worn the paint is. Then the lamps.
 export const LIGHT = `
 uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
@@ -393,7 +437,7 @@ vec2 round2(vec3 d) { return vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp
 vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = max(cabin[1].w, length(o) * 1.15); return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
 float openAt(vec3 p, vec3 d, float lod) { return textureLod(mask, round2(outTo(p, d)), lod).r; }
 vec3 skyAt(vec3 d) { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
-vec3 seen(vec3 c, vec2 at) { c = 1.0 - exp(-c * 1.25); return pow(c, vec3(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+vec3 seen(vec3 c, vec2 at) { float z = cabin[10].w; c = 1.0 - exp(-c * (1.25 - 0.45 * (z > 0.5 ? z - 1.0 : -z))); return pow(c, vec3(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
 `;
 
 const FRAG = `precision highp float;
@@ -469,11 +513,17 @@ void main() {
   vec4 w = texture(wear, vUv); vec4 w2 = texture(wear, vUv.yx * 0.43 + 0.2);
   float smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); float hair = smoothstep(0.7, 0.78, w2.b);
   float into = max(dot(-V, cabin[0].xyz), 0.0); float s = into * into; s *= s; s *= s;
-  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.16 * s) + hair * 0.05 * s + 0.012 * s);
+  // (round the sun the whole pane is misty and its dust stands out in points. Of its many fine scratches those shine that lie
+  // across the way to the sun, so together they make rings round it)
+  float near = s * s; near *= near; float dust = smoothstep(0.8, 0.86, texture(wear, vUv * 7.3 + 0.11).r), fine = 0.0;
+  smear *= 0.5 + 0.5 * smoothstep(0.25, 0.75, w2.g);
+  if (near > 0.004) for (int i = 0; i < 2; i++) { vec2 q = round2(-V) * vec2(2.0 * PI, PI) / (0.021 + 0.016 * float(i)) + 7.3 * float(i), id = floor(q), f = q - id - 0.5; float h = fract(sin(dot(id, vec2(12.9, 78.2))) * 437.5), h2 = fract(h * 57.3), a = h * PI; vec2 l = vec2(cos(a), sin(a)); vec3 side = normalize(cross(V, vec3(0.0, 1.0, 0.01))), to = cabin[0].xyz - V * dot(cabin[0].xyz, V); vec2 way = normalize(vec2(-dot(to, side), dot(to, cross(side, V))) + 1e-5);
+    fine += smoothstep(0.94, 1.0, 1.0 - abs(dot(way, l))) * (1.0 - smoothstep(0.012, 0.05, abs(f.x * l.y - f.y * l.x + (h2 - 0.5) * 0.4))) * (1.0 - smoothstep(0.2, 0.42, abs(dot(f, l)))) * h2; }
+  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.035 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   float fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N);
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
   c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
-  gl_FragColor = vec4(c * vTint.rgb, 0.0);
+  gl_FragColor = vec4(min(c * vTint.rgb, 1.0), 0.0);
 }`;
 
 // The light in a cabin, which all its parts share.
@@ -502,7 +552,7 @@ export function pitMaterials({ sheet = null, relief = null, mask = null, light, 
     blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneFactor
+    blendDst: THREE.OneMinusSrcColorFactor // (over a pale sky too the mist round the sun leaves what is behind it to be seen)
   });
   return { solid, glass };
 }
@@ -519,15 +569,22 @@ const _q = new THREE.Quaternion(),
 
 // Sets a cabin's light from the battle's (`lighting`, and `bolts`: the lights of shots and blasts near by, both of
 // model.js). `q`: the craft's orientation, `eye`: where it is. `glow`: [[x, y, z, reach], [r, g, b]] twice.
-export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare, worn = 0) {
+// `seen`: the sun of the battle's picture (sfsun.js sunNow), `flood`: how much of the cabin it falls into (sunIn),
+// `dazzled`: how far the pilot's eye has narrowed (0 to 1).
+export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare, worn = 0, seen = null, flood = 0, dazzled = 0) {
   const inv = _q.copy(q).invert(),
     L = lighting;
-  _d.copy(L.sunDir.value).applyQuaternion(inv).normalize();
+  _d.copy(seen ? seen.dir : L.sunDir.value).applyQuaternion(inv).normalize();
   const sun = L.sunColor.value,
     top = Math.max(sun.r, sun.g, sun.b, 0.05);
-  // (a sun is never so faint in here that nothing in the cabin has a lit side)
-  rows[0].set(_d.x, _d.y, _d.z, land ? 1.5 : 1.7);
-  const k = Math.max(0.75, Math.min(1.4, top)) / top;
+  // (a sun is never so faint in here that nothing in the cabin has a lit side; but under storm clouds it is faint, and comes
+  // from all over the sky)
+  const storm = !!seen?.storm,
+    share = seen ? seen.seen : 1;
+  const haze = L.fogTint?.value,
+    day = (land && seen?.day) || 0;
+  rows[0].set(_d.x, _d.y, _d.z, ((land ? 2.1 : 2.4) + 1.1 * day) * share * (storm ? 0.35 : 1));
+  const k = Math.max(storm ? 0.2 : land ? 0.6 + 0.55 * day : 0.75, Math.min(1.4, top)) / top;
   rows[1].x = sun.r * k * 0.9 + 0.08;
   rows[1].y = sun.g * k * 0.9 + 0.08;
   rows[1].z = sun.b * k * 0.9 + 0.08;
@@ -552,8 +609,27 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
     row.y = g * up + e;
     row.z = v * up + e * 1.1;
   };
-  side(rows[2], 1, land ? 0.7 : 0.34, land ? 1.1 : 0.6);
-  side(rows[3], -1, land ? 0.3 : 0.2, land ? 0.6 : 0.4);
+  const sky = 1 - 0.3 * day;
+  side(rows[2], 1, land ? 0.7 * sky : 0.34, land ? 1.1 * sky : 0.6);
+  side(rows[3], -1, land ? 0.3 * sky : 0.2, land ? 0.6 * sky : 0.4);
+  if (seen && !storm) {
+    // The sun's light that lies in the cabin goes round it again, and over a land map the ground throws some up at it, more
+    // where it is pale (the haze over it is, too).
+    const lit = 0.17 * flood * share,
+      F = haze,
+      up = land ? 0.22 * share * Math.max(0, seen.dir.z) : 0,
+      pale = F ? 0.45 + 0.9 * Math.max(F.r, F.g, F.b) : 1;
+    for (const [row, much] of [[rows[2], lit * 0.6], [rows[3], lit]]) {
+      row.x += rows[1].x * much;
+      row.y += rows[1].y * much;
+      row.z += rows[1].z * much;
+    }
+    if (up) {
+      rows[3].x += rows[1].x * up * pale * (F ? 0.4 + 0.6 * F.r : 1);
+      rows[3].y += rows[1].y * up * pale * (F ? 0.4 + 0.6 * F.g : 1);
+      rows[3].z += rows[1].z * up * pale * (F ? 0.4 + 0.6 * F.b : 1);
+    }
+  }
   _up.set(0, 0, 1).applyQuaternion(inv);
   rows[4].x = _up.x;
   rows[4].y = _up.y;
@@ -586,6 +662,6 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
   else _c.set(0, 1, 0);
   rows[9].set(_c.x, _c.y, _c.z, 0);
   const cap = Math.min(1, 1.6 / Math.max(r, g, b, 0.01));
-  rows[10].set(r * cap, g * cap, b * cap, r + g + b > 0.004 ? 1 : 0);
+  rows[10].set(r * cap, g * cap, b * cap, r + g + b > 0.004 ? 1 + dazzled : -dazzled);
   rows[11].set(bare[0], bare[1], bare[2], worn);
 }

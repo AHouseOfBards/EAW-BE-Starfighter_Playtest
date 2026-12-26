@@ -989,6 +989,7 @@ export class Renderer {
 
   sunBlocked(world, cam) {
     if (!world) return false;
+    if (world.starfighterMode) return this.sunHidden || 0; // (how much of it: sfsun.js)
     const o = cam.position,
       d = _sunDir.copy(_sun).sub(o).normalize();
     for (const u of world.units) {
@@ -3090,7 +3091,7 @@ export class Renderer {
     r.gpuLabel = 'post';
     if (offscreen) post.end(cam);
     r.gpuLabel = 'flare';
-    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam) || !!(this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()), dt || 0.016);
+    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), Math.max((this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()) || 0, +this.sunBlocked(world, cam)), dt || 0.016);
     r.gpuLabel = null;
     if (r.endFrame) r.endFrame();
     if (r.isMirror) r.flush();
