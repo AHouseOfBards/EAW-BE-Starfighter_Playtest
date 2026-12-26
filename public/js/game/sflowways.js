@@ -497,6 +497,11 @@ export class LowWays {
     }
   }
 
+  // Whether that is in or close over one of the raid's own buildings, which are no part of the land's.
+  atBase(x, y, z) {
+    return this.kept.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < (0.75 * p.r) ** 2 && z < this.land.heightAt(p.x, p.y) + 190);
+  }
+
   // Which of the base's guns see each point: a bit for each, worked out for all of them the first time it is asked.
   gunsAt(k) {
     if (!this.seen) {
@@ -686,6 +691,7 @@ export class LowWays {
         a = (-dy / d) * room,
         b = (dx / d) * room;
       return (
+        !this.atBase(x[i], y[i], z[i]) &&
         land.hit(x[i - 1], y[i - 1], z[i - 1] - 17, x[i], y[i], z[i] - 17) < 0 &&
         land.hit(x[i - 1], y[i - 1], z[i - 1] + 15, x[i], y[i], z[i] + 15) < 0 &&
         land.hit(x[i - 1] + a, y[i - 1] + b, z[i - 1], x[i] + a, y[i] + b, z[i]) < 0 &&
@@ -703,6 +709,7 @@ export class LowWays {
         dy = y[last] - y[a],
         d = Math.hypot(dx, dy) || 1;
       if (
+        [80, 160, 240, 320, 420].every(q => !this.atBase(x[last] + (dx / d) * q, y[last] + (dy / d) * q, z[last] + 0.5 * q)) &&
         [0, -wide, wide, 0].every(
           (r, i) =>
             land.hit(
