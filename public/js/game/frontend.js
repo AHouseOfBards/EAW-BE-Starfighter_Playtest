@@ -6,7 +6,7 @@ import { TacticalMovies } from './tacticalmovies.js';
 import { tutorialFinished } from './tutorialprofile.js';
 import { loadDialogs } from './dialogs.js';
 import { hostMenu } from './sfhost.js';
-import { openModMenu } from './sfmodmenu.js';
+import { modOptions, openModMenu } from './sfmodmenu.js';
 import { openSfMenu } from './sfmenu.js';
 import { registerPicture } from '../icons.js';
 
@@ -311,6 +311,7 @@ export class FrontEnd {
     dlg.setText('IDC_MAIN_OPTIONS_TWEAKS', 'Tweaks');
     dlg.on('IDC_MAIN_OPTIONS_TWEAKS', () => this.menus.tweaks());
     dlg.on('IDC_MAIN_OPTIONS_KEYBOARD', () => this.menus.keyboard());
+    modOptions(dlg);
     dlg.enable('IDC_MAIN_OPTIONS_MODS', false);
     dlg.on('IDC_MAIN_OPTIONS_AUDIO', () => this.menus.audio());
     dlg.on('IDC_MAIN_OPTIONS_VIDEO', () => this.menus.video());

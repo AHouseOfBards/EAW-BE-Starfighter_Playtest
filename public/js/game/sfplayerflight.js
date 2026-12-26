@@ -17,7 +17,7 @@ export const FOTG_XWING_PHYSICS = STARFIGHTER_PROFILES.xwing;
 export const playerPhysicsForShip = starfighterProfileForType;
 export const shipHasSFoils = starfighterHasSFoils;
 
-// The pilot's own sensitivity settings (player settings, not the battle's: Options > Tweaks), kept in this browser.
+// The pilot's own sensitivity settings (player settings, not the battle's: Flight Settings), kept in this browser.
 // `mouse` scales how far the mouse moves the virtual stick; `pad` shapes the controller's aim stick (above 1 it answers
 // sooner near the middle, below 1 it is finer there), always reaching full turn at full deflection. `centre`: how fast
 // the mouse's stick springs back to the middle once the mouse stops (0: it stays where the mouse left it).

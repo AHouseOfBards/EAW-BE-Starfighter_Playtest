@@ -1,15 +1,14 @@
 // Flight Settings: every setting of the Starfighter modes on one screen, from Starfighter Command's menu and from a battle's
 // pause menu. A change counts at once and is kept where it always was (sfprefs.js, sfplayerflight.js, keybinds.js,
 // sfpadbinds.js), so what a pilot set before stays.
-import { ACTIONS, MAX_KEYS, bindings, comboFrom, defaultBindings, isMouseAction, keyNames, modifierOf, mouseCode, sameCombo, setBindings } from './keybinds.js';
+import { MAX_KEYS, bindings, comboFrom, defaultBindings, isMouseAction, keyNames, modifierOf, mouseCode, sameCombo, setBindings } from './keybinds.js';
 import { activePad } from './padcursor.js';
 import { FLASH_LEAST, SF_PREFS, setSfPref } from './sfprefs.js';
 import { SF_SENS, SF_SENS_RANGE, setSfSens } from './sfplayerflight.js';
-import { PAD_ACTIONS, PAD_MODIFIER, PAD_STICKS, bindPad, padActionLabel, padBindingName, padBindings, padBindingsName, padDefaults, padOwner, setPadBindings, setPadKind } from './sfpadbinds.js';
-import { padListener } from './sfpadpage.js';
+import { PAD_ACTIONS, PAD_MODIFIER, PAD_STICKS, bindPad, padActionLabel, padBindingName, padBindings, padBindingsName, padDefaults, padListener, padOwner, setPadBindings, setPadKind } from './sfpadbinds.js';
+import { FLIGHT_KEYS } from './sfmodmenu.js';
 import { esc, openScreen } from './sfscreen.js';
 
-const FLIGHT_KEYS = ACTIONS.filter(a => a.id.startsWith('FLIGHT_'));
 const INVERT = 'sbf.invertPitch';
 
 // The pilot's inverted pitch: the battle's own while one is flown, else the one kept for the next.

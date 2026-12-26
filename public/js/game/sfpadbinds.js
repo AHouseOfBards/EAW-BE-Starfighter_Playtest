@@ -1,4 +1,4 @@
-// The controller's buttons in the Starfighter modes, which the pilot can change (Options > Keyboard > Controller).
+// The controller's buttons in the Starfighter modes, which the pilot can change (Flight Settings: sfsettings.js).
 // Space Battlefront keeps the default buttons whatever is set here.
 //
 // A binding is a button ('RB') or the modifier and a button ('MOD+RB'), so moving the modifier moves every pair with it.
@@ -180,3 +180,25 @@ export function padReader(buttons, prev, work) {
   };
 }
 export const padActionLabel = id => BY_ID.get(id)?.label || id;
+
+// The button pressed on the controller, or with the modifier held 'MOD+' and the button. The modifier alone counts when
+// it is let go. `now`: which are down. Returns null until there is one.
+export function padListener(modifier) {
+  let armed = false,
+    alone = false;
+  return now => {
+    const down = PAD_BUTTONS.filter((_, i) => now[i]);
+    // (whatever opened the question must be let go first)
+    if (!armed) {
+      armed = !down.length;
+      return null;
+    }
+    const other = down.find(b => b !== modifier);
+    if (other) return down.includes(modifier) ? 'MOD+' + other : other;
+    if (down.length) {
+      alone = true;
+      return null;
+    }
+    return alone ? modifier : null;
+  };
+}
