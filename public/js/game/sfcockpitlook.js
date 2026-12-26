@@ -462,6 +462,11 @@ float openAt(vec3 p, vec3 d, float lod) { return textureLod(mask, round2(outTo(p
 vec3 skyAt(vec3 d) { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
 // (White paint in full sun keeps its shapes: what is brighter than most things are is held back, more the brighter it is.)
 vec3 held(vec3 c) { float m = max(c.r, max(c.g, c.b)), o = max(0.0, m - 0.6); return c * ((m - o + o / (1.0 + 1.1 * o)) / max(m, 0.001)); }
+// (The hull outside, in full sun: it goes by how light it is there, not by each dot of it, so that seams and rivets stay as
+// much darker than the plates as they are painted.)
+float calm(vec3 c) { float m = max(c.r, max(c.g, c.b)), o = max(0.0, m - 0.5); return (m - o + o / (1.0 + 2.0 * o)) / max(m, 0.001); }
+// (A lamp's pane in the sun: a lit one must still stand out beside those that are out.)
+vec3 pane(vec3 c) { float m = max(c.r, max(c.g, c.b)), o = max(0.0, m - 0.08); return c * ((m - o + o / (1.0 + 12.0 * o)) / max(m, 0.001)); }
 vec3 seen(vec3 c, vec2 at) { float z = cabin[10].w; c = 1.0 - exp(-c * (1.25 - 0.45 * (z > 0.5 ? z - 1.0 : -z))); return pow(c, vec3(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
 `;
 
@@ -520,7 +525,7 @@ void main() {
   vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   // (what paint gives back of the windows keeps something of its color, or a violet wall is grey wherever a window shines on it)
   Fe *= mix((1.0 - 0.8 * rough) * mix(vec3(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.9), vec3(1.0), met);
-  vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao); col = held(col);
+  vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao); col = hull && kind < 3.5 ? col * calm(vTint.rgb * (sun + amb)) : vPart.x > 0.5 ? pane(col) : held(col);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind > 3.5 && edge > 0.0) level = step(edge, level); 
   if (vPart.x > 0.5) { float ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)), on = smoothstep(0.16, 0.24, level / clamp(cabin[4].w / 0.55, 0.4, 1.0)); col = col * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
