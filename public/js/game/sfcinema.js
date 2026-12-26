@@ -49,7 +49,8 @@ export function frameShot(cam, shot, t) {
     lx = -fy * s,
     ly = fx * s,
     w = sway(t, r);
-  let cx, cy, cz, tx, ty, tz;
+  let cx, cy, cz, tx, ty, tz,
+    by = p; // (where the craft is nearest to a camera that waits for it)
   switch (shot.style) {
     case 'flyby': {
       // Waits where the subject will pass (ahead along its course when the shot began) and turns to follow it by.
@@ -61,6 +62,7 @@ export function frameShot(cam, shot, t) {
       cx = a.x + ax * ahead - ay * s * r * 1.15;
       cy = a.y + ay * ahead + ax * s * r * 1.15;
       cz = a.z - r * 0.18;
+      by = shot._by ||= { x: a.x + ax * ahead, y: a.y + ay * ahead, z: a.z };
       tx = p.x + fx * r * 0.3;
       ty = p.y + fy * r * 0.3;
       tz = p.z;
@@ -138,7 +140,7 @@ export function frameShot(cam, shot, t) {
     }
   }
   cam.position.set(cx + w.x, cy + w.y, cz + w.z);
-  showPoint(cam, tx, ty, tz, p);
+  showPoint(cam, tx, ty, tz, p, u?.isFighter ? r : 0, by);
 }
 
 // The styles that suit a subject: a big ship is best from under it or rising from its hull, a small one from its path

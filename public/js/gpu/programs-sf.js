@@ -300,13 +300,14 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 const PUSHES = 12;
 const swaying = spec => {
   const at = (spec.textures || []).length * 2,
-    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}> }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
+    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}>, watch: vec4f }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
   fam.layout = [...fam.layout, { binding: at, visibility: 3, buffer: { type: 'uniform' } }];
   fam.block = {
-    size: (PUSHES + 1) * 16,
+    size: (PUSHES + 2) * 16,
     fill(m, f) {
       vec4(f, 0, m.uniforms.wind.value);
       for (let i = 0; i < PUSHES; i++) vec4(f, i * 4 + 4, m.uniforms.push.value[i]);
+      vec4(f, PUSHES * 4 + 4, m.uniforms.watch.value);
     }
   };
   return fam;
@@ -378,7 +379,9 @@ fn sunlit(wp: vec3f) -> f32 {
   let far = distance(P.cameraPosition, i.vWorld);
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
-  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(i.vLeaf.z, board))) { discard; }
+  let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
+  let hides = select(0.0, 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(i.vWorld, P.cameraPosition + to0 * along)), S.watch.w * i.vLeaf.w > 0.0);
+  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
   let up = n.z; let open = sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);

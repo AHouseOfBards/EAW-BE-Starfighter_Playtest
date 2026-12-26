@@ -117,22 +117,30 @@ function underTrees(land, name) {
         let up = null,
           turned = null, // the height it last turned back from, and which way it goes
           way = 0,
-          turns = 0;
+          turns = 0,
+          moved = null,
+          behind = 0;
         for (let t = 0; t < 4; t += 1 / 60) {
           u.x = x + c * SPEED * t;
           u.y = y + s * SPEED * t;
           u.z = Math.max(z, land.surfaceAt(u.x, u.y) + 18);
           frameShot(cam, shot, t);
           const was = up,
-            from = cam.position.z;
+            from = cam.position.clone(),
+            before = moved;
           view.step(cam, 1 / 60);
-          up = cam.position.z - from;
+          const q = cam.position;
+          moved = q.clone().sub(from);
+          up = moved.z;
+          // (it stays with the craft under the trees: none hides it for long, and it is never far over it)
+          behind = land.things.hit(u.x, u.y, u.z, q.x, q.y, q.z) >= 0 && land.things.met.plant ? behind + 1 : 0;
+          if (style !== 'flyby') assert.ok(behind < 24, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s, ${t.toFixed(2)} s in`);
           if (was === null) {
             turned = up;
             continue;
           }
-          shotJump = Math.max(shotJump, Math.abs(up - was));
-          assert.ok(Math.abs(up - was) < 9, `${what} jumps by ${(up - was).toFixed(0)}, ${t.toFixed(2)} s in`);
+          shotJump = Math.max(shotJump, moved.distanceTo(before));
+          assert.ok(moved.distanceTo(before) < 9, `${what} jumps by ${moved.distanceTo(before).toFixed(0)}, ${t.toFixed(2)} s in`);
           if (way * (up - turned) >= 0 && way) turned = up;
           else if (Math.abs(up - turned) > 6) {
             if (way) turns++;

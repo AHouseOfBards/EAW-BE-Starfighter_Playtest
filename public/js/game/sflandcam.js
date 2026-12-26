@@ -1,6 +1,7 @@
 // No view of a ground raid (sfland.js) is from under its ground or water. One that shows something (a cutscene's shot, the
 // view of a craft that was lost) is not from inside a building or a tree or from behind a hill either: it is raised as far as
-// that takes, and turned to what it showed. Asked once a frame, when whatever holds the camera has placed it (render.js).
+// that takes, and turned to what it showed. A shot of a craft is not raised over trees, or the craft would be lost under
+// them: it comes in closer to it. Asked once a frame, when whatever holds the camera has placed it (render.js).
 // A view of the pilot's own craft stays under the trees with it: it comes in closer instead (ownView). Any other camera is
 // left where it was put. None of them goes up and down again from one frame to the next.
 import * as THREE from 'three';
@@ -33,13 +34,16 @@ const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _q = new THREE.Quaternion();
 
-// Turns `cam` to (x, y, z), upright, and notes that, and what it shows if that is not there (`of`: x, y and z).
-export function showPoint(cam, x, y, z, of = null) {
+// Turns `cam` to (x, y, z), upright, and notes that, and what it shows if that is not there (`of`: x, y and z). `size`: that
+// is a craft, so large; `by`: the place no tree may stand before, if that is not the craft itself.
+export function showPoint(cam, x, y, z, of = null, size = 0, by = of) {
   cam.up.set(0, 0, 1);
   cam.lookAt(x, y, z);
   const seen = (cam.userData ||= {});
   (seen.shows ||= new THREE.Vector3()).set(x, y, z);
   (seen.of ||= new THREE.Vector3()).set(of ? of.x : x, of ? of.y : y, of ? of.z : z);
+  seen.size = size;
+  if (by) (seen.by ||= new THREE.Vector3()).set(by.x, by.y, by.z);
   seen.showing = true;
 }
 
@@ -100,7 +104,9 @@ export class ClearView {
     const p = cam.position,
       { land, was } = this,
       showing = !chase && cam.userData.showing,
-      at = showing ? cam.userData.shows : null;
+      at = showing ? cam.userData.shows : null,
+      // (a shot of a craft: trees are no matter of height to it)
+      craft = !!at && cam.userData.size > 0;
     cam.userData.showing = false;
     const went = was.distanceTo(p),
       // (one shot may follow another from close by)
@@ -115,7 +121,7 @@ export class ClearView {
     else this.mode = null;
     if (at) {
       let need = 0;
-      for (const t of cut ? [0] : VIEW.ahead) need = Math.max(need, leastAt(land, p.x + _a.x * t, p.y + _a.y * t, p.z) - p.z - Math.max(0, _a.z * t));
+      for (const t of cut ? [0] : VIEW.ahead) need = Math.max(need, leastAt(land, p.x + _a.x * t, p.y + _a.y * t, p.z, VIEW.clear, craft) - p.z - Math.max(0, _a.z * t));
       for (let k = 0; k < VIEW.most && hidden(land, p.x, p.y, p.z + need, cam.userData.of); k++) need += VIEW.step;
       if (cut) (this.lift = need), (this.rise = 0);
       else {
@@ -135,6 +141,12 @@ export class ClearView {
       for (let k = 0; k < 6; k++) g = Math.max(g, land.surfaceAt(p.x + Math.cos(k * 1.047) * VIEW.about, p.y + Math.sin(k * 1.047) * VIEW.about));
       this.lift = Math.max(this.lift, g + VIEW.clear - p.z, 0);
     } else if (!chase) this.lift = Math.max(0, land.surfaceAt(p.x, p.y) + VIEW.chase - p.z);
+    if (craft) {
+      p.z += Math.max(0, this.lift);
+      this.closer(cam.userData.by, p, cam.userData.size, s, cut);
+      cam.lookAt(at);
+      return;
+    }
     if (!(this.lift > 0.01)) return;
     if (at) {
       p.z += this.lift;
@@ -150,6 +162,31 @@ export class ClearView {
       cam.quaternion.premultiply(_q.setFromUnitVectors(_a, _b.normalize()));
     }
     p.z += this.lift;
+  }
+
+  // Brings `p` in along its line to `at` until no tree stands between, quickly but not at once: `size` is the craft's there.
+  closer(at, p, size, s, cut) {
+    _a.copy(p).sub(at);
+    const far = _a.length() || 1;
+    let want = 1;
+    for (const o of [0, -7, 7]) {
+      const t = this.between(at, p, o);
+      if (this.tree) want = Math.min(want, Math.max(Math.min(0.95, (size * 2.2) / far), t - Math.min(0.45, 5.5 / far)));
+    }
+    if (cut) (this.arm = want), (this.pace = 0);
+    else {
+      if (want > this.arm) want = this.arm + (want - this.arm) * (1 - Math.exp(-VIEW.out * s));
+      this.draw(want, VIEW.near, s);
+    }
+    p.copy(at).addScaledVector(_a, this.arm);
+  }
+  // The arm goes to `want` as by a spring that does not swing past.
+  draw(want, w, s) {
+    const k = Math.exp(-w * s),
+      d = this.arm - want,
+      v = this.pace + w * d;
+    this.arm = want + (d + v * s) * k;
+    this.pace = (this.pace - w * v * s) * k;
   }
 
   // The first thing between `at` and `p`, as a share of the way (1: none), and whether that is a tree (this.tree).
@@ -206,15 +243,7 @@ export class ClearView {
       else if (!tree && !met && want < this.arm) want = this.arm;
       // (out of a building or a hill at once, as ever)
       if (cut || (met && want < this.arm)) (this.arm = want), (this.pace = 0);
-      else {
-        // (drawn in as by a spring that does not swing past)
-        const w = chase.apart ? VIEW.near : VIEW.into,
-          k = Math.exp(-w * s),
-          d = this.arm - want,
-          v = this.pace + w * d;
-        this.arm = want + (d + v * s) * k;
-        this.pace = (this.pace - w * v * s) * k;
-      }
+      else this.draw(want, chase.apart ? VIEW.near : VIEW.into, s);
       p.set(chase.x, chase.y, chase.z).addScaledVector(_a, this.arm);
     }
     const clear = chase.apart ? VIEW.clear : VIEW.chase,
