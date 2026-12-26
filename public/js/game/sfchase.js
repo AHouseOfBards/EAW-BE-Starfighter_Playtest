@@ -584,7 +584,9 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
-    if (!u?.obj || (u.hyper && !u.hyper.fly)) return;
+    if (!u?.obj) return;
+    // (in a jump it is drawn as it flies: no bank left from before is on it, or its engines' light would lie beside it)
+    if (u.hyper && !u.hyper.fly) return void (u.view = undefined);
     const gust = u.hyper?.fly && !u.hyper.out && this.mode === 'chase' ? ownGust(u, Math.max(0, 150 - u.hyper.f) / 30) * SF_PREFS.shake : 0,
       more = (this.moreBank || 0) + gust,
       e = u.obj.matrix.elements,
