@@ -76,8 +76,9 @@ function fourth(px, out, o) {
 }
 
 // `data`: w x h dots of four numbers, 0 to 255. `alpha`: whether to keep the fourth. `unit`: they are directions, and each
-// smaller copy's are made as long as one again.
-export function dds(data, w, h, alpha = false, unit = false) {
+// smaller copy's are made as long as one again. `far`: by how much of what is missing each smaller copy's fourth number
+// goes up, so that a mesh still reads as a sheet from afar.
+export function dds(data, w, h, alpha = false, unit = false, far = null) {
   const size = alpha ? 16 : 8,
     parts = [];
   let mips = 0,
@@ -94,6 +95,7 @@ export function dds(data, w, h, alpha = false, unit = false) {
           for (let x = 0; x < 4; x++) {
             const s = (Math.min(b - 1, j * 4 + y) * a + Math.min(a - 1, i * 4 + x)) * 4;
             for (let c = 0; c < 4; c++) block[(y * 4 + x) * 4 + c] = px[s + c];
+            if (far) block[(y * 4 + x) * 4 + 3] += (255 - px[s + 3]) * (far[mips - 1] ?? far.at(-1));
           }
         const o = (j * bw + i) * size;
         if (alpha) fourth(block, out, o);
