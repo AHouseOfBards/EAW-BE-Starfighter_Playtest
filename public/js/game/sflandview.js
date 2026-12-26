@@ -23,7 +23,7 @@ import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
-import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
+import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
@@ -881,8 +881,14 @@ export async function layLandView(renderer, world) {
     clearView(dt) {
       const { chase, camera, cameraOverride } = renderer,
         own = cameraOverride ? null : ownCraft(chase);
-      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own);
+      const outside = !own || (chase.mode !== 'cockpit' && chase.mode !== 'hull'),
+        shot = !own && camera.userData.showing && camera.userData.size ? camera.userData : null;
+      if (outside) clear.step(camera, dt, own);
       else clear.mode = null;
+      // (no leaf hides the craft that is watched)
+      if (own && outside) SWAY.watch.value.set(own.x, own.y, own.z, own.size * 1.4);
+      else if (shot) SWAY.watch.value.set(shot.of.x, shot.of.y, shot.of.z, shot.size * 1.4);
+      else SWAY.watch.value.w = 0;
       cloud.follow(camera, renderer.chase?.inCockpit);
       const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
       cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
