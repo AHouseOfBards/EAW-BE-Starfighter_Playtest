@@ -254,12 +254,24 @@ for (const fac of factions) {
         assert.equal(shot.target, null, 'Stealth shakes off a torpedo in flight');
         Object.assign(foe, clear);
         // (and a ship's guns let go of it, once no enemy is near enough to make it out)
-        const guns = w.spawn(db.type(F.fleetForFaction(foeFac).escort), B, 900, 0, 0),
-          hp = guns.hardpoints?.find(h => h.isWeapon && (h.target = u) && w.canBear(guns, h, u));
-        if (hp) {
-          hp.lookAt = 0;
-          assert(w.sfHidden(u) && w.hpTarget(guns, hp) !== u, "a ship's guns let go of it");
-        }
+        const guns = w.spawn(db.type(F.fleetForFaction(foeFac).escort), B, 900, 0, 0);
+        guns.hyper = null;
+        guns.z = u.z;
+        let hp = null;
+        for (const d of [900, 600, 400])
+          for (const h of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+            if (hp) break;
+            Object.assign(guns, { x: u.x + d, y: u.y, heading: h });
+            hp = (guns.hardpoints || []).find(q => q.isWeapon && q.alive && w.canBear(guns, q, u)) || null;
+          }
+        assert(hp, `${r.key}: a gun of ${guns.type.name} bears on it`);
+        guns.enemies.length = 0;
+        Object.assign(hp, { target: u, lookAt: 1e9 });
+        assert(w.sfHidden(u) && w.hardpointTarget(guns, hp) !== u, "a ship's guns let go of it");
+        u.cloaked = false;
+        hp.target = u;
+        assert.equal(w.hardpointTarget(guns, hp), u, 'and keep a craft they can see');
+        u.cloaked = true;
         w.removeUnit(guns);
         D.firing = true;
         w.update(DT);
