@@ -111,7 +111,7 @@ export const SF_TWEAKS = [
             'safeMarkers',
             'IDC_TWEAK_SF_COLOURS',
             'Colourblind-safe markers',
-            'In the Starfighter modes your side is blue and the enemy orange on the radar, the minimap, markers, names and the score bar.'
+            'In the Starfighter modes your side is blue and the enemy orange on the radar, the minimap, markers, names, the score bar, the lock ring and the missile warning.'
           )
         ]
       },

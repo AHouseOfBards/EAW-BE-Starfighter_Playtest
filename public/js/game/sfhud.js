@@ -8,7 +8,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
 import { drawIonView, shieldsJammed } from './sfion.js';
 import { drawHeroThreat } from './sfherohud.js';
-import { aimSpoiled, spoiledAhead } from './sfheroabilities.js';
+import { aimSpoiled, isHeroCraft, spoiledAhead } from './sfheroabilities.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
@@ -37,7 +37,7 @@ function padControls(state) {
         key = padName(id, own);
       return key ? [[key + (a.hold ? ' (Hold)' : ''), name || a.short || a.label]] : [];
     };
-  const alt = !own ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo';
+  const alt = !own ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold)' : state.altFire ? 'Linked Shot (hold)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo';
   const sticks = padSticks(own),
     does = side => [sticks.aim === side ? 'Pitch' : 'Throttle', sticks.yaw === side ? 'Yaw' : 'Roll'].join(' & ');
   const cameras = padName(['PAD_CINEMA_PREV', 'PAD_CINEMA_NEXT'], own);
@@ -121,6 +121,20 @@ function keepOut(ctx, width, height, rects) {
   }
 }
 
+// Draws the path set up in `ctx` in `color`, on a dark line a little wider, so that it reads over snow, a bright sky or a
+// blast too.
+function edged(ctx, color, wide, dark = 0.6) {
+  ctx.strokeStyle = `rgba(0, 0, 0, ${dark})`;
+  ctx.lineWidth = wide + 2.2;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = wide;
+  ctx.stroke();
+}
+
+// Whether two places on the screen ({ x, y, w, h }) meet.
+const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0, under = null) {
   const k = 9 * u;
   let top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
@@ -143,16 +157,12 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
   if (words) ctx.restore();
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
-  const wide = ctx.measureText(obj.label).width + 10 * u;
+  const wide = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) + 10 * u;
   if (under?.(wide, top, p.y + r)) top = p.y + r + 32 * u;
   if (free && !free(p.x - wide / 2, top - 29 * u, wide, 28 * u)) return ctx.restore();
-  // (`plate`: over a planet's bright ground and sky, its text is on a dark plate)
-  if (obj.plate) {
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
-    ctx.fillRect(p.x - wide / 2, top - 29 * u, wide, 28 * u);
-    ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
-  }
+  // (its text is on a dark plate: over bright ground, sky or a hull too, it reads)
+  ctx.shadowBlur = 0;
+  darkPlate(ctx, p.x - wide / 2, top - 29 * u, wide, 28 * u);
   ctx.fillText(obj.label, p.x, top - 18 * u);
   ctx.fillText(`${d}m`, p.x, top - 5 * u);
   ctx.restore();
@@ -210,9 +220,46 @@ export function edgeCover(overPanel, map, card, height, room) {
 // A dark plate behind words that are over something bright.
 function darkPlate(ctx, x, y, w, h) {
   const ink = ctx.fillStyle;
-  ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
+  ctx.fillStyle = 'rgba(8, 7, 6, 0.8)';
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = ink;
+}
+
+// The banner's plaque, `bw` wide from `by` down, with its title and second line.
+function drawPlaque(ctx, banner, cx, bw, by, u) {
+  const bh = 56 * u;
+  const bx = cx - bw * 0.5;
+  const bGrad = ctx.createLinearGradient(0, by, 0, by + bh);
+  bGrad.addColorStop(0, 'rgba(98, 82, 26, 0.94)');
+  bGrad.addColorStop(0.24, 'rgba(42, 35, 13, 0.95)');
+  bGrad.addColorStop(1, 'rgba(18, 15, 7, 0.96)');
+  ctx.fillStyle = bGrad;
+  ctx.fillRect(bx, by, bw, bh);
+  // (a loss of the pilot's own side is edged in red)
+  const bad = banner.progress === 'bad';
+  ctx.strokeStyle = bad ? sideColour('#ff5a36') : '#d8ba56';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, by + bh);
+  ctx.lineTo(bx, by);
+  ctx.lineTo(bx + bw, by);
+  ctx.stroke();
+  ctx.strokeStyle = '#4a3b10';
+  ctx.beginPath();
+  ctx.moveTo(bx + bw, by);
+  ctx.lineTo(bx + bw, by + bh);
+  ctx.lineTo(bx, by + bh);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(10, 10, 7, 0.92)';
+  ctx.fillRect(bx + 4 * u, by + 4 * u, bw - 8 * u, bh - 8 * u);
+  ctx.strokeStyle = '#7d6827';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx + 4 * u, by + 4 * u, bw - 8 * u, bh - 8 * u);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffe58a';
+  drawFit(ctx, banner.title, cx, by + (banner.subtitle ? 24 : 34) * u, bw - 24 * u, 16 * u, FONT_UI, { shadow: true });
+  ctx.fillStyle = '#e6d39c';
+  drawFit(ctx, banner.subtitle, cx, by + 43 * u, bw - 24 * u, 10.5 * u, FONT_MONO);
 }
 
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
@@ -268,7 +315,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     across = Math.abs(x - dx * away - w / 2) < half + 45 * u && Math.abs(y - dy * away - h / 2) < 60 * u,
     ty = across ? y : y - dy * away,
     tx = across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away;
-  if (obj.plate) darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
+  darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
   ctx.restore();
@@ -740,8 +787,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height, state.sfMode ? PIT_FOV : camera.fov) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
       // (the arrows at the edge keep off the minimap and the ship's card too; the map's size: `body.sbf-flight #minimap`)
+      // (the notes under the cockpit's reticle, which the arrows keep off as they do its panels)
+      overNotes = overPanel && ((x, y) => overPanel(x, y) || (Math.abs(x - cx) < 150 * uiScale && y > cy + 50 * uiScale)),
       underEdge = edgeCover(
-        overPanel,
+        overNotes,
         state.sfMode && SF_PREFS.minimap && !state.hardcore ? Math.min(height * 0.206, width * 0.14) + 10 : 0,
         state.sfMode && cockpitBlend < 0.5 ? this.cardLayer?.out : null,
         height,
@@ -752,13 +801,25 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       // the plaque under it, while there is one, and whether a mark would be behind that
       bannerWide = Math.min(470 * uiScale, width - 24),
       plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
-      behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room;
+      behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room,
+      // the warning of a missile coming in, which nothing is drawn over (starfighter-hud.md)
+      missileText = state.incomingMissile ? `${state.incomingMissile.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${state.incomingMissile.dist}m` : '',
+      missileWide = missileText ? ((ctx.font = `bold ${Math.round(11.5 * uiScale)}px ${FONT_MONO}`), Math.max(210 * uiScale, ctx.measureText(missileText).width + 44 * uiScale)) : 0,
+      missileBox = !hideHud && missileText ? { x: cx - missileWide / 2 - 2 * uiScale, y: Math.max(58 * uiScale, cy - 118 * uiScale) - 2 * uiScale, w: missileWide + 4 * uiScale, h: 30 * uiScale } : null,
+      onWarning = (x, y, room) => !!missileBox && meet(missileBox, { x: x - room, y: y - room, w: 2 * room, h: 2 * room });
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
     // (over land they fly in: everything is on from the first, and fades up from black with the view)
     const inHyperspace = !!(fighter?.hyper && !fighter.hyper.fly);
     const hideSensors = !!(hideHud || inHyperspace);
 
     // Cinematic Phase Transition Cutscene: all flight UI off, clean widescreen letterbox + title only.
+    // (over the view of the pilot's own craft lost, and of who did it, only the banner that says so)
+    if (state.cutsceneOnly && state.lost) {
+      ctx.save();
+      drawPlaque(ctx, state.sfBanner, cx, bannerWide, height * 0.2, uiScale);
+      ctx.restore();
+      return;
+    }
     if (state.cutsceneOnly) {
       const barH = Math.round(height * 0.11),
         sc = state.scene,
@@ -875,9 +936,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
-    if (fighter && world?.starfighterMode && !inHyperspace)
+    const ionNote =
+      fighter &&
+      world?.starfighterMode &&
+      !inHyperspace &&
       drawIonView(ctx, fighter, { width, height, scale: uiScale, cockpit: cockpitBlend, label: !hideHud, font: FONT_UI });
-    if (state.heroThreat && !inHyperspace) drawHeroThreat(ctx, state.heroThreat, { width, height, scale: uiScale, now: world.time, label: !hideHud, high: !!state.incomingMissile && (!!state.zEdge || (state.oobTimer || 0) > 0), font: FONT_UI });
+    if (state.heroThreat && !inHyperspace) drawHeroThreat(ctx, state.heroThreat, { width, height, scale: uiScale, now: world.time, label: !hideHud, floor: plaque ? plaque.top + plaque.high + 3 * uiScale : 0, high: !!state.incomingMissile && (!!state.zEdge || (state.oobTimer || 0) > 0), font: FONT_UI });
     if (!hideHud && camera && this.damageHits.length) {
       this.damageHits = this.damageHits.filter(h => h.until > nowDmg);
       const rIn = 48 * uiScale;
@@ -932,8 +996,6 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (aimPt && Math.hypot(aimPt.x - cx, aimPt.y - cy) > 4) {
         const r = 10 * uiScale;
         ctx.save();
-        ctx.strokeStyle = 'rgba(130, 225, 255, 0.82)';
-        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(aimPt.x - r, aimPt.y);
         ctx.lineTo(aimPt.x - r * 0.4, aimPt.y);
@@ -943,10 +1005,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.lineTo(aimPt.x, aimPt.y - r * 0.4);
         ctx.moveTo(aimPt.x, aimPt.y + r * 0.4);
         ctx.lineTo(aimPt.x, aimPt.y + r);
-        ctx.stroke();
+        edged(ctx, 'rgba(130, 225, 255, 0.9)', 1.4);
         ctx.fillStyle = '#f2c96b';
         ctx.beginPath();
         ctx.arc(aimPt.x, aimPt.y, 1.8 * uiScale, 0, Math.PI * 2);
+        edged(ctx, 'rgba(0, 0, 0, 0.6)', 1);
         ctx.fill();
         ctx.restore();
       }
@@ -1006,10 +1069,23 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.fillStyle = 'rgba(130, 225, 255, 0.88)';
           ctx.beginPath();
           ctx.arc(jx, jy, 3 * uiScale, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
           ctx.fill();
         }
       }
     }
+
+    // The cockpit's notes under the reticle, one under another: the ion warning (sfion.js), then the guns', then the plates of
+    // the craft's state. Gives the top of the next one, `high` tall and no nearer the reticle than `from`.
+    let noted = ionNote && !hideHud ? 98 : 0;
+    const pitNote = (high, from) => {
+      if (cockpitBlend < 0.5) return cy + from * uiScale;
+      const top = Math.max(from, noted);
+      noted = top + high + 4;
+      return cy + top * uiScale;
+    };
 
     // The heat of the guns, left of the reticle (sfheat.js): shown while there is any, and red while they cannot fire.
     if (!hideHud && !inHyperspace && fighter && (state.heat || 0) > 0.02) {
@@ -1027,12 +1103,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.arc(cx, cy, heatR, from, from + span * Math.min(1, state.heat));
       ctx.stroke();
       if (state.gunsLocked) {
+        const y = pitNote(14, 70) + 12 * uiScale;
         ctx.textAlign = 'center';
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_UI}`;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-        ctx.fillText('BLASTERS OVERHEATED', cx + 1, cy + 82 * uiScale + 1);
+        // (on a dark plate: a craft's nose may be as red)
+        const wide = ctx.measureText('BLASTERS OVERHEATED').width + 14 * uiScale;
+        darkPlate(ctx, cx - wide / 2, y - 11 * uiScale, wide, 15 * uiScale);
         ctx.fillStyle = color;
-        ctx.fillText('BLASTERS OVERHEATED', cx, cy + 82 * uiScale);
+        ctx.fillText('BLASTERS OVERHEATED', cx, y);
         ctx.textAlign = 'left';
       }
     }
@@ -1055,7 +1133,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     }
 
     // The craft's own shields and hull under the reticle (not in Hardcore, sfhardcore.js; the cockpit has them on its dash)
-    if (!hideHud && !inHyperspace && fighter && world?.starfighterMode && !state.hardcore && cockpitBlend < 0.5)
+    // (`ownBars`: where they are, while they are shown: no mark's words are drawn over them)
+    const ownBars =
+      !hideHud && !inHyperspace && fighter && world?.starfighterMode && !state.hardcore && cockpitBlend < 0.5 &&
       drawHealthTicks(ctx, (this.healthTicks ||= {}), fighter, { cx, cy, scale: uiScale, now: nowDmg });
 
     // 1a. Paused badge (top-center): Native EaW olive-gold beveled command plaque
@@ -1087,18 +1167,17 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (state.incomingMissile) {
         const m = state.incomingMissile;
         const urgent = m.dist < 380;
-        const pulse = 0.6 + 0.4 * Math.sin(nowMs * (urgent ? 0.03 : 0.018));
-        const label = `${m.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${m.dist}m`;
+        // (its edge and its marks pulse; its words and plate stay)
+        const pulse = 0.7 + 0.3 * Math.sin(nowMs * (urgent ? 0.03 : 0.018));
         ctx.font = `bold ${Math.round(11.5 * uiScale)}px ${FONT_MONO}`;
-        const tw = ctx.measureText(label).width;
-        const bw = Math.max(210 * uiScale, tw + 44 * uiScale);
+        const bw = missileWide;
         const bh = 26 * uiScale;
         const bx = cx - bw * 0.5;
         const by = Math.max(58 * uiScale, cy - 118 * uiScale);
         chamferPath(ctx, bx, by, bw, bh, 6 * uiScale);
-        ctx.fillStyle = `rgba(58, 6, 8, ${(0.84 * pulse).toFixed(2)})`;
+        ctx.fillStyle = 'rgba(58, 6, 8, 0.9)';
         ctx.fill();
-        ctx.strokeStyle = `rgba(255, 64, 48, ${pulse.toFixed(2)})`;
+        ctx.strokeStyle = `rgba(${foeRGB()}, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 1.8;
         ctx.stroke();
         // Distinct diamond hazard glyph on left
@@ -1113,8 +1192,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.lineTo(dx0 - dr, dy0);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = `rgba(255, 228, 190, ${pulse.toFixed(2)})`;
-        ctx.fillText(label, bx + 30 * uiScale, by + bh * 0.68);
+        ctx.fillStyle = '#ffe4be';
+        ctx.fillText(missileText, bx + 30 * uiScale, by + bh * 0.68);
 
         // Pulsing double-chevron missile radar pointer on outer central ring (r = 104)
         if (camera) {
@@ -1129,21 +1208,21 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             sx /= len;
             sy /= len;
           }
-          const ringR = 104 * uiScale;
+          let ringR = 104 * uiScale;
+          // (beyond the warning's own plate where it would lie on it)
+          while (ringR < 190 * uiScale && onWarning(cx + sx * ringR, cy + sy * ringR, 12 * uiScale)) ringR += 3 * uiScale;
           const mx = cx + sx * ringR;
           const my = cy + sy * ringR;
           const ang = Math.atan2(sy, sx);
           ctx.save();
           ctx.translate(mx, my);
           ctx.rotate(ang);
-          ctx.strokeStyle = `rgba(255, 72, 48, ${pulse.toFixed(2)})`;
-          ctx.lineWidth = 2.2 * uiScale;
           for (const off of [0, -7 * uiScale]) {
             ctx.beginPath();
             ctx.moveTo(off - 5 * uiScale, -7 * uiScale);
             ctx.lineTo(off + 4 * uiScale, 0);
             ctx.lineTo(off - 5 * uiScale, 7 * uiScale);
-            ctx.stroke();
+            edged(ctx, `rgba(${foeRGB()}, ${pulse.toFixed(2)})`, 2.2 * uiScale);
           }
           ctx.restore();
         }
@@ -1204,7 +1283,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bx = cx - bw * 0.5;
         const by = cy - (state.incomingMissile ? 164 : 118) * uiScale;
         ctx.save();
-        ctx.fillStyle = `rgba(110, 12, 12, ${(0.88 * pulse).toFixed(2)})`;
+        ctx.fillStyle = 'rgba(110, 12, 12, 0.9)';
         ctx.fillRect(bx, by, bw, bh);
         ctx.strokeStyle = `rgba(255, 88, 72, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 2;
@@ -1318,7 +1397,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const overCard = cockpitBlend < 0.5;
       let plates = 0;
       const plateAt = (wide, below) =>
-        overCard ? [width - 20 * uiScale - wide, height - (20 + 148 + 27 + 25 * plates++) * uiScale] : [cx - wide * 0.5, cy + below * uiScale];
+        overCard ? [width - 20 * uiScale - wide, height - (20 + 148 + 27 + 25 * plates++) * uiScale] : [cx - wide * 0.5, pitNote(22, below)];
       // (v-c) PROTECTED AFTER LAUNCH PILL
       if ((state.spawnProtectLeft || 0) > 0.05) {
         ctx.save();
@@ -1421,12 +1500,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
           ctx.textAlign = 'center';
           const atEdge = [],
-            words = [];
+            words = [missileBox, ownBars].filter(Boolean);
           // (over a ship's own hull, bright or red, its marks' words are on a dark plate)
           const wordPlate = (x, y, wide) => darkPlate(ctx, x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale);
           let nearest = false; // (whether the one arrow of those that share one is drawn)
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
-          const free = (x, y, w, h) => !words.some(o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) && !!words.push({ x, y, w, h });
+          const free = (x, y, w, h) => !words.some(o => meet(o, { x, y, w, h })) && !!words.push({ x, y, w, h });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
           for (const { obj, d } of near) {
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
@@ -1461,7 +1540,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               ctx.lineTo(p.x, at);
               ctx.lineTo(p.x + 5 * uiScale, at + 6 * uiScale);
               ctx.fill();
-              if (obj.plate) wordPlate(p.x, at + 17 * uiScale, wide);
+              wordPlate(p.x, at + 17 * uiScale, wide);
               ctx.fillText(said, p.x, at + 17 * uiScale);
               continue;
             }
@@ -1473,7 +1552,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               // (or under it, where they would be behind the plaque)
               y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
             if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) {
-              if (obj.plate) wordPlate(p.x, y, wide);
+              wordPlate(p.x, y, wide);
               ctx.fillText(said, p.x, y);
             }
           }
@@ -1482,41 +1561,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          const bw = bannerWide;
-          const bh = 56 * uiScale;
-          const bx = cx - bw * 0.5;
-          const by = Math.max(height * 0.2, bar.bottom + 10 * uiScale);
-          const bGrad = ctx.createLinearGradient(0, by, 0, by + bh);
-          bGrad.addColorStop(0, 'rgba(98, 82, 26, 0.94)');
-          bGrad.addColorStop(0.24, 'rgba(42, 35, 13, 0.95)');
-          bGrad.addColorStop(1, 'rgba(18, 15, 7, 0.96)');
-          ctx.fillStyle = bGrad;
-          ctx.fillRect(bx, by, bw, bh);
-          // (a loss of the pilot's own side is edged in red)
-          const bad = state.sfBanner.progress === 'bad';
-          ctx.strokeStyle = bad ? sideColour('#ff5a36') : '#d8ba56';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(bx, by + bh);
-          ctx.lineTo(bx, by);
-          ctx.lineTo(bx + bw, by);
-          ctx.stroke();
-          ctx.strokeStyle = '#4a3b10';
-          ctx.beginPath();
-          ctx.moveTo(bx + bw, by);
-          ctx.lineTo(bx + bw, by + bh);
-          ctx.lineTo(bx, by + bh);
-          ctx.stroke();
-          ctx.fillStyle = 'rgba(10, 10, 7, 0.92)';
-          ctx.fillRect(bx + 4 * uiScale, by + 4 * uiScale, bw - 8 * uiScale, bh - 8 * uiScale);
-          ctx.strokeStyle = '#7d6827';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(bx + 4 * uiScale, by + 4 * uiScale, bw - 8 * uiScale, bh - 8 * uiScale);
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#ffe58a';
-          drawFit(ctx, state.sfBanner.title, cx, by + 24 * uiScale, bw - 24 * uiScale, 16 * uiScale, FONT_UI, { shadow: true });
-          ctx.fillStyle = '#e6d39c';
-          drawFit(ctx, state.sfBanner.subtitle, cx, by + 43 * uiScale, bw - 24 * uiScale, 10.5 * uiScale, FONT_MONO);
+          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, bar.bottom + 10 * uiScale), uiScale);
         }
         ctx.restore();
       }
@@ -1578,6 +1623,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
+    // Where the word LOCKED goes: over its ring, or under it where it would be on the pilot's own bars or a missile's warning.
+    const lockedAt = (x, y, under) => ([missileBox, ownBars].some(o => o && meet(o, { x: x - 24 * uiScale, y: y - 10 * uiScale, w: 48 * uiScale, h: 12 * uiScale })) ? under : y);
+
     // 1c. Subtle 3D IFF Hostile Contact Diamonds so enemy squadrons never blend into the starfield
     if (!hideSensors && fighter && camera && world?.units) {
       const myTeam = fighter.player?.team;
@@ -1585,6 +1633,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.save();
       ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
       const units = world.units,
+        ranges = [],
         at = shownAt(world),
         near2 = (2600 + AT_SLACK) ** 2;
       for (let i = 0; i < units.length; i++) {
@@ -1604,23 +1653,42 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u) || isField(u)) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || behindPlaque(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || behindPlaque(p.x, p.y, 9 * uiScale) || onWarning(p.x, p.y, 7 * uiScale) || overPanel?.(p.x, p.y)) continue;
         const dist = Math.round(Math.sqrt(d2));
         const nearK = 1 - Math.min(1, dist / 2600);
         const r = (u.isFighter ? 5.5 : 7.5) * uiScale;
-        ctx.strokeStyle = `rgba(${foeRGB()}, ${(0.38 + nearK * 0.52).toFixed(2)})`;
-        ctx.lineWidth = u.isFighter ? 1.3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y - r);
         ctx.lineTo(p.x + r, p.y);
         ctx.lineTo(p.x, p.y + r);
         ctx.lineTo(p.x - r, p.y);
         ctx.closePath();
-        ctx.stroke();
-        if (u.isFighter && dist < 1200 && Math.hypot(p.x - cx, p.y - cy) < 220 * uiScale) {
-          ctx.fillStyle = `rgba(${foeRGB(true)}, 0.82)`;
-          ctx.fillText(`${dist}m`, p.x + r + 4, p.y + 3);
+        const strong = 0.38 + nearK * 0.52;
+        // (a Hero's has a second outline: whom to hunt, or keep away from)
+        if (isHeroCraft(u)) {
+          const o = r + 4 * uiScale;
+          ctx.moveTo(p.x, p.y - o);
+          ctx.lineTo(p.x + o, p.y);
+          ctx.lineTo(p.x, p.y + o);
+          ctx.lineTo(p.x - o, p.y);
+          ctx.closePath();
         }
+        edged(ctx, `rgba(${foeRGB()}, ${strong.toFixed(2)})`, u.isFighter ? 1.3 : 1.5, (strong * 0.65).toFixed(2));
+        if (u.isFighter && dist < 1200 && Math.hypot(p.x - cx, p.y - cy) < 220 * uiScale) ranges.push([dist, p.x + r + 4, p.y + 3]);
+      }
+      // (how far off each is, the nearest first: left out where it would cover a nearer one's or the pilot's own bars)
+      const said = [missileBox, ownBars].filter(Boolean);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillStyle = `rgba(${foeRGB(true)}, 0.9)`;
+      for (const [dist, x, y] of ranges.sort((a, b) => a[0] - b[0])) {
+        const text = `${dist}m`,
+          at = { x: x - 2, y: y - 9 * uiScale, w: ctx.measureText(text).width + 4, h: 11 * uiScale };
+        if (said.some(o => meet(o, at))) continue;
+        said.push(at);
+        ctx.strokeText(text, x, y);
+        ctx.fillText(text, x, y);
       }
       ctx.restore();
     }
@@ -1641,7 +1709,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > NAME_RANGE * NAME_RANGE) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || behindPlaque(p.x, p.y, 14 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || behindPlaque(p.x, p.y, 14 * uiScale) || onWarning(p.x, p.y, 14 * uiScale) || overPanel?.(p.x, p.y)) continue;
         if ((p.x - cx) ** 2 + (p.y - cy) ** 2 < clear2) continue;
         if (!opened) {
           ctx.save();
@@ -1764,10 +1832,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           underPlaque = x => !!plaque && x < plaque.right && x + lw + 10 > plaque.left && tp.y + 3 > plaque.top && tp.y - 14 < plaque.top + plaque.high,
           lx = labelBeside(overPanel, overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, tp.y - 14, lw + 10, 17);
         if (lx !== null) {
+          // (under a missile's warning, or the pilot's own bars, never across them)
+          let ly = tp.y - 14;
+          for (const o of [missileBox, ownBars]) if (o && meet(o, { x: lx, y: ly, w: lw + 10, h: 17 })) ly = o.y + o.h + 2;
           ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
-          ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
+          ctx.fillRect(lx, ly, lw + 10, 17);
           ctx.fillStyle = sideColour('#ffbfa8');
-          ctx.fillText(label, lx + 5, tp.y - 2);
+          ctx.fillText(label, lx + 5, ly + 12);
         }
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
@@ -1811,7 +1882,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         // 2.0s Torpedo Lock-on Ring (drawn on locked hardpoint if active, otherwise target center)
         if (torpedoLock > 0 && !(targetHp && targetHp.alive)) {
           const frac = Math.min(1, torpedoLock / 2.0);
-          ctx.strokeStyle = frac >= 1 ? '#ff3b30' : '#f2c96b';
+          ctx.strokeStyle = frac >= 1 ? sideColour('#ff3b30') : '#f2c96b';
           ctx.lineWidth = 2.3;
           ctx.beginPath();
           ctx.arc(tp.x, tp.y, box + 9 * uiScale, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
@@ -1819,8 +1890,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           if (frac >= 1) {
             ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
             ctx.textAlign = 'center';
-            ctx.fillStyle = '#ff4b3e';
-            ctx.fillText('LOCKED', tp.x, tp.y - box - 12 * uiScale);
+            ctx.fillStyle = sideColour('#ff4b3e');
+            ctx.fillText('LOCKED', tp.x, lockedAt(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale));
             ctx.textAlign = 'left';
           }
         }
@@ -1931,7 +2002,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.fillRect(hpP.x - hb, hpP.y + hb + 3, hb * 2 * hpFracSub, 3.5);
           if (torpedoLock > 0) {
             const frac = Math.min(1, torpedoLock / 2.0);
-            ctx.strokeStyle = frac >= 1 ? '#ff3b30' : '#f2c96b';
+            ctx.strokeStyle = frac >= 1 ? sideColour('#ff3b30') : '#f2c96b';
             ctx.lineWidth = 2.2;
             ctx.beginPath();
             ctx.arc(hpP.x, hpP.y, hb + 7 * uiScale, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
@@ -1939,8 +2010,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             if (frac >= 1) {
               ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
               ctx.textAlign = 'center';
-              ctx.fillStyle = '#ff4b3e';
-              ctx.fillText('LOCKED', hpP.x, hpP.y - hb - 10 * uiScale);
+              ctx.fillStyle = sideColour('#ff4b3e');
+              ctx.fillText('LOCKED', hpP.x, lockedAt(hpP.x, hpP.y - hb - 10 * uiScale, hpP.y + hb + 24 * uiScale));
               ctx.textAlign = 'left';
             }
           }
@@ -1969,11 +2040,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        ctx.strokeStyle = '#f2c96b';
-        ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.arc(this.smoothLeadX, this.smoothLeadY, 7.5 * uiScale, 0, Math.PI * 2);
-        ctx.stroke();
+        edged(ctx, '#f2c96b', 1.7);
       } else {
         this.smoothLeadX = null;
       }
@@ -1993,15 +2062,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const r = 8 * uiScale,
           x = this.smoothMissileX,
           y = this.smoothMissileY;
-        ctx.strokeStyle = MISSILE_LEAD;
-        ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.moveTo(x, y - r);
         ctx.lineTo(x + r, y);
         ctx.lineTo(x, y + r);
         ctx.lineTo(x - r, y);
         ctx.closePath();
-        ctx.stroke();
+        edged(ctx, MISSILE_LEAD, 1.7);
       } else {
         this.smoothMissileX = null;
       }
@@ -2183,11 +2250,6 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.closePath();
         ctx.fill();
 
-        ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#7adfff';
-        ctx.fillText('SENSORS', rcx, rcy + rad - 6 * uiScale);
-        ctx.textAlign = 'left';
         ctx.restore();
       }
     }
@@ -2197,7 +2259,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.save();
       const mw = 1140;
       const mh = 446;
-      const modalScale = Math.min(uiScale, (width - 36) / mw, (height - 36) / mh);
+      const modalScale = Math.min(uiScale * 1.3, (width - 36) / mw, (height - 36) / mh);
       const ox = (width - mw * modalScale) * 0.5;
       const oy = (height - mh * modalScale) * 0.5;
       ctx.translate(ox, oy);
@@ -2290,7 +2352,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           x: 302,
           rows: [
             ['Left Click', 'Fire Blasters'],
-            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
+            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold)' : state.altFire ? 'Linked Shot (hold)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
             [keysText('FLIGHT_TARGET'), 'Target Ahead'],
             [keysText('FLIGHT_NEAREST'), 'Target Nearest Enemy'],
             [keysText('FLIGHT_TARGET_ATTACKER'), 'Target My Attacker'],

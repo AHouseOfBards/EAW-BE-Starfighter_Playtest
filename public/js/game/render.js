@@ -2685,7 +2685,7 @@ export class Renderer {
       for (const u of world.units) {
         if (u.dead) continue;
         // (a transport this screen's player rides in, as the troop bay round them: see orbitdrops.js and orbitride.js)
-        const visible = spaceModelVisible(u, viewer, this.scriptedCamera, fullSight);
+        const visible = spaceModelVisible(u, viewer, this.scriptedCamera, fullSight) || (u === this.sfWatched && !u.cloaked);
         // Riding, script hiding and construction hide the model independently of fog.
         // (a starfighter battle shows a craft or hides it at once: the fade runs up to a second behind what a pilot can lock)
         const fogAlpha = u.scriptHidden || u.ridden ? 0 : world.starfighterMode ? +visible : fogOpacity(u, visible, frame, viewer);

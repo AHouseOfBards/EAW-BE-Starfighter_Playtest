@@ -61,6 +61,10 @@ const SF_SKIP_AFTER = 1.5;
 // pick the Hangar opens on is made in its first frame, as the load screen lifts, and a new pick when it is made)
 const SF_COCKPIT_WARM_AT = 60;
 // The craft a squadron flies, by the squadron's name.
+// The view after a pilot's squadron is lost (s): their own craft going, then who did it, up to `all`; after a crash their
+// own craft only, as when who did it is lost too. The Hangar opens after it, before the wait for a new craft is over (sfstats.js RESPAWN_DELAY_BASE).
+const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5 };
+
 const craftOf = key => {
   const t = db.type(key || '');
   return t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
@@ -489,6 +493,23 @@ export const uiMethods = ({ rideFrac }) => ({
     return !(/DROID|R2/i.test(ev) && this.announcer() && this.announcer() !== 'RHD');
   },
 
+  // The view of a craft just lost: from where the view was (`from`), backing off from the craft (`at`) to `back` away.
+  watchItGo(L, dt) {
+    const cam = this.r.camera,
+      [x, y, z] = L.at;
+    if (L.from) {
+      const dx = L.from.x - x,
+        dy = L.from.y - y,
+        dz = L.from.z - z,
+        d = Math.hypot(dx, dy, dz) || 1,
+        to = Math.max(d, L.back),
+        r = d + (to - d) * Math.min(1, (dt || 0) * 4);
+      cam.position.set(x + (dx / d) * r, y + (dy / d) * r, z + (dz / d) * r);
+      L.from.copy(cam.position);
+    }
+    showPoint(cam, x, y, z);
+  },
+
   onStarfighterEvent(kind, d) {
     if (!this.world?.starfighterMode) return;
     if (kind === 'sfPlayerSpawned' && d?.player === this.player && d.squad) {
@@ -507,14 +528,23 @@ export const uiMethods = ({ rideFrac }) => ({
       this.sfArrival = null;
       if (lostVoice) this.game.audio?.play?.(lostVoice);
       else this.playCall([], ['*_Unit_Destroyed', 'GUI_Button_Press_2_SFX']);
+      const from = this.r?.camera?.position.clone(),
+        squadron = this.direct?.isSquad && this.direct.fighters.length > 1,
+        // (the craft lost last, which is the one the pilot was in)
+        own = this.world.units.find(u => u.id === this.possessedLeadId) || this.flownCraft || deadLead;
       if (this.direct) this.releaseDirect();
-      if (d.killer && !d.killer.dead) {
+      const killer = d.killer && !d.killer.dead ? d.killer : null,
+        seen = from && Number.isFinite(own?.x) ? { from, at: [own.x, own.y, own.z || 0], back: Math.max(40, (own.hitRadius || 8) * 5) } : null;
+      if (killer || (d.lost && seen)) {
+        // The pilot sees their own craft go first, then who did it; after a crash, their own craft only.
+        const all = killer ? DEATH_CAM.all : DEATH_CAM.crash;
         this.sfDeathCam = {
-          killer: d.killer,
-          killerName: d.killerName || displayName(d.killer.type),
-          left: 2.8
+          killer,
+          own: seen,
+          left: all,
+          all,
+          banner: killer ? { title: squadron ? 'SQUADRON DESTROYED' : 'SHOT DOWN', subtitle: `BY ${d.killerName || displayName(killer.type)}` } : { title: d.lost === 'out' ? 'LEFT THE BATTLEFIELD' : 'CRASHED', subtitle: '' }
         };
-        this.sfNotices.show('banner', { title: 'SQUADRON DESTROYED', subtitle: `BY ${this.sfDeathCam.killerName}` }, 2800);
       } else {
         this.openHangarPicker();
       }
@@ -808,11 +838,26 @@ export const uiMethods = ({ rideFrac }) => ({
     }
     if (this.sfDeathCam) {
       this.sfDeathCam.left = Math.max(0, this.sfDeathCam.left - dt);
-      const k = this.sfDeathCam.killer;
-      if (k && !k.dead && this.sfDeathCam.left > 0) {
-        this.r.cameraOverride = () => {
+      const dc = this.sfDeathCam,
+        k = dc.killer && !dc.killer.dead ? dc.killer : null,
+        past = dc.all - dc.left,
+        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : DEATH_CAM.crash),
+        showing = dc.left > 0 && (own || !!k);
+      (this.battlefrontHud ||= new BattlefrontHUD()).show(showing);
+      if (showing) this.pendingHudState = { width: this.r.width, height: this.r.height, cutsceneOnly: true, lost: true, sfBanner: dc.banner };
+      this.r.sfWatched = showing && !own ? k : null; // (drawn, though nobody on this side may see it any more)
+      if (showing && own) {
+        if (this.r.chase?.cockpit) this.r.chase.cockpit.root.visible = false;
+        this.r.cameraOverride = t => this.watchItGo(dc.own, t);
+        return;
+      }
+      if (showing) {
+        dc.turned = true;
+        this.r.cameraOverride = t => {
           const cam = this.r.camera;
-          const h = k.heading || 0;
+          // (its turns followed softly)
+          const to = k.heading || 0,
+            h = (dc.h = dc.h == null ? to : dc.h + Math.atan2(Math.sin(to - dc.h), Math.cos(to - dc.h)) * Math.min(1, (t || 0) * 5));
           const dist = Math.max(48, (k.visualRadius || k.hitRadius || 16) * 2.8);
           cam.position.set(k.x - Math.cos(h) * dist, k.y - Math.sin(h) * dist, (k.z || 0) + dist * 0.32);
           showPoint(cam, k.x, k.y, k.z || 0);
@@ -1012,21 +1057,7 @@ export const uiMethods = ({ rideFrac }) => ({
       // The pilot's craft is gone: the view backs off from where it was and watches it go (steerDirect).
       const L = this.leadLost;
       if (this.r.chase?.cockpit) this.r.chase.cockpit.root.visible = false;
-      this.r.cameraOverride = dt => {
-        const cam = this.r.camera,
-          [x, y, z] = L.at;
-        if (L.from) {
-          const dx = L.from.x - x,
-            dy = L.from.y - y,
-            dz = L.from.z - z,
-            d = Math.hypot(dx, dy, dz) || 1,
-            to = Math.max(d, L.back),
-            r = d + (to - d) * Math.min(1, (dt || 0) * 4);
-          cam.position.set(x + (dx / d) * r, y + (dy / d) * r, z + (dz / d) * r);
-          L.from.copy(cam.position);
-        }
-        showPoint(cam, x, y, z);
-      };
+      this.r.cameraOverride = dt => this.watchItGo(L, dt);
     } else {
       if (this.r.cameraOverride) this.r.cameraOverride = null;
       if (this.sfWasHyper && lead && !lead.hyper) {
