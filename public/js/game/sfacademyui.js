@@ -28,7 +28,7 @@ const MIN_SHOW = 2,
 // when the pilot turns the flight HUD off: the lessons are not part of the HUD.
 const CSS = `
 #sfAcademy{--u:clamp(1px,calc(100vh / 1080),2.2px);position:fixed;left:50%;top:13%;transform:translateX(-50%);
-z-index:30;pointer-events:none;width:min(calc(1000 * var(--u)),80vw);box-sizing:border-box;
+z-index:49;pointer-events:none;width:min(calc(1000 * var(--u)),80vw);box-sizing:border-box;
 padding:calc(16 * var(--u)) calc(30 * var(--u)) calc(18 * var(--u));background:rgba(4,7,12,.93);
 border:calc(1.5 * var(--u)) solid var(--acc,#e88b72);border-left-width:calc(6 * var(--u));border-radius:calc(3 * var(--u));
 box-shadow:0 0 calc(24 * var(--u)) rgba(0,0,0,.75);font-family:inherit;color:#eef3f8;text-align:left;letter-spacing:.06em;
