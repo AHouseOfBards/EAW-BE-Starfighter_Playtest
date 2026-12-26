@@ -15,6 +15,8 @@ import { seraph } from './sfcabinsseraph.js';
 import { vongSkipper } from './sfcabinsvong.js';
 import { COVENANT_LOOK, GROWN_LOOK, SEKOT_LOOK } from './sfcockpitgrown.js';
 import { actis, besuliik, clanFighter, cutlass, davaab, fang, gauntlet, ginivex, hexBomber, hWing, janah, kimogila, kWing, missileBoat, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
+import { inPaint } from './sfcabinparts.js';
+import { printOf } from './sfcabinwords.js';
 import { awing, bwing, ewing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -556,10 +558,27 @@ Object.assign(CABINS, {
   vong_chamber: { ...grown(314, vongChamber, [0.6, 0.56, 0.66], [0.11, 0.04, 0.05], 1, '#c4707c'), look: GROWN_LOOK, lines: [1, 0.42, 0.34] },
   sekotan: { ...grown(161, sekotan, [0.62, 0.68, 0.52], [0.058, 0.055, 0.026], 0.85, '#b3bd86'), look: SEKOT_LOOK, lines: [0.8, 0.84, 0.46] }
 });
+for (const id in CABINS) CABINS[id].print = printOf(id);
+// Craft whose hull is painted in other colors than the cabin they share: the cabin's trim follows the hull. [the cabin, the
+// trim]. Only the paint differs, so a loop over the cabins (the tests, the guide to their words) leaves these out.
+export const PAINTED = {
+  actis_yellow: ['actis', 0xb08f1a], // Anakin's
+  arc_blue: ['gen_republic', 0x222b58], // Razor Squadron's
+  torrent_red: ['torrent', 0x7d2f2e],
+  z95_red: ['rebel_z95', 0x7d2f2e] // the clones'
+};
+for (const [id, [from, trim]] of Object.entries(PAINTED)) {
+  const c = CABINS[from];
+  Object.defineProperty(CABINS, id, { value: { ...c, of: c.of || from, build: inPaint({ trim, mark: trim }, c.build) } });
+}
 const OWN = [
+  [/^ANAKIN_JEDI_ETA2$/i, 'tie_interceptor', 'actis_yellow'],
+  [/^RAZOR_/i, 'gen_republic', 'arc_blue'],
+  [/^V19_FIGHTER$/i, 'gen_republic', 'torrent_red'],
+  [/^CLONE_Z95_FIGHTER$/i, 'rebel_z95', 'z95_red'],
   [/^FANG_FIGHTER$/i, 'zann_starviper', 'fang'],
   [/^GAUNTLET$|KOMRK/i, 'slave1', 'gauntlet'],
-  [/^(TORRENT|V-19|V19_FIGHTER)$/i, 'gen_republic', 'torrent'],
+  [/^(TORRENT|V-19)$/i, 'gen_republic', 'torrent'],
   [/^NTB_630$/i, 'gen_republic', 'ntb'],
   [/^MORNINGSTAR_/i, 'gen_veteran', 'morning_star'],
   [/^([RU]_)?T_WING$/i, 'gen_corporate', 't_wing'],

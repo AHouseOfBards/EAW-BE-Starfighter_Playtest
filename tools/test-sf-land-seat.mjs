@@ -28,7 +28,13 @@ const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { crowdedBy, fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
-const { layRaid } = await import('../public/js/game/sflandraid.js');
+const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
+const { ownBase } = await import('../public/js/game/sflandbase.js');
+const { partsOf } = await import('../public/js/game/sflandguns.js');
+const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
+// each of its sides defends once
+const sidesHere = Object.keys(SF_SOURCES[sfSource()]?.factions || {}),
+  pairs = (sidesHere.length > 1 ? sidesHere : ['Empire', 'Rebel']).map((side, i, all) => [all[(i + 1) % all.length], side]);
 
 const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i,
   PLANT = /bush|fern|cattail|weed|grass|grnd|groundcover|bamboo|shroom|tulip|plant|vine/i,
@@ -47,13 +53,15 @@ if (!maps.length) {
   process.exit(0);
 }
 for (const file of maps)
-  for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
+  for (const sides of pairs) {
     const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
     await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: sides, seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
     const land = map.sfLand,
       base = new Set(land.base.map(b => b.x + ' ' + b.y)),
       name = `${file}, ${sides[1]} defending`,
+      gun = baseTypes(sides[1], map.sfLand.source)[1],
       most = {};
+    assert.ok(partsOf(gun), `${name}: its gun ${gun.name} has no turret to fire from`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
       const { gap, sunk } = fitOf(land, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
@@ -120,7 +128,7 @@ for (const file of maps)
       const o = land.footings.find(f => f.stage === s.stage && f.m[12] === s.x && f.m[13] === s.y);
       assert.ok(o, `${name}: ${s.type.name} has a foot`);
       if (s.stage > 1 && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
-        assert.equal(!!o.slab, !o.look?.none?.includes(s.stage), `${name}: ${s.type.name} has a floor`);
+        assert.equal(!!o.slab, !(o.look?.none?.includes(s.stage) || ownBase(sides[1])?.grown), `${name}: ${s.type.name} has a floor`);
         for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) {
           const x = o.x + 0.8 * (o.c * u * o.hu - o.s * v * o.hv),
             y = o.y + 0.8 * (o.s * u * o.hu + o.c * v * o.hv);

@@ -196,7 +196,7 @@ export function vongSkipper(k) {
   for (const x of [-0.11, 0, 0.11]) c.rope([[x * 0.8, 0.36, 0.13], [x, 0.46, 0.17], [x * 1.1, 0.5, 0.26], [x * 1.2, 0.46, 0.38]], [0.008, 0.013, 0.014, 0.02], CRUST, { k: 0.012 });
 
   // ---- last, what must stay clear: the eye's own disc, and all that lies between him and each screen
-  clearings(c, MOUTH);
+  clearings(c, MOUTH, 0.007);
 
   skin(k, c, around({ out: 0.016, across: [-180, [-150, 9], [-108, 3.6], [-50, 1.6], [50, 0.93], [108, 1.6], [150, 3.6], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.45], [4, 0.84], [40, 0.98], [60, 1.1], [87, 2.6], [89.95, 0.3]] }));
 
@@ -266,7 +266,7 @@ export function vongSkipper(k) {
       const a = i * 1.26 + 0.3;
       cord(k, [0, 0.33, 0.66, 1].map(t => [Math.cos(a + t * 1.6) * lerp(0.05, 0.026, Math.min(1, t * 2)), lerp(-0.69, -0.43, t), -0.275 - 0.05 * Math.min(1, t * 1.7) + Math.sin(a + t * 1.6) * lerp(0.05, 0.026, Math.min(1, t * 2))]), [0.011, 0.0065, 0.006, 0.008], CORD, { sinew: true, seg: 9 });
     }
-  });
+  }, false, 0.6);
   // and this one is pressed, to make it run
   k.mover('throttle', [-0.47, -0.3, -0.3], () => {
     const g = new Clay({ grain, most: 0.008 });

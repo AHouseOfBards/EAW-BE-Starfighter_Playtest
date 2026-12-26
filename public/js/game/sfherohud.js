@@ -1,27 +1,30 @@
 // The pilot's warning that an enemy Hero's ability is on them (sfheroabilities.js heroThreat): what it is, how long, and
 // what to do about it, above the reticle; and what it does to the view. Drawing only.
 
+import { foeRGB } from './sfcolours.js';
 import { SF_PREFS } from './sfprefs.js';
 
 // What gets a pilot out of each.
 const WAY_OUT = {
-  HARMONIC_BOMB: 'TURN AWAY',
+  HARMONIC_BOMB: 'BOOST CLEAR',
   CORRUPT_SYSTEMS: 'GET BEHIND IT',
   LUCKY_SHOT: 'TURN HARD',
   SF_TRACTOR: 'GET BEHIND IT',
   SF_FOCUS: 'TURN HARD',
-  SF_BUZZ: 'BOOST TO THROW THEM OFF'
+  SF_BUZZ: 'BOOST TO THROW THEM OFF',
+  SF_CLOUD: 'FLY ROUND IT'
 };
-const TINT = { HARMONIC_BOMB: '120, 190, 255', CORRUPT_SYSTEMS: '70, 255, 110', LUCKY_SHOT: '255, 90, 70', SF_TRACTOR: '110, 190, 255', SF_FOCUS: '255, 150, 60', SF_BUZZ: '255, 150, 60' };
+const TINT = { HARMONIC_BOMB: '120, 190, 255', CORRUPT_SYSTEMS: '70, 255, 110', LUCKY_SHOT: '255, 90, 70', SF_TRACTOR: '110, 190, 255', SF_FOCUS: '255, 150, 60', SF_BUZZ: '255, 150, 60', SF_CLOUD: '255, 170, 90' };
 
-export const heroWarning = t => (WAY_OUT[t?.kind] ? [t.far != null ? `${t.label} · ${t.far}m` : t.label, WAY_OUT[t.kind]] : null);
+// What it says: the ability and how far off it is, then the way out ('' when that would make it worse).
+export const heroWarning = t => (WAY_OUT[t?.kind] ? [t.far != null ? `${t.label} · ${t.far}m` : t.label, t.noWay ? '' : WAY_OUT[t.kind]] : null);
 
 const noise = n => {
   const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
 
-export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, label = true, high = false, font = 'sans-serif' }) {
+export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, label = true, high = false, floor = 0, font = 'sans-serif' }) {
   const text = heroWarning(t);
   if (!text) return;
   const cx = width / 2,
@@ -50,16 +53,18 @@ export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, labe
     const pulse = 0.78 + 0.22 * Math.sin(now * 10);
     ctx.font = `bold ${Math.round(13 * scale)}px ${font}`;
     const w = Math.max(ctx.measureText(text[0]).width, ctx.measureText(text[1]).width) + 34 * scale,
-      h = 40 * scale,
+      h = (text[1] ? 40 : 26) * scale,
       x = cx - w / 2,
-      y = Math.max(46 * scale, cy - (high ? 212 : 172) * scale); // (over an incoming missile's warning, and the battlefield edge's)
-    ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
+      y = Math.max(46 * scale, floor, cy - (high ? 212 : 172) * scale), // (over an incoming missile's warning, and the battlefield edge's; `floor`: under the banner)
+      // (an enemy's doing, so in the enemy's colour: a tractor beam's own blue would read as a friend's)
+      foe = t.kind === 'SF_TRACTOR' ? foeRGB() : rgb;
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.9)'; // (the words and the plate stay; the edge pulses)
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = `rgba(${rgb}, ${pulse.toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${foe}, ${pulse.toFixed(3)})`;
     ctx.lineWidth = 1.4 * scale;
     ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center';
-    ctx.fillStyle = `rgba(${rgb}, ${pulse.toFixed(3)})`;
+    ctx.fillStyle = `rgb(${foe})`;
     ctx.fillText(text[0], cx, y + 17 * scale);
     ctx.fillStyle = '#eef6ff';
     ctx.font = `bold ${Math.round(11.5 * scale)}px ${font}`;

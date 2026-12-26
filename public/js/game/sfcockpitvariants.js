@@ -43,7 +43,12 @@ export const COCKPITS = [
   'halo_longsword',
   'halo_banshee',
   'halo_seraph',
-  'halo_cov_heavy'
+  'halo_cov_heavy',
+  // the Mandalorians, the Yuuzhan Vong and Zonama Sekot (Age of Legends)
+  'gen_mandalorian',
+  'vong_skipper',
+  'vong_chamber',
+  'sekotan'
 ];
 
 const CRAFT = {
@@ -110,6 +115,29 @@ const CRAFT = {
   HMP_GUNSHIP: 'gen_droid',
   VENTRESS_FANBLADE_MP: 'gen_separatist',
   XANADU_BLOOD_CW_MP: 'gen_separatist', // a Rogue-class too
+
+  // Republic at War
+  ARC_170: 'gen_republic',
+  V19_FIGHTER: 'gen_republic',
+  NTB630: 'gen_republic',
+  RAZOR_ONE: 'gen_republic',
+  RAZOR_TWO: 'gen_republic',
+  RAZOR_THREE: 'gen_republic',
+  RAZOR_FOUR: 'gen_republic',
+  RAZOR_FIVE: 'gen_republic',
+  RAZOR_SIX: 'gen_republic',
+  CLONE_Z95_FIGHTER: 'rebel_z95',
+  BTLB_YWING: 'rebel_ywing',
+  REPUBLIC_VWING_FIGHTER: 'rebel_vwing',
+  ANAKIN_JEDI_ETA2: 'tie_interceptor', // (the Actis has the TIE's eight-sided window)
+  VULTURE_DROID_FIGHTER: 'gen_droid',
+  TRI_DROID_FIGHTER: 'gen_droid',
+  HYENA_BOMBER: 'gen_droid',
+  CIS_BOMBER: 'gen_droid',
+  UMBARAN_FIGHTER: 'gen_separatist',
+  P38_FIGHTER: 'gen_separatist',
+  SABAOTH_BOMBER: 'gen_separatist',
+  FANBLADE_FIGHTER: 'gen_separatist',
 
   // Imperial remnants
   PREYBIRD: 'gen_veteran',
@@ -187,7 +215,33 @@ const CRAFT = {
   XIZOR_VIRAGO: 'zann_starviper',
   XIZOR_STAR_VIPER: 'zann_starviper',
   U_SKIPRAY: 'zann_skipray',
-  U_RIHKXYRK: 'zann_pirate'
+  U_RIHKXYRK: 'zann_pirate',
+
+  // Age of Legends
+  YWINGBTLS3BOMBER_YELLOW: 'rebel_ywing',
+  'K-WING': 'rebel_ywing',
+  TURR_PHENNIR_181ST: 'tie_interceptor',
+  VONG_CORALSKIPPER: 'vong_skipper',
+  VONG_CORALSKIPPER_SCOUT: 'vong_skipper',
+  VONG_CORALSKIPPER_ELITE: 'vong_skipper',
+  CHARAT_KRAAL: 'vong_skipper',
+  VONG_SLAYER_SHIP: 'vong_skipper',
+  AOL_SHIMRRA_SLAYERS_SQUADRON__VONG_SLAYER_SHIP: 'vong_skipper',
+  SEKOTAN_BIOFIGHTER: 'sekotan',
+  YORIK_GRUTTA: 'vong_chamber',
+  VONG_SLASHER: 'vong_chamber',
+  KRSISS_INTERCEPTOR: 'gen_chiss',
+  SCARSISS: 'gen_chiss',
+  CYGNUS_MISSILE_BOAT: 'gen_gunboat',
+  SOONTIR_FEL_GRAY: 'tie_interceptor',
+  GRAY_TIE_INTERCEPTOR: 'tie_interceptor',
+  TIE_AGGRESSOR: 'tie_standard',
+  CABUR: 'gen_mandalorian',
+  DAVAAB: 'gen_mandalorian',
+  BESULIIK: 'gen_mandalorian',
+  AOL_MIRTA_GEV_SQUADRON__BESULIIK: 'gen_mandalorian',
+  'M12-L_KIMOGILA': 'gen_hutt',
+  PURSUER_ENFORCEMENT_SHIP: 'slave1' // (MandalMotors' answer to the Firespray)
 };
 
 const word = w => new RegExp(`(^|[^A-Z])${w}([^A-Z]|$)`);

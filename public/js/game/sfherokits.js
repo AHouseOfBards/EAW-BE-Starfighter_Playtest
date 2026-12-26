@@ -77,6 +77,13 @@ const KITS = {
     PIKNAB_CARSELS_GUNGAN_GLORY_SQUADRON_MP: [SHIELDS],
     TEROCH_KOMRK_SQUADRON: [CLUSTER]
   },
+  // Republic at War
+  1129810972: {
+    ANAKIN_JEDI_ETA2: [EVADE],
+    RAZOR_SQUADRON_SPACE: [FOCUS],
+    FANBLADE_FIGHTER: [SPARE], // (the fastest gun of the mod's craft)
+    SLAVE_I: ['HARMONIC_BOMB']
+  },
   // Battlefront Commander: Galactic Civil War
   2712013423: {
     ROGUE_SQUADRON_SPACE: ['POWER_TO_WEAPONS'],
@@ -94,6 +101,19 @@ const KITS = {
     SOONTIR_FEL_SQUADRON: ['POWER_TO_WEAPONS'],
     XIZOR_STAR_VIPER: [{ k: 'SF_CLOUD', label: 'Particle Cloud' }],
     SLAVE_I: ['HARMONIC_BOMB']
+  },
+  // Age of Legends
+  1463042552: {
+    SABER_SQUADRON: [{ k: 'LUCKY_SHOT', label: 'Shadow Bomb' }], // (the Jedi pilots' torpedo, thrown with the Force)
+    MILLENNIUM_FALCON_30_ABY: ['SENSOR_JAMMING'],
+    TURR_PHENNIR_181ST_INTERCEPTOR_SQUADRON: [EVADE],
+    AOL_SHADOW_DROID_SQUADRON: [FOCUS],
+    CHARAT_KRAAL_SQUADRON: [{ k: 'SF_TRACTOR', label: 'Dovin Basal Grip' }], // (a dovin basal can hold a craft, and did tear shields off)
+    AOL_SHIMRRA_SLAYERS_SQUADRON: [{ k: 'INVULNERABILITY', label: 'Dovin Basal Voids' }], // (small black holes that swallow shots)
+    FORCE_SPIKE_FEL_SQUADRON: [FOCUS],
+    SOONTIR_FEL_GRAY_SQUADRON: [EVADE],
+    AOL_SLAVE_I: ['HARMONIC_BOMB'],
+    AOL_MIRTA_GEV_SQUADRON: [{ k: 'INVULNERABILITY', label: 'Beskar Hull' }]
   },
   // Humanity's Retaliation (Halo)
   1886416517: {

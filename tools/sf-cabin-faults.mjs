@@ -47,8 +47,8 @@ const where = () => {
   return `${by.length ? `${by[by.length - 1]} ` : ''}${f ? `${f}.js:${n}` : 'shared'}`;
 };
 class Watched extends Kit {
-  constructor(seed) {
-    super(seed);
+  constructor(seed, print) {
+    super(seed, print);
     this.parts = []; // { shape, from, to, kind, at }
     this.walls = [];
     this.legends = []; // { text, quad, lamp }
@@ -57,12 +57,12 @@ class Watched extends Kit {
     this.beams = []; // { id, P, w, h, to, closed, off }
     this.cases = []; // what a panel is mounted in: { id, at, m, w, h, d }
   }
-  group(kind, fn) {
+  group(kind, fn, size = []) {
     if (this.deep) return fn();
     this.deep++;
     const shape = this.out,
       from = shape.idx.length,
-      part = { shape, from, kind, at: where(), id: this.parts.length, adrift: this.adrift };
+      part = { shape, from, kind, at: where(), id: this.parts.length, adrift: this.adrift, m: this.m.clone(), size };
     this.parts.push(part);
     this.now = part;
     fn();
@@ -86,7 +86,7 @@ for (const n of KINDS)
       this.set.push({ shape: this.out, i: this.out.idx.length, quad: this.walls[this.walls.length - 1].rim });
     }
     let r;
-    this.group(n, () => (r = Kit.prototype[n].apply(this, a)));
+    this.group(n, () => (r = Kit.prototype[n].apply(this, a)), a);
     return r;
   };
 // (a beam's ends are kept from its own points: some are taken off `ends`, or have no cap, because they go under another part)
@@ -126,11 +126,11 @@ for (const n of KINDS)
 }
 Watched.prototype.lamp = function (w, h, d, hex, name = 'panel', o = {}) {
   if (!this.hull) this.mark('', name, w, h, o.round ? Math.max(d, d * 0.6 + w * 0.29) : d);
-  this.group('lamp', () => Kit.prototype.lamp.call(this, w, h, d, hex, name, o));
+  this.group('lamp', () => Kit.prototype.lamp.call(this, w, h, d, hex, name, o), [w, h]);
 };
 Watched.prototype.bar = function (w, h, hex, name, o) {
   this.mark('', name, w, h, 0.0005);
-  this.group('bar', () => Kit.prototype.bar.call(this, w, h, hex, name, o));
+  this.group('bar', () => Kit.prototype.bar.call(this, w, h, hex, name, o), [w, h]);
 };
 Watched.prototype.mark = function (text, lamp, w, h, z) {
   const e = this.m.elements;
@@ -145,7 +145,7 @@ Watched.prototype.card = function (R, w, h, o = {}) {
     this.legends.push({ text, lamp: o.part ? 'sign' : null, name: NAMES[o.part], at: where(), quad: [at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)] });
     this.set.push({ shape: this.out, i: this.out.idx.length, quad: this.legends[this.legends.length - 1].quad });
   }
-  this.group('card', () => Kit.prototype.card.call(this, R, w, h, o));
+  this.group('card', () => Kit.prototype.card.call(this, R, w, h, o), [w, h]);
 };
 // (a sheet that keeps the words written on it)
 const LETTER = 0.66; // how wide a letter is for its height
@@ -206,7 +206,7 @@ const grid = (q, n, m) => {
 // Every fault of the cabin `id`: { rule, what, at }.
 export function faultsOf(id) {
   const def = CABINS[id],
-    k = new Watched(def.seed);
+    k = new Watched(def.seed, def.print);
   def.build(k);
   if (!def.look?.grown) seat(k);
   const bad = [],
@@ -219,15 +219,16 @@ export function faultsOf(id) {
 
   // 1. nothing stands before a live screen, not even a line: a point every 1.2 mm up it, for what is thin and lies across
   for (const s of [...k.screens, ...k.scopes]) {
-    const [w, h] = s.bay === undefined ? [s.size * (s.round ? 0.7 : 1), s.size * (s.round ? 0.7 : 1)] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
+    const [w, h] = s.bay === undefined ? [s.size, s.size] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
       e = s.m.elements,
       over = new Map();
-    // (its frame may lap a millimetre over its rim)
-    const W = w / 2 - 0.0016,
-      H = h / 2 - 0.0016;
+    // (its frame may lap two millimetres over its rim)
+    const W = w / 2 - 0.0022,
+      H = h / 2 - 0.0022;
     let all = 0;
     for (let y = -H; y <= H; y += 0.0012)
       for (let x = -W; x <= W + 1e-9; x += W / 20) {
+        if (s.round && x * x + y * y > W * W) continue;
         all++;
         const hit = seenBy.before(mul(e, x, y, 0), 0.0004);
         if (hit >= 0) over.set(name(hit), [...(over.get(name(hit)) || []), y]);

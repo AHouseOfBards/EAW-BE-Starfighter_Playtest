@@ -23,19 +23,22 @@ import { placeOnUnit } from './sim.js';
 //   TURBO            (SLAM) `speed` times as fast, and a full afterburner for the pilot
 //   STEALTH          hidden from the enemy past `near`; firing the guns, or the key again, ends it
 //   HARMONIC_BOMB    (Seismic Charge) goes off `fuse` seconds after it is dropped at the most, then its ring runs
-//                    out to `radius`, `wave` units a second, and does `damage` to each enemy it reaches, craft and ships
-//                    alike, falling evenly to `edge` at the last of its reach
-//   SENSOR_JAMMING   (jamming, flares) nothing near can be locked on or homed in on
-//   CORRUPT_SYSTEMS  the locked target's shields drain and its guns weaken for as long as it is held
-//   LUCKY_SHOT       (Lucky Shot, Critical Strike) `wait` seconds of aim, then one torpedo as hard as two, at the locked
-//                    target within `range` (the RTS's reach is too short for a dogfight)
+//                    out to `radius`, `wave` units a second, and does `damage` to each enemy craft it reaches, falling
+//                    evenly to `edge` at the last of its reach (`ship`: both of a ship's)
+//   SENSOR_JAMMING   (jamming, flares) nothing near can be locked on or homed in on, and its craft are hard to hit: an
+//                    AI's shots at one miss by up to `miss` of the way to it, and a pilot's guns get no aim help (aimSpoil)
+//   CORRUPT_SYSTEMS  the locked target's shields drain and its guns weaken for as long as it is held; a craft with no
+//                    shields loses `bare` hull a second
+//   LUCKY_SHOT       (Lucky Shot, Critical Strike) `wait` seconds of aim, then one torpedo at the locked target within
+//                    `range` (the RTS's reach is too short for a dogfight): `craft` to a craft, as hard as two to a ship
 //   SF_TRACTOR       (Tractor Beam) the locked craft flies at `speed` and turns at `turn` of its own for as long as it is
 //                    held; it still steers and fires
 //                    (`hold`: these two end early once the target is past `breakRange`, or not in the `cone` ahead)
 //   SF_FOCUS         (Concentrate Fire) the squadron turns on the locked target; `wait` seconds after the call the Hero and
 //                    up to `mates` of its squadron within `range` who face it each fire one straight shot, `fast` times
 //                    as fast as their others
-//   SF_EVADE         (Evasive Maneuvers) turns `turn` times as fast, and flies no faster
+//   SF_EVADE         (Evasive Maneuvers) turns `turn` times as fast, flies no faster, and is hard to hit as a jammed craft
+//                    is, by its own `miss`; it can still be locked on and homed in on
 //   SF_SHIELD        (Boost Shield Power, Overshield) shields filled at once, and `refill` of them back each second
 //                    whatever hits them. Torpedoes go through them, as ever
 //   SF_CLUSTER       (Cluster Missiles, Medusa Missiles) `count` light missiles at the craft ahead, in the `cone`, `each`
@@ -49,17 +52,17 @@ export const SF_HERO_RULES = {
   POWER_TO_WEAPONS: { dur: 8, rech: 60, gunRate: 1.6 },
   TURBO: { dur: 5, rech: 60, speed: 1.5 },
   STEALTH: { dur: 20, rech: 60, near: 160 },
-  HARMONIC_BOMB: { rech: 60, damage: 150, edge: 60, radius: 400, fuse: 1.5, wave: 450 },
-  SENSOR_JAMMING: { dur: 15, rech: 60, radius: 300 },
-  CORRUPT_SYSTEMS: { dur: 8, rech: 60, range: 1100, hold: 'CORRUPT', breakRange: 1200, cone: Math.cos((60 * Math.PI) / 180), drain: 60, weak: 0.6 },
-  LUCKY_SHOT: { rech: 60, range: 1500, wait: 0.5 },
-  SF_TRACTOR: { dur: 3.5, rech: 75, range: 900, hold: 'SF_TRACTOR', breakRange: 1200, cone: Math.cos((35 * Math.PI) / 180), speed: 0.55, turn: 0.6 },
-  SF_FOCUS: { rech: 60, range: 1500, wait: 0.8, mates: 5, craft: 18, ship: 24, fast: 1.8 },
-  SF_EVADE: { dur: 6, rech: 60, turn: 1.6 },
+  HARMONIC_BOMB: { rech: 60, damage: 60, edge: 30, ship: [150, 60], radius: 400, fuse: 1.5, wave: 450 },
+  SENSOR_JAMMING: { dur: 10, exact: true, rech: 60, radius: 300, miss: 0.08 },
+  CORRUPT_SYSTEMS: { dur: 8, rech: 60, range: 1100, hold: 'CORRUPT', breakRange: 1200, cone: Math.cos((60 * Math.PI) / 180), drain: 60, weak: 0.6, bare: 6 },
+  LUCKY_SHOT: { rech: 60, range: 1500, wait: 0.5, craft: 65 },
+  SF_TRACTOR: { dur: 5, rech: 75, range: 900, hold: 'SF_TRACTOR', breakRange: 1200, cone: Math.cos((35 * Math.PI) / 180), speed: 0.5, turn: 0.5 },
+  SF_FOCUS: { rech: 60, range: 1500, wait: 0.8, mates: 5, craft: 16, ship: 24, fast: 1.8 },
+  SF_EVADE: { dur: 6, rech: 60, turn: 1.6, miss: 0.04 },
   SF_SHIELD: { dur: 6, rech: 75, refill: 0.12 },
-  SF_CLUSTER: { rech: 60, range: 1100, cone: Math.cos((40 * Math.PI) / 180), count: 8, targets: 4, each: 4, gap: 0.09, craft: 14, ship: 30 },
+  SF_CLUSTER: { rech: 60, range: 1100, cone: Math.cos((40 * Math.PI) / 180), count: 8, targets: 4, each: 4, gap: 0.09, craft: 12, ship: 30 },
   SF_BUZZ: { rech: 75, range: 1100, dur: 8, craft: 4, dps: 6, shake: 1.5, flight: 7 },
-  SF_CLOUD: { dur: 2.5, rech: 60, hang: 9, dps: 14, most: 60, size: 55, every: 0.5 }
+  SF_CLOUD: { dur: 2.5, rech: 60, hang: 9, dps: 18, most: 60, size: 55, every: 0.5 }
 };
 const AIMED = new Set(['CORRUPT_SYSTEMS', 'LUCKY_SHOT', 'SF_TRACTOR', 'SF_FOCUS', 'SF_BUZZ']);
 // (these go off at once, and their recharge starts then, whatever they leave behind them)
@@ -101,6 +104,12 @@ function noseAt(u) {
   placeOnUnit(u, u.model?.box ? -u.model.box.min.y * (u.scale || 1) : 10, 0, 0, _tube);
   return [_tube.x, _tube.y, _tube.z];
 }
+// What a Hero ability does to a craft is the same in every game: this damage type is in no game's armor table, so all of it
+// lands, and no more (`plain`: a Hero's own damage bonus, which some games give it, is left out). A ship takes it through
+// its own game's armor, as it takes any hit (`shot`: the shot's own damage type).
+const CRAFT_HIT = 'SF_HERO_ABILITY';
+const plain = (u, damage) => damage / (u.bonus?.damage || 1);
+const hitType = (t, shot = 'Damage_Default') => (t.isFighter ? CRAFT_HIT : shot);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 const foes = (a, b) => b.player.id >= 0 && a.player.team !== b.player.team;
 // How squarely `o` is ahead of `u` (1 dead ahead, -1 dead astern).
@@ -135,7 +144,7 @@ const START = {
   CORRUPT_SYSTEMS(world, u, st, t, R) {
     const spec = st.def.spec,
       dur = st.def.duration;
-    addStatus(world, t, { kind: 'CORRUPT', source: u, dur, shieldDps: spec ? spec.num('Shield_Drain_Per_Second', R.drain) : R.drain, damageDealt: R.weak });
+    addStatus(world, t, { kind: 'CORRUPT', source: u, dur, shieldDps: spec ? spec.num('Shield_Drain_Per_Second', R.drain) : R.drain, damageDealt: R.weak, ...(t.isFighter && !(t.maxShield > 0) && { dps: R.bare, damageType: CRAFT_HIT, owner: u.player }) });
     mark(world, u, st, { till: world.time + dur, to: [t] });
   },
   LUCKY_SHOT(world, u, st, t, R) {
@@ -158,7 +167,7 @@ const START = {
       world.delayed(R.wait + i * 0.05, f.x, f.y, f.z, () => {
         if (f.dead || t.dead || (f !== u && !fits(f))) return;
         const g = altWeapon(f, 'linked');
-        if (g) world.launch(g.proj, f, t, null, ...noseAt(f), g.damageType, new Map(), { alt: 'linked', altShare: 1, damage: R.craft, byHit: { craft: R.craft, ship: R.ship, turret: R.ship }, range: 2100, speedMult: R.fast });
+        if (g) world.launch(g.proj, f, t, null, ...noseAt(f), hitType(t, g.damageType), new Map(), { alt: 'linked', altShare: 1, damage: plain(f, R.craft), byHit: { craft: plain(f, R.craft), ship: R.ship, turret: R.ship }, range: 2100, speedMult: R.fast });
       })
     );
   },
@@ -180,12 +189,12 @@ const START = {
         const d = apart(u, t) || 1,
           a = Math.atan2(t.y - u.y, t.x - u.x) + (i % 2 ? 1 : -1) * (0.08 + 0.05 * (i >> 1)),
           p = Math.asin(((t.z || 0) - (u.z || 0)) / d) + (i % 3 === 1 ? 0.12 : 0.03);
-        world.launch(proj, u, t, null, ...tubeAt(u, i), proj.str('Damage_Type'), new Map(), {
+        world.launch(proj, u, t, null, ...tubeAt(u, i), hitType(t, proj.str('Damage_Type')), new Map(), {
           forward: a,
           aimDir: { x: Math.cos(a) * Math.cos(p), y: Math.sin(a) * Math.cos(p), z: Math.sin(p) },
           vfx: 0.12, // (eight at once: each head's glow is smaller than one missile's)
           damage: R.craft,
-          byHit: { craft: R.craft, ship: R.ship, turret: R.ship },
+          byHit: { craft: plain(u, R.craft), ship: R.ship, turret: R.ship },
           salvo: true
         });
       });
@@ -194,7 +203,7 @@ const START = {
     const own = u.hardpoints?.find(h => h.isWeapon && h.proj && /MISSILE|TORPEDO/i.test(h.proj.name))?.proj,
       proj = stockOrdnance('missile', own),
       seen = new Set(world.projectiles);
-    if (!proj || !world.launch(proj, u, t, null, ...tubeAt(u), proj.str('Damage_Type'), new Map(), { damage: R.craft, byHit: { craft: R.craft, ship: R.craft, turret: R.craft }, vfx: 0.15, salvo: true })) return void (st.cooldown = 0);
+    if (!proj || !world.launch(proj, u, t, null, ...tubeAt(u), hitType(t, proj.str('Damage_Type')), new Map(), { damage: R.craft, byHit: { craft: plain(u, R.craft), ship: R.craft, turret: R.craft }, vfx: 0.15, salvo: true })) return void (st.cooldown = 0);
     const e = mark(world, u, st, { till: world.time + R.flight, to: [t] }),
       shot = [...world.projectiles].find(p => !seen.has(p) && p.from === u && p.missile),
       fly = () => {
@@ -224,7 +233,7 @@ const START = {
         const d = Math.min(R.dps * step, R.most - (took.get(o) || 0));
         if (d <= 0) continue;
         took.set(o, (took.get(o) || 0) + d);
-        world.damage(o, d, { damageType: 'Damage_Default', attacker: u.player, from: u });
+        world.damage(o, d, { damageType: CRAFT_HIT, attacker: u.player, from: u });
       }
       if (now < e.till) world.delayed(step, 0, 0, 0, go);
     };
@@ -234,7 +243,7 @@ const START = {
 
 // Buzz droids on the hull of `t`: they cut it until their time is up, or its pilot has boosted long enough to lose them.
 function buzz(world, u, st, t, R) {
-  const status = { kind: 'SF_BUZZ', source: u, dur: R.dur, dps: R.dps, owner: u.player };
+  const status = { kind: 'SF_BUZZ', source: u, dur: R.dur, dps: R.dps, damageType: CRAFT_HIT, owner: u.player };
   addStatus(world, t, status);
   const e = mark(world, u, st, { till: world.time + R.dur, to: [t], on: true });
   let run = 0,
@@ -278,14 +287,14 @@ function clusterMarks(world, u) {
     .slice(0, R.targets);
 }
 
-// The Hero's Lucky Shot, once aimed: its game's torpedo, as hard as SF_CRIT_TORPEDOES of anyone's at a ship or a craft. One
+// The Hero's Lucky Shot, once aimed: its game's torpedo, as hard as SF_CRIT_TORPEDOES of anyone's at a ship. One
 // that cannot go (its target is gone) costs nothing.
 function luckyShot(world, u, st, t) {
   if (u.dead) return;
   const proj = db.type(st.def.node.val('Projectile_Types_Override')) || stockOrdnance('torpedo'),
     ship = SF_CRIT_TORPEDOES * (db.type('Proj_Ship_Proton_Torpedo')?.num('Projectile_Damage', 72) || 72),
-    craft = SF_CRIT_TORPEDOES * skillOf(world, u).torpFighterDamage;
-  if (!proj || t.dead || t.cloaked || !world.launch(proj, u, t, null, ...tubeAt(u), proj.str('Damage_Type'), new Map(), { damage: ship, byHit: { craft, ship, turret: ship }, salvo: true })) st.cooldown = 0;
+    craft = plain(u, SF_HERO_RULES.LUCKY_SHOT.craft);
+  if (!proj || t.dead || t.cloaked || !world.launch(proj, u, t, null, ...tubeAt(u), hitType(t, proj.str('Damage_Type')), new Map(), { damage: ship, byHit: { craft, ship, turret: ship }, salvo: true })) st.cooldown = 0;
 }
 
 const NO_NODE = { num: (k, d = 0) => d, val: () => '', str: () => '', bool: () => false, all: () => [], children: [] };
@@ -321,7 +330,7 @@ const bounded = new WeakMap(),
   made0 = new Map();
 // The Starfighter modes' copy of an ability (`own`: its game's, or null): SF_HERO_RULES' limits on its time, its return
 // and its effects, and the kit's name and look.
-function boundDef({ k, label, look }, own) {
+export function boundDef({ k, label, look }, own) {
   let made = own ? bounded.get(own) : made0;
   if (!made) bounded.set(own, (made = new Map()));
   const key = `${k}|${label}|${look}`;
@@ -330,17 +339,23 @@ function boundDef({ k, label, look }, own) {
   const tick = SF_HERO_RULES[k].hold ? TICK.hold : TICK[k],
     def = own || madeDef(k, label || k),
     rule = SF_HERO_RULES[k],
-    mods = new Map(def.mods);
+    // (Rapid Fire is only faster guns in every game: one game's also made the craft half as fast again, so that it flew past
+    // what it was shooting at)
+    mods = new Map(k === 'POWER_TO_WEAPONS' ? [] : def.mods);
   // (fire rate, speed and damage are SF_HERO_RULES' alone: the game's own would stack on them, or do nothing in these modes)
   for (const m of ['WEAPON_DELAY_MULTIPLIER', 'FIRE_RATE_MULTIPLIER', 'CAUSE_DAMAGE_MULTIPLIER']) mods.delete(m);
   if (rule.gunRate) mods.set('SF_GUN_RATE', rule.gunRate);
+  // (one of ours, for a Hero whose game gives it none of its own)
+  if (k === 'INVULNERABILITY' && !own) mods.set('TAKE_DAMAGE_MULTIPLIER', 0);
   if (rule.speed && k === 'TURBO') mods.set('SPEED_MULTIPLIER', rule.speed);
-  if (rule.turn && k === 'SF_EVADE') mods.set('SF_TURN', rule.turn);
+  if (rule.turn && k === 'SF_EVADE') mods.set('SF_TURN', rule.turn).set('SF_MISS', rule.miss);
   const time = def.duration > 0 ? def.duration : (k === 'CORRUPT_SYSTEMS' && def.spec?.num('Duration_In_Seconds', 0)) || rule.dur || 0;
   out = {
     ...def,
     mods,
     label: label || def.label,
+    // (some games keep Lucky Shot for ships: here it works on craft in every one)
+    spec: k === 'LUCKY_SHOT' ? null : def.spec,
     toggle: false,
     target: AIMED.has(k) ? 'unit' : 'none',
     duration: !rule.dur || AT_ONCE.has(k) ? 0 : rule.exact ? rule.dur : Math.min(time, rule.dur),
@@ -373,7 +388,7 @@ function kitDefs(key, own) {
   return (kit.length ? kit : [SPARE]).map(e => boundDef(e, own.find(d => d.kind === e.k) || null));
 }
 
-// A Seismic Charge going off: its rule's damage to every enemy in reach, the same to a craft as to a ship, as its ring
+// A Seismic Charge going off: its rule's damage to every enemy in reach, a craft's or a ship's, as its ring
 // comes to it. One that is past `radius` before the ring is there is not hurt.
 export function seismic(world, u, x, y, z, rule) {
   const from = world.time,
@@ -385,7 +400,8 @@ export function seismic(world, u, x, y, z, rule) {
         const d = Math.max(0, Math.hypot(o.x - x, o.y - y, (o.z || 0) - z) - (o.hitRadius || 0));
         if (d > r) continue;
         hit.add(o);
-        world.damage(o, rule.damage + (rule.edge - rule.damage) * (d / rule.radius), { damageType: 'Damage_Default', attacker: u.player, from: u });
+        const [most, least] = o.isFighter ? [rule.damage, rule.edge] : rule.ship;
+        world.damage(o, most + (least - most) * (d / rule.radius), { damageType: hitType(o), attacker: u.player, from: u });
       }
       if (r < rule.radius) world.delayed(1 / 30, x, y, z, go);
     };
@@ -480,11 +496,63 @@ export function heroSync(world) {
 }
 function jam(world, u, def) {
   const r = def.node.num('Effective_Radius', 0);
-  for (const o of world.units) if (!o.dead && o.isMobile && o.player.team === u.player.team && apart(o, u) <= r) o.jammedAt = world.time;
+  for (const o of world.units) if (!o.dead && o.isMobile && o.player.team === u.player.team && apart(o, u) <= r) o.jammedAt = o.sfJammedAt = world.time;
 }
 
-// What an enemy Hero is doing to the craft `u`, for its pilot's HUD: { kind, left (s), label, by }, or null. `kind` is
-// that of the ability; `left` is how long until it lands or lets go.
+// Whether a Hero's jamming covers `u` (a ship's own only stops locks: World.jammed).
+const heroJammed = (world, u) => u.sfJammedAt >= 0 && world.jammed(u) && world.time - u.sfJammedAt < 0.5;
+
+// How hard an enemy craft is to aim at while a Hero's ability covers it: the share of the way to it that an AI's shots miss
+// by at most, or 0. A pilot's guns get no aim help at it (sfguns.js), and their HUD says so (`aimSpoiled`, sfhud.js). It
+// holds on every page: heroSync puts both abilities on a joined page's own copies.
+export const aimSpoil = (world, u) => (!u?.isFighter ? 0 : heroJammed(world, u) ? SF_HERO_RULES.SENSOR_JAMMING.miss : u.mods?.miss || 0);
+export const aimSpoiled = (world, u) => (aimSpoil(world, u) ? `${heroJammed(world, u) ? 'JAMMED' : 'EVADING'} · NO AIM HELP` : '');
+
+// The enemy craft nearest the crosshair of `u`'s pilot that their guns get no aim help at now, within the guns' reach, or null.
+export function spoiledAhead(world, u) {
+  let best = null,
+    most = 0.985; // (about 10 degrees)
+  for (const o of world.units) {
+    if (!o.isFighter || o.dead || o.hyper || o.cloaked || !foes(u, o) || !aimSpoil(world, o) || apart(u, o) > 2200) continue;
+    const by = ahead(u, o);
+    if (by > most) [best, most] = [o, by];
+  }
+  return best;
+}
+
+// How far off a Particle Cloud is that `u` is in or about to fly into, or null.
+function cloudAhead(world, u, e) {
+  const R = SF_HERO_RULES.SF_CLOUD,
+    now = heroNow(world);
+  let best = null;
+  (e.at2 || []).forEach(([x, y, z], i) => {
+    if (now > e.at + i * R.every + R.hang) return;
+    const o = { x, y, z },
+      d = apart(u, o);
+    if ((d < R.size + (u.hitRadius || 0) || (d < 500 && ahead(u, o) > 0.9)) && (best === null || d < best)) best = d;
+  });
+  return best;
+}
+
+// Whether going faster helps `u` against a Seismic Charge that goes off in `left` seconds: how far from it the ring would
+// meet the craft as it flies, and how far if it went faster. One that flies at a charge from far off only gets closer to
+// it by a boost: its warning gives no order.
+function boostHelps(u, e, left) {
+  const R = SF_HERO_RULES.HARMONIC_BOMB,
+    d = apart(u, e),
+    toward = d * ahead(u, e), // (how far along its own way the charge is)
+    met = speed => {
+      for (let t = left; t < left + R.radius / R.wave; t += 0.02) {
+        const at = Math.sqrt(Math.max(0, d * d - 2 * toward * speed * t + (speed * t) ** 2)) - (u.hitRadius || 0);
+        if (at <= (t - left) * R.wave) return at;
+      }
+      return Infinity;
+    };
+  return met((u.speed || 0) * 1.2) >= met(u.speed || 0);
+}
+
+// What an enemy Hero is doing to the craft `u`, for its pilot's HUD: { kind, left (s), label, by, far, noWay }, or null. `kind`
+// is that of the ability; `left` is how long until it lands or lets go; `noWay`: its usual way out would make it worse now.
 export function heroThreat(world, u) {
   let worst = null;
   for (const o of world.units) {
@@ -492,11 +560,11 @@ export function heroThreat(world, u) {
     for (const e of o.sfHeroOn) {
       const left = e.till - heroNow(world);
       if (left <= 0) continue;
-      const near = e.k === 'HARMONIC_BOMB' && Math.hypot(e.x - u.x, e.y - u.y, e.z - (u.z || 0));
-      if (near !== false ? near > SF_HERO_RULES.HARMONIC_BOMB.radius * 1.15 : !(e.to?.[0] === u) || (e.k === 'SF_BUZZ' && !e.on) || e.k === 'SF_CLUSTER') continue;
+      const near = e.k === 'HARMONIC_BOMB' ? Math.hypot(e.x - u.x, e.y - u.y, e.z - (u.z || 0)) : e.k === 'SF_CLOUD' ? cloudAhead(world, u, e) ?? Infinity : false;
+      if (near !== false ? near > (e.k === 'SF_CLOUD' ? 500 : SF_HERO_RULES.HARMONIC_BOMB.radius * 1.15) : !(e.to?.[0] === u) || (e.k === 'SF_BUZZ' && !e.on) || e.k === 'SF_CLUSTER') continue;
       if (worst && worst.left < left) continue;
       const def = o.abilities?.find(st => st.def.kind === e.k)?.def;
-      worst = { kind: e.k, left, label: String(def?.label || '').toUpperCase(), by: o, far: near === false ? null : Math.round(near) };
+      worst = { kind: e.k, left, label: String(def?.label || '').toUpperCase(), by: o, far: near === false ? null : Math.round(near), noWay: e.k === 'HARMONIC_BOMB' && !boostHelps(u, e, left) };
     }
   }
   return worst;

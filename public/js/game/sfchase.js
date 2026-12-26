@@ -5,6 +5,7 @@ import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { padFeel } from './sfrumble.js';
 import { SF_PREFS } from './sfprefs.js';
+import { ownGust } from './sflandhand.js';
 import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
@@ -24,7 +25,9 @@ const CHASE_VIEW = {
   rebel_b_wing: [0.15, 102], // the Remake's
   'morningstar-class-a_starfighter': [0.305, 140],
   'morningstar-class-c_starfighter': [0.305, 140],
-  vv_throat_slasher: [0.2, 180]
+  vv_throat_slasher: [0.2, 180],
+  nv_umbaran_fighter: [0.3, 140], // Republic at War's, for the arms and the fan that stand up over the hull
+  sev_ginivex: [0.3, 140]
 };
 const NO_VIEW = [0, 0],
   viewOf = new Map();
@@ -98,6 +101,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.belly = minZOff;
     // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge.
     this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
+    // (a tall craft whose model stands on its origin, as Republic at War's Umbaran fighter: its pilot sits in its middle)
+    this.seatUp = boxH > this.size && minZOff > -0.1 * boxH ? (maxZOff + minZOff) / 2 : 0;
     this.centerZOffset = Math.max(-0.4, Math.min(0.4, ((maxZOff + minZOff) * 0.35) / this.size)) * this.size;
   },
 
@@ -583,8 +588,9 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
-    if (!u?.obj || u.hyper) return;
-    const more = this.moreBank || 0,
+    if (!u?.obj || (u.hyper && !u.hyper.fly)) return;
+    const gust = u.hyper?.fly && !u.hyper.out && this.mode === 'chase' ? ownGust(u, Math.max(0, 150 - u.hyper.f) / 30) * SF_PREFS.shake : 0,
+      more = (this.moreBank || 0) + gust,
       e = u.obj.matrix.elements,
       did = (this.bankDid ||= [NaN, NaN, NaN]);
     (u.view ||= { heading: 0, pitch: 0, roll: 0 }).heading = u.heading;
@@ -679,6 +685,13 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       return;
     }
 
+    // (another side's pilot rides another tunnel: sfslip.js slipLook)
+    const look = this.rideLook || null;
+    if (this.hyperTunnel && this.hyperTunnel.userData.look !== look) {
+      this.hyperTunnel.traverse(o => (o.geometry?.dispose(), o.material?.dispose()));
+      this.hyperTunnel.parent?.remove(this.hyperTunnel);
+      this.hyperTunnel = null;
+    }
     if (!this.hyperTunnel) {
       const group = new THREE.Group();
       // Drawn after every glow, bolt and sprite in the battle (those sit at 5-7) so none of them shows through the walls,
@@ -850,8 +863,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       const rearCap = new THREE.Mesh(capGeo.clone().scale(1, 1, -1), capMat);
       rearCap.frustumCulled = false;
       group.add(cylMesh, capMesh, rearMesh, rearCap);
-      slipTunnel([mat, rearMat], capMat); // (a source whose ships jump another way: sfslipspace.js)
-      group.userData = { mat, capMat, rearMat };
+      slipTunnel([mat, rearMat], capMat, look); // (a source whose ships jump another way: sfslipspace.js)
+      group.userData = { mat, capMat, rearMat, look };
       this.hyperTunnel = group;
       scene.add(group);
     }

@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { craftShotAtShip, gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
+import { craftShotAtShip, gunsVsFighter, livingHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -622,8 +622,8 @@ export class StarfighterMode {
     normalizeSquadStats(sq, !!entry.hero);
     spreadSquad(sq);
 
-    // A pilot's jump waits out the opening, so they come in as it ends.
-    const hold = Math.max(0, (this.openingUntil || 0) - OPENING_RIDE - this.world.time);
+    // A pilot's jump waits out the opening, so they come in as it ends. (Over a planet all of it is to be seen.)
+    const hold = Math.max(0, (this.openingUntil || 0) - (this.world.sfLand ? 0 : OPENING_RIDE) - this.world.time);
     // Spawn protection: the whole jump plus 4.5s of flight after it (firing ends it early, see sim.js).
     const protectUntil = this.world.time + hold + (this.world.sfLand ? FLY_IN : HYPER.frames / LOGIC_FPS) + SPAWN_PROTECT_AFTER_JUMP;
     // (Some squadrons stack their craft one above another: they keep their heights round their leader's.)
@@ -700,6 +700,7 @@ export class StarfighterMode {
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
     if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT * (from.maxShield > 0 ? 1 : LAST_BARE_STRIKE) : 1);
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= livingHitLimit(target, from, opts.proj, opts.damageType, amount * k);
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
     if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
@@ -796,7 +797,7 @@ export class StarfighterMode {
           const hangarAlive = this.teamHangarAlive(vicSt);
           ps.respawnTimer = hangarAlive ? RESPAWN_DELAY_BASE : RESPAWN_DELAY_NO_HANGAR;
           ps.needsPick = true;
-          this.world.onEvent('sfSquadWiped', { player: ps.player, respawnTimer: ps.respawnTimer, killer: killerUnit, killerName });
+          this.world.onEvent('sfSquadWiped', { player: ps.player, respawnTimer: ps.respawnTimer, killer: killerUnit, killerName, lost: attacker ? '' : u.fstate?.oobLost ? 'out' : 'crash' });
         }
       }
     }
@@ -1424,7 +1425,7 @@ export class StarfighterMode {
     // While a Deep Strike's key systems are the objective they are marked, and the target they are on is not.
     const systems = this.kind === 'deep_strike' && this.dsPhase === 2 ? (this.deepStrikeSides().def?.target?.sfSystems || []).filter(h => h.alive) : [];
     // (`edge`: an arrow at the screen's edge while it is out of view; 'nearest', for the nearest of those out of view alone)
-    const mark = (u, label, color, edge = false) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color, plate: true, ...(edge && { edge }) });
+    const mark = (u, label, color, edge = false) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color, ...(edge && { edge }) });
     const convoy = this.variant === 'convoy' || this.variant === 'ground';
     if (this.variant === 'ground' && mySt) objectives.push(...this.groundMarks(!!enSt?.target));
     else if (convoy && mySt) {
@@ -1440,7 +1441,7 @@ export class StarfighterMode {
       // Flash Action's raider: the corvette leading the push of the side on offense.
       if (this.kind === 'flash_action' && arrived(enSt.raider)) objectives.push({ x: enSt.raider.x, y: enSt.raider.y, z: enSt.raider.z || 0, label: 'RAIDER', color: '#ff9a3c' });
       if (this.rules.shipMarkers) {
-        for (const f of enSt.frigates) if (arrived(f)) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: f.sfCruiser ? 'CRUISER' : 'FRIGATE', color: '#ff5a36', plate: true });
+        for (const f of enSt.frigates) if (arrived(f)) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: f.sfCruiser ? 'CRUISER' : 'FRIGATE', color: '#ff5a36' });
         for (const c of enSt.capitals) if (arrived(c)) objectives.push({ x: c.x, y: c.y, z: c.z || 0, label: 'CAPITAL SHIP', color: '#ff4632' });
       }
       // (a Deep Strike's Flagship or Starbase from its last phase: until then it is no target, and its systems are marked)
@@ -1461,7 +1462,7 @@ export class StarfighterMode {
     }
     if (mySt && !convoy && arrived(mySt.target)) {
       if (this.dsPhase >= 3) mark(this.aimPlace(mySt.target) || mySt.target, 'PROTECT', '#7dff9c', true);
-      for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c', plate: true, edge: true });
+      for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c', edge: true });
     }
     // Flight Academy: what the lessons are flown at, marked so it can be found from anywhere (sfacademy.js).
     if (this.kind === 'flight_academy') objectives.push(...this.academyMarks());

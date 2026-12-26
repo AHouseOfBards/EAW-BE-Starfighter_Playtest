@@ -28,7 +28,10 @@ const BASE = {
   UNIT_ANTI_AIR_EXPLOSION_SFX: [['EXP_Anti_Air_2.wav'], 80, 750, 3],
   UNIT_HARDPOINT_SHIELDS_DEATH: [['EXP_HP_SHIELDS_1.wav'], 100, 1000, 2],
   UNIT_HARDPOINT_BAY_DEATH: [['EXP_HP_BAY_1.wav'], 100, 1000, 2],
-  UNIT_HARDPOINT_ENGINES_DEATH: [['EXP_HP_ENGINES_1.wav'], 100, 1000, 2]
+  UNIT_HARDPOINT_ENGINES_DEATH: [['EXP_HP_ENGINES_1.wav'], 100, 1000, 2],
+  UNIT_TURBO_BOOST: [['EGB_Turbo_Boost_1.wav'], 75, 300, 2],
+  GUI_WEAPON_READY_SFX: [['GUI_Weapon_Ready.wav'], 70, 1000, 1],
+  STRUCTURE_ORBITAL_LRS_ALARM: [['Orbital_Alarm_1.wav'], 100, 1000, 1]
 };
 const at = (...files) => files.map(f => f + '.wav');
 // Sounds a mod names but has no recording of, by source: [which events, another event of its own or a row of BASE's kind].
@@ -50,6 +53,8 @@ const SILENT = {
     // (its Seraph's fuel rod cannon)
     [/^SFX_GRENADE_DETONATION$/, 'SFX_Fuel_Rod_Death']
   ],
+  // Age of Legends: hardpoints' ends it names and does not have
+  1463042552: [[/^UNIT_HARDPOINT_ION_DEATHX$/, 'Unit_Hardpoint_Ion_Death'], [/^UNIT_HARDPOINT_BSDRIVER_DEATHX$/, 'Unit_Hardpoint_Mass_Driver_Death']],
   // (its X-wing's guns, its TIEs' deaths, its turbolasers' hits: a whole set of sounds it names and does not have)
   2712013423: [
     [/^TIE_SPACE_EXPLOSION/, [at('EXP_TIE_Fighter_1', 'EXP_TIE_Fighter_2', 'EXP_Tie_Fighter_3'), 80, 750, 3]],

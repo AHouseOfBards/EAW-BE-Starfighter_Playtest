@@ -13,7 +13,7 @@ moreSurfaces(GROWN_SURFACES);
 // `load`: what the craft carries, missile, torpedo or none (its racks are marked with it).
 export function makeCabin(id, load = '') {
   const def = CABINS[id],
-    k = new Kit(def.seed);
+    k = new Kit(def.seed, def.print);
   k.load = load;
   def.build(k);
   // (one that was grown has nothing in it that was set there by itself)
@@ -31,7 +31,7 @@ export function makeCabin(id, load = '') {
       inside,
       outside,
       glass,
-      moving: k.moving.map(({ name, pivot, hull, face }, i) => ({ name, pivot, hull, face, shape: rest[i] })),
+      moving: k.moving.map(({ name, pivot, hull, swing, face }, i) => ({ name, pivot, hull, swing, face, shape: rest[i] })),
       panels: k.panels(),
       screens: k.screens.map(s => ({ ...s, m: s.m.toArray() })),
       scopes: k.scopes.map(s => ({ ...s, m: s.m.toArray() })),
