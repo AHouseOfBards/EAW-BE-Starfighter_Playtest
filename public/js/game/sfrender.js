@@ -13,6 +13,7 @@ import { DROP, dropIn, fallBack } from './sfwingin.js';
 import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
+import { watchSun } from './sfsun.js';
 
 const sfLook = new THREE.Vector3(),
   sfView = new THREE.Frustum(),
@@ -194,6 +195,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   updateSfBackdrop(world, dt, r) {
     if (this.disposed) return; // (a battle left while it loads)
     if (this.sfLandView?.world === world) this.sfLandView.frame(dt, r);
+    if (world?.starfighterMode) this.sunHidden = 1 - watchSun(world, this.camera.position, this.sunPoint(this.camera));
     const mode = world?.starfighterMode;
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;

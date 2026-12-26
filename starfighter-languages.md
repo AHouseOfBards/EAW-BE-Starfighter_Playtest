@@ -295,7 +295,7 @@ Readouts:
 | ahead, left | ENGINES | SHIELD, LOW, POWER, ION |
 | ahead, middle | BATT, MAG, PUMP, IGN, NAV, COM, LTS, ARM | MISSILE, LOCK, HEAT, GUNS OUT |
 | ahead, right |  | ORDNANCE |
-| left side console | THROTTLE, OPEN, SHUT, RADIO, TUNE, TALK, SCAN, SQUADRON, FUSES, PUMPS, WIRING, A, B, INCOM |  |
+| left side console | THROTTLE, OPEN, SHUT, COMMS, CHANNEL, TALK, SCAN, SQUADRON, FUSES, PUMPS, WIRING, A, B, INCOM |  |
 | right side console | LIFE SUPPORT, MASTER ARM, JETTISON, MASK, HEATER, O2, HTR, FAN, TRAINER 6, INSTRUCTOR, BATTERY, TOOLS |  |
 | overhead, middle | JUMP ROUTES, NEAR SYSTEMS |  |
 
@@ -999,7 +999,7 @@ Readouts:
 
 - one without a label: Missile pods loaded.
 - one without a label: Field holds the cabin. Touch the light to steer. Plasma cannons charged. No hyperdrive. Return to the hangar to rearm.
-- one without a label: Defense net linked. Silent flight. Targets sorted by range. Wing on station.
+- one without a label: Defense net up. Silent flight. Targets by range. Wing on station.
 
 ### NTB-630 bomber (the other model)
 
