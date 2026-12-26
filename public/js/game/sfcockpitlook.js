@@ -646,7 +646,7 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
   }
   // (in space nothing else lights a wall that the sun itself misses, and it falls in hard: what it strikes lights up the rest)
   // (and the lamps and screens never leave it all black)
-  const bounce = seen && !land ? 1.15 * Math.sqrt(flood) * share : 0,
+  const bounce = seen && !land ? 1.5 * Math.sqrt(flood) * share : 0,
     own = seen && !land ? 0.05 : 0;
   rows[12].set(rows[1].x * bounce + own, rows[1].y * bounce + own, rows[1].z * bounce + own, open);
   _up.set(0, 0, 1).applyQuaternion(inv);
