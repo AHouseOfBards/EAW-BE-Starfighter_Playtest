@@ -30,7 +30,7 @@ const KINDS = {
   fair: { form: 0, foot: [540, 1300], much: 0.34, thick: 0.013, heap: [900, 210], lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1 },
   rain: { form: 1, foot: [330, 1150], much: 0.7, thick: 0.01, heap: [1300, 300], lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
   snow: { form: 1, foot: [380, 1250], much: 0.7, thick: 0.0045, heap: [1700, 420], lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
-  sand: { form: 2, foot: [-60, 2100], much: 0.4, thick: 0.014, heap: [1100, 260], lit: 1.08, dim: 0.5, shade: 0, drift: 1, haze: 0.4 }
+  sand: { form: 2, foot: [-60, 2100], much: 0.4, thick: 0.018, heap: [1100, 260], lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
 };
 // How much of the sky fair clouds cover over each kind of land.
 const COVER = { DESERT: 0.14, VOLCANIC: 0.3, URBAN: 0.3, ARCTIC: 0.36, SWAMP: 0.42, FOREST: 0.38, TEMPERATE: 0.36 };
@@ -69,14 +69,16 @@ const MARCH = `
     if (fine > 0.0 && d > -0.2) d += (block(q.yzx / sun.w).y - 0.6) * 0.26 * fine;
     return d;
   }
+  float odd(vec2 a) { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
   void main() {
     vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray);
     // (from where to where the way out is in the layer: by how far ahead, not along the ray)
     float a = (layer.x - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z), b = (layer.y - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z);
     float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), land.z / len);
     if (t1 <= t0) { gl_FragColor = vec4(0.5, 0.0, 1.0, 1.0); return; }
-    // (steps that grow with the distance, begun a little further on from dot to dot so that no steps show)
-    float n = up.w, jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // (steps that grow with the distance, begun a little further on from dot to dot so that no steps show: sixteen beginnings
+    // to each four by four dots, which is what LAY takes together, so nothing of them is left)
+    float n = up.w, jitter = odd(floor(gl_FragCoord.xy * 0.5)) * 0.25 + odd(floor(gl_FragCoord.xy)) + 0.03;
     float grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n), t = t0, left = 1.0, light = 0.0, all = 0.0, first = 0.0, second = 0.0;
     t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
     for (int i = 0; i < 64; i++) {
@@ -86,8 +88,9 @@ const MARCH = `
         float thick = smoothstep(0.0, 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
         float dark = max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0, h = clamp((p.z - layer.x) / (layer.y - layer.x), 0.0, 1.0);
-        // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin)
-        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d), 0.0, 1.0);
+        // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin; the foot of
+        // a wall of sand is as light as the haze over the ground before it)
+        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24, h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
         light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
       }
       t += dt;
@@ -184,7 +187,7 @@ export class LandClouds {
         blendDst: THREE.OneMinusSrcAlphaFactor,
         blendSrcAlpha: THREE.ZeroFactor,
         blendDstAlpha: THREE.OneFactor,
-        uniforms: { ...this.uniforms, low: { value: null }, mode: V(1, 1), flash: V(0, 0, 900, 0), eye: { value: new THREE.Vector3() }, bright: C(), dim: C(), glare: C(), fogTint: day, fogRange: lighting.fogRange }
+        uniforms: { ...this.uniforms, low: { value: null }, mode: V(1, 1), flash: V(0, 0, 1300, 0), eye: { value: new THREE.Vector3() }, bright: C(), dim: C(), glare: C(), fogTint: day, fogRange: lighting.fogRange }
       })
     );
     for (const m of [this.march, this.over]) m.frustumCulled = false;
@@ -281,7 +284,7 @@ export class LandClouds {
       F.y = e.y + Math.sin(a) * d;
     }
     this.dark = flash <= 0.02;
-    F.w = flash * 0.9 * SF_PREFS.flash;
+    F.w = flash * 1.3 * SF_PREFS.flash;
   }
 
   // The picture of them, from where the camera is: before the frame is drawn.

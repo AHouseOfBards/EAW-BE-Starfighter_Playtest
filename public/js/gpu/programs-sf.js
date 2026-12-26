@@ -1567,12 +1567,13 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
   if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / D.sun.w).y - 0.6) * 0.26 * fine; }
   return d;
 }
+fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let ray = D.ahead.xyz + D.right.xyz * v.vAt.x + D.up.xyz * v.vAt.y; let len = length(ray); let eye = D.eye.xyz;
   let rz = select(ray.z, 1e-5, abs(ray.z) < 1e-5); let a = (D.layer.x - eye.z) / rz; let b = (D.layer.y - eye.z) / rz;
   let t0 = max(min(a, b), 8.0); let t1 = min(max(a, b), D.land.z / len);
   if (t1 <= t0) { return vec4f(0.5, 0.0, 1.0, 1.0); }
-  let n = D.up.w; let jitter = fract(52.9829189 * fract(dot(v.pos.xy, vec2f(0.06711056, 0.00583715))));
+  let n = D.up.w; let jitter = odd(floor(v.pos.xy * 0.5)) * 0.25 + odd(floor(v.pos.xy)) + 0.03;
   let grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n); var left = 1.0; var light = 0.0; var all = 0.0; var first = 0.0; var second = 0.0;
   var t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
   for (var i = 0; i < 64; i++) {
@@ -1581,7 +1582,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
     if (d > 0.0) {
       let thick = smoothstep(0.0, 0.35, d) * D.ahead.w; let take = 1.0 - exp(-thick * dt * len); let w = left * take;
       let dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; let h = clamp((p.z - D.layer.x) / (D.layer.y - D.layer.x), 0.0, 1.0);
-      var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d), 0.0, 1.0);
+      var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24, h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
       if (D.right.w < 0.5) { l = 0.72 * exp(-dark * D.ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h); }
       else if (D.right.w < 1.5) { l = clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0); }
       light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
