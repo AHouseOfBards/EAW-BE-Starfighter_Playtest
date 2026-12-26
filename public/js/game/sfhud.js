@@ -264,6 +264,7 @@ function drawPlaque(ctx, banner, cx, bw, by, u) {
 
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
+// Returns where its words are.
 // `drawn`: the marks already at the edge this frame, which this one keeps clear of; and it goes under the banner (`plaque`).
 function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
@@ -285,6 +286,8 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     [ax, ay, step] = Math.abs(ex - cx) > hw - 2 ? [0, ey > cy ? -1 : 1, 36 * u] : [ex > cx ? -1 : 1, 0, 120 * u];
   let x = ex,
     y = ey;
+  // (beside the crosshair, not on it, where a cockpit's dash holds it as high as that)
+  if (Math.abs(x - w / 2) < 36 * u && Math.abs(y - h / 2) < 36 * u) x = w / 2 + (dx < 0 ? -36 : 36) * u;
   if (plaque && x > plaque.left - 70 * u && x < plaque.right + 70 * u && y < plaque.top + plaque.high + 20 * u) y = plaque.top + plaque.high + 20 * u;
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
@@ -315,10 +318,12 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     across = Math.abs(x - dx * away - w / 2) < half + 45 * u && Math.abs(y - dy * away - h / 2) < 60 * u,
     ty = across ? y : y - dy * away,
     tx = across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away;
-  darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
+  const plate = { x: tx - half - 5 * u, y: ty - 19 * u, w: half * 2 + 10 * u, h: 32 * u };
+  darkPlate(ctx, plate.x, plate.y, plate.w, plate.h);
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
   ctx.restore();
+  return plate;
 }
 
 function chamferPath(ctx, x, y, w, h, cut) {
@@ -1024,7 +1029,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       this.aimAt = { x: cx, y: cy };
       if (ret) {
         let tf = '',
-          off = false;
+          off = !!showControls; // (not over the list of controls)
         const cine = !!flightInput?.cameraMode?.startsWith('cine');
         if ((hullBlend >= 0.5 || cine) && fighter && camera) {
           const cp = Math.cos(fighter.pitch || 0),
@@ -1040,7 +1045,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             );
           if (p) this.aimAt = { x: (p.x / vw) * width, y: (p.y / vh) * height };
           if (p) tf = `translate(${(p.x - vw / 2).toFixed(1)}px, ${(p.y - vh / 2).toFixed(1)}px)`;
-          off = cine && (!p || p.x < 0 || p.y < 0 || p.x > vw || p.y > vh);
+          off ||= cine && (!p || p.x < 0 || p.y < 0 || p.x > vw || p.y > vh);
         }
         if (ret.style.transform !== tf) ret.style.transform = tf;
         if (ret.style.visibility !== (off ? 'hidden' : '')) ret.style.visibility = off ? 'hidden' : '';
@@ -1057,11 +1062,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       );
       if (!usingPad) {
         const ringR = 40 * uiScale;
-        ctx.strokeStyle = 'rgba(120, 212, 255, 0.26)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-        ctx.stroke();
+        // (a faint dark line just outside it, for snow: under it, it would take the ring away over dark ground)
+        for (const [r, color] of [[ringR + 1.5, 'rgba(0, 0, 0, 0.16)'], [ringR, 'rgba(120, 212, 255, 0.26)']]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
         if (flightInput) {
           const jx = cx + flightInput.joyX * ringR;
@@ -1132,6 +1140,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.stroke();
     }
 
+    const markWords = []; // where the objectives' words are this frame
     // The craft's own shields and hull under the reticle (not in Hardcore, sfhardcore.js; the cockpit has them on its dash)
     // (`ownBars`: where they are, while they are shown: no mark's words are drawn over them)
     const ownBars =
@@ -1512,7 +1521,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
-              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque);
+              if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque));
               nearest ||= one;
               continue;
             }
@@ -1545,17 +1554,23 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               continue;
             }
             ctx.lineWidth = 1.4;
+            // (its box does not run through the words of a nearer one)
+            const box = { x: p.x - 7 * uiScale, y: p.y - 7 * uiScale, w: 14 * uiScale, h: 14 * uiScale };
+            ctx.save();
+            keepOut(ctx, width, height, words.filter(o => meet(o, box)));
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
+            ctx.restore();
             // (above a craft that is near, not across it)
             const wide = ctx.measureText(said).width,
               above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
               // (or under it, where they would be behind the plaque)
               y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
-            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) {
+            if (free(p.x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale)) {
               wordPlate(p.x, y, wide);
               ctx.fillText(said, p.x, y);
             }
           }
+          markWords.push(...words);
           ctx.globalAlpha = 1;
         }
 
@@ -1623,8 +1638,22 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
-    // Where the word LOCKED goes: over its ring, or under it where it would be on the pilot's own bars or a missile's warning.
-    const lockedAt = (x, y, under) => ([missileBox, ownBars].some(o => o && meet(o, { x: x - 24 * uiScale, y: y - 10 * uiScale, w: 48 * uiScale, h: 12 * uiScale })) ? under : y);
+    // The word LOCKED on a dark plate: over its ring, or under it where it would be on the pilot's own bars, a missile's
+    // warning or an objective's words. Where neither is clear, the ring alone says it.
+    const sayLocked = (x, above, under) => {
+      const wide = ctx.measureText('LOCKED').width + 8 * uiScale,
+        clear = y => {
+          const at = { x: x - wide / 2, y: y - 10 * uiScale, w: wide, h: 13 * uiScale };
+          return ![missileBox, ownBars, ...markWords].some(o => o && meet(o, at)) && !overPanel?.(x, y);
+        },
+        y = clear(above) ? above : clear(under) ? under : null;
+      if (y === null) return;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = sideColour('#ff4b3e');
+      darkPlate(ctx, x - wide / 2, y - 10 * uiScale, wide, 13 * uiScale);
+      ctx.fillText('LOCKED', x, y);
+      ctx.textAlign = 'left';
+    };
 
     // 1c. Subtle 3D IFF Hostile Contact Diamonds so enemy squadrons never blend into the starfield
     if (!hideSensors && fighter && camera && world?.units) {
@@ -1889,10 +1918,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.stroke();
           if (frac >= 1) {
             ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
-            ctx.textAlign = 'center';
-            ctx.fillStyle = sideColour('#ff4b3e');
-            ctx.fillText('LOCKED', tp.x, lockedAt(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale));
-            ctx.textAlign = 'left';
+            sayLocked(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale);
           }
         }
         ctx.restore();
@@ -2009,10 +2035,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ctx.stroke();
             if (frac >= 1) {
               ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
-              ctx.textAlign = 'center';
-              ctx.fillStyle = sideColour('#ff4b3e');
-              ctx.fillText('LOCKED', hpP.x, lockedAt(hpP.x, hpP.y - hb - 10 * uiScale, hpP.y + hb + 24 * uiScale));
-              ctx.textAlign = 'left';
+              sayLocked(hpP.x, hpP.y - hb - 10 * uiScale, hpP.y + hb + 24 * uiScale);
             }
           }
           ctx.restore();
