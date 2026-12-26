@@ -1,6 +1,6 @@
 // A pilot's own squadron coming out of hyperspace. They ride the tunnel ahead of the pilot and beside them, in their view,
 // each with its own hand (sflandhand.js); then they leave it one after another. Some are out a moment before the pilot, who
-// finds them there; the others drop in beside the pilot just after. They keep about their places for a little, and are let
+// finds them there; the others drop back past the pilot as the tunnel ends, and come in beside them just after. They keep about their places for a little, and are let
 // go one by one (sflandraid.js peelOff). Over land nothing jumps, and they fly in instead (flyInstead).
 //
 // The battle and every page that is told of it do the same here, from the craft's numbers alone.
@@ -10,9 +10,13 @@ import { slipLeft, slipOf, slipRate } from './sfslip.js';
 const FPS = 30,
   FRAMES = 150, // a jump's (sim.js HYPER)
   SHOW = 35;
-// How long they keep their places once the pilot is out, and how long after one the next is let go (seconds).
+// How long they keep their places once the pilot is out, how long after one the next is let go, and when the last of a big
+// squadron is at the latest (seconds).
 const KEEP = 1.4,
-  NEXT = 0.5;
+  NEXT = 0.5,
+  LAST = 3;
+// When craft number `k` of a squadron of `n` is let go.
+export const waitOf = (k, n) => KEEP + (k - 1) * Math.min(NEXT, (LAST - KEEP) / Math.max(1, n - 2));
 
 // The place of a squadron's craft number `k` beside its pilot, in their view: `x` ahead, `y` to the left, `z` up.
 export function placeOf(k) {
@@ -44,7 +48,7 @@ export function rideTogether(sq, now) {
     h.h = lead.hyper.h;
     h.tx = lead.hyper.tx + c * p.x - s * p.y;
     h.ty = lead.hyper.ty + s * p.x + c * p.y;
-    h.slot = { ...p, wait: KEEP + (k - 1) * NEXT };
+    h.slot = { ...p, wait: waitOf(k, crew.length) };
     if (after < 0) h.f -= after * FPS;
     else if (after > 0) h.holdUntil = Math.max(now, h.holdUntil || 0) + after;
     last = Math.max(last, after);
@@ -59,7 +63,7 @@ export function rideAsTold(u, h) {
   if (h.slot || h.out || !pilotOf(u)) return;
   const k = u.squad.fighters.indexOf(u);
   if (!(k > 0)) return;
-  h.slot = { ...placeOf(k), wait: KEEP + (k - 1) * NEXT };
+  h.slot = { ...placeOf(k), wait: waitOf(k, u.squad.fighters.length) };
   exitOf(u, h); // (its hand for this jump)
 }
 
@@ -128,4 +132,21 @@ export function dropIn(u, pilot) {
   if (!h?.slot || h.fly || h.out || !pilot || pilot.hyper || u.squad?.fighters[0] !== pilot || slipOf(u)) return null;
   const left = (h.holdUntil > u.world.time ? h.holdUntil - u.world.time : 0) + (FRAMES - h.f) / FPS;
   return left > DROP ? 0 : 1 - left / DROP;
+}
+
+// How far craft `u` has dropped back from its place in the tunnel (units), or null for one that keeps it. One that is out
+// after its pilot lets them pass as the tunnel ends, each in its own time, and is well behind their view by the moment they
+// are out: so nothing in view is gone from one frame to the next, and it comes in from where it went.
+const BEHIND = 170; // (behind the pilot; a craft is seen from no further back than this)
+export function fallBack(u, pilot) {
+  const h = u.hyper,
+    L = pilot?.hyper;
+  if (!h?.slot || h.fly || h.out || !L || L.out || u.squad?.fighters[0] !== pilot || slipOf(u)) return null;
+  const late = outAfter(u);
+  if (late <= 0) return null;
+  const left = (L.holdUntil > u.world.time ? L.holdUntil - u.world.time : 0) + (FRAMES - L.f) / FPS,
+    ends = 0.06 + 0.2 * late,
+    takes = 0.85 + 0.35 * late,
+    s = Math.min(1, 1 - (left - ends) / takes);
+  return s > 0 ? (h.slot.x + BEHIND) * s ** 2.4 : null;
 }

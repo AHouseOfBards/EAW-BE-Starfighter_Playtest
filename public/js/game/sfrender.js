@@ -8,8 +8,8 @@ import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
 import { clearOfEye, nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
-import { drawDropIn, drawHyper } from './sfhyperfx.js';
-import { DROP, dropIn } from './sfwingin.js';
+import { drawDropIn, drawFallBack, drawHyper } from './sfhyperfx.js';
+import { DROP, dropIn, fallBack } from './sfwingin.js';
 import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
@@ -46,6 +46,9 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       // (the pilot is out, and this one is still to come)
       const k = dropIn(u, u.squad?.fighters[0]);
       if (k !== null) return drawDropIn(u, k, DROP, sp, this.camera.position);
+      // (the pilot is still in the tunnel, and this one lets them go first)
+      const back = fallBack(u, u.squad?.fighters[0]);
+      if (back !== null) return drawFallBack(u, back, this.camera.position);
       ownSlip(u);
       return;
     }

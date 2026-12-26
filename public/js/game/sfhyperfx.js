@@ -278,6 +278,9 @@ export function drawHyper(u, sp, bolts, lit, cam) {
   if (burn > 0 || rel > 0.02) smearEngines(J, enginesOf(J, u), sp, J.x, J.y, J.z, rel > 0.02 ? long * 2.2 : 0, k, lead * Math.min(1, rel * 2), burn, cam);
 }
 
+// A pilot's own wingman in the tunnel, `back` units behind its place there (sfwingin.js fallBack), once a frame.
+export const drawFallBack = (u, back, cam) => placeHull(u, jumpFor(u, u.hyper, cam), -back, 1);
+
 // A pilot's own wingman that comes out just after them (sfwingin.js dropIn), once a frame: nothing of it until its moment
 // (`k` 0), then it comes from far behind to its place beside them, smeared by its speed, and is whole there (`k` 1).
 const DROP_WAY = 1500;

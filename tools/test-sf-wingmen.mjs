@@ -34,7 +34,7 @@ const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
 const { driftAt, lengthOf } = await import('../public/js/game/sflandhand.js');
-const { dropIn, placeOf } = await import('../public/js/game/sfwingin.js');
+const { dropIn, fallBack, placeOf, waitOf } = await import('../public/js/game/sfwingin.js');
 const { formationOffset } = await import('../public/js/game/pilotai/index.js');
 const { loadMap } = await import('../public/js/ted.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
@@ -95,7 +95,7 @@ class Page {
       crew: this.squad.fighters.slice(1).map(u => {
         const x = u.x - lead.x,
           y = u.y - lead.y;
-        return { at: [x * c + y * s, y * c - x * s, u.z - lead.z], roll: u.roll || 0, way: wrap(u.heading - lead.heading), out: !u.hyper, drop: u.hyper ? dropIn(u, lead) : null };
+        return { at: [x * c + y * s, y * c - x * s, u.z - lead.z], roll: u.roll || 0, way: wrap(u.heading - lead.heading), out: !u.hyper, drop: u.hyper ? dropIn(u, lead) : null, back: u.hyper ? fallBack(u, lead) || 0 : 0 };
       })
     });
   }
@@ -197,6 +197,14 @@ for (const [name, p] of Object.entries(pages)) {
     assert.ok(at.every(v => v[0] > 20 && Math.hypot(v[0] - home.x, v[1] - home.y, v[2] - home.z) < L * 3.4), `${name}: wingman ${k + 1} is in the pilot's view, about its place`);
     assert.ok(span(at.map(v => v[2])) > L * 0.08, `${name}: wingman ${k + 1} is not still`);
     if (moments[k] > 0.1) assert.ok(p.rows.some(r => r.out && r.crew[k].drop > 0 && r.crew[k].drop < 1), `${name}: wingman ${k + 1} is seen to come`);
+    // (as it is drawn: one that is still to come when the pilot is out is behind them by then, and got there smoothly)
+    const seen = p.rows.filter(r => !r.out).map(r => r.crew[k].at[0] - r.crew[k].back),
+      first = p.rows.find(r => r.out).crew[k];
+    if (first.drop !== null) assert.ok(seen.at(-1) < -140, `${name}: wingman ${k + 1} is out of view before it is hidden (${seen.at(-1).toFixed(0)})`);
+    else assert.ok(seen.every((v, i) => v === p.rows[i].crew[k].at[0]), `${name}: wingman ${k + 1}, there at the exit, keeps its place`);
+    const kick = Math.max(...seen.slice(4).map((v, i) => (v < -130 ? 0 : Math.abs(v - 2 * seen[i + 3] + seen[i + 2])))); // (past that nobody sees it stop)
+    assert.ok(kick < 6, `${name}: wingman ${k + 1} drops back smoothly (${kick.toFixed(1)})`);
+    if (process.env.SHOW) console.log(name.padEnd(7), 'wingman', k + 1, 'drops back', Math.max(...p.rows.map(r => r.crew[k].back)).toFixed(0), 'kick', kick.toFixed(2), 'at the exit', seen.at(-1).toFixed(0));
     for (let o = 0; o < k; o++) assert.ok(Math.min(...ride.map(r => Math.hypot(...[0, 1, 2].map(i => r.crew[k].at[i] - r.crew[o].at[i])))) > L, `${name}: wingmen ${o + 1} and ${k + 1} stay clear of each other`);
   }
   assert.ok(Math.min(...moments) < -0.1 && Math.max(...moments) > 0.25 && Math.max(...moments) < 1.2, `${name}: some are out before the pilot, some after (${moments.map(m => m.toFixed(2))})`);
@@ -220,6 +228,7 @@ for (const [name, p] of Object.entries(pages)) {
     }
   }
 }
+for (let n = 2; n <= 12; n++) for (let k = 1; k < n; k++) assert.ok(waitOf(k, n) <= 3.001 && (k < 2 || waitOf(k, n) > waitOf(k - 1, n)), `craft ${k} of ${n} is free to fight in time`);
 // The drift is small at every spacing, and never brings two craft of a formation together.
 for (const sc of [0.45, 1.6, 3.2])
   for (const form of [0, 2])
