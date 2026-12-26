@@ -163,7 +163,7 @@ for (const file of maps)
       name = `${file}, ${def} defending`,
       subjects = [];
     if (def === sidesOf[0]) underTrees(land, name);
-    assert.equal(land.standing.length, 7, `${name}: four guns, two generators and a command center`);
+    assert.equal(land.standing.length, 7 + 9, `${name}: four guns, two generators, a command center and nine small guns`);
     for (const s of land.standing) {
       const shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
         k = s.type.num('Scale_Factor', 1),

@@ -14,7 +14,7 @@ import { Decals } from './landdecals.js';
 import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
-import { ownBase } from './sflandbase.js';
+import { isGunStage, ownBase } from './sflandbase.js';
 import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
 import { smoulder } from './sflandfight.js';
@@ -169,7 +169,7 @@ export class LandDress {
       const owner = this.world.players.find(p => p.team.factionName === s.faction),
         inst = await loadModel(s.type.str('Space_Model_Name'), { teamColor: owner?.color || null, alts: true }).catch(() => null);
       if (!inst) continue;
-      await reskin(inst.root, ownBase(s.faction)?.skins);
+      await reskin(inst.root, ownBase(s.faction)?.skins, ownBase(s.faction)?.paints);
       const holder = new THREE.Group();
       holder.add(inst.root);
       holder.position.set(s.x, s.y, s.z);
@@ -205,10 +205,15 @@ export class LandDress {
         // (a gun has no such models: it is gone, but for its smoke)
         own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
       w.holder.visible = own;
+      // (a destroyed gun's cables would end in its crater)
+      if (s.gone && !w.cut && this.land.cables) {
+        w.cut = true;
+        for (const c of this.land.cables) if (Math.hypot(c.userData.gun[0] - s.x, c.userData.gun[1] - s.y) < 20) c.visible = false;
+      }
       if (s.unit?.model) {
         if (w.worn !== s.unit.model) {
           w.worn = s.unit.model;
-          reskin(s.unit.obj, ownBase(s.faction)?.skins);
+          reskin(s.unit.obj, ownBase(s.faction)?.skins, ownBase(s.faction)?.paints);
           this.shine?.hold(s.unit.obj);
         }
         s.unit.model.root.visible = !own;
@@ -231,7 +236,7 @@ export class LandDress {
       if (w.shown === at) continue;
       w.shown = at;
       w.inst.alts?.forEach((list, k) => list?.forEach(m => (m.visible = k === s.alt && !m.userData.hiddenByDefault)));
-      if (s.gone) this.mark(s.stage === 1 ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
+      if (s.gone) this.mark(isGunStage(s.stage) ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
       const most = Math.max(0, ...w.fx.map(p => p.alt));
       for (const p of w.fx) {
         const on = p.alt === Math.min(at, most);

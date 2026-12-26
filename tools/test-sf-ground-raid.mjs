@@ -158,7 +158,7 @@ for (const file of MAPS) {
   }
   const D = land.dome;
   land.standing.forEach((a, i) => {
-    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${file}: its targets are apart`);
+    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > (a.stage === 4 ? 180 : RAID.apart * 0.8), `${file}: its targets are apart, and its small guns`);
     assert.ok(Math.min(land.halfX - Math.abs(a.x), land.halfY - Math.abs(a.y)) > 900, `${file}: and off the edges`);
     if (a.stage < 3) assert.ok(Math.hypot(a.x - D.x, a.y - D.y) > D.r + 300, `${file}: and outside the shield`);
   });
@@ -322,6 +322,7 @@ const start = (map, options, human) => {
   return w;
 };
 
+const craftOf = w => w.units.find(u => u.isFighter);
 const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   H = start(map, setup.sfOptions),
   mode = H.starfighterMode,
@@ -330,8 +331,36 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
 assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
-assert.equal(centre.maxHealth, RAID.stages[3].hull * RAID.tough.base.REBELLION.any, 'the base is as tough as it is set to be for them');
+assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
+// The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from
+// the start. And a strike's torpedoes sometimes come down beside their target, the more the easier the battle.
+{
+  const small = base.ground[4];
+  assert.equal(small.length, 9);
+  for (const u of small) {
+    assert.ok(Math.min(...[...base.ground[2], centre].map(b => Math.hypot(b.x - u.x, b.y - u.y))) < 900, 'a small gun is by what it guards');
+    assert.ok(!mode.deepStrikeShips().includes(u) && mode.closedTarget(u) && !(u.sfHullFloor > 0) && u.gunPose !== null, 'no target, but it can be destroyed');
+  }
+  assert.ok(mode.groundMarks(true).every(m => small.every(u => u.x !== m.x)), 'and it has no mark');
+  assert.ok(Math.abs(mode.deepStrikeHitScale(craftOf(H), small[0]) / mode.deepStrikeHitScale(craftOf(H), base.ground[1][0]) - RAID.stages[4].guns) < 1e-9, 'its shots do less');
+  const t = base.ground[1][0],
+    share = level => {
+      const was = H.players.map(p => p.difficulty);
+      let n = 0;
+      for (const p of H.players) p.difficulty = level;
+      for (let k = 0; k < 4000; k++) {
+        const way = mode.strikeWide({ player: H.players[0], squad: null, sfLoad: 1 }, t, t.x - 900, t.y, t.z + 300);
+        if (!way) continue;
+        n++;
+        const l = Math.hypot(way.x + (-900), way.y);
+        assert.ok(l > t.hitRadius && Math.abs(land.heightAt(t.x - 900 + way.x, t.y + way.y) - (t.z + 300 + way.z)) < 1e-6, 'into the ground beside it');
+      }
+      H.players.forEach((p, i) => (p.difficulty = was[i]));
+      return n / 4000;
+    };
+  for (const [level, k] of [['easy', 0.25], ['medium', 0.05], ['hard', 0]]) assert.ok(Math.abs(share(level) - k) < 0.025, `${level}: ${share(level)} go wide`);
+}
 {
   // (a strike comes in nearer than its squadrons do, and still from the ground raid's own places)
   const atk = [...mode.teamState.values()].find(s => s.attacking);
@@ -504,7 +533,7 @@ const early = await join(1);
 run([early], 6);
 assert.deepEqual(early.land.standing.map(s => !!s.unit && !s.gone), land.standing.map(s => !s.gone), 'a joined page has the base as it is');
 assert.ok(early.land.dome.up, 'and its shield');
-const follows = () => early.land.standing.every(s => s.stage !== 1 || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
+const follows = () => early.land.standing.every(s => (s.stage !== 1 && s.stage !== 4) || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
 // (word of a gun's new target is a moment on its way)
 for (let k = 0; k < 30 && !follows(); k++) run([early], STEP);
 assert.ok(follows(), 'and knows what its guns follow');

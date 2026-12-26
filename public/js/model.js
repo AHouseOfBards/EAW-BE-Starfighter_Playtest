@@ -1701,6 +1701,7 @@ export function buildModel(model, { teamColor = null, showHidden = false, alt = 
           obj.material.uniformsNeedUpdate = true;
         };
       }
+      obj.userData.texture = sub.material.params?.BaseTexture || '';
       if (obj.material.userData.additive) obj.renderOrder = 2;
       else if (obj.material.userData.alpha) obj.renderOrder = 1;
       (extraPassMaterials.get(obj.material) || []).forEach((material, pass) => {

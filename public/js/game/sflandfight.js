@@ -9,7 +9,7 @@ import { AnimState, animName, loadALA } from '../ala.js';
 import { crumple } from './landwreck.js';
 import { flame } from './sfdamage.js';
 import { CELL } from './sffxcells.js';
-import { ownBase } from './sflandbase.js';
+import { SMALL_GUN, ownBase } from './sflandbase.js';
 import { reskin } from './sflandskin.js';
 
 const DEG = Math.PI / 180;
@@ -25,6 +25,7 @@ export const FIGHT = {
   wrecks: 3,
   apart: 1300,
   clear: 560,
+  clearSmall: 320, // (from one of its small guns)
   // vehicles a side in a fight, and how far the sides are from each other
   each: 3,
   gap: 250,
@@ -80,7 +81,7 @@ function placesFor(land, n, r, taken, rnd) {
     const x = (rnd() * 2 - 1) * land.halfX * 0.8,
       y = (rnd() * 2 - 1) * land.halfY * 0.8;
     if (taken.some(p => Math.hypot(p.x - x, p.y - y) < FIGHT.apart * (k < 300 ? 1 : 0.7))) continue;
-    if ((land.standing || []).some(s => Math.hypot(s.x - x, s.y - y) < FIGHT.clear + (s.stage === 3 ? land.dome?.r || 0 : 0))) continue;
+    if ((land.standing || []).some(s => Math.hypot(s.x - x, s.y - y) < (s.stage === SMALL_GUN ? FIGHT.clearSmall : FIGHT.clear) + (s.stage === 3 ? land.dome?.r || 0 : 0))) continue;
     if (!fits(land, x, y, r, 0.2)) continue;
     // (in a city, by the side of a wide street or on a square, never in a narrow one)
     if (land.city && land.city.room(x, y) < 90) continue;

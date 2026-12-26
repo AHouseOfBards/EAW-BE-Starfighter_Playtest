@@ -217,7 +217,10 @@ export const gunMethods = ({ leadOf }) => ({
                 const aiOpts = isMissileShip
                   ? { range: 2100 + past, damage: dmg, dumbfire: true, minSpeed: 460 }
                   : { range: 2100 + past, damage: dmg };
+                const wide = this.starfighterMode?.strikeWide?.(u, tgt, tx, ty, tz);
+                if (wide) Object.assign(aiOpts, { dumbfire: true, forward: u.heading, aimDir: wide });
                 if (this.launch(torpProj, u, tgt, hp, tx, ty, tz, torpProj.str('Damage_Type'), null, aiOpts)) {
+                  if (wide) u.sfLoad = Math.max(0, u.sfLoad - u.sfLoadHit); // (that much of its strike's work is lost)
                   const baseReload = (phys.torpReload || 8.0) * (remakeTorp && tgt.isFighter ? 1.8 : 1.0);
                   const diffCd = sk.torpCooldownScale;
                   const conserveMult = isBomber && tgt.isFighter ? 2.5 : 1.0;
