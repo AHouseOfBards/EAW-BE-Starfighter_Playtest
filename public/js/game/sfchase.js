@@ -673,8 +673,10 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         const amp = (this.inCockpit ? 0.0045 : 0.006) * s;
         cam.rotation.z += Math.sin(t * 2.1) * amp;
         cam.rotation.x += Math.cos(t * 1.7) * amp * 0.6;
-        cam.position.x += Math.sin(t * 2.9) * s * 0.12;
-        cam.position.y += Math.cos(t * 2.3) * s * 0.12;
+        // (from the seat hardly any: the cabin is a hand's breadth off, and would jump from side to side)
+        const shift = this.inCockpit ? 0.004 : 0.12;
+        cam.position.x += Math.sin(t * 2.9) * s * shift;
+        cam.position.y += Math.cos(t * 2.3) * s * shift;
       }
     }
 
