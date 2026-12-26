@@ -52,7 +52,7 @@ const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const { engineNozzlesForUnit } = await import('../public/js/game/sfdefs.js');
 const { solidOf } = await import('../public/js/game/collmesh.js');
-const { craftEngines } = await import('../public/js/game/sfengines.js');
+const { craftEngines, nozzlesFor, shipNozzles } = await import('../public/js/game/sfengines.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
@@ -336,5 +336,52 @@ for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), false), elsewhere, `${name}'s corners elsewhere`);
 }
 
-console.log(`sf engines ${GAME}: ok (${craft.size} craft)`);
+// 4. Every engine of every craft and ship has a size: none wider than half of what it drives, and the left as large as the right.
+// (what the size came from: 'share' is a guess, printed, as nothing in such a model tells it)
+const ships = new Map(),
+  walked = new Set();
+const walk = o => {
+  if (typeof o === 'string') {
+    const t = db.type(o),
+      m = t?.str('Space_Model_Name')?.toLowerCase();
+    if (m && t.num('Max_Speed', 0) > 0 && !ships.has(m)) ships.set(m, t);
+  } else if (o && typeof o === 'object' && !walked.has(o)) {
+    walked.add(o);
+    (o instanceof Map ? [...o.values()] : Object.values(o)).forEach(walk);
+  }
+};
+fleets.forEach(walk);
+for (const u of craft.values()) ships.delete(u.type.str('Space_Model_Name')?.toLowerCase());
+await preloadModels([...ships.keys()]);
+const guessed = [];
+function sized(name, data, N) {
+  const size = craftEngines(data)?.hull?.size;
+  if (!size) return;
+  assert(N.length, `${name} has an engine with a size`);
+  for (const n of N) {
+    const at = `${name}: a nozzle at ${[n.x, n.y, n.z].map(v => v.toFixed(2)).join(', ')} (${n.from})`;
+    assert([n.x, n.y, n.z, n.wide, n.tall].every(Number.isFinite) && n.wide > 0 && n.tall > 0, `${at} has a place and a size`);
+    assert(Math.max(n.wide, n.tall) <= size * 0.5 + 1e-6, `${at} is no wider than half of it`);
+    const off = q => Math.max(Math.abs(q.y + n.y), Math.abs(q.z - n.z)),
+      twin = N.filter(q => q !== n && off(q) < size * 0.01 && N.every(r => r === n || r === q || off(r) > off(q))).sort((a, b) => off(a) - off(b))[0];
+    if (twin) assert(Math.max(twin.wide, n.wide) <= Math.min(twin.wide, n.wide) * 1.1, `${at} is as wide as the one across from it (${n.wide.toFixed(2)}, ${twin.wide.toFixed(2)})`);
+  }
+  if (N.some(n => n.from === 'share')) guessed.push(name);
+}
+for (const [name, u] of craft) {
+  if (u.type._sfNoFlames) continue;
+  const data = u.rawModel || getModelData(u.type.str('Space_Model_Name')),
+    points = engineNozzlesForUnit(u, 1, hasEffect).map(p => ({ x: p.x / u.scale, y: p.y / u.scale, z: p.z / u.scale })),
+    N = nozzlesFor(data, points, null, false, u.type.str('Space_Model_Name'));
+  sized(name, data, N);
+  assert.equal(new Set(N.flatMap(n => n.points)).size, points.length, `${name}: every engine point belongs to a nozzle`);
+}
+const dark = F.SF_SOURCES[GAME]?.noFlames;
+for (const [model, t] of ships) {
+  const data = getModelData(model);
+  if (data?.meshes && !dark?.test(model)) sized(t.name, data, shipNozzles(data, null, model));
+}
+console.log(`  sizes guessed: ${guessed.join(', ') || 'none'}`);
+
+console.log(`sf engines ${GAME}: ok (${craft.size} craft, ${ships.size} ships)`);
 process.exit(0);

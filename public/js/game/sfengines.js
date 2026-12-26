@@ -15,6 +15,8 @@
 // A model with none of these gives no points; the caller then uses its craft class's pattern, set on the back of the
 // hull (rearOf).
 
+import { NOZZLES_AT } from './sfnozzles.js';
+
 const MAX_EMITTER_VERTS = 96;
 // One of more vertices than this is engines only if they gather at a few places (Age of Legends's XJ3 has four small discs
 // in one mesh, its Shadow Droid a cone whose rim is one engine).
@@ -167,6 +169,7 @@ function mergePieces(list, craft, hull) {
     groups.get(k).push(p);
   });
   const out = [];
+  out.whole = []; // (each piece as the one nozzle it is, with its size: nozzlesIn)
   for (const g of groups.values()) {
     const n = g.reduce((t, p) => t + p.n, 0),
       mean = key => g.reduce((t, p) => t + p[key] * p.n, 0) / n,
@@ -180,6 +183,7 @@ function mergePieces(list, craft, hull) {
       tall = hi(2) - lo(2),
       long = Math.max(wide, tall),
       ratio = long / Math.max(Math.min(wide, tall), long * 0.02);
+    out.whole.push({ x: lo(0), y: (lo(1) + hi(1)) / 2, z: (lo(2) + hi(2)) / 2, wide, tall, deep: hi(0) - lo(0), bone, named: g.some(p => p.named), back: nx <= -0.5 });
     if (!(ratio >= (long >= craft * 0.25 ? 4.5 : 6))) {
       // (glow that sticks out behind the hull, as a card kept apart from another on its own bone does, is the engine's
       // flame: the engine is at its middle)
@@ -354,8 +358,9 @@ function enginesOf(data) {
       glow.push(p);
     }
   }
-  add(boneLocal(mergePieces(glow, size, hull), W), null, 'glow');
-  return { sets, hull };
+  const lit = mergePieces(glow, size, hull);
+  add(boneLocal(lit, W), null, 'glow');
+  return { sets, hull, lit: boneLocal(lit.whole, W) };
 }
 
 const cache = new WeakMap();
@@ -405,4 +410,361 @@ export function rearOf(hull, y, z) {
     hull.memo.set(key, v);
   }
   return v;
+}
+
+// ---- the size and shape of each nozzle
+
+// The hull seen from straight behind: for each cell of a grid across it, how far back its rearmost surface lies.
+const VIEW = 448;
+export function fromBehind(data) {
+  const W = boneMatrices(data),
+    all = [];
+  let y0 = Infinity,
+    y1 = -Infinity,
+    z0 = Infinity,
+    z1 = -Infinity;
+  for (const mesh of data.meshes) {
+    if (mesh.hidden || mesh.collision || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
+    const V = meshVerts(mesh, W);
+    if (!V.tris) continue;
+    all.push(V);
+    for (const p of V) {
+      y0 = Math.min(y0, p.y);
+      y1 = Math.max(y1, p.y);
+      z0 = Math.min(z0, p.z);
+      z1 = Math.max(z1, p.z);
+    }
+  }
+  if (!all.length) return null;
+  const cell = Math.max(y1 - y0, z1 - z0, 1e-6) / VIEW,
+    nx = Math.ceil((y1 - y0) / cell) + 1,
+    ny = Math.ceil((z1 - z0) / cell) + 1,
+    back = new Float32Array(nx * ny).fill(Infinity);
+  for (const V of all)
+    for (let t = 0, T = V.tris; t < T.length; t += 3) {
+      const a = V[T[t]],
+        b = V[T[t + 1]],
+        c = V[T[t + 2]],
+        ay = (a.y - y0) / cell,
+        az = (a.z - z0) / cell,
+        by = (b.y - y0) / cell,
+        bz = (b.z - z0) / cell,
+        cy = (c.y - y0) / cell,
+        cz = (c.z - z0) / cell,
+        area = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
+      if (Math.abs(area) < 1e-9) continue;
+      const i1 = Math.floor(Math.max(ay, by, cy)),
+        j1 = Math.floor(Math.max(az, bz, cz));
+      for (let j = Math.max(0, Math.ceil(Math.min(az, bz, cz))); j <= j1; j++)
+        for (let i = Math.max(0, Math.ceil(Math.min(ay, by, cy))); i <= i1; i++) {
+          const u = ((by - i) * (cz - j) - (cy - i) * (bz - j)) / area,
+            v = ((cy - i) * (az - j) - (ay - i) * (cz - j)) / area,
+            w = 1 - u - v;
+          if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+          const x = u * a.x + v * b.x + w * c.x,
+            k = j * nx + i;
+          if (x < back[k]) back[k] = x;
+        }
+    }
+  return { y0, z0, cell, nx, ny, back, at: (y, z) => {
+    const i = Math.round((y - y0) / cell),
+      j = Math.round((z - z0) / cell);
+    return i < 0 || j < 0 || i >= nx || j >= ny ? Infinity : back[j * nx + i];
+  } };
+}
+
+// The engine's mouth in the hull at (y, z), seen from behind: out from there to where the surface breaks off, on every side,
+// be it a bell's lip or the end of the hull. { y, z, wide, tall, floor }, or null where that is no round or oblong shape within
+// `most` across (the smooth back of a TIE's ball has no edge that is an engine's).
+const WAYS = 24,
+  COS = Array.from({ length: WAYS }, (_, k) => Math.cos((k / WAYS) * 2 * Math.PI)),
+  SIN = Array.from({ length: WAYS }, (_, k) => Math.sin((k / WAYS) * 2 * Math.PI));
+function openingAt(view, y, z, size, most) {
+  const step = Math.max(size * 0.005, view.cell * 1.5),
+    reach = new Float64Array(WAYS),
+    from = { y, z };
+  let floor = Infinity;
+  for (let round = 0; round < 5; round++) {
+    floor = view.at(y, z);
+    if (!Number.isFinite(floor)) return null;
+    let my = 0,
+      mz = 0;
+    for (let k = 0; k < WAYS; k++) {
+      let r = 0,
+        last = floor;
+      for (let d = view.cell; d <= most; d += view.cell) {
+        const x = view.at(y + COS[k] * d, z + SIN[k] * d);
+        if (!(Math.abs(x - last) <= step)) {
+          r = d - view.cell / 2;
+          break;
+        }
+        last = x;
+      }
+      if (!r) return null;
+      reach[k] = r;
+      my += COS[k] * r;
+      mz += SIN[k] * r;
+    }
+    // (its middle is where the ways to its edge balance)
+    y += my / WAYS;
+    z += mz / WAYS;
+    if (Math.hypot(y - from.y, z - from.z) > most) return null;
+  }
+  const mean = reach.reduce((n, r) => n + r, 0) / WAYS,
+    odd = Math.sqrt(reach.reduce((n, r) => n + (r - mean) ** 2, 0) / WAYS) / mean;
+  if (odd < 0.2) return mean * 2 <= most ? { y, z, wide: mean * 2, tall: mean * 2, floor } : null;
+  const wide = reach[0] + reach[WAYS / 2],
+    tall = reach[WAYS / 4] + reach[(WAYS / 4) * 3],
+    // (an oblong's corners are where its sides say)
+    at = k => Math.min(wide / 2 / Math.max(Math.abs(COS[k]), 1e-6), tall / 2 / Math.max(Math.abs(SIN[k]), 1e-6));
+  return Math.max(wide, tall) <= most * 1.5 && Math.max(wide / tall, tall / wide) > 1.3 && reach.every((r, k) => Math.abs(r - at(k)) < 0.35 * at(k)) ? { y, z, wide, tall, floor } : null;
+}
+
+// How large an engine is that nothing in the model tells the size of, as a share of its craft.
+const PLAIN_SIZE = 0.04;
+const LARGE = 0.18; // (and the most a mouth in the hull is taken for one engine's)
+const SLOT = 1.8; // (wider or taller than this many times the other way: a slot)
+// A ship's lights that are engines: of those that face straight back in its after half, the ones at least this share of the
+// ship, and of the largest of them.
+const SHIP_LIGHT = { of: 0.008, ofMost: 0.3 };
+
+// The nozzles of model data `data` in its own units and the craft's frame: { x, y, z, wide, tall, slot, from, points }. `points`
+// are the engine points they stand for (indices of the list given, for a craft: engineNozzlesForUnit); `from` says what
+// gave the size: 'glow' a piece of its engines' glow, 'hull' the opening in its hull, 'halo' a
+// card of glow larger than the engine, 'row' a row of points, 'effect' its engine effect
+// (`effectSize(name)`, in the model's units), or 'share'.
+export function nozzlesFor(data, points, effectSize = null, ship = false, model = '') {
+  const e = craftEngines(data);
+  if (!e || !points.length) return [];
+  const listed = !ship && listedNozzles(data, model);
+  if (listed) {
+    // (each engine point goes with the nozzle nearest to it)
+    points.forEach((p, i) => listed.reduce((a, n) => (Math.hypot(n.y - p.y, n.z - p.z) < Math.hypot(a.y - p.y, a.z - p.z) ? n : a)).points.push(i));
+    return listed;
+  }
+  const size = e.hull?.size || 1,
+    view = (e.view ??= fromBehind(data)),
+    across = view ? Math.max(view.nx, view.ny) * view.cell : size,
+    left = points.map((p, i) => ({ ...p, i })),
+    out = [];
+  const add = (from, wide, tall, at, list) => {
+    const most = size / 2;
+    wide = Math.min(wide, most);
+    tall = Math.min(tall, most);
+    out.push({ ...at, wide, tall, slot: Math.max(wide / tall, tall / wide) > SLOT, from, points: list.map(p => p.i) });
+  };
+  const take = keep => {
+    const got = left.filter(keep);
+    for (const p of got) left.splice(left.indexOf(p), 1);
+    return got;
+  };
+  // 1. glow: all the points in one piece of it are one nozzle
+  const tol = size * 0.012;
+  for (const g of [...e.lit].sort((a, b) => a.wide * a.tall - b.wide * b.tall)) {
+    if (g.wide < size * 0.004 || g.tall < size * 0.004) continue;
+    const got = take(p => Math.abs(p.y - g.y) <= g.wide / 2 + tol && Math.abs(p.z - g.z) <= g.tall / 2 + tol && Math.abs(p.x - g.x) < size * 0.12);
+    if (!got.length) continue;
+    const halo = haloOver(view, g, size, across, true);
+    if (!halo) add('glow', g.wide, g.tall, { x: g.x, y: g.y, z: g.z }, got);
+    // (each of the mouths under a halo stands for the points nearest to it, or for them all)
+    else for (const h of halo) add(h.from, h.wide, h.tall, h, got.filter(p => halo.every(q => Math.hypot(q.y - p.y, q.z - p.z) >= Math.hypot(h.y - p.y, h.z - p.z))));
+  }
+  // (a row of points close together is one long slot: the Millennium Falcon's)
+  for (const p of ship ? [] : [...left]) {
+    if (!left.includes(p)) continue;
+    const row = left.filter(q => Math.abs(q.z - p.z) < tol && Math.abs(q.x - p.x) < size * 0.15).sort((a, b) => a.y - b.y),
+      gap = Math.max(...row.map((q, i) => (i ? q.y - row[i - 1].y : 0)));
+    if (row.length < 5 || gap > size * 0.1) continue;
+    const y0 = row[0].y - gap / 2,
+      y1 = row[row.length - 1].y + gap / 2;
+    add('row', y1 - y0, Math.min(gap, size * PLAIN_SIZE), { x: row.reduce((t, q) => t + q.x, 0) / row.length, y: (y0 + y1) / 2, z: p.z }, take(q => row.includes(q)));
+  }
+  while (left.length) {
+    const p = left[0],
+      near = Math.min(...points.map((q, i) => (i === p.i ? Infinity : Math.hypot(q.y - p.y, q.z - p.z) < size * 0.005 ? Infinity : Math.hypot(q.y - p.y, q.z - p.z)))),
+      hole = view && openingAt(view, p.y, p.z, size, across * 0.4);
+    // 2. the hull: points within one mouth are one nozzle
+    if (hole && hole.wide > size * 0.008 && hole.tall > size * 0.008 && Math.abs(hole.floor - p.x) < size * 0.25) {
+      const inside = q => Math.abs(q.y - hole.y) <= hole.wide * 0.5 + tol && Math.abs(q.z - hole.z) <= hole.tall * 0.5 + tol && Math.abs(q.x - p.x) < size * 0.1;
+      // (two engines in the middle of one round back, as a TIE's, are not that whole back; the corners of a card on its rim are)
+      const held = points.filter(inside),
+        apart = held.some(q => Math.hypot(q.y - p.y, q.z - p.z) > tol) && held.every(q => Math.hypot(q.y - hole.y, q.z - hole.z) < Math.min(hole.wide, hole.tall) * 0.3);
+      if (inside(p) && !apart && Math.min(hole.wide, hole.tall) < size * LARGE) {
+        const got = take(inside);
+        add('hull', hole.wide, hole.tall, { x: Math.min(hole.floor, ...got.map(q => q.x)), y: hole.y, z: hole.z }, got);
+        continue;
+      }
+    }
+    left.shift();
+    const own = p.effect && effectSize?.(p.effect),
+      wide = Math.min(own || size * PLAIN_SIZE, near);
+    add(own ? 'effect' : 'share', wide, wide, { x: p.x, y: p.y, z: p.z }, [p]);
+  }
+  matched(out, size);
+  // (and those nearly as large as one another are the same engine, seen past more or less of its cowl)
+  for (const n of out) {
+    if (n.from !== 'hull' || n.slot) continue;
+    const alike = out.filter(q => q.from === 'hull' && !q.slot && q.wide > n.wide * 0.7 && q.wide < n.wide * 1.45);
+    n.like = alike.reduce((t, q) => t + q.wide, 0) / alike.length;
+  }
+  for (const n of out)
+    if (n.like) {
+      n.wide = n.tall = n.like;
+      delete n.like;
+    }
+  return out;
+}
+
+// Makes each nozzle of `list` and the one across from it as large as one another: as the one the model tells more of, or the
+// smaller.
+function matched(list, size) {
+  for (const n of list) {
+    // (the nearest to its mirrored place)
+    let twin = null,
+      best = size * 0.03;
+    for (const q of list) {
+      const d = Math.max(Math.abs(q.y + n.y), Math.abs(q.z - n.z));
+      if (q !== n && d < best) [twin, best] = [q, d];
+    }
+    if (!twin) continue;
+    const less = SURE.indexOf(n.from) - SURE.indexOf(twin.from),
+      [from, to] = less > 0 || (!less && n.wide * n.tall > twin.wide * twin.tall) ? [twin, n] : [n, twin];
+    Object.assign(to, { wide: from.wide, tall: from.tall, slot: from.slot, from: from.from });
+  }
+  return list;
+}
+
+// What told a nozzle's size, the surest first.
+const SURE = ['glow', 'hull', 'halo', 'row', 'effect', 'share'];
+
+// A piece of glow is often a soft card much larger than the engine it lies on, or one over several of them (the Awakening of
+// the Rebellion X-wing's, over all four). Then these are the mouths in the hull under it; where it hides none, one half as
+// large as it. Null for a piece that is the size of its engine.
+const HALO = 0.12; // (a piece larger than this much of the craft may be one)
+function haloOver(view, g, size, across, craft = false) {
+  const long = Math.max(g.wide, g.tall),
+    short = Math.min(g.wide, g.tall);
+  if (!view || long < across * HALO) return null;
+  // (glow that fills its mouth, or lies in the middle of a larger one, is the engine's own)
+  const hole = openingAt(view, g.y, g.z, size, across * 0.4);
+  if (hole && Math.hypot(hole.y - g.y, hole.z - g.z) < short * 0.25 && Math.min(hole.wide, hole.tall) > short * 0.8) return null;
+  const under = mouths(view, size, g, craft).filter(h => h.wide < long * 0.8 && h.wide > short * 0.12);
+  if (under.length) return under;
+  if (long / short > SLOT) return long > across * 0.45 ? [{ ...g, wide: g.wide * 0.6, tall: g.tall * 0.6, from: 'halo' }] : null;
+  return [{ x: g.x, y: g.y, z: g.z, wide: g.wide / 2, tall: g.tall / 2, from: 'halo' }];
+}
+
+// The nozzles of `model` that are listed by hand (sfnozzles.js), each at the back of the hull there, or null.
+function listedNozzles(data, model) {
+  const e = craftEngines(data),
+    rows = NOZZLES_AT[`${model.toLowerCase().replace(/\.alo$/, '')} ${(e.hull?.size || 1).toFixed(1)}`];
+  if (!rows) return null;
+  const view = (e.view ??= fromBehind(data));
+  return rows.flatMap(([y, z, wide, tall = wide, alone]) => {
+    const back = view.at(y, z),
+      n = { x: Number.isFinite(back) ? back : rearOf(e.hull, y, z), y, z, wide, tall, slot: Math.max(wide / tall, tall / wide) > SLOT, from: 'list' };
+    return (y && !alone ? [y, -y] : [y]).map(y => ({ ...n, y, points: [] }));
+  });
+}
+
+// The nozzles of a ship's model, as nozzlesFor gives them.
+export function shipNozzles(data, effectSize = null, model = '') {
+  const e = craftEngines(data);
+  if (!e?.hull) return [];
+  if (e.ship) return e.ship;
+  const listed = listedNozzles(data, model);
+  if (listed) return (e.ship = listed);
+  const size = e.hull.size,
+    middle = (e.hull.min[0] + e.hull.max[0]) / 2,
+    lit = e.lit.filter(g => g.x < middle),
+    named = lit.filter(g => g.named && Math.min(g.wide, g.tall) > size * 0.004),
+    effects = [...(e.sets.find(s => s.source === 'proxy')?.open || e.sets.find(s => s.source === 'card')?.open || [])].filter(p => p.x < middle);
+  const view = (e.view ??= fromBehind(data));
+  let glow = named;
+  if (!named.length && !effects.length) {
+    // (what the hull hides from behind is no engine, nor are rows of windows where there are round lights)
+    const seen = lit.filter(g => g.back && Math.min(g.wide, g.tall) > size * SHIP_LIGHT.of && view && !(view.at(g.y, g.z) < g.x - size * 0.04)),
+      round = seen.filter(g => Math.max(g.wide / g.tall, g.tall / g.wide) < 1.35),
+      backs = round.length > 1 ? round : seen,
+      most = Math.max(0, ...backs.map(g => g.wide * g.tall));
+    glow = backs.filter(g => g.wide * g.tall > most * SHIP_LIGHT.ofMost ** 2);
+  }
+  // (of a ring of light and the disc in it, the ring)
+  glow = glow.filter(g => !glow.some(q => q !== g && Math.hypot(q.y - g.y, q.z - g.z) < q.wide * 0.25 && q.wide * q.tall > g.wide * g.tall));
+  const across = view ? Math.max(view.nx, view.ny) * view.cell : size,
+    under = [];
+  glow = glow.filter(g => {
+    const halo = haloOver(view, g, size, across);
+    if (halo) for (const h of halo) if (!under.some(q => Math.hypot(q.y - h.y, q.z - h.z) < (q.wide + h.wide) * 0.35)) under.push({ x: h.x, y: h.y, z: h.z, wide: h.wide, tall: h.tall, slot: false, from: h.from, points: [] });
+    return !halo;
+  });
+  glow = glow.filter(g => !under.some(h => Math.hypot(g.y - h.y, g.z - h.z) < h.wide * 0.6));
+  const out = glow.map(g => ({ x: g.x, y: g.y, z: g.z, wide: g.wide, tall: g.tall, slot: Math.max(g.wide / g.tall, g.tall / g.wide) > SLOT, from: 'glow', points: [] }));
+  out.push(...under.filter(h => !out.some(n => Math.hypot(n.y - h.y, n.z - h.z) < (n.wide + h.wide) * 0.35)));
+  const bare = effects.filter(p => !out.some(n => Math.abs(p.y - n.y) < n.wide * 0.6 && Math.abs(p.z - n.z) < n.tall * 0.6));
+  out.push(...nozzlesFor(data, bare, effectSize, true));
+  // (nothing of its engines but their shape)
+  if (!out.length && view) out.push(...mouths(view, size));
+  if (view) for (const n of out.filter(n => n.from === 'hull' && !n.slot)) out.push(...sameAgain(view, n, out, size));
+  // (and one that has a like opening across from it has a match there)
+  if (view)
+    for (const n of [...out]) {
+      if (Math.abs(n.y) < n.wide * 0.4 || out.some(q => q !== n && Math.hypot(q.y + n.y, q.z - n.z) < Math.max(q.wide, n.wide) * 0.6)) continue;
+      if (Math.abs(view.at(-n.y, n.z) - view.at(n.y, n.z)) < size * 0.01) out.push({ ...n, y: -n.y });
+    }
+  // (a model that shows nothing at all: one at the back of its hull)
+  if (!out.length) out.push({ x: rearOf(e.hull, 0, 0), y: 0, z: 0, wide: size * PLAIN_SIZE, tall: size * PLAIN_SIZE, slot: false, from: 'share', points: [] });
+  // (twice, as one of three on a side can take another's size)
+  return (e.ship = matched(matched(out, size), size));
+}
+
+// The engines of a ship that has no light or effect at any: the round mouths in its back that have another across from them, or
+// lie on its middle, and are no further ahead than the rest. With `box` (a piece of glow), only those inside it.
+function mouths(view, size, box = null, craft = false) {
+  const across = Math.max(view.nx, view.ny) * view.cell,
+    in_ = h => !box || (Math.abs(h.y - box.y) < box.wide / 2 && Math.abs(h.z - box.z) < box.tall / 2),
+    y0 = Math.max(view.y0, box ? box.y - box.wide / 2 : -Infinity),
+    z0 = Math.max(view.z0, box ? box.z - box.tall / 2 : -Infinity),
+    y1 = Math.min(view.y0 + view.nx * view.cell, box ? box.y + box.wide / 2 : Infinity),
+    z1 = Math.min(view.z0 + view.ny * view.cell, box ? box.z + box.tall / 2 : Infinity),
+    step = across * 0.02,
+    found = [];
+  for (let z = z0; z < z1; z += step)
+    for (let y = y0; y < y1; y += step) {
+      const hole = openingAt(view, y, z, size, across * 0.24);
+      if (!hole || !in_(hole) || hole.wide !== hole.tall || hole.wide < across * (box ? 0.025 : 0.04) || found.some(q => Math.hypot(q.y - hole.y, q.z - hole.z) < (q.wide + hole.wide) * 0.35)) continue;
+      found.push(hole);
+    }
+  // (a card over one engine)
+  const alone = box && found.filter(h => Math.hypot(h.y - box.y, h.z - box.z) < h.wide * 0.25);
+  if (alone?.length === 1 && alone[0].wide > Math.max(box.wide, box.tall) * 0.33 && found.every(h => h === alone[0] || h.wide < alone[0].wide * 0.6)) return alone.map(mouth);
+  // (and one over several: those that come in pairs)
+  let twin = found.filter(h => Math.abs(h.y) < h.wide * 0.3 || found.some(q => q !== h && Math.abs(q.y + h.y) < h.wide * 0.3 && Math.abs(q.z - h.z) < h.wide * 0.3 && Math.abs(q.wide - h.wide) < h.wide * 0.2));
+  if (box && !twin.length) twin = found;
+  // (the end of a fighter's body between them is no engine)
+  if (craft && twin.some(h => Math.abs(h.y) > h.wide * 0.3)) twin = twin.filter(h => Math.abs(h.y) > h.wide * 0.3);
+  const most = Math.max(0, ...twin.map(h => h.wide)),
+    pick = twin.filter(h => h.wide > most * 0.5),
+    back = Math.min(...pick.map(h => h.floor));
+  return pick.filter(h => h.floor < back + size * 0.2).map(mouth);
+}
+const mouth = h => ({ x: h.floor, y: h.y, z: h.z, wide: h.wide, tall: h.tall, slot: false, from: 'hull', points: [] });
+
+// The mouths in the hull like that of nozzle `n`, as wide and as far back, that none of `known` is: a model's effects and
+// cards often leave some of a row of engines out.
+function sameAgain(view, n, known, size) {
+  const out = [],
+    r = n.wide / 2,
+    y1 = view.y0 + view.nx * view.cell,
+    z1 = view.z0 + view.ny * view.cell;
+  if (r < view.cell * 3) return out;
+  for (let z = view.z0; z < z1; z += r * 0.8)
+    for (let y = view.y0; y < y1; y += r * 0.8) {
+      if (!(Math.abs(view.at(y, z) - n.x) < size * 0.03)) continue;
+      const hole = openingAt(view, y, z, size, n.wide * 1.5);
+      if (!hole || Math.abs(hole.floor - n.x) > size * 0.015 || Math.abs(hole.wide - n.wide) > n.wide * 0.15 || Math.abs(hole.tall - n.tall) > n.tall * 0.15) continue;
+      if ([...known, ...out].some(q => Math.hypot(q.y - hole.y, q.z - hole.z) < (Math.max(q.wide, q.tall) + n.wide) * 0.35)) continue;
+      out.push({ x: hole.floor, y: hole.y, z: hole.z, wide: n.wide, tall: n.tall, slot: false, from: 'hull', points: [] });
+    }
+  return out;
 }
