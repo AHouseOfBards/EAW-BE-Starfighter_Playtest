@@ -23,6 +23,7 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | Fleet Battle | Dogfight between two full fleets; tickets fall for fighters and corvettes only | `bf2_fleet_battle` |
 | Deep Strike | One side attacks one target, the other defends it. 5 squadrons a side | `deep_strike` |
 | Flight Academy | Lessons, alone: Basic Training, Heroes and Villains, Fighter Types | `flight_academy` |
+| Free Flight | Any craft of any faction over any map, alone: no enemies, no cost, nothing counts | `free_flight`, `sffreeflight.js` |
 | Target Practice | Any craft against four drones that don't shoot | a part of Flight Academy |
 
 `fleet_battle` in an old link or setting means **Flash Action**, not Fleet Battle: the modes were renamed. `BF2`,
