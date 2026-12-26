@@ -77,6 +77,13 @@ const KITS = {
     PIKNAB_CARSELS_GUNGAN_GLORY_SQUADRON_MP: [SHIELDS],
     TEROCH_KOMRK_SQUADRON: [CLUSTER]
   },
+  // Republic at War
+  1129810972: {
+    ANAKIN_JEDI_ETA2: [EVADE],
+    RAZOR_SQUADRON_SPACE: [FOCUS],
+    FANBLADE_FIGHTER: [SPARE], // (the fastest gun of the mod's craft)
+    SLAVE_I: ['HARMONIC_BOMB']
+  },
   // Battlefront Commander: Galactic Civil War
   2712013423: {
     ROGUE_SQUADRON_SPACE: ['POWER_TO_WEAPONS'],

@@ -13,6 +13,7 @@ keeping that support right when the mod or the modes change. These mods are supp
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
+| Republic at War | `1129810972` | RaW |
 | Age of Legends | `1463042552` | AoL |
 
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
@@ -90,12 +91,13 @@ A source can also set these fields. Each is described where it is used:
 | `lengths` | Ship lengths in metres, for hulls several factions fly | [3](#3-set-the-scale) |
 | `craftMetres` | Craft sizes by model name: `{ rv_bwing: [16.9, 'z'] }` | [3](#3-set-the-scale) |
 | `aces` | Named aces made from craft the mod has, or a squadron with another of its craft in the lead | [2](#2-fill-the-slots-and-choose-the-craft) |
-| `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
+| `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for, or that shows its pilot: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `iconLight` | How many times brighter a Hangar picture is shown, for one too dark to make out: `{ 'NAME.TGA': 5 }` | [12](#12-finish-what-pilots-see-and-hear) |
 | `craftNames` | The HUD's name for a craft, by type name, where the mod's own isn't the one in the Hangar or doesn't fit | [12](#12-finish-what-pilots-see-and-hear) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftLooks`, `effectScale`, `craftBoom` | A craft's hull tone and engine colour, lights drawn smaller, and the explosion a craft goes up in | [5](#5-check-shots-gun-sounds-and-engines) |
+| `effectSecs` | How long a strike's effect gives out new sprites, for one that burns too long up close | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftHitMax` | The most one hit from a ship takes from a craft | [7](#7-balance-the-ships) |
 | `ownTorps` | Torpedoes of the mod's craft with damage far from other games': they hit ships as the craft's profile says | [7](#7-balance-the-ships) |
 | `slipspace` | Ships and craft arrive and leave through a portal | [9](#9-check-arrivals-collision-and-maps) |
@@ -322,7 +324,7 @@ Optional fields of a row, for Fleet Battle:
 | `heavy` | The ships of the heavy lanes, where they differ from `cruiser`. Each must also be in a slot. |
 | `dreadnought` | Battlecruisers and dreadnoughts, between the capitals and the command ships |
 | `dreadnoughts: [fewest, most]` | How many of them take capitals' places. The default is `[1, 1]`. |
-| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's: that share of the way to equal craft in a Fleet Battle, all the way in a Deep Strike. FotR's Confederacy has 0.5. |
+| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's: that share of the way to equal craft in a Fleet Battle, all the way in a Deep Strike. FotR's Confederacy has 0.5. Don't copy it from another mod: compare how many squadrons each side has in the air, and what a squadron deals and takes. RaW's lost every battle at 0.5 and has 0.1. |
 | `backdropFame: { ship: n }` | How often a ship shows in the background battle |
 
 - **Entries** look like `'Type'`, `['Type', 2]` (twice as likely) or `['Type', 1, 1]` (at most one a side in a Fleet
@@ -485,7 +487,8 @@ the size. Don't change them to fix a wrong size.
 ## 4. Set the speed
 
 - **Ships.** Set the source's `speedScale` by comparing ships of the same class with the base game's: TR and HR 0.4,
-  FotR 0.45, Remake 0.55, AotR 0.75, GCW 0.85. The mode's own scale and `limitShipHandling()`, which caps speed and
+  FotR 0.45, Remake 0.55, AotR 0.75, GCW 0.85, RaW 0.95. Look up `Max_Speed` before you guess: some mods
+  keep the base game's own speeds. The mode's own scale and `limitShipHandling()`, which caps speed and
   turning by length, come after it.
 - **Turning isn't changed by `speedScale`.** Watch every role turn, corvettes too. None should turn as quickly as in
   the strategy game.
@@ -508,6 +511,8 @@ Check everything in this section on **both renderers** (WebGPU and WebGL) and fr
 | Has no model | The modes' own bolt (`sfShot()` in `sfrender.js`): a beam, or a dart if `Projectile_Custom_Render` is 2, and an ion ball for an `ION` name | A fat bolt | Its size, see below |
 | A shot its source styles | What `shotStyles` says, near and far (`sfshotstyles.js`): streak, glow, muzzle flash, trail | The mod's particles still show, or trail behind the shot | `shotStyles: [[/NAME/i, { color, len, width, glow }]]`, colours from 0 to 1, first match |
 
+- **Style ships' shots too,** not only the craft's. A mod's turbolasers can each sit in a ball of colour, and a heavy ion
+  cannon's can turn the whole view white near it. Fly between two capital ships and look. RaW's rows are an example.
 - **A style** can also have `core` (the white middle of its light), `muzzle`, `trail`, and `wake`, which lights the whole
   line from gun to target. A faction's engine name as a field, such as `EMPIRE: { ... }`, gives that side a style of its
   own. The comment at the top of `sfshotstyles.js` describes each field. `hitFlashes: [[/NAME/i, { size, secs, color }]]`
@@ -539,7 +544,7 @@ one colour and drawn in another. It reads only names with `LASER`, `_TL_`, `_LC_
 - **Wrong if** the audit says `NO COLOUR`, or a bolt's light or its far streak differs from the bolt.
 - **Fix** the pattern in `GUN_COLOURS`, after checking the other mods' names against it.
 - **A craft in the enemy's colour.** `gunLooks: { 'CRAFT-NAME': ['its shot', 'the shot to draw'] }` changes only the
-  look.
+  look: the bolt, its light and its size. If the shot drawn in its place has a row in `shotStyles`, that style is used.
 
 The background battle fires in each side's own colour, the most common among the guns of its `capital`, `cruiser` and
 `frigate` ships (`fleetGunColours()`). If both sides have the same, the second takes its next one. For a mod whose
@@ -612,7 +617,10 @@ WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
 
 A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
-`engine`) or `effectScale` (by effect name, a share of its size).
+`engine`, `soft`) or `effectScale` (by effect name, a share of its size; for a shot's strike also, after it, for how many
+seconds it gives out new sprites). `soft` draws our own soft glow and short flame at each engine in place of the mod's
+engine effect, for a craft whose effect is a hard-edged square or disc up close. `effectScale` also takes a craft's `Death_Explosions`
+effect: a pilot flies beside it, so it should be about 50 units across, not 300.
 
 Look at a craft of each kind as it is destroyed, too. A mod may give one a corvette's explosion, or none at all; name
 another of the mod's explosions for it in `craftBoom` (by craft name). Then look at fleet ships' shots from beside a
@@ -637,9 +645,20 @@ These things still come from the mod, so compare them with the base craft of the
 
 - **The number of muzzles and the damage type.** Check each damage type against each armour type. The base game's
   `Damage_AWing` does double damage to craft hulls, so it is treated as `Damage_Fighter` here.
+  A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: /^MUZZLEB_/ }` names two others of its model to fire instead.
+  It is also for a craft whose only gun hardpoint is its tail gun, which would otherwise be the pilot's gun and fire from
+  behind the cockpit (Republic at War's ARC-170).
+- **S-foils.** A mod may give its S-foil ability to a craft whose wings do not close, for the speed. `tweak: { foils: false }`
+  takes away the ability, its key and its cruise.
 - **The fire cone** (`Turret_Rotate_Extent_Degrees`, `Turret_Elevate_Extent_Degrees`), capped at 45° for craft whose
   guns are hardpoints. An AI craft fires only when its target's lead is in the cone. FotR's craft had 9° and fired
   half as often as base craft.
+- **Shield recovery** (`sfShieldRegen`). An interceptor that recovers quickly wins against craft without shields, even
+  when hull and shields add up to the same. Measure how much of the damage it takes it heals. The base
+  game's A-wing has 0.8, but the shared `awing` profile has 4.
+- **Size** (`CRAFT_SIZE_M`). A craft is hit when a shot touches a sphere round it. The sphere's radius is the craft's
+  longest side, but at least 14 units and usually at most 26. So two craft with the same numbers aren't equal when one is
+  smaller. If one side wins with matched numbers, compare the sizes with a balanced mod's first.
 - **The turn rate**, which the AI's turning is scaled against.
 - **How the AI flies it.** `shipRoleProfile()` in `sfpilotadapter.js` picks interceptor, fighter or bomber from the
   type's name and category. FotR's Vulture flies as a fighter, though it stands in for the TIE Fighter, an
@@ -828,7 +847,8 @@ It circles each ship with one AI fighter in Flash Action and Deep Strike. The to
   cruisers as class `flagship`. With `FILL=1`, `fit` adds only the ships the table lacks.
 - **A ship that measures 0** has no gun that may fire at craft, or none that reaches. If the mod keeps nearly all its
   guns off craft, set the source's `gunsAtCraft: true` and measure again. If its guns reach less than 500, use `HUG=1
-  ORBIT=150`. Some transports have no such gun, and stay harmless.
+  ORBIT=150`. On a long hull the default circle is out of reach of guns that carry 500 or more (Republic at War's
+  Recusant measured 0): use `HUG=1 ORBIT=400`. Some transports have no such gun, and stay harmless.
 - **Measure again** whenever the mod, a slot or a line-up changes.
 - **A hardpoint's `inaccuracy` is a Map** of category to distance. Build a new Map to change it. `Math.max()` on the
   Map itself gives `NaN`, and no scatter at all.
@@ -971,7 +991,10 @@ and the factions differ. A missing command ship can be right: check its size bef
 ### Mod skies
 
 `skies: [['Sky_Type', brightness]]` puts the mod's own skies on its maps, chosen by the map's name so every player sees
-the same. The map's lights stay. Without it, a battle is fought under the map's own sky and lights. Look at every map
+the same. The map's lights stay. With a third name, `['New_Sky', brightness, 'Old_Sky']`, the new sky replaces only the
+map's sky of that name. Use this when a mod has better pictures than its older maps show. A fourth name is the star field
+to put in place of the base game's plain stars, for a new sky that covers only part of the view. Without `skies`, a battle is
+fought under the map's own sky and lights. Look at every map
 from inside the battle:
 
 - **Too bright.** Shots, far ships and the HUD must stand out. A sky made for a camera looking down can hide them.
@@ -1058,7 +1081,7 @@ offers those it has.
 
 - **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,
   and `MORE_MAPS` adds to it. Either way other games are never offered those maps, even if they have a file of that
-  name. Leave out second copies of a map and test maps.
+  name. Add the mod's list to `tools/test-sf-raid-maps.mjs`. Leave out second copies of a map and test maps.
 - **Fly over each map before you offer it.** Look from high up and from 60 units over the ground. AoL has over 100 land maps
   and offers four. Reasons to turn one down: flat ground, a haze that hides the base, floors in a glaring color, and a
   lava lake whose picture shows as a grid from far off.
@@ -1067,8 +1090,20 @@ offers those it has.
 - **Look at the light first on a mod's own land maps.** They are made to be seen from above, and some have no sky, no sun
   or a black haze. A row in `AIR` gives one of the game's skies, where the sun is, and the colours of light and haze.
   Turn the sun to where the sky's picture has it. `ground` there can make a flat map hillier.
+  A map with a sky of its own keeps it: leave out `sky`, and give only what is wrong. `haze` a little lighter than the
+  ground gives a dark map depth, `mute` takes some of the colour out of glaring ground, `ground.floor` says what its
+  buildings stand on, `not` leaves out a time of day with a white or black sky, and `glow` lets glowing plants light the
+  ground about them. `calm` stops a map's own rain or snow that never ends, and `ground.apart` keeps tall plants that
+  far from the base, so the targets can be seen from low down. Even an empty row keeps plants further from the base.
+  `ground.tile` groups a crowded map's plants in larger squares, which means fewer draw calls. Compare the map's page work
+  and draw calls with Endor's under the same load.
+  `ground.sunk` names plants whose cut-off stem ends show: they go further into the ground. `ground.unlit` leaves out the
+  drawn light beams of the lamps it names, which look solid by day. `paler` lifts ground that is near black in the map's
+  own light: the pictures it means, and how much.
 - **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
-  be. It can also leave out things that don't belong.
+  be. Its `leave` also takes out things that don't belong, such as a bridge in two crossed pieces or a black grass that
+  looks like holes in the ground.
+- **A campaign map isn't offered at all** without a row in `LAND_NAMES`: it is in no list of the game's.
 - **Every map needs a proper name.** Check the picker, the vote cards, the loading screen and the briefing. A map
   without a name of its own, or with a bad one, gets a row in `LAND_NAMES`: its planet's name. A planet the map already
   has in the game's data is kept.
@@ -1129,7 +1164,8 @@ offers those it has.
 - **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
   shadow falls behind its building and you can't judge how it stands.
 - **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
-  rock on every map, with each side defending. Trees and buildings in a mod's own `W_Props...` types count too.
+  rock on every map, with each side defending. Run `tools/test-sf-raid-maps.mjs` too: it checks the exact list of maps
+  each mod is offered. Trees and buildings in a mod's own `W_Props...` types count too.
 - **Skies with a black haze are skipped** if the map has others: it stands as a dark band under a bright sky.
 - **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
   and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.

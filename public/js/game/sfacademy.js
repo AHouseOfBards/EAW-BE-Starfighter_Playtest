@@ -30,6 +30,8 @@ export const ACADEMY = {
   1125571106: { side: 'REBEL', enemy: 'EMPIRE', craft: 'X_Wing', hero: 'Alexandra_Winger_Blue_Squadron_MP', villain: 'Maarek_Stele_181st_Squadron_MP' },
   // Fall of the Republic: the Republic's ARC-170; Odd Ball's jamming, and the 31st Flight's Buzz Droids
   1976399102: { side: 'EMPIRE', enemy: 'REBEL', craft: 'Clone_ARC_170', hero: 'Odd_Ball_ARC170_Squad_Seven_Squadron_MP', villain: 'DFS1VR_31st_Squadron' },
+  // Republic at War: the Republic's ARC-170; Anakin, and Jango Fett's seismic charges
+  1129810972: { side: 'EMPIRE', enemy: 'REBEL', craft: 'Arc_170', hero: 'Anakin_Jedi_Eta2', villain: 'Slave_I' },
   1770851727: REMAKE, // Remake 4.0
   2894927178: REMAKE, // Remake 3.5
   3689306867: { ...REMAKE, villain: 'R5_Black_Squadron' }, // Remake 5.0

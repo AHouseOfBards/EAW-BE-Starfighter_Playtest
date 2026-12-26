@@ -18,6 +18,9 @@ import { SF_SOURCES, sfSource } from './sffactions.js';
 const TRAIL_POINTS = 22;
 // how many trails there can be: past this a new missile flies without one
 const TRAILS = 220;
+// a missile's or torpedo's glowing tail (tail, below): its points, and how many tails there can be
+const TAIL_POINTS = 12,
+  TAILS = 500;
 const FLASHES = 400;
 // how many shots at once can have more rounds than one, and the sparks of a bullet's hit
 const BURSTS = 900,
@@ -32,6 +35,11 @@ export const FLASH_NEAR = 0.22;
 const SHOT_NEAR_GLOW = 0.13,
   SHOT_NEAR_CORE = 0.045,
   SHOT_NEAR_WIDE = 0.05;
+// The glow of the pilot's own bolts (not their missiles, which they follow by it) seen from their cockpit: less of the distance, no more than this share of the way from
+// the glow to where the craft points, so it never lies over the crosshair, and never under the last.
+const OWN_NEAR_GLOW = 0.07,
+  OWN_CLEAR = 0.5,
+  OWN_LEAST = 0.015;
 // the least time (s) between two sounds of the same kind of hit
 const SOUND_GAP = 0.15;
 // a hit's shot is looked for within this of it, a craft this near it is what was hit, and its hull is looked for along the
@@ -44,6 +52,10 @@ const SHOT_NEAR = 120,
 const LIGHT_NEARER = 0.5;
 // further from the camera than this a trail is drawn from every other of its points
 const TRAIL_FAR = 5000;
+// each piece of a trail reaches this much past its ends, over the next piece's faded tip
+const LAP = 0.16;
+// how bright a missile's tail is at its head
+const TAIL_LIGHT = 0.42;
 // the newest end of a trail whose shot is gone fades away over this many of its widths, and is so after this many seconds
 // (while the shot is there, its glow hides that end)
 const TRAIL_SOFT = 5,
@@ -61,6 +73,7 @@ export class ShotStyles {
   constructor() {
     this.clock = 0;
     this.trails = [];
+    this.tails = [];
     this.flashes = [];
     this.bursts = [];
     this.world = null;
@@ -75,7 +88,7 @@ export class ShotStyles {
     this.shade = shade;
     if (this.world !== world) {
       this.world = world;
-      this.trails.length = this.flashes.length = this.bursts.length = 0;
+      this.trails.length = this.tails.length = this.flashes.length = this.bursts.length = 0;
       this.hits = (world?.starfighterMode && SF_SOURCES[sfSource()]?.hitFlashes) || null;
     }
     this.clock += dt;
@@ -125,12 +138,26 @@ export class ShotStyles {
     }
     const inv = p.speed > 0 ? 1 / p.speed : 0,
       gone = Math.hypot(p.x - p.sx, p.y - p.sy, p.z - p.sz);
-    this.streak(s, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, gone, sp, bolts);
+    const own = this.cam && !p.missile && p.from && p.from.id === this.cockpit ? this.ownGlow(p.from, p.x, p.y, p.z) : Infinity;
+    this.streak(s, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, gone, sp, bolts, own);
+  }
+
+  // The widest a glow at (x, y, z) may be on a shot of `u`, seen from its own cockpit.
+  ownGlow(u, x, y, z) {
+    const { cam } = this,
+      flat = Math.cos(u.pitch || 0),
+      ox = x - cam.x,
+      oy = y - cam.y,
+      oz = z - cam.z,
+      ahead = (ox * Math.cos(u.heading) + oy * Math.sin(u.heading)) * flat + oz * Math.sin(u.pitch || 0),
+      far2 = ox * ox + oy * oy + oz * oz,
+      far = Math.sqrt(far2);
+    return Math.max(OWN_LEAST * far, Math.min(OWN_NEAR_GLOW * far, OWN_CLEAR * Math.sqrt(Math.max(0, far2 - ahead * ahead))));
   }
 
   // The streak and the light at its head, for a shot that has flown `gone` units (the streak never reaches back past the
   // gun). Ships' bolts sent only to be seen (sffarbolts.js) have no more than this.
-  streak(s, x, y, z, dx, dy, dz, gone, sp, bolts) {
+  streak(s, x, y, z, dx, dy, dz, gone, sp, bolts, most = Infinity) {
     const c = s.color;
     if (s.tracer) {
       const l = Math.min(s.tracer.long, gone);
@@ -140,13 +167,13 @@ export class ShotStyles {
     const l = Math.min(s.len, gone);
     const head = this.cam ? Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z) : Infinity,
       wide = Math.min(s.width, SHOT_NEAR_WIDE * this.nearest(x, y, z, dx, dy, dz, l)),
-      glow = Math.min(s.glow || 0, SHOT_NEAR_GLOW * head);
+      glow = Math.min(s.glow || 0, SHOT_NEAR_GLOW * head, most);
     if (this.shade) this.shade.add(x, y, z, dx, dy, dz, Math.max(wide * 1.2, glow * 0.45), Math.max(l, 0.1), s.glowColor || c);
     if (l > 1) bolts.add(x - dx * l, y - dy * l, z - dz * l, x, y, z, wide, c[0], c[1], c[2]);
     if (glow) {
       const g = s.glowColor || c;
       this.light(sp, x, y, z, glow, g[0], g[1], g[2], 1);
-      if (s.core) this.light(sp, x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head), 1, 0.96, 1, 1.2);
+      if (s.core) this.light(sp, x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head, most * 0.35), 1, 0.96, 1, 1.2);
     }
   }
 
@@ -205,14 +232,77 @@ export class ShotStyles {
     return left;
   }
 
-  mark(t) {
+  // The glowing tail of a missile or torpedo no style describes, `wide` at its head: a soft ribbon along the way it came,
+  // `secs` long, which thins out. (Sparks dropped one a frame, as the strategy game does it, are beads on a string at the
+  // speed these modes fly them.)
+  tail(p, wide, secs, r, g, b, stamp) {
+    let t = p.tailed;
+    if (!t) {
+      if (this.tails.length >= TAILS) return;
+      t = p.tailed = { p, wide, secs, r, g, b, stamp, n: 0, at: 0, next: 0, ended: 0, xyzt: new Float32Array(TAIL_POINTS * 4), x: 0, y: 0, z: 0 };
+      this.tails.push(t);
+    } else if (t.ended) t.n = t.next = t.ended = 0;
+    t.stamp = stamp;
+    t.x = p.x;
+    t.y = p.y;
+    t.z = p.z;
+    if (this.clock < t.next) return;
+    this.mark(t, TAIL_POINTS);
+    t.next = this.clock + secs / (TAIL_POINTS - 2);
+  }
+
+  drawTail(t, bolts) {
+    const P = t.xyzt,
+      at = i => ((t.at - 1 - i + TAIL_POINTS * 2) % TAIL_POINTS) * 4;
+    let ax = t.x,
+      ay = t.y,
+      az = t.z,
+      // (the point before that, for the bend)
+      ox = ax,
+      oy = ay,
+      oz = az;
+    for (let i = 0; i < t.n; i++) {
+      const k = at(i),
+        old = (this.clock - P[k + 3]) / t.secs;
+      if (old >= 1) break;
+      const x = P[k],
+        y = P[k + 1],
+        z = P[k + 2],
+        lit = TAIL_LIGHT * (1 - old) * (1 - old),
+        wide = t.wide * (1 - 0.6 * old);
+      const lay = (x0, y0, z0, x1, y1, z1) => {
+        const lx = (x1 - x0) * LAP,
+          ly = (y1 - y0) * LAP,
+          lz = (z1 - z0) * LAP;
+        bolts.add(x0 - lx, y0 - ly, z0 - lz, x1 + lx, y1 + ly, z1 + lz, wide, t.r * lit, t.g * lit, t.b * lit, 1);
+      };
+      // where the way bends, in two halves through a point on the curve, so a hard turn has no corners
+      const j = i + 1 < t.n ? at(i + 1) : k,
+        mx = (9 * (ax + x) - ox - P[j]) / 16,
+        my = (9 * (ay + y) - oy - P[j + 1]) / 16,
+        mz = (9 * (az + z) - oz - P[j + 2]) / 16,
+        off = Math.hypot(mx - (ax + x) / 2, my - (ay + y) / 2, mz - (az + z) / 2);
+      if (i && off > t.wide * 0.06) {
+        lay(mx, my, mz, ax, ay, az);
+        lay(x, y, z, mx, my, mz);
+      } else lay(x, y, z, ax, ay, az);
+      ox = ax;
+      oy = ay;
+      oz = az;
+      ax = x;
+      ay = y;
+      az = z;
+    }
+  }
+
+  mark(t, points = TRAIL_POINTS) {
     const k = t.at * 4;
     t.xyzt[k] = t.x;
     t.xyzt[k + 1] = t.y;
     t.xyzt[k + 2] = t.z;
     t.xyzt[k + 3] = this.clock;
-    t.at = (t.at + 1) % TRAIL_POINTS;
-    if (t.n < TRAIL_POINTS) t.n++;
+    t.at = (t.at + 1) % points;
+    if (t.n < points) t.n++;
   }
 
   // (`shot`: a bullet's, whose flash is a tongue of fire along its way, and stays with the craft that fired it)
@@ -322,6 +412,17 @@ export class ShotStyles {
       trails[n++] = t;
     }
     trails.length = n;
+    n = 0;
+    for (const t of this.tails) {
+      if (t.stamp !== stamp && !t.ended) t.ended = clock;
+      if (t.ended && clock - t.ended > t.secs) {
+        t.p.tailed = null;
+        continue;
+      }
+      this.drawTail(t, bolts);
+      this.tails[n++] = t;
+    }
+    this.tails.length = n;
     n = 0;
     for (const b of this.bursts) {
       if (b.stamp !== stamp && !b.ended) b.ended = clock;

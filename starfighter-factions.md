@@ -76,6 +76,11 @@ balanced within itself.
 | Hutt Cartels, Fall of the Republic | Second Hero | A gunship. The mod has one fighter Hero. |
 | Republic Hardliners, Clone Wars Holdout Factions | `carrier` | Acclamator, which carries fighters |
 | Empire of the Hand, Thrawn's Revenge | Craft | Craft the mod defines and leaves out of its build list |
+| Galactic Republic, Republic at War | `carrier` | Modular Taskforce Cruiser, which carries a squadron |
+| Galactic Republic, Republic at War | `convoy` | AA-9 transport, which the mod uses for its landings |
+| Confederacy, Republic at War | `convoy` | C-9979 landing craft |
+| Confederacy, Republic at War | `escortFrigate` | Diamond-class cruiser alone. The Lupus frigate is a corvette there. |
+| Confederacy, Republic at War | Hyena and droid bomber | Craft the mod defines and leaves out of its skirmish build list |
 | UNSC and Covenant, Humanity's Retaliation | Heroes and some second craft | Named aces: stronger copies of the mod's own craft |
 | Galactic Empire, Yuuzhan Vong and Mandalorians, Age of Legends | One Hero each | Named aces: the Shadow Droids, Shimrra's Slayers and Mirta Gev, from the mod's own craft |
 | Yuuzhan Vong, Age of Legends | `station` | A Dreadship at rest. No Yuuzhan Vong station in the mod has a gun. |

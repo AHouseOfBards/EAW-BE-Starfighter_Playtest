@@ -16,6 +16,7 @@ const GAME_DIR =
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
+  RAW = '1129810972',
   TR = '1125571106',
   EAWR = '1770851727',
   CWH = '2794270450',
@@ -31,7 +32,7 @@ if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, AOL, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, RAW, TR, EAWR, BFC, AOTR, HR, AOL, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -168,6 +169,20 @@ const known = {
     Nssis: [2, 'none'],
     StarViper: [2, 'none'],
     StarViper_II_Escort: [2, 'none']
+  },
+  [RAW]: {
+    Arc_170: [2, 'proxy'],
+    V19_Fighter: [3, 'glow'],
+    Clone_Z95_Fighter: [2, 'glow'],
+    BTLB_YWing: [2, 'glow'],
+    Republic_Vwing_Fighter: [2, 'proxy'],
+    NTB630: [3, 'glow'],
+    Anakin_Jedi_Eta2: [3, 'proxy'],
+    Vulture_Droid_Fighter: [2, 'none'],
+    Tri_Droid_Fighter: [3, 'proxy'], // its list's three: its one proxy sits amidships
+    Umbaran_Fighter: [2, 'glow'], // its list's two, on the back of its pod
+    P38_Fighter: [4, 'proxy'],
+    Slave_I: [7, 'proxy']
   },
   [FOTR]: {
     Eta2_Actis: [2, 'proxy'],
@@ -306,6 +321,7 @@ const cards = {
     Scarssis: [[2], [1]]
   },
   [FOTR]: { Eta2_Actis: [[2], [1]] },
+  [RAW]: {},
   [EAWR]: {},
   [CWH]: {},
   [EAWR35]: {},

@@ -188,6 +188,16 @@ const DS_MOD = {
     intercept: 1.38,
     strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
   },
+  // Republic at War
+  '1129810972': {
+    tickets: 80,
+    stationTickets: 80,
+    convoyTickets: 100,
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.38,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
+  },
   '1770851727': {
     tickets: 66,
     stationTickets: 68,

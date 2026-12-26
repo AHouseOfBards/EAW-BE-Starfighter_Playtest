@@ -86,6 +86,7 @@ const EAWR50 = '3689306867'; // Empire at War Remake 5.0
 const BFC = '2712013423'; // Star Wars Battlefront Commander GCW
 const AOTR = '1397421866'; // Awakening of the Rebellion
 const HR = '1886416517'; // Humanity's Retaliation
+const RAW = '1129810972'; // Republic at War
 const AOL = '1463042552'; // Age of Legends
 
 export const SF_FACTIONS = {
@@ -962,6 +963,81 @@ export const SF_FACTIONS = {
           Skirmish_Consular_Refit: 139
         }
       },
+      // Republic at War (* has no published length we know of: its model's, at about 1.8 m a unit)
+      [RAW]: {
+        command: ['Mandator_Super_Star_Destroyer'],
+        capital: [['Venator', 6], ['Star_Destroyer_Skirmish', 1, 1]], // (the Imperator was new at the end of the war)
+        cruiser: [['Republic_Victory_Destroyer', 2], ['Dreadnaught_Cruiser', 2], ['REP_Gladiator_Star_Destroyer', 1]],
+        heavy: [['Venator', 2], ['Republic_Victory_Destroyer', 1, 1], ['Dreadnaught_Cruiser', 1]],
+        frigate: [['Rep_Acclamator_Assault_Ship', 3], ['Rep_Centax_Heavy_Frigate', 1]],
+        escortFrigate: ['Pelta_Frigate', 'Republic_Light_Cruiser'],
+        carrier: ['Modular_Task_Force_Cruiser'], // (no carrier of its own but the Venator: this one has a few Z-95s)
+        corvette: ['Republic_light_frigate', 'Republic_light_assault_cruiser', 'CR90', 'Carrack'],
+        convoy: ['Republic_Botajef'],
+        station: ['Skirmish_Empire_Star_Base_5'],
+        roles: { raider: 'Republic_light_frigate', line: 'Carrack' },
+        aiFighters: ['Arc_170_Squadron', 'V19_Squadron', 'Clone_Z95_Squadron'],
+        aiBombers: ['BTLB_YWing_Squadron', 'NTB_630_Squadron'],
+        roster: [
+          { key: 'Arc_170_Squadron', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Shielded clone fighter with heavy blasters and 6 proton torpedoes.', bp: 0 },
+          { key: 'V19_Squadron', kind: 'interceptor', name: 'V-19 Torrent', role: 'Interceptor', desc: 'Fast-firing shielded dogfighter with a linked shot.', bp: 0 },
+          { key: 'Clone_Z95_Squadron', kind: 'multirole', name: 'Clone Z-95', role: 'Fighter', desc: 'Shielded clone Headhunter with 8 concussion missiles.', bp: 0 },
+          { key: 'BTLB_YWing_Squadron', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: 'Shielded bomber with an auto-turret and 12 proton torpedoes.', bp: 0 },
+          { key: 'Republic_VWing_Squadron', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate, shields and a linked shot.', bp: ELITE_BP_COST, elite: true },
+          { key: 'NTB_630_Squadron', kind: 'bomber', name: 'NTB-630', role: 'Heavy Bomber', desc: 'Naval bomber with heavy armor, shields and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Anakin_Jedi_Eta2', kind: 'hero', name: 'Anakin Skywalker', role: 'Hero', desc: "Anakin's lone Eta-2, with heavy shields, fast guns and 8 proton torpedoes.", bp: HERO_BP_COST, hero: true },
+          { key: 'Razor_Squadron_Space', kind: 'hero', name: 'Razor Squadron', role: 'Hero', desc: 'Six ARC-170s with heavy blasters and 10 proton torpedoes.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          // (its one gun hardpoint is the tail gunner's: the pilot's guns are the wingtips')
+          Arc_170_Squadron: { arch: 'multirole', tweak: { twinGun: /^MUZZLEA_\d+$/ } },
+          Clone_Z95_Squadron: { arch: 'multirole', profile: 'z95' },
+          // (its shields come back slowly, as the base game's A-wing's do: at the usual rate it heals most of what it takes, and
+          // droids, which have none, lose two craft for each)
+          V19_Squadron: { arch: 'interceptor', profile: 'awing', tweak: { sfShieldRegen: 0.8, canTorp: false, torpMax: 0 } },
+          Republic_VWing_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
+          BTLB_YWing_Squadron: { arch: 'bomber' },
+          NTB_630_Squadron: { arch: 'heavyBomber' },
+          Anakin_Jedi_Eta2: { arch: 'heroGunship', profile: 'ig2000' },
+          Razor_Squadron_Space: { arch: 'heroAce', as: 'heavy', tweak: { twinGun: /^MUZZLEA_\d+$/ } }
+        },
+        lengths: {
+          Mandator_Super_Star_Destroyer: 8000, // Legends
+          Mandator_Death_Clone: 8000,
+          Star_Destroyer_Skirmish: 1600, // canon
+          Star_Destroyer_Death_Clone: 1600,
+          Venator: 1137, // canon
+          Venator_Death_Clone: 1137,
+          Republic_Victory_Destroyer: 900, // Legends
+          Republic_Victory_Destroyer_Death_Clone: 900,
+          REP_Gladiator_Star_Destroyer: 600, // Legends
+          Gladiator_Death_Clone: 600,
+          Dreadnaught_Cruiser: 600, // Legends
+          Dreadnaught_Death_Clone: 600,
+          Rep_Acclamator_Assault_Ship: 752, // Legends
+          Rep_Acclamator_Death_Clone: 752,
+          Modular_Task_Force_Cruiser: 500, // *
+          MTFC_Death_Clone: 500,
+          Rep_Centax_Heavy_Frigate: 530, // *
+          Rep_Centax_Death_Clone: 530,
+          Pelta_Frigate: 282, // canon
+          Pelta_Death_Clone: 282,
+          Republic_Light_Cruiser: 325, // the Arquitens, Legends
+          Republic_Light_Cruiser_Death_Clone: 325,
+          Carrack: 350, // Legends
+          Carrack_Death_Clone: 350,
+          CR90: 150, // the mod's CR70
+          Corellian_Corvette_Death_Clone: 150,
+          Republic_light_frigate: 139, // the Consular refits, canon
+          REP_LIGHT_FRIGATE_01_Death_Clone: 139,
+          Republic_light_assault_cruiser: 139,
+          ReV_light_assault_cruiser_01_Death_Clone: 139,
+          Republic_Botajef: 390, // the AA-9, canon
+          Republic_Botajef_Death_Clone: 390,
+          Skirmish_Empire_Star_Base_5: 1800, // *
+          Empire_Star_Base_5_Death_Clone: 1800
+        }
+      },
       // Clone Wars Holdout Factions: the Republic Hardliners, with the war's ships and blue guns
       [CWH]: {
         label: 'Republic Hardliners',
@@ -1099,6 +1175,84 @@ export const SF_FACTIONS = {
           Skirmish_Marauder_Cruiser: 195,
           Skirmish_Hardcell: 220,
           Skirmish_C9979_Carrier: 210
+        }
+      },
+      // Republic at War (* has no published length we know of: its model's, at about 1.8 m a unit)
+      [RAW]: {
+        command: ['Malevolence_Skirmish'],
+        dreadnought: ['Lucrehulk_Battleship'],
+        dreadnoughts: [1, 2],
+        backdropFame: { Lucrehulk_Battleship: 6 },
+        capital: [['Providence_Class_Carrier', 4], ['Sabaoth_Destroyer', 1, 1]],
+        cruiser: [['Recusant_Frigate', 3], ['CIS_Bulwark', 1], ['Recalcitrant_Light_Cruiser', 1]],
+        frigate: [['Munificent_Frigate', 3], ['Technounion_Frigate', 1], ['Wavecrest_Frigate', 1]],
+        escortFrigate: ['Diamond_Cruiser'],
+        carrier: ['CIS_Carrier'],
+        corvette: ['Hammer_Class_Picket', 'Cis_Patrol_Frigate', 'Lupus_Missile_Frigate'],
+        convoy: ['C9979_Landing_Craft'],
+        station: ['Skirmish_Rebel_Star_Base_5'],
+        roles: { raider: 'Hammer_Class_Picket', line: 'Lupus_Missile_Frigate' },
+        aiFighters: ['Vulture_Droid_Squadron', 'Tri_Droid_Squadron', 'Umbaran_Fighter_Squadron'],
+        aiBombers: ['Hyena_Bomber_Squadron', 'CIS_Bomber_Squadron'],
+        evenCraft: 0.1, // (its droid squadrons are bigger than the Republic's)
+        roster: [
+          { key: 'Vulture_Droid_Squadron', kind: 'multirole', name: 'Vulture Droid', role: 'Fighter', desc: 'Seven-droid unshielded swarm with a linked shot.', bp: 0 },
+          { key: 'Tri_Droid_Squadron', kind: 'interceptor', name: 'Droid Tri-Fighter', role: 'Interceptor', desc: 'Seven fast, agile droids with rapid blasters and a linked shot.', bp: 0 },
+          { key: 'Umbaran_Fighter_Squadron', kind: 'multirole', name: 'Umbaran Starfighter', role: 'Fighter', desc: 'Shielded fighter with heavy blasters and 6 concussion missiles.', bp: 0 },
+          { key: 'Hyena_Bomber_Squadron', kind: 'bomber', name: 'Hyena Bomber', role: 'Bomber', desc: 'Four unshielded droid bombers with 16 proton torpedoes each.', bp: 0 },
+          { key: 'P38_Squadron', kind: 'interceptor', name: 'Porax-38', role: 'Interceptor', desc: "The MagnaGuards' fast fighter, with shields, heavy blasters and a linked shot.", bp: ELITE_BP_COST, elite: true },
+          { key: 'Sabaoth_Bomber_Squadron', kind: 'bomber', name: 'Sabaoth Hex Bomber', role: 'Heavy Bomber', desc: 'Heavy armor, shields, heavy blasters and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Fanblade_Fighter', kind: 'hero', name: 'Asajj Ventress', role: 'Hero', desc: "Ventress' lone Ginivex, with heavy shields, fast guns and 8 proton torpedoes.", bp: HERO_BP_COST, hero: true },
+          { key: 'Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: "Jango Fett's armored gunship with seismic charges and 12 concussion missiles.", bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ],
+        crafts: {
+          // (the droids hit a little harder than the usual 3.9 and 3.75: this Republic's V-19 and Z-95 are drawn smaller than
+          // Fall of the Republic's, so fewer shots land on them. No shields to grow back, so the hull such craft have in
+          // other mods too, over the usual 72 and 54.)
+          Vulture_Droid_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 4.35, foils: false } },
+          // (its one gun fires two bolts at a time, as every other craft's linked guns do: sfguns.js)
+          Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: /^MUZZLEB_/ } },
+          Tri_Droid_Squadron: { arch: 'interceptor', tweak: { sfHull: 62, laserDmg: 4.2 } },
+          P38_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
+          Hyena_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
+          CIS_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
+          Sabaoth_Bomber_Squadron: { arch: 'heavyBomber', tweak: { twinGun: /^MUZZLEA_\d+$/ } },
+          Fanblade_Fighter: { arch: 'heroGunship', profile: 'ig2000' },
+          Slave_I: { arch: 'heroGunship' }
+        },
+        lengths: {
+          Malevolence_Skirmish: 4845, // Legends
+          Malevolence_Death_Clone: 4845,
+          Lucrehulk_Battleship: 3170, // canon
+          Lucrehulk_Death_Clone: 3170,
+          Providence_Class_Carrier: 1088, // Legends
+          Providence_Cruiser_Death_Clone: 1088,
+          Sabaoth_Destroyer: 1200, // as Remake 4.0's
+          Sabaoth_Destroyer_Death_Clone: 1200,
+          Recusant_Frigate: 1187, // canon
+          Recusant_Death_Clone: 1187,
+          CIS_Bulwark: 1023, // as in Fall of the Republic
+          SeV_bulwark_Death_Clone: 1023,
+          Recalcitrant_Light_Cruiser: 910, // *
+          Recalcitrant_Light_Cruiser_Death_Clone: 910,
+          Munificent_Frigate: 825, // canon
+          Munificent_Frigate_Death_Clone: 825,
+          Technounion_Frigate: 720, // *
+          Techno_Death_Clone: 720,
+          Wavecrest_Frigate: 343, // (the mod's own text)
+          Wavecrest_Frigate_Death_Clone: 343,
+          CIS_Carrier: 616, // the Captor, as in Fall of the Republic
+          CIS_Carrier_Death_Clone: 616,
+          Diamond_Cruiser: 250, // as in Fall of the Republic
+          Diamond_Cruiser_Death_Clone: 250,
+          Lupus_Missile_Frigate: 203, // as in Fall of the Republic
+          Lupus_Missile_Frigate_Death_Clone: 203,
+          Hammer_Class_Picket: 140, // *
+          Cis_Patrol_Frigate: 130, // *
+          Cis_Patrol_Frigate_Death_Clone: 130,
+          C9979_Landing_Craft: 140, // (its model is wider than long: 370 m across its wings, canon)
+          Skirmish_Rebel_Star_Base_5: 1800, // *
+          Rebel_Star_Base_5_Death_Clone: 1800
         }
       },
       // Clone Wars Holdout Factions: the Separatist Holdouts
@@ -2184,6 +2338,81 @@ export const SF_SOURCES = {
     modelMetres: 2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'BLACK_SUN' }
   },
+  [RAW]: {
+    label: 'Republic at War',
+    marker: 'Umbaran_Fighter_Squadron',
+    // icons: the Porax-38's squadron shows its MagnaGuard pilot; its craft has a picture of its own
+    icons: { 'I_BUTTON_MAGNAGAURD_P38_SQUADRON.TGA': 'I_BUTTON_P38_01.TGA' },
+    // (the first has no name of its own; the Porax-38 goes by its number; and Ventress is called as Anakin is, by name)
+    craftNames: { TRI_DROID_FIGHTER: 'Droid Tri-Fighter', TRI_DROID: 'Droid Tri-Fighter', P38_FIGHTER: 'Porax-38', P38: 'Porax-38', FANBLADE_FIGHTER: 'Asajj Ventress' },
+    speedScale: 0.95, // (its ships fly at the base game's own speeds)
+    // craftHitMax: no one hit from a ship destroys a craft (as Humanity's Retaliation, below): its stations' guns are wild
+    // and hit hard
+    craftHitMax: { gun: 30, ordnance: 40 },
+    modelMetres: 2,
+    // skies: three of its older maps' nebulae are coarse pictures whose blocks and straight cut edges show from a cockpit.
+    // Each of those has one of its newer maps' in its place, the nearest in color, toned down to the old one's light, over
+    // one of the mod's own star fields (sfSky).
+    skies: [
+      ['Star_Backdrop_RaW2_Purple_Clouds_1', 0.6, 'Star_Backdrop_Blue', 'Raw2_Stars_Bright_Non_Low_Orbit'],
+      ['Star_Backdrop_RaW_Yellow_Soup_1', 0.4, 'Star_Backdrop_Green_Orange_2', 'Raw2_Stars_Dense_Bright_Non_Low_Orbit'],
+      ['Star_Backdrop_RaW_Blue_Ripple_1', 0.5, 'Star_Backdrop_Blue_Steel', 'Raw2_Stars_Dense_Bright_Non_Low_Orbit']
+    ],
+    // effectScale: its craft blow up in fireballs 250 to 290 units wide, four times the base game's, which fill the picture
+    // of a pilot near one. Its torpedoes burst in a white ball three times a craft's width for over two seconds, where the
+    // base game's give a short spark: smaller, and for so many seconds (effectSecs)
+    effectScale: [
+      [/P_TORP_EXPLOSION/i, 0.4],
+      [/EXPLOSION_SMALL00/i, 0.17],
+      [/EXPLOSION_EMPIRE_SMALL00/i, 0.28],
+      [/EXPLOSION_(EMPIRE_)?MED00/i, 0.24]
+    ],
+    effectSecs: [[/P_TORP_EXPLOSION/i, 0.25]],
+    // craftLooks: its Tri-fighter's engines are three flat red squares up close, and every small engine glow of the mod
+    // has the same hard edge, so its nozzles get soft orange ones that reach back a little (sfcraftlook.js)
+    craftLooks: [[/^SEV_TRIDROID/i, { engine: [1, 0.5, 0.14], soft: 0.85 }]],
+    // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
+    gunSounds: [
+      [/SMALL_LASER/i, 'Unit_TIE_Fighter_Fire'],
+      [/MISSILE/i, 'Unit_Missile_Fire']
+    ],
+    // shotStyles: its craft's lasers, bolts of one size and shape in each colour. The mod's red one carries a glow made for
+    // the RTS's distance, which from behind a craft is a red ball over the crosshair.
+    shotStyles: [
+      // (Anakin's Eta-2 fires from close by its cockpit: a smaller light, or it hides what he aims at)
+      [/SMALL_LASER_CANNON_GREEN_X2/i, { color: [0.25, 1, 0.3], len: 30, width: 0.9, glow: 1.3 }],
+      [/SMALL_LASER_CANNON_RED|LASER_SMALL_RED/i, { color: [1, 0.2, 0.12], len: 30, width: 1, glow: 2.8 }],
+      [/SMALL_LASER_CANNON_BLUE|LASER_SMALL_BLUE/i, { color: [0.28, 0.5, 1], len: 30, width: 1, glow: 2.8 }],
+      [/SMALL_LASER_CANNON_GREEN|LASER_SMALL_GREEN/i, { color: [0.25, 1, 0.3], len: 30, width: 1, glow: 2.8 }],
+      // (its ships': each of the mod's own bolts sits in a ball of its color, and a heavy ion cannon's floods the view
+      // white near it. A bolt for each weight of gun, twins and quads thicker.)
+      [/ION_CANNON_(LARGE|SSD|ISD)/i, { color: [0.4, 0.8, 1], len: 150, width: 10, glow: 34, core: 13, muzzle: { size: 70, secs: 0.12, color: [0.4, 0.8, 1] } }],
+      [/ION_CANNON|CYAN_LASER/i, { color: [0.4, 0.8, 1], len: 100, width: 7, glow: 22, core: 9, muzzle: { size: 40, secs: 0.1, color: [0.4, 0.8, 1] } }],
+      ...[
+        ['RED', [1, 0.2, 0.12]],
+        ['BLUE', [0.28, 0.5, 1]],
+        ['GREEN', [0.25, 1, 0.3]]
+      ].flatMap(([name, color]) => [
+        [new RegExp(`HEAVY_TURBOLASER_${name}|TURBOLASER_${name}_VENATOR`, 'i'), { color, len: 190, width: 9, glow: 20, muzzle: { size: 60, secs: 0.1, color } }],
+        [new RegExp(`(TWIN|QUAD)_TURBOLASER_${name}`, 'i'), { color, len: 140, width: 7, glow: 15, muzzle: { size: 45, secs: 0.09, color } }],
+        [new RegExp(`TURBOLASER_${name}`, 'i'), { color, len: 130, width: 5, glow: 12, muzzle: { size: 36, secs: 0.08, color } }],
+        [new RegExp(`PROJ_SHIP_(LARGE|MEDIUM)_LASER_CANNON_${name}|PROJ_SHIP_LASER_MEDIUM_${name}`, 'i'), { color, len: 70, width: 2.6, glow: 7 }]
+      ])
+    ],
+    // gunLooks: every Republic craft fires blue and every Separatist one red: the mod gives some of them green or the other
+    // side's. (Anakin's Eta-2 keeps its green, as in the film.)
+    gunLooks: {
+      ARC_170: ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Blue'],
+      REPUBLIC_VWING_FIGHTER: ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Blue'],
+      NTB630: ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Blue'],
+      BTLB_YWING: ['Proj_Ship_Small_Laser_Cannon_Red', 'Proj_Ship_Small_Laser_Cannon_Blue'],
+      ...Object.fromEntries(['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'].map(n => ['RAZOR_' + n, ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Blue']])),
+      UMBARAN_FIGHTER: ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Red'],
+      CIS_BOMBER: ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Red'],
+      FANBLADE_FIGHTER: ['Proj_Ship_Small_Laser_Cannon_Red_X3', 'Proj_Ship_Small_Laser_Cannon_Red']
+    },
+    factions: { REBEL: 'CIS', EMPIRE: 'REPUBLIC' }
+  },
   [AOL]: {
     label: 'Age of Legends',
     marker: 'Shadow_Droid_Squadron_GALACTIC_EMPIRE',
@@ -2340,7 +2569,7 @@ export const SF_SOURCES = {
     // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
     // (sfshipguns.js craftShotAtShip)
     ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
-    // icons: an Icon_Name the mod has no picture for, and the mod's own picture of the same craft
+    // icons: an Icon_Name the mod has no picture for, or a picture of something else, and the mod's own picture of the craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
     // shots are particle effects with glows of their own, far larger than a laser bolt's: its plasma would otherwise

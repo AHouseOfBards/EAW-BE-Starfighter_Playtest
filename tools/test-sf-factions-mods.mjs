@@ -19,7 +19,7 @@ const MOD = process.argv[2];
 if (!MOD) {
   // one process per mod: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
-  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', '1463042552', ...REMAKES];
+  const ids = ['1976399102', '1129810972', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', '1463042552', ...REMAKES];
   const have = ids.filter(id => hasMod(WORKSHOP, id));
   for (const id of have) execFileSync(process.execPath, [import.meta.filename || new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), id], { stdio: 'inherit' });
   console.log(`sf factions under mods: ok (${have.length ? have.join(', ') : 'none installed, skipped'})`);
@@ -82,6 +82,14 @@ if (MOD === '1976399102') {
   const hyena = gunsOf('Hyena_Squadron_Buildable');
   assert(hyena.id === 'tiebomber' && hyena.size === 4, 'FotR Hyena flies the TIE Bomber, four to a wing');
   assert.equal(gunsOf('TriFighter_Squadron_Buildable').size, 7, 'FotR Tri-fighter: seven, unshielded');
+}
+if (MOD === '1129810972') {
+  // these craft are called in flight what the Hangar calls them
+  const { displayName } = await import('../public/js/game/sfnotices.js');
+  for (const key of ['Tri_Droid_Squadron', 'P38_Squadron', 'Fanblade_Fighter']) {
+    const name = F.rosterForFaction('Rebel').find(r => r.key === key).name.toUpperCase();
+    for (const k of [key, db.type(key).list('Squadron_Units')?.[0] || key]) assert.equal(displayName(db.type(k)), name, `Republic at War ${k}: called ${name}`);
+  }
 }
 if (MOD === '1770851727') {
   for (const f of ['Rebel', 'Empire', 'Underworld']) F.fleetForFaction(f);

@@ -22,6 +22,10 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **Republic at War is playable:** fly for the Republic or the Separatists in every mode. The mod is not
+  balanced yet, so one side may win more often than the other.
+- **Cleaner cockpits:** panels, levers and lamps no longer cut through each other, and the trim matches each craft's paint.
+- **Missiles leave one smooth trail of smoke.** Vapor from the wingtips is thinner and fades sooner.
 - **Hero Abilities do what they say:** each one is strong enough to turn a fight, but gives its target a way out, and the
   warning tells you what to do.
 - **Real cockpit lettering:** signs and labels are written in Aurebesh and other alphabets of the galaxy, and say real
@@ -144,13 +148,13 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 | Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
+| Republic at War (not balanced yet) | `...\steamapps\workshop\content\32470\1129810972` |
 | Age of Legends (not balanced yet) | `...\steamapps\workshop\content\32470\1463042552` |
 
 ### Being worked on
 
 - *Empire at War Remake 5.0*
 - *Revan's Revenge*
-- *Republic at War*
 - *Phoenix Rising*
 - *Star Wars Alliance Rebellion*
 - *Awakening of the Clone Wars*
