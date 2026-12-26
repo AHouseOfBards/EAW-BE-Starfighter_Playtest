@@ -11,7 +11,7 @@ import { confirmBox } from './multiplayer.js';
 import { sfSoon } from './sffactions.js';
 import { hostMenu } from './sfhost.js';
 import { openModMenu } from './sfmodmenu.js';
-import { addStatsEntry } from './sfstatsui.js';
+import { addEntry, addStatsEntry } from './sfstatsui.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -185,15 +185,15 @@ export class FrontEnd {
     return true;
   }
 
-  // Starfighter Command: Single Player, Multiplayer and Flight Academy, on the game's own Multiplayer screen (its
+  // Starfighter Command: Free Flight, Single Player, Multiplayer, Flight Academy and Pilot Stats, on the game's own Multiplayer screen (its
   // Internet, LAN and Network buttons).
   async starfighterMenu() {
     const dlg = await this.screen('IDD_MULTIPLAYER_DIALOG', []);
     if (!dlg) return;
     dlg.setText('IDC_STATIC_MULTIPLAYER', 'Starfighter Command');
-    dlg.setText('IDC_MULTIPLAYER_INTERNET_BUTTON', 'Single Player');
-    dlg.setText('IDC_MULTIPLAYER_LAN_BUTTON', 'Multiplayer');
-    dlg.setText('IDC_MAIN_OPTIONS_NETWORK', 'Flight Academy');
+    dlg.setText('IDC_MULTIPLAYER_INTERNET_BUTTON', 'Free Flight');
+    dlg.setText('IDC_MULTIPLAYER_LAN_BUTTON', 'Single Player');
+    dlg.setText('IDC_MAIN_OPTIONS_NETWORK', 'Multiplayer');
     dlg.enable('IDC_MAIN_OPTIONS_NETWORK', true);
     // (a mod that is not supported yet says so first, once a visit)
     const ask = open => async () => {
@@ -202,9 +202,12 @@ export class FrontEnd {
       this.askedSoon = true;
       open();
     };
-    dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', ask(() => this.starfighterSingle()));
-    dlg.on('IDC_MULTIPLAYER_LAN_BUTTON', ask(() => this.starfighterMultiplayer()));
-    dlg.on('IDC_MAIN_OPTIONS_NETWORK', ask(() => this.starfighterAcademy()));
+    // (the menu is hidden under Free Flight's own screen: Escape would close it too, onKey)
+    const show = on => (dlg.veil.style.display = on ? '' : 'none');
+    dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', ask(() => this.runMode({ open: this.starfighter.free }, show)));
+    dlg.on('IDC_MULTIPLAYER_LAN_BUTTON', ask(() => this.starfighterSingle()));
+    dlg.on('IDC_MAIN_OPTIONS_NETWORK', ask(() => this.starfighterMultiplayer()));
+    addEntry(dlg, 'IDC_SF_ACADEMY', 'Flight Academy', ask(() => this.starfighterAcademy()));
     addStatsEntry(dlg);
     dlg.on('IDC_OK_MAIN', () => this.menus.pop());
   }

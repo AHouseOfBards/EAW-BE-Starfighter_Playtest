@@ -39,6 +39,7 @@ import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetE
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
 import { freeSides } from './game/sffreeflight.js';
+import { openFreeMenu } from './game/sffreemenu.js';
 import { academyPlan } from './game/sfacademy.js';
 import { showAcademyEnd } from './game/sfacademyend.js';
 import { showStarfighterScoreboard } from './game/sfscoreboard.js';
@@ -3923,6 +3924,16 @@ async function boot() {
     leaveFor('space');
     launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup(part) });
   };
+  const freeFlight = cancel =>
+    openFreeMenu({
+      maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
+      onClose: cancel,
+      start: pick => {
+        audio.unlock();
+        leaveFor('space');
+        launch({ mode: 'space', credits: getCredits(), popCap: getPop(), ...freeSetup(pick) });
+      }
+    });
   const instant = cancel =>
     openInstantBattle({
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
@@ -3989,6 +4000,7 @@ async function boot() {
     sandbox,
     multiplayer,
     academy,
+    freeFlight,
     load: loadSave,
     start: setup => {
       leaveFor(setup.mode);
@@ -4244,7 +4256,7 @@ async function startMenuBattle(mapFile) {
   }
 }
 
-async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, academy, load, start }) {
+async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, academy, freeFlight, load, start }) {
   // The menu dialogs work without a running battle, even when graphics initialization fails.
   let graphicsFailure = false;
   let game = mapFile && await startMenuBattle(mapFile).catch(error => {
@@ -4268,7 +4280,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, ac
   addEventListener('pointerdown', unlock, true);
   const front = (game.front = new FrontEnd(game, {
     skirmish: cancel => lobby(cancel),
-    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host), academy },
+    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host), academy, free: freeFlight },
     instant: cancel => instant(cancel),
     sandbox: cancel => sandbox(cancel),
     multiplayer,

@@ -769,10 +769,16 @@ function airOf(env, { sky, sun, light, fill, ambient, haze }) {
   };
 }
 
-// The environments of land map `file` (`map`, loaded) that are used, with one of them on.
+// The environments of land map `file` (`map`, loaded) that are used, with one of them on: not one that is left out (AIR
+// `not`), nor one with a black haze, which stands as a dark band along the sky and hides the far ground. (`?dssky=noon` in
+// the address asks for one by name, of all of them.)
+const skyAsked = () => (globalThis.location && new URLSearchParams(location.search).get('dssky')) || '';
 export function fitSkies(map, file) {
   const { not } = AIR[file.toUpperCase()] || {},
-    fit = (not && map.environments?.filter(e => !not.test(e.name || ''))) || [];
+    all = map.environments || [],
+    seen = skyAsked() ? all : all.filter(e => !not?.test(e.name || '')),
+    clear = skyAsked() ? all : seen.filter(e => !e.fog?.color || Math.max(...e.fog.color) >= BLACK),
+    fit = clear.length ? clear : seen;
   if (!fit.length) return { environments: map.environments, environment: map.environment, activeEnvironment: map.activeEnvironment };
   const on = Math.max(0, fit.indexOf(map.environment));
   return { environments: fit, environment: fit[on], activeEnvironment: on };
@@ -795,25 +801,11 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     src.environments = src.environments.map(e => ({ ...e, weather: '' }));
     src.environment = src.environments[src.activeEnvironment || 0];
   }
-  // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
-  const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
+  const sky = skyAsked(),
     k = sky ? (src.environments || []).findIndex(e => e.name?.toUpperCase().includes(sky.toUpperCase())) : -1;
   if (k >= 0) {
     src.environment = src.environments[k];
     src.activeEnvironment = k;
-  } else {
-    // (a black haze stands as a dark band along the sky and hides the far ground: the next of the map's that has none)
-    const all = src.environments || [],
-      dark = e => !!e?.fog?.color && Math.max(...e.fog.color) < BLACK,
-      i = all.indexOf(src.environment);
-    if (i >= 0 && dark(all[i]))
-      for (let j = 1; j < all.length; j++) {
-        const m = (i + j) % all.length;
-        if (dark(all[m])) continue;
-        src.environment = all[m];
-        src.activeEnvironment = m;
-        break;
-      }
   }
   // (rain without end out of a bright sky)
   if (DRY.has(file.toUpperCase()) && src.environment) src.environment.weather = '';

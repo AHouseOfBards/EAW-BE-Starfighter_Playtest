@@ -1,0 +1,191 @@
+// Choosing a map by its picture: a grid of the maps, filters that say how many each leaves, and a search by name. What the
+// filters go by is read from the map files: nothing is guessed.
+import { loadMap, loadMapPreview, mapHeader, mapPlaySize, mapTitle } from '../ted.js';
+import { loadLandTables } from './landtables.js';
+import { weatherKinds } from './sfweather.js';
+import { LAND_NAMES, fitSkies } from './sfland.js';
+import { TIMES, timesOf } from './sftimeofday.js';
+import { esc } from './sfscreen.js';
+
+// A space map's size, by its play area.
+const SIZES = [
+  [11000 ** 2, 'Small'],
+  [12500 ** 2, 'Medium'],
+  [Infinity, 'Large']
+];
+// The game's kinds of land, as players would call them.
+const LANDS = { ARCTIC: 'Snow', DESERT: 'Desert', VOLCANIC: 'Volcanic', TEMPERATE: 'Plains', FOREST: 'Forest', SWAMP: 'Swamp', URBAN: 'City' };
+
+// What is known of each map, once for the page: { name, size, nebulae } in space, { name, land, times, weather } over land.
+const known = new Map();
+async function read(file, land) {
+  const map = await loadMap(file);
+  if (!land) return { nebulae: map.objects.some(o => o.type?.bool('Is_Nebula') || o.type?.bool('Is_Ion_Storm')) };
+  const { environments } = fitSkies(map, file),
+    tables = await loadLandTables().catch(() => null);
+  return {
+    land: LANDS[String(map.terrainType || '').toUpperCase()] || '',
+    times: timesOf(file, environments),
+    weather: weatherKinds(map.terrainType, environments, tables?.scenarios)
+  };
+}
+export function mapFacts(file, land) {
+  if (!known.has(file)) known.set(file, read(file, land).catch(() => ({})));
+  return known.get(file);
+}
+export const mapName = file => LAND_NAMES[file.toUpperCase()] || mapTitle(file);
+const sizeOf = async file => {
+  const s = await mapPlaySize(file).catch(() => null);
+  return s ? SIZES.find(([most]) => s.width * s.height < most)[1] : '';
+};
+
+const pictures = new Map();
+export const mapPicture = file => pictures.get(file) || (pictures.set(file, loadMapPreview(file).catch(() => null)), pictures.get(file));
+
+export class MapPick {
+  // `box`: where the filters (`.pick-top`) and the grid (`.grid`) are. `onPick(map, again)`: a map chosen ({ file, name,
+  // land }, and the rest once read), `again` when it was the chosen one already.
+  constructor(box, onPick) {
+    this.box = box;
+    this.onPick = onPick;
+    this.sets = {};
+    this.find = '';
+  }
+
+  // Shows `files`, with the map `file` chosen, or else the first.
+  show(files, land, file = null) {
+    this.land = land;
+    this.maps = files.map(file => ({ file, land, name: mapName(file), planet: mapHeader(file)?.planet || '' })).sort((a, b) => a.name.localeCompare(b.name));
+    this.sets = {};
+    this.find = '';
+    this.chosen = this.maps.find(m => m.file === file) || this.maps[0] || null;
+    this.box.querySelector('.pick-top').innerHTML = `<div class="row"><h2>Maps</h2><span class="dim" data-count></span><span class="sp"></span><input class="find" placeholder="Search by name" spellcheck="false" autocomplete="off"></div><div class="set" data-sets></div>`;
+    const input = this.box.querySelector('.find');
+    input.oninput = () => {
+      this.find = input.value.trim().toLowerCase();
+      this.filter();
+    };
+    const grid = (this.grid = this.box.querySelector('.grid'));
+    grid.innerHTML = this.maps.map((m, i) => `<button class="pl card" data-do="map" data-i="${i}"><span class="im"></span><span class="nm">${esc(m.name)}<span></span></span></button>`).join('');
+    this.maps.forEach((m, i) => (m.el = grid.children[i]));
+    this.mark();
+    this.filter();
+    this.chosen?.el.scrollIntoView({ block: 'center' });
+    this.load();
+  }
+
+  // Pictures and facts come in as they are read: those of the maps in view first.
+  async load() {
+    const maps = this.maps,
+      live = () => this.maps === maps && this.box.isConnected,
+      inView = m => {
+        const g = this.grid.getBoundingClientRect(),
+          r = m.el.getBoundingClientRect();
+        return r.height && r.bottom > g.top && r.top < g.bottom;
+      };
+    const left = new Set(maps),
+      picture = async () => {
+        while (live() && left.size) {
+          const m = [...left].find(inView) || left.values().next().value;
+          left.delete(m);
+          const at = await mapPicture(m.file);
+          if (at && live()) m.el.querySelector('.im').replaceChildren(copyOf(at));
+        }
+      };
+    const pics = Promise.all([picture(), picture(), picture()]);
+    if (!this.land) {
+      await Promise.all(maps.map(async m => (m.size = await sizeOf(m.file))));
+      if (live()) this.filter();
+    }
+    await pics;
+    // (one map at a time: each is read whole)
+    for (const m of [this.chosen, ...maps]) {
+      if (!m || !live()) return;
+      if (!m.read) Object.assign(m, await mapFacts(m.file, this.land), { read: true });
+      await new Promise(r => setTimeout(r));
+    }
+    if (live()) {
+      this.all = true;
+      this.filter();
+    }
+  }
+
+  // The filters: { set: [[label, test]] }. One of a set is on at a time. A set comes up once it is known of every map.
+  groups() {
+    const has = k => this.maps.every(m => m[k] !== undefined),
+      of = (list, test) => list.map(v => [v, m => test(m, v)]);
+    if (!this.land)
+      return {
+        ...(has('size') && { size: of(SIZES.map(s => s[1]), (m, v) => m.size === v) }),
+        ...(has('nebulae') && {
+          nebulae: [
+            ['Nebulae', m => m.nebulae],
+            ['No nebulae', m => !m.nebulae]
+          ]
+        })
+      };
+    return {
+      ...(has('land') && { land: of([...new Set(Object.values(LANDS))], (m, v) => m.land === v) }),
+      ...(has('times') && { time: Object.entries(TIMES).map(([k, v]) => [v, m => m.times.includes(k)]) })
+    };
+  }
+
+  filter() {
+    const groups = this.groups(),
+      tests = Object.entries(groups).map(([k, list]) => [k, list.find(([label]) => label === this.sets[k])?.[1]]),
+      named = m => !this.find || (m.name + ' ' + m.planet).toLowerCase().includes(this.find),
+      left = (m, but) => named(m) && tests.every(([k, t]) => k === but || !t || t(m));
+    let shown = 0;
+    for (const m of this.maps) {
+      const on = left(m);
+      m.el.hidden = !on;
+      m.el.style.display = on ? '' : 'none';
+      shown += on;
+      m.el.querySelector('.nm span').textContent = (this.land ? [m.land, ...(m.times?.length > 1 ? m.times.map(t => TIMES[t]) : [])] : [m.size, m.nebulae && 'Nebulae']).filter(Boolean).join(' · ');
+    }
+    this.box.querySelector('[data-count]').textContent = shown === this.maps.length ? `${shown}` : `${shown} of ${this.maps.length}`;
+    // (none that would show every map, or none)
+    this.box.querySelector('[data-sets]').innerHTML = Object.entries(groups)
+      .map(([k, list]) => {
+        const use = list.map(([label, test]) => [label, this.maps.filter(m => left(m, k) && test(m)).length, this.maps.filter(test).length]).filter(([, , all]) => all > 0 && all < this.maps.length);
+        return use.map(([label, n]) => `<button class="pl b${this.sets[k] === label ? ' on' : ''}" data-do="filter" data-set="${k}" data-label="${label}"><span>${label}</span><i>${n}</i></button>`).join('');
+      })
+      .join('');
+  }
+
+  // The buttons' own acts (openScreen's).
+  acts() {
+    return {
+      map: b => {
+        const m = this.maps[+b.dataset.i],
+          again = m === this.chosen;
+        this.chosen = m;
+        this.mark();
+        this.onPick(m, again);
+      },
+      filter: b => {
+        const { set, label } = b.dataset;
+        this.sets[set] = this.sets[set] === label ? null : label;
+        this.filter();
+        this.box.querySelector(`[data-set="${set}"][data-label="${label}"]`)?.focus();
+        this.chosen?.el.scrollIntoView({ block: 'nearest' });
+      }
+    };
+  }
+
+  mark() {
+    for (const m of this.maps) {
+      m.el.classList.toggle('on', m === this.chosen);
+      m.el.setAttribute('aria-pressed', String(m === this.chosen));
+    }
+  }
+}
+
+// (a canvas can be in one place only)
+export function copyOf(cv) {
+  const c = document.createElement('canvas');
+  c.width = cv.width;
+  c.height = cv.height;
+  c.getContext('2d').drawImage(cv, 0, 0);
+  return c;
+}

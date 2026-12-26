@@ -335,17 +335,22 @@ export function showPilotStats(onClose = null) {
   focusOn($('[data-page="all"]'));
 }
 
-// Pilot Stats on Starfighter Command's menu (frontend.js): over Back, with everything above it up one step.
-export function addStatsEntry(dlg) {
+// One more entry above Back on Starfighter Command's menu, the ones above it a step higher.
+export function addEntry(dlg, id, label, fn) {
   const back = dlg.ctl('IDC_OK_MAIN'),
     top = el => parseFloat(el?.style.top) || 0,
-    step = top(back) - top(dlg.ctl('IDC_MAIN_OPTIONS_NETWORK'));
-  if (!back || !(step > 0)) return;
-  for (const el of back.parentNode.children)
-    if (el.dataset.id && el.dataset.id !== 'IDC_MENU_PETRO_LOGO' && top(el) < top(back)) el.style.top = top(el) - step + 'px';
-  if (!dlg.clone('IDC_OK_MAIN', 'IDC_SF_PILOT_STATS', null, top(back) - step)) return;
-  dlg.setText('IDC_SF_PILOT_STATS', 'Pilot Stats');
-  dlg.on('IDC_SF_PILOT_STATS', () => {
+    above = [...(back?.parentNode.children || [])].filter(el => el.dataset.id && el.dataset.id !== 'IDC_MENU_PETRO_LOGO' && top(el) < top(back)),
+    step = top(back) - top(dlg.ctl('IDC_SF_ACADEMY') || dlg.ctl('IDC_MAIN_OPTIONS_NETWORK'));
+  if (!(step > 0)) return;
+  for (const el of above) el.style.top = top(el) - step + 'px';
+  if (!dlg.clone('IDC_OK_MAIN', id, null, top(back) - step)) return;
+  dlg.setText(id, label);
+  dlg.on(id, fn);
+}
+
+// Pilot Stats on Starfighter Command's menu (frontend.js): over Back, with everything above it up one step.
+export function addStatsEntry(dlg) {
+  addEntry(dlg, 'IDC_SF_PILOT_STATS', 'Pilot Stats', () => {
     // (the menu is hidden meanwhile: Escape would close it too, frontend.js onKey)
     const { style } = dlg.veil,
       was = style.display;

@@ -1,0 +1,111 @@
+// Free Flight's map choice: space or ground, the map by its picture, and over land the time of day and the weather.
+import { skirmishMaps } from '../ted.js';
+import { findRaidMaps, isRaidMap, isSceneMap } from './sfmodes.js';
+import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
+import { WEATHER } from './sfweather.js';
+import { TIMES } from './sftimeofday.js';
+import { esc, openScreen } from './sfscreen.js';
+
+const KEY = 'sbf.freeFlight';
+const SPACE = 'space',
+  GROUND = 'ground';
+
+// Opens it. `maps`: the space maps this game has. `start({ mapFile, land, timeOfDay, weather })` when the pilot flies;
+// `onClose` when they go back.
+export async function openFreeMenu({ maps, start, onClose }) {
+  const lands = await findRaidMaps().catch(() => []),
+    files = { [SPACE]: maps.filter(m => !isRaidMap(m) && !isSceneMap(m)), [GROUND]: lands || [] };
+  let at = { over: SPACE, time: '', weather: '' };
+  try {
+    at = { ...at, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  } catch {}
+  if (!files[at.over]?.length) at.over = files[SPACE].length ? SPACE : GROUND;
+  const keep = () => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(at));
+    } catch {}
+  };
+  const both = files[SPACE].length && files[GROUND].length;
+  let pick = null;
+  const acts = {
+    start() {
+      const m = pick?.chosen;
+      if (!m) return;
+      keep();
+      screen.close(true);
+      const can = (v, list) => (list?.includes(v) ? v : '');
+      start({ mapFile: m.file, land: m.land, ...(m.land ? { timeOfDay: can(at.time, m.times), weather: at.weather === 'none' ? 'none' : can(at.weather, m.weather) } : {}) });
+    },
+    over(b) {
+      at.over = b.dataset.over;
+      fill();
+    },
+    // (the map's time of day or weather)
+    set(b) {
+      at[b.dataset.key] = b.dataset.value;
+      options();
+      screen.$(`[data-key="${b.dataset.key}"][data-value="${b.dataset.value}"]`)?.focus();
+    },
+    map: b => pick.acts().map(b),
+    filter: b => pick.acts().filter(b)
+  };
+  let started = false;
+  const screen = openScreen({
+    id: 'sf-free-menu',
+    acts,
+    onClose: () => {
+      keep();
+      if (!started) onClose?.();
+    },
+    html: `<div class="top"><button class="pl b tall" data-do="back"><span>Back</span></button><h1>Free Flight</h1>${
+      both ? `<div class="row">${[SPACE, GROUND].map(k => `<button class="pl b tall" data-do="over" data-over="${k}"><span>${k === SPACE ? 'Space' : 'Ground'}</span></button>`).join('')}</div>` : ''
+    }</div>
+    <div class="cols" style="grid-template-columns:1fr 1fr"><div class="col"><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(22 * var(--u)),1fr))"></div></div>
+    <div class="col"><div class="pl" style="flex:1;min-height:0"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1></div></div></div>
+    <div class="pl pad opts" hidden></div><button class="pl b go on" data-do="start"><span>Fly</span></button></div></div>`
+  });
+  const close = screen.close;
+  screen.close = flying => {
+    started = !!flying;
+    close();
+  };
+
+  // One row of choices: `list` as [value, label].
+  const row = (key, title, list) => {
+    const on = list.some(([v]) => v === at[key]) ? at[key] : '';
+    return `<span>${title}</span><div class="set">${list.map(([v, label]) => `<button class="pl b${v === on ? ' on' : ''}" data-do="set" data-key="${key}" data-value="${v}"><span>${label}</span></button>`).join('')}</div>`;
+  };
+  function options() {
+    const m = pick.chosen,
+      rows = !m?.land
+        ? []
+        : [
+            // (a map with one light has nothing to choose)
+            ...(m.times?.length > 1 ? [row('time', 'Time of day', [['', 'Random'], ...m.times.map(t => [t, TIMES[t]])])] : []),
+            ...(m.weather?.length ? [row('weather', 'Weather', [['', 'Random'], ['none', 'Clear'], ...m.weather.map(k => [k, WEATHER[k].label])])] : [])
+          ];
+    const box = screen.$('.opts');
+    box.hidden = !rows.length;
+    box.innerHTML = rows.length ? `<div class="opt">${rows.join('')}</div>` : '';
+  }
+  async function choose(m) {
+    at[m.land ? 'groundMap' : 'spaceMap'] = m.file;
+    screen.$('.name').textContent = m.name;
+    options();
+    const cv = await mapPicture(m.file);
+    if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
+    Object.assign(m, await mapFacts(m.file, m.land));
+    if (pick.chosen === m) options();
+  }
+  function fill() {
+    const land = at.over === GROUND;
+    for (const b of screen.el.querySelectorAll('[data-over]')) b.classList.toggle('on', b.dataset.over === at.over);
+    // (a map picked again is flown: Enter or A twice, or a double click)
+    pick = new MapPick(screen.el, (m, again) => (again ? acts.start() : choose(m)));
+    pick.show(files[at.over], land, at[land ? 'groundMap' : 'spaceMap']);
+    if (pick.chosen) choose(pick.chosen);
+  }
+  fill();
+  (pick.chosen?.el || screen.$('[data-do="start"]')).focus();
+  return true;
+}
