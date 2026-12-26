@@ -1,6 +1,6 @@
 // What craft, shots and blasts throw up off the ground of a land map (sfland.js): dust, snow, grit, bits of leaf or
 // spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind and to both
-// sides, never in front. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
+// sides, never in front; from its own cockpit the pilot sees a few small bits go by on both sides. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
 import { smallsOf } from './sflandtex.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
@@ -43,6 +43,10 @@ const FOAM = [0.98, 1.05, 1.09],
 
 // The most a bit is across from a cockpit, as a share of how far off it is.
 const FLECK = 0.009;
+// What the pilot sees of their own craft's from its cockpit: a few small bits a second (`many`, over water `wet`) that stream
+// past to both sides. They come into view `aside` units out and that times `ahead` before the eye, so never less than some 40
+// degrees off the nose.
+const PAST = { many: 13, wet: 20, aside: [13, 32], ahead: [0.75, 1.15] };
 
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
@@ -198,6 +202,7 @@ export class LandKick {
         uy = m ? m[13] : inside ? eye.y : u.y;
       this.inside ||= inside;
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
+      if (inside) this.past(u, s, dt, eye, g);
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
@@ -216,6 +221,25 @@ export class LandKick {
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
+    }
+  }
+  // The few bits of the pilot's own spray that go by its canopy, from `g` (the ground) up to a little under the eye.
+  past(u, s, dt, eye, g) {
+    const c = Math.cos(u.heading),
+      q = Math.sin(u.heading);
+    this.passing = (this.passing || 0) + dt * s * (this.at(u.x, u.y).kind === 'water' ? PAST.wet : PAST.many);
+    for (; this.passing >= 1; this.passing--) {
+      if (this.puffs.length >= PUFFS) return;
+      const side = Math.random() < 0.5 ? -1 : 1,
+        between = ([a, b]) => a + (b - a) * Math.random(),
+        aside = between(PAST.aside),
+        ahead = aside * between(PAST.ahead),
+        x = eye.x + c * ahead - q * aside * side,
+        y = eye.y + q * ahead + c * aside * side,
+        G = this.at(x, y),
+        on = (u.speed || 0) - 55 - 45 * Math.random(),
+        out = side * (6 + 8 * Math.random());
+      this.puffs.push({ G, x, y, z: g + Math.max(2, eye.z - g - 1) * (0.35 + 0.6 * Math.random()), vx: c * on - q * out, vy: q * on + c * out, vz: 8 + 10 * Math.random(), size: 0.16 + 0.16 * Math.random(), thick: 0.95, grow: 0, life: 0.7, age: 0, spin: 0, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 3, shade: 0.95 + 0.25 * Math.random(), way: [c, q] });
     }
   }
   draw(world, fx, dt, eye) {
@@ -257,6 +281,11 @@ export class LandKick {
         near = clamp((away - size * 0.6 - (this.inside ? 7 : 3)) / (this.inside ? 34 : 14)),
         a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, p.age * 25) * (1 - t) ** 1.3) * (p.bit ? 1 : clearOf(this.own, eye, p, size));
       if (a < 0.008) continue;
+      // (those that go by the pilot's own canopy are drawn out along its way)
+      if (p.bit === 3) {
+        smoke.add(p.x, p.y, p.z, size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, 0, 3.2, 0.92, 1, p.way[0], p.way[1], 0);
+        continue;
+      }
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);
     }
     this.puffs.length = n;

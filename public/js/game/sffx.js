@@ -87,6 +87,9 @@ export function paint(c, x, y, out = [0, 0]) {
     out[1] = step(0.16, 0, w) * step(0.3, 0.72, cloud(x * 2.6 + 5, y * 2.6 + 5, s)) * step(1, 0.9, r);
     out[0] = out[1];
   }
+  // (nothing of any at its edge: drawn small or turned, a cell shows a little of the ones beside it, and the bright foot of a
+  // flame stood at the end of a puff of smoke as a thin line)
+  out[1] *= step(1, 0.9, Math.max(Math.abs(x), Math.abs(y)));
   return out;
 }
 
