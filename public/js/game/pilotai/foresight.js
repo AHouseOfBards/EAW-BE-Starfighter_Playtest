@@ -10,7 +10,10 @@ const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2
   UP = [0, 0.3, -0.3, 0.65, 1],
   STEEPEST = 1.1,
   FAR = 700, // the course it takes is a point this far off that way
+  CLIMB = 0.3, // what going over costs beside going round: a pilot who climbs over everything never flies through anything
+  ROOM = 0.75, // of the room it likes to have low down (lowClear)
   ON_WAY = 0.9, // seconds it looks ahead along a low way, whose line was found clear
+  CAUGHT = 0.3, // seconds: it is in among something when no way is clear for longer
   SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
 
 // The ways it may think of, and what each costs it this time.
@@ -40,8 +43,9 @@ export function foresee(B, u, fg, o, T, way = false) {
 function look(B, u, fg, o, T, way) {
   const { host } = B,
     { skill } = u,
-    secs = way ? ON_WAY : skill.foresight,
-    room = way ? 0 : skill.lowClear,
+    // (as far as its craft needs to turn away, and its own foresight on top)
+    secs = way ? ON_WAY : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
+    room = way ? 0 : skill.lowClear * ROOM,
     at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
     was = fg.veers;
   if (!Number.isFinite(o.gx) || !Number.isFinite(o.gy) || !Number.isFinite(o.gz)) return false;
@@ -56,13 +60,15 @@ function look(B, u, fg, o, T, way) {
     w.h = wrapAngle(to + w.r);
     w.up = clamp(up + w.p, -STEEPEST, STEEPEST);
     // the detour, a little for the turn it takes from where the craft points now, and it keeps to what it has begun
-    w.cost = Math.hypot(w.r * Math.cos(up), w.up - up) + (w.p > 0 ? 0.12 : w.p < 0 ? 0.06 : 0) + 0.25 * Math.abs(wrapAngle(w.h - u.heading));
+    w.cost = Math.hypot(w.r * Math.cos(up), w.up - up) + (w.p > 0 ? CLIMB : 0) + 0.25 * Math.abs(wrapAngle(w.h - u.heading));
     if (was && Math.hypot(wrapAngle(w.h - fg.veerTo), w.up - fg.veerUp) < 0.3) w.cost -= 0.35;
   }
   ways.sort(byCost);
   best = -1;
-  // (where nothing is clear by as much as it likes, by as much as it needs)
-  for (const space of room ? [room, 0] : [0]) {
+  // (where nothing is clear by as much as it likes, by as much as it needs; and in among branches already, whatever way leads
+  // out between them: -1)
+  for (const space of room ? [room, 0, -1] : [0, -1]) {
+    if (space < 0 && best >= CAUGHT) break;
     for (let i = 0; i < skill.looksAt; i++) {
       const w = ways[i],
         c = Math.cos(w.up) * FAR,

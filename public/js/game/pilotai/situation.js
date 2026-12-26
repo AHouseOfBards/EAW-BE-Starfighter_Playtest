@@ -198,6 +198,7 @@ export class Shot {
 //   startPath(u, at)          the next questions are about craft u as it is now, on a run at `at` (or null)
 //   clearFor(u, x, y, z, want, turn, loops, secs, room)   for how many of `secs` seconds it flies at (x, y, z), at speed
 //                             `want`, turning as an order's turnFactor `turn` has it, with nothing within `room` of it
+//                             (0: its hull's own; -1: that, by what is solid alone)
 //   floorAt(x, y)             the lowest a craft may fly there
 //   floorAhead(u, x, y)       the same on its way from where it is to there (-Infinity: nothing but floorAt says)
 //   takeCover(u, by, fg, o)   turns the course o toward cover from `by`, where there is any (none of this and the next two:

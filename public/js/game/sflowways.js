@@ -692,6 +692,7 @@ export class LowWays {
         b = (dx / d) * room;
       return (
         !this.atBase(x[i], y[i], z[i]) &&
+        !land.things?.crowds(x[i - 1], y[i - 1], z[i - 1], x[i], y[i], z[i], 20, 16) &&
         land.hit(x[i - 1], y[i - 1], z[i - 1] - 17, x[i], y[i], z[i] - 17) < 0 &&
         land.hit(x[i - 1], y[i - 1], z[i - 1] + 15, x[i], y[i], z[i] + 15) < 0 &&
         land.hit(x[i - 1] + a, y[i - 1] + b, z[i - 1], x[i] + a, y[i] + b, z[i]) < 0 &&

@@ -40,7 +40,7 @@ export const DIFFICULTY = {
     clearSixRange: 450,
     // Thinking (the starfighter modes)
     lowClear: 70, // units it keeps from all that is round it when it flies low over a land map, after a target or away from a pursuer
-    foresight: 1.5, // seconds ahead it sees that something over a land map is in its way (pilotai/foresight.js),
+    foresight: 1, // seconds it sees something in its way over a land map before it has to turn (pilotai/foresight.js),
     lookEvery: 0.2, // how often it looks,
     looksAt: 16, // and how many ways round it thinks of
     cover: 0.2, // 0..1: how often it thinks of cover there when it is chased
@@ -129,7 +129,7 @@ export const DIFFICULTY = {
     missileEvadeTurn: 1.15,
     clearSixRange: 760,
     lowClear: 45,
-    foresight: 1.9,
+    foresight: 1.3,
     lookEvery: 0.13,
     looksAt: 28,
     cover: 0.5,
@@ -212,7 +212,7 @@ export const DIFFICULTY = {
     missileEvadeTurn: 1.48,
     clearSixRange: 1050,
     lowClear: 28,
-    foresight: 2.4,
+    foresight: 1.6,
     lookEvery: 0.07,
     looksAt: 44,
     cover: 0.9,

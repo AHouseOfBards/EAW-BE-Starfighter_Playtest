@@ -39,7 +39,8 @@ export class Foresight {
     for (const b of w.sfLand.raid || []) if (!b.dead && Math.hypot(b.x - u.x, b.y - u.y) < reach + sizeOf(b)) this.near.push(b);
   }
 
-  // For how many seconds, of `secs`, it flies at (x, y, z) without coming within `room` of anything (0: its hull's own).
+  // For how many seconds, of `secs`, it flies at (x, y, z) without coming within `room` of anything (0: its hull's own; -1:
+  // that, but going by what is solid alone, not by the squares it lies in).
   clearFor(x, y, z, want, turn, loops, secs, room) {
     const { row, scene } = this,
       hull = this.hull * 1.15 + 3;
@@ -62,7 +63,7 @@ export class Foresight {
         by = row[F.Y],
         bz = row[F.Z],
         far = Math.max(hull, Math.min(room, hull + (room - hull) * Math.max(0, (t - CLOSE) / CLOSE)));
-      if (this.meets(ax, ay, az, bx, by, bz, far, t)) return t;
+      if (this.meets(ax, ay, az, bx, by, bz, far, t, room < 0)) return t;
       t += LEG * STEP;
       ax = bx;
       ay = by;
@@ -72,7 +73,7 @@ export class Foresight {
   }
 
   // Whether anything stands within `room` of the way from a to b, flown `t` seconds from now.
-  meets(ax, ay, az, bx, by, bz, room, t) {
+  meets(ax, ay, az, bx, by, bz, room, t, only) {
     const land = this.world.sfLand,
       dx = bx - ax,
       dy = by - ay,
@@ -85,8 +86,8 @@ export class Foresight {
       mz = (az + bz) / 2;
     if (land.near(mx, my, mz, long / 2 + room)) {
       const down = room * 0.7;
-      if (land.things?.crowds(ax, ay, az, bx, by, bz, room, down)) return true;
-      for (const k of LINES) if (land.hit(ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz) >= 0) return true;
+      if (!only && land.things?.crowds(ax, ay, az, bx, by, bz, room, down)) return true;
+      for (const k of only ? BESIDE : LINES) if (land.hit(ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz) >= 0) return true;
       if (land.hit(ax, ay, az - down, bx, by, bz - down) >= 0) return true;
       // (a city of our own has lanes of traffic)
       if (land.traffic?.lane(ax, ay, az, bx, by, bz) >= 0) return true;
