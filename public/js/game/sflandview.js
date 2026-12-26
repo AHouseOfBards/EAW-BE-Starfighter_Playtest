@@ -43,8 +43,9 @@ const SEEN = [
   [1e9, 12000]
 ];
 
-// The least a map's light from all round is.
-const DIM = 0.56;
+// The least a map's light from all round is. (at 0.56 the shaded side of a hill was nearly as light as the lit one, and every
+// map one pale colour; at 0.25 it was black)
+const DIM = 0.44;
 // The same for what sflandunder.js added, which thins out evenly on the way there.
 const MORE_SEEN = [
   [12, 1700],
@@ -205,7 +206,7 @@ function light(env) {
     // (and has some of the sky's own colour)
     ambient = env.ambient.map((c, i) => Math.max(c, DIM * (0.4 + (0.2 * c) / dim + (0.4 * sky[i]) / pale)));
   lighting.sunDir.value.copy(n(sun.dir));
-  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.3));
+  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.6));
   lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
   lighting.fillDir.value.copy(n(f1.dir).add(n(f2.dir)).normalize());
   lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
