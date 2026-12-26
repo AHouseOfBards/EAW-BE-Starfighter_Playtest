@@ -402,7 +402,7 @@ export function glareOf(mean, name = '') {
     // (right in the sun)
     lit = mean.map((m, c) => m * (S[c] + soft[c] + (0.56 * Y[c] * sky + 0.19 * lumOf(soft) - soft[c]) * snow)),
     // (pale rock has far lighter dots than snow, which burnt out: it is taken down more. Sand and grass have colour to show)
-    peak = 0.9 + 0.08 * snow + 0.25 * ramp(0.15, 0.4, grey) * (1 - snow),
+    peak = 0.9 + 0.08 * snow + 0.42 * ramp(0.15, 0.4, grey) * (1 - snow),
     down = Math.min(1, peak / Math.max(...lit, 0.01)),
     // (white there, whatever colour the sun has)
     warm = lit[0] > lit[2] ? snow * 0.8 : 0;
