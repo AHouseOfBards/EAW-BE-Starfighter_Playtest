@@ -149,9 +149,6 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
   const k = 9 * u;
   let top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
   ctx.save();
-  ctx.lineWidth = 2.2 * u;
-  ctx.shadowColor = 'rgba(0,0,0,.8)';
-  ctx.shadowBlur = 4 * u;
   // (its corners do not run through the words of a nearer mark)
   if (words) {
     ctx.save();
@@ -163,18 +160,18 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
     ctx.lineTo(p.x + sx * r, p.y + sy * r);
     ctx.lineTo(p.x + sx * (r - k), p.y + sy * r);
   }
-  ctx.stroke();
+  // (edged in black: orange corners on orange ground)
+  edged(ctx, ctx.strokeStyle, 2.2 * u, 0.75);
   if (words) ctx.restore();
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   const wide = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) + 10 * u;
-  if (under?.(wide, top, p.y + r)) top = p.y + r + 32 * u;
-  if (free && !free(p.x - wide / 2, top - 29 * u, wide, 28 * u)) return ctx.restore();
+  if (under?.(wide, top, p.y + r)) top = p.y + r + 35 * u;
+  if (free && !free(p.x - wide / 2, top - 32 * u, wide, 28 * u)) return ctx.restore();
   // (its text is on a dark plate: over bright ground, sky or a hull too, it reads)
-  ctx.shadowBlur = 0;
-  darkPlate(ctx, p.x - wide / 2, top - 29 * u, wide, 28 * u);
-  ctx.fillText(obj.label, p.x, top - 18 * u);
-  ctx.fillText(`${d}m`, p.x, top - 5 * u);
+  darkPlate(ctx, p.x - wide / 2, top - 32 * u, wide, 28 * u);
+  ctx.fillText(obj.label, p.x, top - 21 * u);
+  ctx.fillText(`${d}m`, p.x, top - 8 * u);
   ctx.restore();
 }
 
@@ -194,7 +191,7 @@ export function labelBeside(overPanel, x, other, y, w, h) {
 // to and fro while the nose moves.
 export function wordsUnder(aim, x, top, wide, u, was) {
   const room = (was ? 34 : 20) * u;
-  return Math.abs(aim.x - x) < wide / 2 + room && aim.y > top - 29 * u - room && aim.y < top - u + room;
+  return Math.abs(aim.x - x) < wide / 2 + room && aim.y > top - 32 * u - room && aim.y < top - 4 * u + room;
 }
 
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
