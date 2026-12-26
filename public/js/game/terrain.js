@@ -33,7 +33,7 @@ const FRAG = `
     float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
     s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(0.5 * shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in float vShade; flat in vec4 vLayers;
   out vec4 outColor;

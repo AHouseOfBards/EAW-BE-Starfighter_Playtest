@@ -13,6 +13,7 @@ import { DROP, dropIn, fallBack } from './sfwingin.js';
 import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
+import { watchSun } from './sfsun.js';
 
 const sfLook = new THREE.Vector3(),
   sfView = new THREE.Frustum(),
@@ -165,6 +166,8 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     const kick = this.sfLandView && this.sfLandView.world === world ? this.sfLandView.kick : null;
     if (this.sfKick !== undefined) this.sfKick = kick;
     if (kick) kick.draw(world, fx, dt || 0, eye);
+    // (and what the weather leaves behind the craft near the view: sfweatherview.js)
+    if (kick) this.sfLandView.dress?.weather?.spray(fx.smoke, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
       fx.blasts.length = fx.strikes.length = fx.flaks.length = fx.bursts.length = fx.scars.length = fx.grazes.length = fx.grazeAt = 0;
@@ -194,6 +197,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   updateSfBackdrop(world, dt, r) {
     if (this.disposed) return; // (a battle left while it loads)
     if (this.sfLandView?.world === world) this.sfLandView.frame(dt, r);
+    if (world?.starfighterMode) this.sunHidden = 1 - watchSun(world, this.camera.position, this.sunPoint(this.camera));
     const mode = world?.starfighterMode;
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;

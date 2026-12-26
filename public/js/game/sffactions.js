@@ -1869,7 +1869,8 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           Cabur_Squadron_Mandalorians: { arch: 'multirole' },
-          Starviper_Squadron_Mandalorians: { arch: 'multirole' },
+          // (by its name the AI would fly it as an interceptor, too softly for a line fighter to bring its guns to bear)
+          Starviper_Squadron_Mandalorians: { arch: 'multirole', flownAs: 'fighter' },
           Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
           Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },
@@ -2481,11 +2482,13 @@ export const SF_SOURCES = {
         {
           parts: ['Vong_Turret', 'ShripShpaSeed', 'Yorik_Et_Base', ['SF_Vong_Pod', 'SF_Vong_Spore']],
           made: {
+            SF_Vong_Spitter: ['Vong_Turret', { Scale_Factor: 0.25 }], // (a young one)
             SF_Vong_Pod: ['Yorik_Et_Base', { Land_Model_Name: 'VB_HEALING_POD.ALO', Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
             SF_Vong_Spore: ['Yorik_Et_Base', { Land_Model_Name: 'VV_SPORE_SHIP.ALO', Scale_Factor: 1.7, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }]
           },
           grown: true,
           gun: { SF_Mouth: 'Yes' },
+          small: { type: 'SF_Vong_Spitter', SF_Mouth: 'Yes' },
           shield: [0.8, 0.16, 0.3]
         }
       ],

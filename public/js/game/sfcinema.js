@@ -13,7 +13,7 @@
 //           streaks in past the camera and slows ahead of it
 // Places are z-up, as the battle's are.
 
-import { showPoint } from './sflandcam.js';
+import { amongTrees, showPoint } from './sflandcam.js';
 
 const ease = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const sizeOf = u => Math.max(14, u?.hitA || u?.visualRadius || 90);
@@ -49,7 +49,10 @@ export function frameShot(cam, shot, t) {
     lx = -fy * s,
     ly = fx * s,
     w = sway(t, r);
-  let cx, cy, cz, tx, ty, tz;
+  // (among trees one that waits would see only them: it goes along instead)
+  if (shot.style === 'flyby' && u?.isFighter && !shot._from && amongTrees(cam.userData?.land, p, p.h, (u.speed || 0) * dur * 0.55 + r * 0.8)) shot.style = 'track';
+  let cx, cy, cz, tx, ty, tz,
+    by = p; // (where the craft is nearest to a camera that waits for it)
   switch (shot.style) {
     case 'flyby': {
       // Waits where the subject will pass (ahead along its course when the shot began) and turns to follow it by.
@@ -61,6 +64,7 @@ export function frameShot(cam, shot, t) {
       cx = a.x + ax * ahead - ay * s * r * 1.15;
       cy = a.y + ay * ahead + ax * s * r * 1.15;
       cz = a.z - r * 0.18;
+      by = shot._by ||= { x: a.x + ax * ahead, y: a.y + ay * ahead, z: a.z };
       tx = p.x + fx * r * 0.3;
       ty = p.y + fy * r * 0.3;
       tz = p.z;
@@ -101,10 +105,12 @@ export function frameShot(cam, shot, t) {
     case 'track': {
       // Behind and above the subject, looking past it at `other` (or on along its course).
       const o = seen(shot.other) || shot._o ? place(shot, shot.other, '_o') : null,
-        back = r * 7 + 40;
-      cx = p.x - fx * back + lx * r * 1.6;
-      cy = p.y - fy * back + ly * r * 1.6;
-      cz = p.z + r * 1.8 + 8;
+        // (nearer to a starfighter, or it is only a few dots in the picture)
+        near = u?.isFighter ? 0.6 : 1,
+        back = u?.isFighter ? r * 2.4 + 13 : r * 7 + 40;
+      cx = p.x - fx * back + lx * r * 1.6 * near;
+      cy = p.y - fy * back + ly * r * 1.6 * near;
+      cz = p.z + (r * 1.8 + 8) * near;
       tx = o ? p.x + (o.x - p.x) * 0.35 : p.x + fx * r * 12;
       ty = o ? p.y + (o.y - p.y) * 0.35 : p.y + fy * r * 12;
       tz = o ? p.z + ((o.z || 0) - p.z) * 0.35 : p.z;
@@ -138,7 +144,7 @@ export function frameShot(cam, shot, t) {
     }
   }
   cam.position.set(cx + w.x, cy + w.y, cz + w.z);
-  showPoint(cam, tx, ty, tz, p);
+  showPoint(cam, tx, ty, tz, p, u?.isFighter ? r : 0, by);
 }
 
 // The styles that suit a subject: a big ship is best from under it or rising from its hull, a small one from its path

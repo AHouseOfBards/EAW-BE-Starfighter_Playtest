@@ -44,7 +44,7 @@ import { unitOut, unitIn } from './sim.js';
 import { releaseRenderer } from '../rendererrelease.js';
 import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
-import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
+import { beginHyperFx, burnShare, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
@@ -984,7 +984,14 @@ export class Renderer {
   sunPoint(cam) {
     if (this.sunMesh === undefined) {
       this.sunMesh = null;
-      for (const s of this.skydomes) for (const [name, grp] of s.meshByName) if (/^SUN/.test(name)) this.sunMesh = grp;
+      // (a sky that draws its own sun hides the model's, and has it where the light comes from: sflandsky.js)
+      const hidden = grp => {
+        let any = false,
+          seen = false;
+        grp.traverse(o => o.isMesh && ((any = true), (seen ||= o.visible)));
+        return any && !seen;
+      };
+      for (const s of this.skydomes) for (const [name, grp] of s.meshByName) if (/^SUN/.test(name) && !hidden(grp)) this.sunMesh = grp;
     }
     if (this.sunMesh) return this.sunMesh.getWorldPosition(_sun);
     return _sun.copy(lighting.sunDir.value).multiplyScalar(60000).add(cam.position);
@@ -992,6 +999,8 @@ export class Renderer {
 
   sunBlocked(world, cam) {
     if (!world) return false;
+    if (world.sfLand?.weather) return true; // (a Ground Base raid under storm cloud)
+    if (world.starfighterMode) return this.sunHidden || 0; // (how much of it: sfsun.js)
     const o = cam.position,
       d = _sunDir.copy(_sun).sub(o).normalize();
     for (const u of world.units) {
@@ -2165,7 +2174,7 @@ export class Renderer {
   }
 
   poseTurret(t) {
-    _tq.setFromAxisAngle(_up, t.yaw);
+    _tq.setFromAxisAngle(t.turn || _up, t.yaw);
     t.bone.quaternion.copy(t.rest).multiply(_tq);
     if (t.tilt) {
       _tq.setFromAxisAngle(t.axis, t.pitch);
@@ -2784,7 +2793,8 @@ export class Renderer {
         if (u.softNozzles && !isPlayerFighter && (!u.hyper || u.hyper.fly) && u.obj?.visible && u.engineAlive())
           softEngines(u, craftLook(u.type), u.softNozzles, Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1))), sp, bolts);
         const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
-        if (u.isMobile && (!u.hyper || u.hyper.fly) && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
+        const burn = isPlayerFighter || !u.hyper ? burnShare(u) : +!!u.hyper.fly;
+        if (u.isMobile && burn > 0 && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
           const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
           const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
@@ -2818,14 +2828,14 @@ export class Renderer {
               ez = u.z + lz;
             if (isPlayerFighter) {
               // (drawn over everything: not through the cloud a ground raid's pilot comes in by)
-              const clear = 1 - (this.sfLandView?.cloudy || 0);
+              const clear = burn * (1 - (this.sfLandView?.cloudy || 0));
               const coreSz = (0.65 + thr * 0.52 + bk * 0.42) * sizeK;
               ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), clear * Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
               ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, clear * Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
             }
             if (bk > 0.05) {
-              ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
-              ps.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk);
+              ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk * burn);
+              ps.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk * burn);
             }
           }
         }
@@ -3114,7 +3124,7 @@ export class Renderer {
     r.gpuLabel = 'post';
     if (offscreen) post.end(cam);
     r.gpuLabel = 'flare';
-    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam) || !!(this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()), dt || 0.016);
+    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), Math.max((this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()) || 0, +this.sunBlocked(world, cam)), dt || 0.016);
     r.gpuLabel = null;
     if (r.endFrame) r.endFrame();
     if (r.isMirror) r.flush();

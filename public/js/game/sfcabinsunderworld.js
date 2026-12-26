@@ -1,6 +1,6 @@
 // The Underworld's cabins (sfcockpitcabins.js has the table).
 
-import { along, board, bottle, cage, casting, caution, cheek, eject, flip, grip, HALF, KNOBS, latch, lerp, loom, mask, materials, onePilot, onWall, pedals, pod, quilt, screens, seat, shelf, sight, skin, skirt, stick, wall, weld, under } from './sfcabinparts.js';
+import { along, board, bottle, cage, casting, caution, cheek, eject, flip, grip, HALF, KNOBS, latch, lerp, limb, loom, mask, materials, onePilot, onWall, pedals, pod, quilt, screens, seat, shelf, sight, skin, skirt, stick, wall, weld, under } from './sfcabinparts.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- Slave I
@@ -497,14 +497,15 @@ export function pirate(k) {
   k.tube([[0.535, -0.09, -0.52], [0.33, 0.29, -0.62]], 0.0155, rust, { seg: 14 });
   k.at(0.535, -0.095, -0.52, 0, 0, 0.3, () => k.box(0.07, 0.022, 0.07, raw, 0.004));
   k.at(0.322, 0.3, -0.624, 0, 0, 0.36, () => k.box(0.022, 0.07, 0.06, raw, 0.004));
-  for (let i = 0; i < 20; i++) k.at(0.529 + Math.cos(i * 0.314) * 0.019, -0.079, -0.52 + Math.sin(i * 0.314) * 0.019, () => k.ball(0.0046, slag, { seg: 7 }));
+  // (run on with a hand torch: a thick, uneven fillet from the pad up on to the pipe)
+  limb(k, [0.004, 0.012, 0.02, 0.029].map(t => [0.535 - 0.463 * t, -0.09 + 0.858 * t, -0.52 - 0.226 * t]), [0.027, 0.023, 0.0185, 0.0165], slag, { seg: 22, steps: 3, rough: 0.07 });
   onePilot(k, s, {
     sill,
     // three pieces: a green housing round the left screen, bare plate for the middle one, a blue one lower on the right
     lip: { line: [[0, -0.0775], [0.09, -0.0775], [0.262, -0.0795]], thick: 0.03, tall: 0.011, m: s.roll, roll: s.rubber },
     plate: { line: [[-0.265, -0.231], [0.265, -0.231], [0.285, -0.21], [0.275, -0.0865], [-0.268, -0.0835], [-0.29, -0.12]], m: raw },
     warn: { split: 0.163, step: 0.05, y: -0.0815, z: -0.484, w: 0.047, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { row: [[4, 'toggles', [['PWR', 1], ['PUMP', 1], ['IFF', 0], ['VENT', 1]]], [2, 'guards', '', ['ROCKETS']], [2, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt']]], [3, 'toggles', [['LAMPS', 1], ['HAIL', 0], ['TRACK', 1]]]] },
+    face: { row: [[4, 'toggles', [['PWR', 1], ['PUMP', 1], ['IFF', 0], ['VENT', 1]]], [2, 'guards', '', ['ORDNANCE']], [2, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt']]], [3, 'toggles', [['LAMPS', 1], ['HAIL', 0], ['TRACK', 1]]]] },
     left: null,
     right: null,
     look: { x: -0.288, m: green, trim: s.trim, arm: [[-0.25, -0.035, -0.575], [-0.36, -0.09, -0.6], [-0.45, -0.13, -0.6]], armR: 0.01 },
@@ -531,7 +532,7 @@ export function pirate(k) {
     [3, [[1, 'toggles', [['TRIM', 1], ['PURGE', 0], ['HAIL', 0]]]]]
   ], { cut: [[-0.084, -0.082], [0.084, -0.082], [0.084, 0.06], [0.06, 0.083], [-0.084, 0.083]], m: green });
   cheek(k, { ...s, shell: blue }, 0.348, -0.18, -0.47, 0.145, 0.18, [
-    [3, [[1, 'arms', 'ROCKETS', { cols: 6, round: true }]]],
+    [3, [[1, 'arms', 'ORDNANCE', { cols: 6, round: true }]]],
     [3, [[1, 'dials', '', [['GUN', 0.5], ['CORE', 0.8]]]]],
     [2.4, [[1, 'signs', [['FIRE', 'bad', 'fire'], ['HULL', 'bad', 'hull']]]]]
   ], { cut: [[-0.079, -0.1], [0.05, -0.1], [0.079, -0.07], [0.079, 0.1], [-0.079, 0.1]], m: blue });
@@ -844,7 +845,7 @@ export function skipray(k) {
     [2.5, [[1, 'toggles', [['AFT', 1], ['TURRET', 1], ['DECK', 0]]]]]
   ], { cut });
   cheek(k, s, 0.348, -0.176, -0.47, 0.15, 0.165, [
-    [4, [[1, 'arms', 'WARHEADS', { cols: 3 }]]],
+    [4, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]],
     [4.2, [[1, 'dials', 'ION', [['1', 0.6], ['2', 0.6], ['3', 0.35]]]]],
     [2.4, [[1, 'signs', [['FIRE', 'bad', 'fire'], ['HULL', 'bad', 'hull']]]]]
   ], { cut });

@@ -6,6 +6,9 @@
 
 export const SHAPE = {
   steep: 1.45, // the most the ground rises over as far
+  // (on a map known for its cliffs, `cliffs`, what is at least so many lines of the grid wide on top may have walls that
+  // steep: sfland.js CLIFFS)
+  mesa: 4,
   thin: 14, // what stands on less than three lines of the grid is no higher than this over what is round it
   // islands and ponds smaller than this are none (square units)
   island: 170000,
@@ -27,12 +30,18 @@ export const SHAPE = {
 const EPS = 1e-4;
 
 // Shapes heights `h` over the grid lines `X` and `Y`; `wet`: the water's height, or -Infinity; `rough(x, y)`: noise from -1
-// to 1; `free(x, y)`, for open water: how free the ground is to be cut back there, from 0 to 1. Gives how far each of the grid's corners is from the shore (under 0 in the water), or null with no water.
-export function shapeGround(h, X, Y, wet, rough, free = null) {
+// to 1; `free(x, y)`, for open water: how free the ground is to be cut back there, from 0 to 1. `cliffs`: how steep its cliffs may be, or 0 for none. Gives how far each of the grid's
+// corners is from the shore (under 0 in the water), or null with no water.
+export function shapeGround(h, X, Y, wet, rough, free = null, cliffs = 0) {
   const nx = X.length,
     ny = Y.length;
   thinOut(h, X, Y);
-  notSteep(h, X, Y, SHAPE.steep);
+  const walls = cliffs ? cliffsOf(h, X, Y, cliffs) : null,
+    smooth = () => {
+      notSteep(h, X, Y, SHAPE.steep);
+      if (walls) for (let k = 0; k < h.length; k++) h[k] = Math.max(h[k], walls[k]);
+    };
+  smooth();
   soften(h, nx, ny);
   if (!(wet > -Infinity)) return null;
   // the shore, without its islands and ponds, and smoothed: then again, as that may cut some off
@@ -66,18 +75,45 @@ export function shapeGround(h, X, Y, wet, rough, free = null) {
       if (d > 0) {
         const wide = SHAPE.wide[0] + (SHAPE.wide[1] - SHAPE.wide[0]) * (0.5 + 0.5 * rough(X[i], Y[j])),
           lo = Math.min(SHAPE.over[1], d * SHAPE.over[0]),
-          hi = d * SHAPE.beach + (SHAPE.behind * d * d) / (d + 2 * wide);
+          // (a cliff stands as high as it is right behind its beach)
+          block = walls ? (walls[k] - wet) * Math.max(0, Math.min(1, (d - wide) / 60)) : 0,
+          hi = Math.max(block, d * SHAPE.beach + (SHAPE.behind * d * d) / (d + 2 * wide));
         h[k] = wet + Math.max(lo, Math.min(hi, h[k] - wet));
       } else {
         // (what the map has in its water stands on the bed as it was)
         const plain = Math.min(SHAPE.under[1], -d * SHAPE.under[0]),
           deep = plain + (free ? (Math.min(-d, SHAPE.drop[1]) * SHAPE.drop[0] + Math.max(0, Math.min(-d - SHAPE.drop[1], 200)) * 0.1 - plain) * free(X[i], Y[j]) : 0);
         h[k] = Math.max(wet + d * SHAPE.behind, Math.min(h[k], wet - deep)) - EPS;
+        // (no wall stands in the water, and one by it only as high as its beach lets it)
       }
+      if (walls) walls[k] = Math.min(walls[k], h[k]);
     }
-  notSteep(h, X, Y, SHAPE.steep);
+  if (walls) notSteep(walls, X, Y, cliffs);
+  smooth();
   soften(h, nx, ny);
   return s;
+}
+
+// Ground `h` as high as what is broad on top reaches, with walls no steeper than `steep`: a mesa stays one, and a ridge or
+// a peak is no part of it.
+function cliffsOf(h, X, Y, steep) {
+  const nx = X.length,
+    ny = Y.length,
+    R = SHAPE.mesa >> 1,
+    pass = (src, pick, step, len, count, stride) => {
+      const o = new Float32Array(src.length);
+      for (let b = 0; b < count; b++)
+        for (let a = 0; a < len; a++) {
+          let v = src[b * stride + a * step];
+          for (let d = Math.max(0, a - R); d <= Math.min(len - 1, a + R); d++) v = pick(v, src[b * stride + d * step]);
+          o[b * stride + a * step] = v;
+        }
+      return o;
+    };
+  let o = h;
+  for (const pick of [Math.min, Math.max]) o = pass(pass(o, pick, 1, nx, ny, nx), pick, nx, ny, nx, 1);
+  notSteep(o, X, Y, steep);
+  return o;
 }
 
 // Takes down what stands on less than three lines of the grid: the lowest about each corner, then the highest of those.

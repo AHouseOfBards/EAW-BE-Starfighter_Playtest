@@ -12,6 +12,7 @@ import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
 import { dotsOf } from './sflandsky.js';
 import { hazeSun } from './sflandtex.js';
+import { landWind } from './sfweather.js';
 
 const TURN = 2.399963; // (the golden angle: no two near each other look the same way)
 // As many triangles as a plant is filled up to, how many more of each card there may be, and
@@ -36,7 +37,9 @@ export const SWAY = {
   // the way the wind blows, how hard, and the time
   wind: { value: new THREE.Vector4(1, 0, 0.3, 0) },
   // where something pushes: x, y, how hard (less than nothing: they swing back), how wide
-  push: { value: Array.from({ length: PUSHES }, () => new THREE.Vector4(0, 0, 0, 1)) }
+  push: { value: Array.from({ length: PUSHES }, () => new THREE.Vector4(0, 0, 0, 1)) },
+  // the craft that is watched from outside, and how far round it no leaf may hide it (0: none is watched)
+  watch: { value: new THREE.Vector4(0, 0, 0, 0) }
 };
 // (gpu/programs-sf.js has the same: change both together) How far something at `h` over its foot at `at` is moved; `loose`:
 // how easily it bends, `give`: how much it gives way to a push.
@@ -61,15 +64,6 @@ export const SWAY_GLSL = `
     return vec3(to, -min(h * 0.75, down * 0.45 + dot(to, to) / (2.0 * max(h, 1.0))));
   }`;
 
-// The wind over the land at `time`, as sfweather.js landWind gives it: its place is there once that is merged.
-function breeze(land, time) {
-  const to = land.windTo ?? ((((land.seed ?? 1) >>> 0) * 0.618034) % 1) * Math.PI * 2,
-    s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
-    k = Math.min(1, Math.max(0, (s + 0.5) / 1.9)),
-    gust = k * k * (3 - 2 * k);
-  return { x: Math.cos(to), y: Math.sin(to), speed: 9 * (0.8 + 0.6 * gust), gust };
-}
-
 export class Sway {
   constructor(land) {
     this.land = land;
@@ -84,7 +78,7 @@ export class Sway {
   }
   frame(world, dt, eye) {
     const land = this.land,
-      W = breeze(land, world.time),
+      W = landWind(land, world.time),
       hard = Math.min(1.9, 0.12 + W.speed / 42),
       wind = SWAY.wind.value;
     this.wind += (hard - this.wind) * Math.min(1, dt * 1.5);
@@ -456,7 +450,7 @@ const VERT = `
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
 const FRAG = `
-  uniform sampler2D map; uniform vec4 look; uniform vec3 diffuse, emissive, hazeSun;
+  uniform sampler2D map; uniform vec4 look, watch; uniform vec3 diffuse, emissive, hazeSun;
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
   varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
@@ -465,7 +459,7 @@ const FRAG = `
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   void main() {
     vec4 t = texture2D(map, vUv);
@@ -476,7 +470,10 @@ const FRAG = `
     float turned = abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)), off = smoothstep(350.0, 800.0, far);
     // (from any way off one seen from its very edge is a row of dots in the air)
     float board = vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
-    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(vLeaf.z, board))) discard;
+    // (none hangs between the eye and the craft it follows: less and less of each leaf is left, the nearer it is to that line)
+    vec3 to0 = watch.xyz - cameraPosition; float along = clamp(dot(vWorld - cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0), wide = mix(16.0, watch.w, along);
+    float hides = watch.w * vLeaf.w > 0.0 ? 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(vWorld, cameraPosition + to0 * along)) : 0.0;
+    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board)))) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
     // (a crown's outer leaves on the sun's side are in it, whatever hangs before them)

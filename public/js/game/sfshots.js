@@ -325,6 +325,7 @@ function hides(e, q, p, b) {
 }
 
 const STEPS = [0, 0.3, 0.65, 1];
+const DARK = 2; // how much a ship seen from its dark side costs
 const SWING = 0.26; // the fastest the camera may turn without losing favour (radians a second)
 const _q = {},
   _v = {};
@@ -423,7 +424,7 @@ export function judge(world, shot, all, aspect = 16 / 9, sun = null) {
           y1 = Math.max(y1, _v.y);
         }
     n++;
-    if (sun) score -= Math.max(0, 0.15 - ((e[0] - p.x) * sun[0] + (e[1] - p.y) * sun[1] + (e[2] - p.z) * sun[2]) / (d0 || 1)) * 1.1;
+    if (sun) score -= Math.max(0, 0.15 - ((e[0] - p.x) * sun[0] + (e[1] - p.y) * sun[1] + (e[2] - p.z) * sun[2]) / (d0 || 1)) * DARK;
     if (ahead < 3) {
       score -= 4;
       continue;
@@ -610,8 +611,8 @@ export function openingBeats(world, mode, team, dur, commands = []) {
   const add = (name, at, whose, plan, ship) => out.push({ name, at, whose, plan, ship });
   // (a ship that comes in slowly is watched until most of it is through)
   const way = travelOf(first),
-    t1 = way.slow ? clamp(seenIn(first) + (way.done - way.shown) * 0.8, 3.4, 8) : clamp(seenIn(first) + 3.1, 3.4, 5.4);
-  add('first', 0, 'ours', o => firstOf([() => anyOf(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['rise', 'tele'], o)]));
+    t1 = way.slow ? clamp(seenIn(first) + (way.done - way.shown) * 0.8, 3.4, 8) : clamp(seenIn(first) + 2.7, 3.4, 5);
+  add('first', 0, 'ours', o => firstOf([() => anyOf(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['headon', 'past', 'over', 'rise', 'tele', 'bow'], o)]));
   // (the command ships' beats, and the starfighters', are worked back from the end)
   const last = Math.max(t1 + 2.6, dur - 2.8),
     beats = [own.find(isCommand), foe.find(isCommand)].filter(Boolean).map(u => ({ u, in: seenIn(u) })).sort((a, b) => a.in - b.in),
@@ -653,8 +654,8 @@ export function openingBeats(world, mode, team, dur, commands = []) {
       firstOf([
         ...(ours ? [] : facing(own.filter(here), [{ ...rest(b.u), hitA: b.u.hitA, is: b.u }]).slice(0, 3).map(q => () => planShot(world, q.u, ['shoulder'], { ...o, to: q.o.is, least: -1.2 }))),
         () => anyOf(world, b.u, ours ? ['over', 'headon', 'past'] : ['headon', 'tele', 'past'], o),
-        () => planShot(world, b.u, ours ? ['over', 'headon'] : ['headon', 'tele', 'past'], o),
-        () => planShot(world, b.u, ['past', 'rise', 'tele'], o)
+        // (from its bright side, whatever kind of shot that takes)
+        () => planShot(world, b.u, ['over', 'headon', 'past', 'rise', 'tele', 'bow'], o)
       ]), b.u);
   });
   add('fighters', last, 'ours', o => {
@@ -690,7 +691,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
       () => any(o)
     ]));
   if (won)
-    add('running', 7, o => firstOf([...leaving.filter(a => a.at > 7.6 && a.at < 10.5).map(a => () => here(a.unit) && planShot(world, a.unit, ['left', 'headon', 'tele'], { ...o, leaves: true })), () => any(o)]));
+    add('running', 7.3, o => firstOf([...leaving.filter(a => a.at > 7.6 && a.at < 10.5).map(a => () => here(a.unit) && planShot(world, a.unit, ['left', 'headon', 'tele'], { ...o, leaves: true })), () => any(o)]));
   else
     add('enemy', 7, o =>
       firstOf([
@@ -698,9 +699,9 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
         ...facing(fleet(true), fleet(false).slice(0, 6)).slice(0, 3).map(q => () => planShot(world, q.u, ['shoulder'], { ...o, to: q.o })),
         () => any(o)
       ]));
-  // the biggest loss
+  // the biggest loss (for the winners, as soon as the ship they watched leave has gone: not a moment of empty space)
   const major = big || of('late')[0] || (won ? fin : null);
-  add('last', 10.2, o =>
+  add('last', won && of('runner')[0] ? clamp(of('runner')[0].at + 0.3, 9, 10.6) : 10.2, o =>
     firstOf([
       () => !won && big && fin && here(fin.unit) && here(big.unit) && gap(fin.unit, big.unit) < 5000 && level(fin.unit, big.unit) && planShot(world, fin.unit, ['shoulder'], { ...o, to: big.unit, least: -1 }),
       () => major && here(major.unit) && planShot(world, major.unit, big ? ['rise', 'tele'] : ['tele', 'left'], { ...o, leaves: !big }),
@@ -711,7 +712,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
     add('field', 14.2, o => {
       const s = fleet(true),
         lead = s[0];
-      return firstOf([() => lead && planShot(world, lead, ['rise'], { ...o, dur: 7, curve: 'settle' }), () => s.length && planWide(world, middle(s.slice(0, 6)), s, { ...o, dur: 8, far: 6000, close: -0.12 })]);
+      return firstOf([() => lead && planShot(world, lead, ['rise'], { ...o, dur: 5, curve: 'settle' }), () => s.length && planWide(world, middle(s.slice(0, 6)), s, { ...o, dur: 8, far: 6000, close: -0.12 })]);
     });
   else
     add('leaving', 13.4, o => {

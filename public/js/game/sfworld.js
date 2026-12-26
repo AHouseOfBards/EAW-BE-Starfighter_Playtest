@@ -5,6 +5,7 @@ import { turnToward, sweepBox } from './projflight.js';
 import { TRACK } from './sfordnance.js';
 import { slipOf, throughSlip } from './sfslip.js';
 import { hyperVoice } from './sfvoice.js';
+import { lockRange } from './sfweather.js';
 
 export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, clamp, inJump, SIGHT_SLACK, HYPER, _p4, _ms0, _ms1, _msN, _msP, _ph, SF_ION_IMMUNE }) => {
   // Where on a ship hit as one hull (sfNoHp) a gun at (x, y) fires at. A ship's gun (`gun`, a hardpoint) picks a place
@@ -198,7 +199,8 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
       ux = p.vx * il,
       uy = p.vy * il,
       uz = p.vz * il,
-      half = TRACK.scan / 2;
+      scan = lockRange(this, TRACK.scan),
+      half = scan / 2;
     let best = null,
       bc = TRACK.cone;
     const take = o => {
@@ -210,7 +212,7 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
         dy = o.y - p.y,
         dz = (o.z || 0) - p.z,
         d = Math.hypot(dx, dy, dz);
-      if (!(d > 1) || d > TRACK.scan) return;
+      if (!(d > 1) || d > scan) return;
       const c = (dx * ux + dy * uy + dz * uz) / d;
       if (c > bc && !this.jammed(o)) {
         bc = c;

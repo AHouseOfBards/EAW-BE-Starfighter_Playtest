@@ -22,13 +22,14 @@ import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsO
 import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
-import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
-import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
+import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
+import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
+import { overcast, weatherEnv } from './sfweatherview.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -42,8 +43,9 @@ const SEEN = [
   [1e9, 12000]
 ];
 
-// The least a map's light from all round is.
-const DIM = 0.56;
+// The least a map's light from all round is. (at 0.56 the shaded side of a hill was nearly as light as the lit one, and every
+// map one pale colour; at 0.25 it was black)
+const DIM = 0.44;
 // The same for what sflandunder.js added, which thins out evenly on the way there.
 const MORE_SEEN = [
   [12, 1700],
@@ -204,7 +206,7 @@ function light(env) {
     // (and has some of the sky's own colour)
     ambient = env.ambient.map((c, i) => Math.max(c, DIM * (0.4 + (0.2 * c) / dim + (0.4 * sky[i]) / pale)));
   lighting.sunDir.value.copy(n(sun.dir));
-  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.3));
+  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.6));
   lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
   lighting.fillDir.value.copy(n(f1.dir).add(n(f2.dir)).normalize());
   lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
@@ -575,7 +577,14 @@ function pictureOf(land) {
   cv.height = S;
   const g = cv.getContext('2d'),
     img = g.createImageData(S, S),
-    n = { x: 0, y: 0, z: 1 };
+    n = { x: 0, y: 0, z: 1 },
+    share = h => Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo)));
+  // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
+  // it would be all but black)
+  const lows = [];
+  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.halfX, ((j + 0.5) / 64 - 0.5) * 2 * land.halfY)));
+  const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
+    lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
       const x = ((i + 0.5) / S - 0.5) * 2 * land.halfX,
@@ -584,7 +593,7 @@ function pictureOf(land) {
         wet = land.water !== null && h < land.water;
       land.normalAt(x, y, n);
       const lit = Math.max(0, Math.min(1, 0.55 + (-n.x + n.y) * 0.9)),
-        up = Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo))),
+        up = share(h) ** lift,
         v = wet ? 0.12 : (0.25 + 0.75 * up) * (0.35 + 0.9 * lit);
       img.data[o] = 150 * v;
       img.data[o + 1] = wet ? 60 : 185 * v;
@@ -707,7 +716,7 @@ function diveCloud(scene) {
 
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
-    env = land.source.environment,
+    env = weatherEnv(land.source.environment, land.weather),
     ticks = [];
   light(env);
   // (their pictures are made off this thread while the rest is laid)
@@ -717,6 +726,12 @@ export async function layLandView(renderer, world) {
   // (first: all that is lit or fades out goes by its colours)
   const sky = await landSky(renderer, land.source, ticks),
     under = await groundUnder(land);
+  // (bad weather has its own cloud and haze, whatever sky the map has over it)
+  if (land.weather) {
+    lighting.fogTint.value.setRGB(...env.fog.color);
+    hazeSun.value.setRGB(0, 0, 0);
+    sky.above = overcast(land.weather, env);
+  }
   skyLight(sky.above, under.mean);
   const t = land.source.terrain,
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
@@ -881,8 +896,14 @@ export async function layLandView(renderer, world) {
     clearView(dt) {
       const { chase, camera, cameraOverride } = renderer,
         own = cameraOverride ? null : ownCraft(chase);
-      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own);
+      const outside = !own || (chase.mode !== 'cockpit' && chase.mode !== 'hull'),
+        shot = !own && camera.userData.showing ? camera.userData : null;
+      if (outside) clear.step(camera, dt, own);
       else clear.mode = null;
+      // (no leaf hides the craft that is watched)
+      if (own && outside) SWAY.watch.value.set(own.x, own.y, own.z, own.size * 1.4);
+      else if (shot) SWAY.watch.value.set(shot.of.x, shot.of.y, shot.of.z, shot.size ? shot.size * 1.4 : 30);
+      else SWAY.watch.value.w = 0;
       cloud.follow(camera, renderer.chase?.inCockpit);
       const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
       cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
@@ -920,7 +941,9 @@ export async function layLandView(renderer, world) {
       dress.frame(dt, r);
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
-      lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
+      // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
+      const [clear, hidden] = dress.weather?.haze || HAZE;
+      lighting.fogRange.value.set(clear, hidden);
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
@@ -936,7 +959,7 @@ export async function layLandView(renderer, world) {
       let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = this.whole || (d < t.far && d >= (t.near ?? -Infinity));
+          on = this.whole || (d < Math.min(t.far, hidden) && d >= (t.near ?? -Infinity));
         // (a few tiles a frame, and only those the eye has gone some way past)
         if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
           nearestFirst(t, eye.x, eye.y);
