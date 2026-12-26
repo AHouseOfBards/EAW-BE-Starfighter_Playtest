@@ -21,14 +21,15 @@ const FOTR = '1976399102',
   BFC = '2712013423',
   AOTR = '1397421866',
   HR = '1886416517',
-  AOL = '1463042552';
+  AOL = '1463042552',
+  RAW = '1129810972';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, AOL, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, AOL, RAW, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf deep strike systems: ok (${have.join(', ')})`);
   process.exit(0);
