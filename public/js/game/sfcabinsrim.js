@@ -711,18 +711,20 @@ export function corporate(k, own = null) {
       limb(k, [low[2], lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)), top[2]].map(p => m(e, p)), [0.02, 0.0115, 0.017], white, { flat: 1.4, seg: 12, to });
       limb(k, [end, lerp(end, top[5], 0.5), top[5]].map(p => m(e, p)), [0.034, 0.028, 0.032], white, { flat: 1.2, seg: 12, to });
       limb(k, [end, [0.675, -0.075, 0.2], c].map(p => m(e, p)), [0.024, 0.026, 0.026], white, { flat: 1.2, seg: 12, to: [0, -0.1, 0] });
-      // where one length of the frame is pushed into the next: a rubber sleeve, and a clip over it at the foot of each post
-      // (its ends are cut square: down to the frame inside a hair's breadth)
-      const band = (a, b, t, w, r, flat, paint) => limb(k, [-w, -w * 0.97, -w * 0.88, 0, w * 0.88, w * 0.97, w].map(q => m(e, lerp(a, b, t + q))), [0.8, 0.97, 1, 1, 1, 0.97, 0.8].map(f => f * r), paint, { flat, seg: 32, steps: 1, close: false, to });
-      const sleeve = (a, b, t, w, r, flat) => {
-        band(a, b, t, w, r, flat, dark);
-        band(a, b, t, w * 0.22, r + 0.0022, flat, s.steel);
+      // where one length of the frame is pushed into the next: a square collar round both, and a steel clip round the collar
+      const collar = (at, way, half, w, h) => {
+        const l = Math.hypot(...way),
+          along = q => m(e, at.map((v, i) => v + (way[i] / l) * q));
+        k.beam([along(-half), along(half)], w, h, dark, { r: 0.005, to });
+        k.beam([along(-half * 0.24), along(half * 0.24)], w + 0.004, h + 0.004, s.steel, { r: 0.006, to });
       };
-      const mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02));
-      sleeve(low[2], mid, 0.17, 0.055, 0.0235, 1.4);
-      sleeve(end, lerp(end, top[5], 0.5), 0.3, 0.05, 0.0385, 1.25);
-      sleeve(low[3], low[4], 0.5, 0.045, 0.0255, 1.3);
-      sleeve(end, [0.675, -0.075, 0.2], 0.3, 0.05, 0.0305, 1.25);
+      const less = (a, b) => a.map((v, i) => v - b[i]),
+        mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)),
+        high = lerp(end, top[5], 0.5);
+      collar(lerp(low[2], mid, 0.2), less(mid, low[2]), 0.016, 0.047, 0.064);
+      collar(lerp(end, high, 0.34), less(high, end), 0.02, 0.077, 0.09);
+      collar(low[3], less(low[4], low[2]), 0.018, 0.05, 0.062);
+      collar(lerp(end, [0.675, -0.075, 0.2], 0.32), less([0.675, -0.075, 0.2], end), 0.02, 0.061, 0.072);
       // the shell behind: one moulding from the glass back, a soft step pressed round it
       wall(k, [end, c, v, top[5]].map(p => m(e, p)), s.shell, to);
       const f = (z, t) => {
