@@ -1,6 +1,7 @@
 // Choosing a map by its picture: a grid of the maps, filters that say how many each leaves, and a search by name. What the
 // filters go by is read from the map files: nothing is guessed.
 import { loadMap, loadMapPreview, mapHeader, mapPlaySize, mapTitle } from '../ted.js';
+import { loadTextureCanvas } from '../dds.js';
 import { loadLandTables } from './landtables.js';
 import { weatherKinds } from './sfweather.js';
 import { LAND_NAMES, fitSkies } from './sfland.js';
@@ -40,7 +41,10 @@ const sizeOf = async file => {
 };
 
 const pictures = new Map();
-export const mapPicture = file => pictures.get(file) || (pictures.set(file, loadMapPreview(file).catch(() => null)), pictures.get(file));
+// (the battle inside Bespin's clouds has a picture of plain orange: its sky in place of that)
+const SKY_FOR = { '_MP_SPACE_BESPIN.TED': 'W_SKY_BESPIN.dds' },
+  readPicture = async file => (SKY_FOR[file.toUpperCase()] && (await loadTextureCanvas(SKY_FOR[file.toUpperCase()]).catch(() => null))) || loadMapPreview(file).catch(() => null);
+export const mapPicture = file => pictures.get(file) || (pictures.set(file, readPicture(file)), pictures.get(file));
 
 export class MapPick {
   // `box`: where the filters (`.pick-top`) and the grid (`.grid`) are. `onPick(map, again)`: a map chosen ({ file, name,

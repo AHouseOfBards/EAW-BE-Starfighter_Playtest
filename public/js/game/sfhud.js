@@ -1546,7 +1546,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             boxes = near.filter(o => o.p && !o.obj.big).map(o => boxOf(o.p)),
             told = [];
           for (const { obj, d, p } of near) {
-            const top = bar.bottom + 24 * uiScale;
+            const top = (topBar?.bottom ?? 0) + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
               if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque, arrows));
@@ -1615,14 +1615,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, bar.bottom + 10 * uiScale), uiScale);
+          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, (topBar?.bottom ?? 0) + 10 * uiScale), uiScale);
         }
-        ctx.restore();
-      }
-      // (Free Flight has no bar of its own to say it with)
-      if (!topBar && !inHyperspace && !hideHud && state.sfBanner) {
-        ctx.save();
-        drawPlaque(ctx, state.sfBanner, cx, bannerWide, height * 0.2, uiScale);
         ctx.restore();
       }
 
