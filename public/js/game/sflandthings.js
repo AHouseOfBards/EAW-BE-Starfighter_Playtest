@@ -381,6 +381,7 @@ export function standThings(land, modelOf) {
         c.list.push(t);
         c.top = Math.max(c.top, top);
       }
+    t.plant = PLANT.test(o.name);
   };
   let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(placesOf(land, modelOf));
   if (land.opts.sparse) {
@@ -420,7 +421,8 @@ export function standThings(land, modelOf) {
     put(o);
   }
 
-  let turn = 0;
+  let turn = 0,
+    met = null;
   const n = { x: 0, y: 0, z: 1 };
   // How far along one thing is met by a step (0 to 1), or -1; the way its surface faces there in `o`.
   const hitThing = (t, ax, ay, az, bx, by, bz, o) => {
@@ -475,6 +477,7 @@ export function standThings(land, modelOf) {
           const at = hitThing(t, ax, ay, az, bx, by, bz, o ? _o : null);
           if (at >= 0 && (best < 0 || at < best)) {
             best = at;
+            met = t;
             if (o) Object.assign(o, _o);
           }
         }
@@ -496,7 +499,8 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
+  // (`met`: the thing that was hit last)
+  land.things = { list, solid, hit, get met() { return met; }, near, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
   land.levelled();
   return land.things;
 }

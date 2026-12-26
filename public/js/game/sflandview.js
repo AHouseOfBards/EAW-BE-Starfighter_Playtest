@@ -21,7 +21,7 @@ import { landGlow, lightOf } from './sflandglow.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
 import { LandAir } from './sfair.js';
-import { ClearView } from './sflandcam.js';
+import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -638,8 +638,9 @@ export async function layLandView(renderer, world) {
     // (from its cockpit or its hull the pilot sees what the craft does)
     clearView(dt) {
       const { chase, camera, cameraOverride } = renderer,
-        own = cameraOverride ? null : chase?.on ? chase.flightPose : null;
-      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own && { x: own.x, y: own.y, z: own.z, apart: chase.mode.startsWith('cine') });
+        own = cameraOverride ? null : ownCraft(chase);
+      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own);
+      else clear.mode = null;
       cloud.follow(camera, renderer.chase?.inCockpit);
       const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
       cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
