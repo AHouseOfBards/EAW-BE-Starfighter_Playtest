@@ -33,13 +33,13 @@ export function stick(k, at, tall, s, make, lean = -0.12) {
   k.at(...at, () => {
     k.at(0, 0.006, 0, () => k.box(0.15, 0.014, 0.15, s.plate, 0.003));
     for (const x of [-0.062, 0.062]) for (const z of [-0.062, 0.062]) k.at(x, 0.013, z, -HALF, 0, 0, () => k.bolt(0.005, s.bolt));
-    // a boot of folded rubber
-    const folds = [];
-    for (let i = 0; i <= 8; i++) folds.push([0.052 - i * 0.0042 + (i % 2 ? 0.006 : -0.003), 0.012 + i * 0.011]);
-    folds.push([0.013, 0.104]);
-    k.lathe(folds, s.rubber, { seg: 20, sharp: 0.2 });
+    // a boot of folded rubber, that leans as the stick does; its skirt reaches down into the plate, so that no edge lifts
+    const folds = [[0.047, -0.02]];
+    for (let i = 0; i <= 8; i++) folds.push([0.052 - i * 0.0042 + (i % 2 ? 0.006 : -0.003), i * 0.011]);
+    folds.push([0.013, 0.092]);
     k.mover('stick', [0, 0.012, 0], () =>
       k.at(0, 0, 0, lean, 0, 0, () => {
+        k.lathe(folds, s.rubber, { seg: 20, sharp: 0.2 });
         k.at(0, tall / 2 + 0.03, 0, () => k.cyl(0.0115, 0.0105, tall - 0.06, s.shaft, 14));
         k.at(0, 0.115, 0, () => k.torus(0.0125, 0.003, s.bolt, { seg: 14, tube: 6 }));
         k.at(0, tall, 0, () => make(k));
@@ -77,16 +77,17 @@ export function pedals(k, x, y, z, s) {
   // (the rails stand on the floor)
   k.both(e => k.at(e * x, y - 0.112, z + 0.02, () => k.box(0.03, 0.044, 0.3, s.plate, 0.003)));
 }
-// A lever in a slotted gate: `mover` names what moves it.
-export function lever(k, at, mover, s, { long = 0.1, knob = null, wide = 0.05, deep = 0.15, legend = null } = {}) {
+// A lever in a slotted gate: `mover` names what moves it; `swing`, how much of the full way it goes (where a panel
+// stands close), and `back`, how far behind the middle of its slot it stands.
+export function lever(k, at, mover, s, { long = 0.1, knob = null, wide = 0.05, deep = 0.15, legend = null, swing = 1, back = 0 } = {}) {
   k.at(...at, () => {
     k.at(0, 0.004, 0, () => k.box(wide, 0.01, deep, s.plate, 0.003));
     k.at(0, 0.0095, 0, () => k.box(0.012, 0.002, deep - 0.025, s.dark, 0.0004));
     if (legend) legend(k);
-    k.mover(mover, [0, -0.03, 0], () => {
-      k.at(0, long / 2, 0, () => k.box(0.009, long, 0.016, s.shaft, 0.003));
-      k.at(0, long, 0, () => (knob ? knob(k) : k.ball(0.019, s.grip)));
-    });
+    k.mover(mover, [0, -0.03, back], () => {
+      k.at(0, long / 2, back, () => k.box(0.009, long, 0.016, s.shaft, 0.003));
+      k.at(0, long, back, () => (knob ? knob(k) : k.ball(0.019, s.grip)));
+    }, false, swing);
   });
 }
 // A seat with a bolstered back, a ribbed head rest and its harness hanging ready.
@@ -438,7 +439,18 @@ export function slots(p, x, y, w, rows, seed, color = '#ff2f1c') {
 // and `face` (its panels), `ink` (their print), `keys` (a letter each). `lit`: the colors of its lamps, by what they mean:
 // `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power).
 const LIT = { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff };
+// The same cabin in other paint: `build` with the colors in `c` in place of its own (a squadron's or a pilot's own craft).
+let painted = null;
+export const inPaint = (c, build) => k => {
+  painted = c;
+  try {
+    build(k);
+  } finally {
+    painted = null;
+  }
+};
 export function materials(c) {
+  c = { ...c, ...painted };
   const m = {
     shell: paint(c.shell, c.gloss ?? 0.52),
     frame: paint(c.frame, c.gloss ?? 0.5),
@@ -836,7 +848,7 @@ const KINDS = {
     for (let i = 0; i <= 6; i++) p.line([[t, y + 0.8 + ((h - 2.4) * i) / 6], [t + (i % 3 ? 0.4 : 0.7), y + 0.8 + ((h - 2.4) * i) / 6]], 0.08, { color: s.ink, high: 0, rough: 0.6 });
     const room = Math.min(2.6, x + w - t - 0.75);
     ends.forEach((l, i) => say(s, p, l, t + 0.75 + room / 2, i ? y + 0.8 : y + h - 1.7, 0.42, s.ink, { room }));
-    set(a, b, k => k.at(0, 0, -0.001, HALF, 0, 0, () => lever(k, [0, 0, 0], mover, s, { long: o.long || 0.09, wide: o.wide || 0.05, deep: Math.min(0.17, (h - 0.9) / 100), knob: () => knob(k) })));
+    set(a, b, k => k.at(0, 0, -0.001, HALF, 0, 0, () => lever(k, [0, 0, 0], mover, s, { long: o.long || 0.09, wide: o.wide || 0.05, swing: o.swing, back: o.back, deep: Math.min(0.17, (h - 0.9) / 100), knob: () => knob(k) })));
   },
   // stripes: keep off
   hazard(p, s, x, y, w, h) {

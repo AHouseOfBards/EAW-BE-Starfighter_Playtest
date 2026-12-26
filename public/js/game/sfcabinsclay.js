@@ -490,6 +490,15 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
           if (l >= 0 && t && F[g + sb] < 0 !== f) quad(V[g], V[g - sc], V[l - sc], V[l]);
           if (l >= 0 && s && F[g + sc] < 0 !== f) quad(V[g], V[l], V[l - sb], V[g - sb]);
         }
+  // (straight up and straight down the net runs together in a point: the ring round that is filled in, or there is a hole)
+  if (wrap)
+    for (const s of [0, nb - 1])
+      for (let t = 0; t < nc; t++) {
+        const g = t * sc + (s ? nb : 0) * sb;
+        if (F[g] !== F[g] || F[g + sc] !== F[g + sc] || F[g] < 0 === F[g + sc] < 0) continue;
+        const ring = Array.from({ length: na }, (_, q) => V[t * sc + s * sb + q]).filter(v => v >= 0);
+        for (let i = 1; i < ring.length - 1; i += 2) quad(ring[0], ring[i], ring[i + 1], ring[Math.min(i + 2, ring.length - 1)]);
+      }
 }
 
 // Whether the pilot can ever have what lies that way in his view: his head turns 100 degrees to a side, 66 up and 37 down

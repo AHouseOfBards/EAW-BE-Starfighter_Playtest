@@ -179,7 +179,12 @@ void main() {
   vec4 wp = mm * vec4(position + nebulaWave.x * wave, 1.0);
   vec3 vn = normalize(mat3(viewMatrix) * (mat3(mm) * normal));
   float facing = vn.z * vn.z; facing *= facing; facing *= facing;
+  #ifdef NEBULA_RAY
+  vShade = vec3(1.0);
   #ifdef USE_VCOLOR
+  vShade = color.rgb;
+  #endif
+  #elif defined(USE_VCOLOR)
   vShade = clamp(color.rgb * (2.0 * facing + 0.1), 0.0, 1.0);
   #else
   vShade = vec3(clamp(2.0 * facing + 0.1, 0.0, 1.0));
@@ -332,7 +337,13 @@ void main() {
   col *= oc.rgb;
   a *= oc.a;
   #ifdef NEBULA
-  gl_FragColor = vec4(albedo * vShade * opacity * glow * haze(vWorldPos), 1.0);
+  vec3 shade = vShade;
+  #ifdef NEBULA_RAY
+  // (from a cockpit, close by: its rim is where the line of sight only grazes it, and it is dark there)
+  float graze = abs(dot(normalize(vNormal), normalize(vWorldPos - cameraPosition)));
+  shade = clamp(shade * (2.0 * pow(graze, 8.0) + 0.1), 0.0, 1.0) * smoothstep(0.1, 0.7, graze);
+  #endif
+  gl_FragColor = vec4(albedo * shade * opacity * glow * haze(vWorldPos), 1.0);
   #elif defined(NATIVE_MESH_ADDITIVE)
   gl_FragColor = vec4(col * oc.a * opacity * glow * haze(vWorldPos), 1.0);
   #elif defined(ADDITIVE)
@@ -684,6 +695,12 @@ export function setAdditiveOverlayBias(on) {
   if (additiveOverlayBias === next) return;
   additiveOverlayBias = next;
   for (const m of materialCache.values()) {
+    // (a nebula's rim, seen from close by: NEBULA_RAY)
+    if (m?.defines?.NEBULA) {
+      if (next) m.defines.NEBULA_RAY = 1;
+      else delete m.defines.NEBULA_RAY;
+      m.needsUpdate = true;
+    }
     if (!m?.userData?.additiveOverlay) continue;
     m.polygonOffset = next;
     m.polygonOffsetFactor = next ? -2 : 0;
@@ -757,6 +774,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   if (nativeAdditive) defines.NATIVE_MESH_ADDITIVE = 1;
   if (scrollsTexture) defines.UV_SCROLL_RATE = 1;
   if (nebula) defines.NEBULA = 1;
+  if (nebula && additiveOverlayBias) defines.NEBULA_RAY = 1;
   const zeroRGB = value => value?.length >= 3 && value[0] === 0 && value[1] === 0 && value[2] === 0;
   if (shader === 'meshgloss.fx' && zeroRGB(p.Diffuse) && zeroRGB(p.Specular)) defines.NATIVE_MESH_GLOSS_EMISSIVE = 1;
   if (alpha) defines.ALPHA = 1;

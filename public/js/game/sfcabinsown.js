@@ -436,6 +436,7 @@ export const pursuer = k =>
       k.tube([p(-0.18, -0.21, 0.02), p(-0.16, -0.21, 0.06), p(-0.02, -0.21, 0.064), p(0.12, -0.21, 0.06), p(0.14, -0.21, 0.02)], 0.009, s.rubber);
       for (const z of [-0.18, 0.14]) k.at(...p(z, -0.21, 0.026), () => k.box(0.01, 0.036, 0.036, s.steel, 0.003));
     },
+    clear: true, // (the roof is padded: a lining under that would only stick out of it)
     frame(k, s) {
       const at = { a: [0.46, -0.145, -1.15], b: [0.7, -0.115, -0.25], c: [0.7, -0.08, 0.49], T: [0.27, 0.43, -1.08], U: [0.42, 0.52, -0.25], V: [0.42, 0.52, 0.49] };
       cage(k, s, at, {
@@ -976,7 +977,7 @@ export const umbaran = k => {
   });
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0825, z: -0.486, w: 0.046, step: 0.05, m: s.dark });
   k.both(e => {
-    armRest(k, s, e * 0.615, -0.28, 0.12, 0.32);
+    armRest(k, s, e * 0.605, -0.28, 0.12, 0.32);
     // gills down the wall under the sill, where the cabin's air goes out: dark plates, each lapped over the next, a screw in each
     quilt(k, s, flip(e, [[0.654, -0.305, -0.26], [0.632, -0.305, 0.44], [0.632, -0.13, 0.44], [0.654, -0.13, -0.26]]), 9, 1, { stud: null, out: 0.014, make: (q, w, h) => {
       k.at(0, 0, 0, 0, e * 0.16, 0, () => (k.box(w * 1.12, h * 0.98, 0.007, s.tub, 0.003), k.at(e * w * 0.38, h * 0.4, 0.0035, () => k.bolt(0.0032, s.steel))));

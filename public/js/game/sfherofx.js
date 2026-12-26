@@ -39,6 +39,32 @@ const n1 = (i, j = 0) => {
 const G = { way: { x: 0, y: 0, z: 0 }, light: null, smoke: null, glow: null, eye: null, now: 0, r: null, world: null };
 const off2 = (a, b) => len(a.x - b.x, a.y - b.y, a.z - b.z) || 1;
 const off = p => len(G.eye.x - p.x, G.eye.y - p.y, G.eye.z - p.z);
+// How much of a band through `P` to draw at each point: none where, seen nearly from its end, it would turn within less than
+// its own width and lie folded over itself in hard-edged triangles.
+function unfolded(P, wide) {
+  const n = P.length,
+    S = P.map((p, i) => {
+      const a = P[Math.max(0, i - 1)],
+        b = P[Math.min(n - 1, i + 1)],
+        [x, y, z] = [b.x - a.x, b.y - a.y, b.z - a.z],
+        [u, v, w] = [p.x - G.eye.x, p.y - G.eye.y, p.z - G.eye.z],
+        c = [y * w - z * v, z * u - x * w, x * v - y * u],
+        l = len(...c) || 1;
+      return c.map(q => q / l);
+    }),
+    flat = P.slice(1).map((q, i) => {
+      const p = P[i],
+        d = off(p) || 1,
+        [x, y, z] = [q.x - p.x, q.y - p.y, q.z - p.z],
+        along = (x * (p.x - G.eye.x) + y * (p.y - G.eye.y) + z * (p.z - G.eye.z)) / d,
+        seen = Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along)),
+        turn = len(S[i + 1][0] - S[i][0], S[i + 1][1] - S[i][1], S[i + 1][2] - S[i][2]);
+      return clamp(1.6 - (2 * turn * Math.max(wide(i / (n - 1)), wide((i + 1) / (n - 1)))) / (seen || 1e-3));
+    }),
+    at = i => Math.min(flat[Math.max(0, i - 1)], flat[Math.min(n - 2, i)]);
+  // (and it fades towards such a place over a few points)
+  return P.map((_, i) => at(i) * (0.4 * at(i) + 0.3 * at(Math.max(0, i - 1)) + 0.3 * at(Math.min(n - 1, i + 1))));
+}
 // Whether any of what is within `r` of p is before the eye.
 const ahead = (p, r) => (p.x - G.eye.x) * G.way.x + (p.y - G.eye.y) * G.way.y + (p.z - G.eye.z) * G.way.z > -r;
 // (nothing bright right in the pilot's face: it fades out within `near` of the eye)
@@ -1126,7 +1152,9 @@ const LOOK = {
               m = on(h / 8);
             P.push({ x: m.x + cos(g) * r, y: m.y + sin(g) * r, z: m.z + sin(g * 0.7 + j) * r * 0.6 });
           }
-          G.light.band(P, h => R.size * (0.05 + 0.13 * sin(h * Math.PI)), h => 0.2 * k * sin(h * Math.PI) * thin(mid), [0.5, 0.26, 0.85], BAND.vapour, G.now, 22);
+          const wide = h => R.size * (0.05 + 0.13 * sin(h * Math.PI)),
+            whole = unfolded(P, wide);
+          G.light.band(P, wide, h => 0.2 * k * sin(h * Math.PI) * thin(mid) * whole[Math.round(h * 8)], [0.5, 0.26, 0.85], BAND.vapour, G.now, 22);
         }
         for (const f of bolts) {
           if (f.at !== i || f.on < 0.05) continue;

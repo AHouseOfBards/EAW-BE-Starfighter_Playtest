@@ -56,6 +56,7 @@ const MODEL_DEFINES = [
   'NATIVE_MESH_ADDITIVE',
   'UV_SCROLL_RATE',
   'NEBULA',
+  'NEBULA_RAY',
   'NATIVE_MESH_GLOSS_EMISSIVE',
   'ALPHA',
   'UNLIT',
@@ -202,7 +203,7 @@ struct VOut {
   let wp = mm * vec4f(i.position + D.specular.x * wave, 1.0);
   let vn = normalize(mat3x3f(P.view[0].xyz, P.view[1].xyz, P.view[2].xyz) * (mat3x3f(mm[0].xyz, mm[1].xyz, mm[2].xyz) * i.normal));
   var facing = vn.z * vn.z; facing *= facing; facing *= facing;
-  o.vShade = clamp(${on('USE_VCOLOR') ? 'i.color.rgb' : 'vec3f(1.0)'} * (2.0 * facing + 0.1), vec3f(0.0), vec3f(1.0));`
+  o.vShade = ${on('NEBULA_RAY') ? (on('USE_VCOLOR') ? 'i.color.rgb' : 'vec3f(1.0)') : `clamp(${on('USE_VCOLOR') ? 'i.color.rgb' : 'vec3f(1.0)'} * (2.0 * facing + 0.1), vec3f(0.0), vec3f(1.0))`};`
       : 'let wp = mm * vec4f(i.position, 1.0);'
   }
   o.vWorldPos = wp.xyz;
@@ -294,7 +295,13 @@ fn rock(p: vec3f) -> f32 {
   a *= oc.a;
   ${
     on('NEBULA')
-      ? 'return vec4f(albedo * v.vShade * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
+      ? `${
+          on('NEBULA_RAY')
+            ? `let graze = abs(dot(normalize(v.vNormal), normalize(v.vWorldPos - P.cameraPosition)));
+  let shade = clamp(v.vShade * (2.0 * pow(graze, 8.0) + 0.1), vec3f(0.0), vec3f(1.0)) * smoothstep(0.1, 0.7, graze);`
+            : 'let shade = v.vShade;'
+        }
+  return vec4f(albedo * shade * D.opacity * D.glow * haze(v.vWorldPos), 1.0);`
       : on('NATIVE_MESH_ADDITIVE')
         ? 'return vec4f(col * oc.a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
         : on('ADDITIVE')
