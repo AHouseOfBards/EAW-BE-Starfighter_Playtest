@@ -73,6 +73,7 @@ export function seat(k) {
     }
     if (moved) s = solid();
   }
+  let drawn = false;
   for (const e of k.ends) {
     if (e.shape !== own || e.kind === 'roll') continue;
     const rim = e.rim.length > 4 ? e.rim.filter((_, i) => i % 2 === 0) : e.rim,
@@ -90,10 +91,13 @@ export function seat(k) {
       for (let i = 0; i < 3; i++) P[v * 3 + i] += e.on[i] * far;
     }
     for (const p of [e.mid, ...e.rim]) for (let i = 0; i < 3; i++) p[i] += e.on[i] * far;
+    drawn = true;
   }
   const n = k.ends.length;
-  finish(k, solid());
-  roll(k, solid());
+  // (what these two add is not looked at by either)
+  if (drawn) s = solid();
+  finish(k, s);
+  roll(k, s);
   k.ends.length = n; // (what was added ends where it was meant to)
 }
 
@@ -242,15 +246,22 @@ export class Solid {
   split(from, to) {
     const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9, from, to, -1, -1],
       id = this.nodes.push(b) - 1;
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     for (let i = from; i < to; i++) {
       const t = this.order[i] * 9;
-      for (let c = 0; c < 9; c++) {
+      for (let c = 0; c < 9; c += 3) {
         const x = this.v[t + c],
-          q = c % 3;
-        if (x < b[q]) b[q] = x;
-        if (x > b[q + 3]) b[q + 3] = x;
+          y = this.v[t + c + 1],
+          z = this.v[t + c + 2];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
       }
     }
+    (b[0] = x0), (b[1] = y0), (b[2] = z0), (b[3] = x1), (b[4] = y1), (b[5] = z1);
     if (to - from <= 6) return id;
     const s = [0, 1, 2].map(q => b[q + 3] - b[q]),
       ax = s.indexOf(Math.max(...s)),
@@ -272,31 +283,29 @@ export class Solid {
   }
   // What the eye meets first towards `p`, before it: the part's id, or -1.
   before(p, short = 0.0006, not = -1) {
-    const l = Math.hypot(...p);
-    return this.cast(0, 0, 0, p.map(x => x / l), 0.01, l - short, not, null);
+    const [x, y, z] = p,
+      l = Math.hypot(x, y, z);
+    return this.cast(0, 0, 0, [x / l, y / l, z / l], 0.01, l - short, not, null);
   }
   // How far from a point the way `d` it is to a part for which `ok(part)`, up to `far`.
   along([x, y, z], d, far, ok) {
     return this.cast(x, y, z, d, 0, far, -1, ok) < 0 ? far : this.at;
   }
   cast(X, Y, Z, d, from, to, not, ok) {
-    const o3 = [X, Y, Z],
-      inv = d.map(x => 1 / (x || 1e-12)),
+    const [dx, dy, dz] = d,
+      ix = 1 / (dx || 1e-12),
+      iy = 1 / (dy || 1e-12),
+      iz = 1 / (dz || 1e-12),
       stack = [0],
       v = this.v;
     let best = to,
       hit = -1;
     while (stack.length) {
       const b = this.nodes[stack.pop()];
-      let a = 0,
-        z = best;
-      for (let q = 0; q < 3; q++) {
-        const s = (b[q] - o3[q]) * inv[q],
-          e = (b[q + 3] - o3[q]) * inv[q];
-        a = Math.max(a, Math.min(s, e));
-        z = Math.min(z, Math.max(s, e));
-      }
-      if (a > z + 1e-9) continue;
+      const sx = (b[0] - X) * ix, ex0 = (b[3] - X) * ix,
+        sy = (b[1] - Y) * iy, ey0 = (b[4] - Y) * iy,
+        sz = (b[2] - Z) * iz, ez0 = (b[5] - Z) * iz;
+      if (Math.max(0, Math.min(sx, ex0), Math.min(sy, ey0), Math.min(sz, ez0)) > Math.min(best, Math.max(sx, ex0), Math.max(sy, ey0), Math.max(sz, ez0)) + 1e-9) continue;
       if (b[8] >= 0) {
         stack.push(b[8], b[9]);
         continue;
@@ -308,13 +317,13 @@ export class Solid {
         const ax = v[o] - X, ay = v[o + 1] - Y, az = v[o + 2] - Z,
           ex = v[o + 3] - v[o], ey = v[o + 4] - v[o + 1], ez = v[o + 5] - v[o + 2],
           fx = v[o + 6] - v[o], fy = v[o + 7] - v[o + 1], fz = v[o + 8] - v[o + 2],
-          px = d[1] * fz - d[2] * fy, py = d[2] * fx - d[0] * fz, pz = d[0] * fy - d[1] * fx,
+          px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx,
           det = ex * px + ey * py + ez * pz;
         if (Math.abs(det) < 1e-14) continue;
         const u = -(ax * px + ay * py + az * pz) / det;
         if (u < -1e-6 || u > 1.000001) continue;
         const qx = -(ay * ez - az * ey), qy = -(az * ex - ax * ez), qz = -(ax * ey - ay * ex),
-          w = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+          w = (dx * qx + dy * qy + dz * qz) / det;
         if (w < -1e-6 || u + w > 1.000001) continue;
         const k = (fx * qx + fy * qy + fz * qz) / det;
         if (k > from && k < best) (best = k), (hit = this.part[t]), (this.front = det > 0);
@@ -325,17 +334,16 @@ export class Solid {
   }
   // The nearest place no further than `far` from `p` on a part for which `ok(part)`: { at, d }, or null.
   closest(p, far, ok) {
-    const stack = [0];
+    const [x, y, z] = p,
+      stack = [0];
     let f2 = far * far,
       best = null;
     while (stack.length) {
       const b = this.nodes[stack.pop()];
-      let g = 0;
-      for (let q = 0; q < 3; q++) {
-        const e = p[q] < b[q] ? b[q] - p[q] : p[q] > b[q + 3] ? p[q] - b[q + 3] : 0;
-        g += e * e;
-      }
-      if (g > f2) continue;
+      const ex = x < b[0] ? b[0] - x : x > b[3] ? x - b[3] : 0,
+        ey = y < b[1] ? b[1] - y : y > b[4] ? y - b[4] : 0,
+        ez = z < b[2] ? b[2] - z : z > b[5] ? z - b[5] : 0;
+      if (ex * ex + ey * ey + ez * ez > f2) continue;
       if (b[8] >= 0) {
         stack.push(b[8], b[9]);
         continue;
@@ -344,7 +352,7 @@ export class Solid {
         const t = this.order[i];
         if (!ok(this.part[t])) continue;
         const to = [0, 0, 0],
-          d = apart(p, this.v, t * 9, to);
+          d = apart(x, y, z, this.v, t * 9, to);
         if (d < f2) (f2 = d), (best = to);
       }
     }
@@ -352,57 +360,53 @@ export class Solid {
   }
   // The first part no further than `far` from `p` for which `ok(part)`, or -1.
   near(p, far, ok) {
-    const stack = [0],
+    const [x, y, z] = p,
+      stack = [0],
       f2 = far * far;
     while (stack.length) {
       const b = this.nodes[stack.pop()];
-      let g = 0;
-      for (let q = 0; q < 3; q++) {
-        const e = p[q] < b[q] ? b[q] - p[q] : p[q] > b[q + 3] ? p[q] - b[q + 3] : 0;
-        g += e * e;
-      }
-      if (g > f2) continue;
+      const ex = x < b[0] ? b[0] - x : x > b[3] ? x - b[3] : 0,
+        ey = y < b[1] ? b[1] - y : y > b[4] ? y - b[4] : 0,
+        ez = z < b[2] ? b[2] - z : z > b[5] ? z - b[5] : 0;
+      if (ex * ex + ey * ey + ez * ez > f2) continue;
       if (b[8] >= 0) {
         stack.push(b[8], b[9]);
         continue;
       }
       for (let i = b[6]; i < b[7]; i++) {
         const t = this.order[i];
-        if (ok(this.part[t]) && apart(p, this.v, t * 9) < f2) return this.part[t];
+        if (ok(this.part[t]) && apart(x, y, z, this.v, t * 9) < f2) return this.part[t];
       }
     }
     return -1;
   }
 }
 // How far `p` is from a triangle, squared; `to` is given the nearest place on it.
-function apart([x, y, z], v, o, to = null) {
-  const ab = [v[o + 3] - v[o], v[o + 4] - v[o + 1], v[o + 5] - v[o + 2]],
-    ac = [v[o + 6] - v[o], v[o + 7] - v[o + 1], v[o + 8] - v[o + 2]],
-    ap = [x - v[o], y - v[o + 1], z - v[o + 2]],
-    dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-    d1 = dot(ab, ap), d2 = dot(ac, ap), aa = dot(ab, ab), bb = dot(ac, ac), c = dot(ab, ac),
+function apart(x, y, z, v, o, to = null) {
+  const ux = v[o + 3] - v[o], uy = v[o + 4] - v[o + 1], uz = v[o + 5] - v[o + 2],
+    wx = v[o + 6] - v[o], wy = v[o + 7] - v[o + 1], wz = v[o + 8] - v[o + 2],
+    px = x - v[o], py = y - v[o + 1], pz = z - v[o + 2],
+    d1 = ux * px + uy * py + uz * pz, d2 = wx * px + wy * py + wz * pz,
+    aa = ux * ux + uy * uy + uz * uz, bb = wx * wx + wy * wy + wz * wz, c = ux * wx + uy * wy + uz * wz,
     det = aa * bb - c * c;
   let s = det > 1e-18 ? (bb * d1 - c * d2) / det : -1,
-    t = det > 1e-18 ? (aa * d2 - c * d1) / det : -1;
-  if (s < 0 || t < 0 || s + t > 1) {
-    // on its rim: the nearest of the three sides
-    let best = 1e9;
-    const cl = q => Math.max(0, Math.min(1, q || 0)),
-      at = (a, b) => {
-        const r = [ap[0] - ab[0] * a - ac[0] * b, ap[1] - ab[1] * a - ac[1] * b, ap[2] - ab[2] * a - ac[2] * b];
-        const l = dot(r, r);
-        if (l < best) {
-          best = l;
-          if (to) (to[0] = x - r[0]), (to[1] = y - r[1]), (to[2] = z - r[2]);
-        }
-      };
-    at(cl(d1 / aa), 0);
-    at(0, cl(d2 / bb));
-    const k = cl((d2 - d1 + aa - c) / (aa + bb - 2 * c));
-    at(1 - k, k);
-    return best;
+    t = det > 1e-18 ? (aa * d2 - c * d1) / det : -1,
+    best = 1e9;
+  const inside = !(s < 0 || t < 0 || s + t > 1);
+  // (or on its rim: the nearest of the three sides)
+  for (let i = 0; i < (inside ? 1 : 3); i++) {
+    if (!inside) {
+      if (i === 0) (s = cl(d1 / aa)), (t = 0);
+      else if (i === 1) (s = 0), (t = cl(d2 / bb));
+      else (t = cl((d2 - d1 + aa - c) / (aa + bb - 2 * c))), (s = 1 - t);
+    }
+    const X = px - ux * s - wx * t, Y = py - uy * s - wy * t, Z = pz - uz * s - wz * t,
+      l = X * X + Y * Y + Z * Z;
+    if (inside || l < best) {
+      best = l;
+      if (to) (to[0] = x - X), (to[1] = y - Y), (to[2] = z - Z);
+    }
   }
-  const r = [ap[0] - ab[0] * s - ac[0] * t, ap[1] - ab[1] * s - ac[1] * t, ap[2] - ab[2] * s - ac[2] * t];
-  if (to) (to[0] = x - r[0]), (to[1] = y - r[1]), (to[2] = z - r[2]);
-  return dot(r, r);
+  return best;
 }
+const cl = q => Math.max(0, Math.min(1, q || 0));
