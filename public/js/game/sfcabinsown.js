@@ -798,7 +798,7 @@ export const scyk = k =>
         [2, [[1, 'toggles', [['PUMP', 1], ['SPARE', 0], ['CROSS', 0]]]]]
       ],
       right: [
-        [2.6, [[1, 'arms', 'ROCKETS', { cols: 6 }]]],
+        [2.6, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]],
         [2.4, [[1, 'dials', '', [['BUS', 0.6], ['CELL', 0.9]]], [1, 'knob', 'GAIN']]],
         [1.7, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ]

@@ -414,7 +414,7 @@ export function hutt(k, own = null) {
     // cast in one: broad at the shoulders, a belly under it
     plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.2, -0.246], [0.275, -0.232], [0.318, -0.19], [0.318, -0.13], [0.275, -0.0895], [0.2, -0.0865], [-0.2, -0.0865], [-0.275, -0.0895], [-0.318, -0.13], [-0.318, -0.19], [-0.275, -0.232], [-0.2, -0.246]], m: bronze, deep: 0.06 },
     warn: { split: 0.05, step: 0.052, y: -0.0823, z: -0.4785, w: 0.048, m: worn, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.271, rowW: 0.44, row: [[3, 'toggles', [['GO', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ROCKET']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['HAIL', 'good', 'comms']]]] },
+    face: { rowY: -0.271, rowW: 0.44, row: [[3, 'toggles', [['GO', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ORDNANCE']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['HAIL', 'good', 'comms']]]] },
     bezel: { m: worn },
     left: [
       [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
@@ -422,7 +422,7 @@ export function hutt(k, own = null) {
       [2.5, [[1, 'toggles', [['STARTER', 1], ['CROSS', 0], ['DRAIN', 0]]]]]
     ],
     right: [
-      [2.8, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],
+      [2.8, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
       [2.5, [[1, 'dials', '', [['FUEL', 0.55], ['CELL', 0.9]]]]],
       [1.5, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ],
@@ -438,7 +438,7 @@ export function hutt(k, own = null) {
       [0.33, 0.2, [[1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]]]]
     ],
     onRight: [
-      [-0.43, 0.2, [[1, [[1, 'guards', 'ROCKETS', ['ARM', 'DUMP']]]]]],
+      [-0.43, 0.2, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DUMP']]]]]],
       [-0.18, 0.25, [[2, [[1, 'text', 'GOVERNOR', 0.8]]], [5, [[1, 'blank'], [1, 'knob', 'LIMIT', 5]]]]],
       [0.09, 0.2, [[2, [[1, 'socket', 'MASK', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['COOL', 1]]]]]]],
       [0.33, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]

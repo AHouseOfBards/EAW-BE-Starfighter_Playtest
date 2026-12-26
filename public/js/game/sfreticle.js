@@ -51,7 +51,7 @@ export function drawHealthTicks(ctx, memo, fighter, { cx, cy, scale, now }) {
 
 // An amber mark outside the reticle's ring on the side the enemy on the tail is, growing as it closes in. `threat` is
 // where it is ({ x, y, z, d }) and `at` that place in the camera's own axes.
-export function drawTailMark(ctx, memo, threat, at, { cx, cy, scale, now, font, clear }) {
+export function drawTailMark(ctx, memo, threat, at, { cx, cy, scale, now, font, clear, pip }) {
   // (one ahead of the view is there to be seen)
   if (at.z < -0.7 * threat.d) return;
   const near = Math.max(0, Math.min(1, (TAIL.far - threat.d) / (TAIL.far - TAIL.near))),
@@ -76,8 +76,12 @@ export function drawTailMark(ctx, memo, threat, at, { cx, cy, scale, now, font, 
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+  const place = [cx + 74 * scale * Math.cos(ang), cy + 74 * scale * Math.sin(ang)];
   memo.words ||= now + TAIL_WORDS;
-  if (!clear || now > memo.words) return;
+  if (!clear || now > memo.words) return place;
+  // (a line higher once the lead circle comes on them, and back only if it comes there too)
+  const wordsY = () => cy - (memo.high ? 118 : 92) * scale;
+  if (pip && Math.abs(pip.x - cx) < 85 * scale && Math.abs(pip.y - (wordsY() - 4 * scale)) < 14 * scale) memo.high = !memo.high;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = `bold ${Math.round(11 * scale)}px ${font}`;
@@ -85,10 +89,11 @@ export function drawTailMark(ctx, memo, threat, at, { cx, cy, scale, now, font, 
   ctx.lineJoin = 'round';
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
-  ctx.strokeText('ENEMY ON YOUR SIX', cx, cy - 92 * scale);
+  ctx.strokeText('ENEMY ON YOUR SIX', cx, wordsY());
   ctx.fillStyle = '#ffd07a';
-  ctx.fillText('ENEMY ON YOUR SIX', cx, cy - 92 * scale);
+  ctx.fillText('ENEMY ON YOUR SIX', cx, wordsY());
   ctx.restore();
+  return place;
 }
 
 // The sound of the pilot's own hits (never an AI's, nor another pilot's), so a hit is known by ear alone: a glassy tick on
