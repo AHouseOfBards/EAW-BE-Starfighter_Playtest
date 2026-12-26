@@ -134,7 +134,10 @@ function underTrees(land, name) {
           up = moved.z;
           // (it stays with the craft under the trees: none hides it for long, and it is never far over it)
           behind = land.things.hit(u.x, u.y, u.z, q.x, q.y, q.z) >= 0 && land.things.met.plant ? behind + 1 : 0;
-          if (style !== 'flyby') assert.ok(behind < 24, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s, ${t.toFixed(2)} s in`);
+          assert.ok(behind < 15, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s, ${t.toFixed(2)} s in`);
+          cam.getWorldDirection(_d);
+          const off = _d.angleTo(from.set(u.x, u.y, u.z).sub(q));
+          assert.ok(off < 0.13, `${what} leaves the craft ${off.toFixed(2)} from the middle of the picture, ${t.toFixed(2)} s in`);
           if (was === null) {
             turned = up;
             continue;
@@ -265,7 +268,7 @@ for (const file of maps)
             // (the first frame of each shot sees what it is of, whichever hill is about)
             if (t === 0 && u.sfGround) assert.ok(land.hitGround(p.x, p.y, p.z, p.x + (of.x - p.x) * 0.9, p.y + (of.y - p.y) * 0.9, p.z + (of.z - p.z) * 0.9 + 4) < 0, `${what} has a hill in front of it`);
             cam.getWorldDirection(_d);
-            assert.ok(_d.dot(at.sub(p).normalize()) > 0.99, `${what} looks away from it`);
+            assert.ok(_d.dot((u.isFighter ? of : at).sub(p).normalize()) > 0.99, `${what} looks away from it`);
           }
         }
   }

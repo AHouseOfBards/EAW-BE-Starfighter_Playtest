@@ -13,7 +13,7 @@
 //           streaks in past the camera and slows ahead of it
 // Places are z-up, as the battle's are.
 
-import { showPoint } from './sflandcam.js';
+import { amongTrees, showPoint } from './sflandcam.js';
 
 const ease = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const sizeOf = u => Math.max(14, u?.hitA || u?.visualRadius || 90);
@@ -49,6 +49,8 @@ export function frameShot(cam, shot, t) {
     lx = -fy * s,
     ly = fx * s,
     w = sway(t, r);
+  // (among trees one that waits would see only them: it goes along instead)
+  if (shot.style === 'flyby' && u?.isFighter && !shot._from && amongTrees(cam.userData?.land, p, p.h, (u.speed || 0) * dur * 0.55 + r * 0.8)) shot.style = 'track';
   let cx, cy, cz, tx, ty, tz,
     by = p; // (where the craft is nearest to a camera that waits for it)
   switch (shot.style) {

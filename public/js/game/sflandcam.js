@@ -26,12 +26,18 @@ export const VIEW = {
   // quickly that goes back out, and how quickly it rises over the top of what it flies over
   into: 18,
   near: 9,
+  // (looked for that long ahead (s), at the speed a shot goes: a trunk is by in a moment)
+  soon: [0.12, 0.24],
+  // how far from the middle of the picture a shot leaves its craft (radians)
+  aside: 0.12,
   out: 3.2,
   over: 7
 };
 
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
+  _c = new THREE.Vector3(),
+  _d = new THREE.Vector3(),
   _q = new THREE.Quaternion();
 
 // Turns `cam` to (x, y, z), upright, and notes that, and what it shows if that is not there (`of`: x, y and z). `size`: that
@@ -45,6 +51,22 @@ export function showPoint(cam, x, y, z, of = null, size = 0, by = of) {
   seen.size = size;
   if (by) (seen.by ||= new THREE.Vector3()).set(by.x, by.y, by.z);
   seen.showing = true;
+}
+
+// Whether a craft that is so large, at `p` and heading that way, is among trees, or will be within `far`: a camera that waits
+// for it there would see only them.
+export function amongTrees(land, p, heading, far) {
+  if (!land?.things) return false;
+  const c = Math.cos(heading),
+    s = Math.sin(heading);
+  for (let k = 0; k <= 12; k++)
+    for (const o of [-24, -8, 8, 24]) {
+      const x = p.x + (c * far * k) / 12 - s * o,
+        y = p.y + (s * far * k) / 12 + c * o,
+        z = Math.max(p.z, land.surfaceAt(x, y) + VIEW.clear);
+      if (land.things.hit(x, y, z + 300, x + 0.01, y, z) >= 0 && land.things.met.plant) return true;
+    }
+  return false;
 }
 
 // What `step` is told of the pilot's own craft by the view that follows it (ChaseView), or null when no craft is followed:
@@ -90,6 +112,7 @@ export class ClearView {
     this.was = new THREE.Vector3();
     this.went = 0; // how far it moved in the last frame
     this.rise = 0; // how fast a shot is being raised
+    this.goes = new THREE.Vector3(); // how fast a shot of a craft goes
     // a view of the pilot's own craft: which one, how much of its way out from the craft it is let go (and how fast that
     // changes), how far it is raised over what is under it, and where a camera that stands still was moved to
     this.mode = null;
@@ -108,12 +131,14 @@ export class ClearView {
       // (a shot of a craft: trees are no matter of height to it)
       craft = !!at && cam.userData.size > 0;
     cam.userData.showing = false;
+    cam.userData.land = land; // (for the shots to come: frameShot)
     const went = was.distanceTo(p),
       // (one shot may follow another from close by)
       cut = went > (at ? Math.min(VIEW.cut, 40 + 3 * this.went) : VIEW.cut) || !!at !== !!this.shown,
       still = went < 0.01,
       s = Math.min(0.1, dt || 0);
     if (at) _a.copy(p).sub(was).divideScalar(s || 1); // how fast it goes
+    if (craft) this.goes.copy(_a);
     was.copy(p);
     this.went = cut ? 0 : went;
     this.shown = !!at;
@@ -144,7 +169,12 @@ export class ClearView {
     if (craft) {
       p.z += Math.max(0, this.lift);
       this.closer(cam.userData.by, p, cam.userData.size, s, cut);
-      cam.lookAt(at);
+      // (from closer by, the craft would be at the picture's edge, or out of it)
+      _a.copy(at).sub(p).normalize();
+      _b.copy(cam.userData.of).sub(p).normalize();
+      const off = _a.angleTo(_b);
+      if (off > VIEW.aside) _a.lerp(_b, 1 - VIEW.aside / off);
+      cam.lookAt(_a.add(p));
       return;
     }
     if (!(this.lift > 0.01)) return;
@@ -169,10 +199,9 @@ export class ClearView {
     _a.copy(p).sub(at);
     const far = _a.length() || 1;
     let want = 1;
-    for (const o of [0, -7, 7]) {
-      const t = this.between(at, p, o);
-      if (this.tree) want = Math.min(want, Math.max(Math.min(0.95, (size * 2.2) / far), t - Math.min(0.45, 5.5 / far)));
-    }
+    const meets = t => this.tree && (want = Math.min(want, Math.max(Math.min(0.95, (size * 2.2) / far), t - Math.min(0.45, 5.5 / far))));
+    for (const o of [0, -7, 7]) meets(this.between(at, p, o));
+    if (!cut) for (const t of VIEW.soon) meets(this.between(_c.copy(at).addScaledVector(this.goes, t), _d.copy(p).addScaledVector(this.goes, t)));
     if (cut) (this.arm = want), (this.pace = 0);
     else {
       if (want > this.arm) want = this.arm + (want - this.arm) * (1 - Math.exp(-VIEW.out * s));
