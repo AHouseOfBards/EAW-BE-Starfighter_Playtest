@@ -16,6 +16,9 @@ const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2
   RISES = 60,
   NEARER = 0.15, // it changes from the way it has begun for one this much nearer to the way it wants (radians)...
   LONGER = 0.3, // ...or, where none is clear, for one that is so this much longer (seconds)
+  OUT = [0, 0.8, -0.8, 1.6, -1.6], // the last it thinks of, in a dive that leads into something: up out of it, straight on or to a side
+  OUT_UP = [0.2, 1],
+  DIVES = -0.35, // (steeper than this)
   CAUGHT = 0.3, // seconds: it is in among something when no way is clear for longer
   SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
 
@@ -96,6 +99,17 @@ function look(B, u, fg, o, T, way) {
     }
     if (best >= secs) break;
   }
+  // (all those are measured from the way it wants: none of them leads out of a steep dive)
+  if (best < 2 * CAUGHT && up < DIVES)
+    for (const p of OUT_UP)
+      for (const r of OUT) {
+        const h = wrapAngle(u.heading + r),
+          t = fly(h, p, 0);
+        if (t < best + CAUGHT / 2) continue;
+        best = t;
+        fg.veerTo = h;
+        fg.veerUp = p;
+      }
   fg.veerSlow = best < secs;
   return true;
 }
