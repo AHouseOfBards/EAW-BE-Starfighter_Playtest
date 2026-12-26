@@ -261,7 +261,7 @@ const DS_MOD = {
     stationTickets: 40,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { tickets: 74, stationTickets: 95, convoyTickets: 56, flagshipGuns: 0.28 },
+      COVENANT: { tickets: 62, stationTickets: 95, convoyTickets: 56, flagshipGuns: 0.28 },
       UNSC: { convoyTickets: 111, intercept: 1, stationGuns: 0.085, strike: { station: 0.33 } }
     },
     gunsScale: 0.15,
