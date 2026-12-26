@@ -8,6 +8,7 @@ import { ShipBolts } from './sfbolts.js';
 import { CELL } from './sffxcells.js';
 import { cos, exp, len, sin } from './sfquickmath.js';
 import { SF_PREFS } from './sfprefs.js';
+import { CraftDeaths } from './sfcraftdeath.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
   SHEET = SIDE * 4;
@@ -279,6 +280,7 @@ export class SfFx {
     scene.add(this.smoke.mesh, this.fire.mesh, this.trails.mesh, this.bolts.mesh);
     this.shade = null; // (what dims the sky behind the shots over a land map: sfbolts.js)
     this.scene = scene;
+    this.deaths = new CraftDeaths(scene);
     this.blasts = [];
     this.strikes = [];
     this.flaks = [];
@@ -309,6 +311,7 @@ export class SfFx {
     this.blasts.push({ x, y, z, size, big, age: 0, seed: (Math.random() * 1e6) | 0, life: (big ? 3.4 : 1.7) * (0.85 + Math.random() * 0.3) * Math.min(1.5, 0.7 + size / 300) });
   }
   drawBlasts(dt, eye) {
+    this.deaths.draw(this, dt, eye, PX);
     let n = 0;
     for (const b of this.blasts) {
       b.age += dt;

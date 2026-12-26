@@ -4356,13 +4356,17 @@ export class World {
       ct = this.cloneType(u.type),
       spin = ct.bool('Spin_Away_On_Death') && simRandom() <= ct.num('Spin_Away_On_Death_Chance', 0),
       boom = particleFile((this.starfighterMode && u.isFighter && u.type._sfBoom) || u.type.list('Death_Explosions')[0]);
+    // (a starfighter of a Starfighter battle has a death of its own: sfcraftdeath.js)
+    const craft = !!this.starfighterMode && u.isFighter && this.viewerSees(u),
+      way = u.l1x === undefined ? [0, 0, 0] : [(u.x - u.l1x) * LOGIC_FPS, (u.y - u.l1y) * LOGIC_FPS, (u.z - u.l1z) * LOGIC_FPS],
+      own = craft && this.fx.craftDeath?.(u, ...way, size, spin) === true;
     if (this.viewerSees(u)) {
       if (spin) {
-        this.fx.explosion(u.x, u.y, u.z, size, false, particleFile(ct.list('Spin_Away_On_Death_Explosion')[0]));
+        if (!own) this.fx.explosion(u.x, u.y, u.z, size, false, particleFile(ct.list('Spin_Away_On_Death_Explosion')[0]));
         const sfx = ct.str('Spin_Away_On_Death_SFXEvent_Start_Die');
         if (sfx) this.audio.playFrom(u, sfx, u.x, u.y);
       } else {
-        this.fx.explosion(u.x, u.y, u.z, size, big > 120, boom);
+        if (!own) this.fx.explosion(u.x, u.y, u.z, size, big > 120, boom);
         this.audio.play(
           u.type.str('Death_SFXEvent_Start_Die') ||
             (big > 120 ? 'Unit_Star_Destroyer_Death_SFX' : this.starfighterMode || this.fotgAI ? 'Unit_X_Wing_Death_SFX' : 'Unit_Fighter_Death_SFX'),
@@ -4378,7 +4382,7 @@ export class World {
     const wrecks = !this.netCopy && !!this.starfighterMode?.leavesWreck?.(u);
     if (wrecks) u.sfNoRemains = true;
     // A wreck tumbling away in the fog stays hidden like the ship it was.
-    if (this.viewerSees(u) && !u.sfNoRemains)
+    if (this.viewerSees(u) && !u.sfNoRemains && (spin || !own))
       this.fx.deathClone(
       u,
       ct.name,
