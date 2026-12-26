@@ -383,5 +383,44 @@ for (const [model, t] of ships) {
 }
 console.log(`  sizes guessed: ${guessed.join(', ') || 'none'}`);
 
+// The light of those engines (sfenginelight.js): dim at rest, and brighter, hotter and longer at half, full speed and boost.
+const { EngineLight } = await import('../public/js/game/sfenginelight.js'),
+  { families } = await import('../public/js/gpu/programs.js');
+await import('../public/js/gpu/programs-sf.js');
+const light = new EngineLight(new THREE.Scene()),
+  cam = new THREE.PerspectiveCamera(60, 2, 1, 1e5);
+assert(families.some(f => f.name === 'sfEngine' && f.match(light.mesh.material)), 'the light of the engines has its WebGPU twin');
+const dull = [];
+for (const [name, u0] of [...craft, ...[...ships].map(([m, t]) => [t.name, { type: t, rawModel: getModelData(m), scale: 1, isFighter: false, maxSpeed: 60, health: 1, maxHealth: 1 }])]) {
+  const dead = u0.type._sfNoFlames || dark?.test(u0.type.str('Space_Model_Name')),
+    u = { type: u0.type, rawModel: u0.rawModel, scale: u0.scale, craftSize: u0.craftSize, isFighter: u0.isFighter, isMobile: true, id: 7, maxSpeed: u0.maxSpeed, health: 1, maxHealth: 1, speed: 0, fstate: { boostBlend: 0 }, world: { starfighterMode: true, time: 0 }, obj: new THREE.Object3D() };
+  if (u0.type._sfNoFlames) assert(!EngineLight.lights(u), `${name} has no engine light`);
+  if (dead || !u.rawModel?.meshes) continue;
+  u.obj.scale.setScalar(u.scale);
+  u.obj.updateMatrix();
+  const seen = async (speed, boost) => {
+    u.speed = u.maxSpeed * speed;
+    u.fstate.boostBlend = boost;
+    for (let i = 0; i < 160; i++) {
+      light.begin(3, 0.05, cam, 1440);
+      light.add(u, {});
+    }
+    return { n: light.count, bright: light.arrays[3][3], heat: light.arrays[4][0], long: Math.max(...light.arrays[1].subarray(0, light.count * 4).filter((_, i) => i % 4 === 3)), all: light.arrays.every(a => a.subarray(0, light.count * 4).every(Number.isFinite)), color: [...light.arrays[3].subarray(0, 3)] };
+  };
+  await seen(0, 0);
+  for (let i = 0; i < 200 && !light.count; i++) {
+    await new Promise(r => setTimeout(r, 5));
+    await seen(0, 0);
+  }
+  const [rest, half, full, boost] = [await seen(0, 0), await seen(0.5, 0), await seen(1, 0), await seen(1.45, 1)];
+  assert(rest.n > 0 && rest.all && boost.all, `${name}: its engines are lit`);
+  assert(rest.bright < 0.2 && rest.bright < half.bright * 0.5 && half.bright < full.bright * 0.75, `${name}: its light goes by its speed`);
+  assert(rest.heat < half.heat && half.heat < full.heat && rest.long <= half.long && half.long <= full.long, `${name}: its heat and flame go by its speed`);
+  if (u.isFighter) assert(boost.bright > full.bright && boost.long > full.long * 1.3 && boost.long > 0, `${name}: its afterburner stands out`);
+  assert(Math.max(...full.color) > 0.99, `${name}: its light has a color`);
+  if (Math.min(...full.color) > 0.9) dull.push(name);
+}
+if (dull.length) console.log(`  white: ${dull.join(', ')}`);
+
 console.log(`sf engines ${GAME}: ok (${craft.size} craft, ${ships.size} ships)`);
 process.exit(0);

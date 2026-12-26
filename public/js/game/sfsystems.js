@@ -360,6 +360,7 @@ export function lightsOut(u, effect) {
       known = nozzlesOf(u),
       nozzles = (known.length ? known : own.filter(px => px.local.x < 0).map(px => px.local)).filter(out),
       lamps = nozzlesOf(u, true).filter(p => p.x < 0 && out(p));
+    u.sfNozzleOut = out; // (sfenginelight.js)
     // (a damage effect can look like an engine that still runs: the base game's Star Destroyer blows cyan vapour out of its
     // nozzles, and Awakening of the Rebellion's are lit through by a glow as wide as they are. Such an effect in a dead
     // nozzle is not drawn, and the nozzle burns instead, sfdamage.js)

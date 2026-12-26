@@ -221,6 +221,19 @@ function backAlong(verts, along, at) {
   return span > 0 ? back(a) + ((back(b) - back(a)) * (at - a[along])) / span : back(b);
 }
 
+// Whether `mesh` is only the shape a craft is hit by. (Awakening of the Rebellion's MC30 has that mark on
+// all of its hull, and Republic at War's light cruiser on all but a few bits.)
+const marked = new WeakMap();
+function unseen(data, mesh) {
+  if (!mesh.collision) return false;
+  if (!marked.has(data)) {
+    const verts = [0, 0];
+    for (const m of data.meshes) if (!m.hidden && !additive(m)) verts[m.collision ? 1 : 0] += m.subs.reduce((t, q) => t + (q.geometry?.nVerts || 0), 0);
+    marked.set(data, verts[0] > verts[1] * 0.1);
+  }
+  return marked.get(data);
+}
+
 const additive = mesh => mesh.subs.some(s => /additive/i.test(s.material?.shader || ''));
 
 // The craft's extent and the points of its hull (its shown, solid meshes; at most a few thousand of them), for
@@ -229,7 +242,7 @@ const HULL_POINTS = 4000;
 function hullOf(data, W) {
   let pts = [];
   for (const mesh of data.meshes) {
-    if (mesh.hidden || mesh.collision || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
+    if (mesh.hidden || unseen(data, mesh) || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
     for (const v of meshVerts(mesh, W)) pts.push(v);
   }
   if (!pts.length) return null;
@@ -323,7 +336,7 @@ function enginesOf(data) {
       emitter = data.meshes.find(
         m =>
           (m.bone === px.bone || (m.bone === bone.parent && data.bones[bone.parent]?.parent >= 0)) &&
-          !m.collision &&
+          !unseen(data, m) &&
           !NOT_GLOW.test(m.name) &&
           (m.hidden || ENGINE_NAME.test(m.name)) &&
           m.subs.reduce((n, s) => n + (s.geometry?.nVerts || 0), 0) <= MAX_EMITTER_VERTS
@@ -424,7 +437,7 @@ export function fromBehind(data) {
     z0 = Infinity,
     z1 = -Infinity;
   for (const mesh of data.meshes) {
-    if (mesh.hidden || mesh.collision || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
+    if (mesh.hidden || unseen(data, mesh) || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
     const V = meshVerts(mesh, W);
     if (!V.tris) continue;
     all.push(V);
@@ -665,6 +678,41 @@ function listedNozzles(data, model) {
       n = { x: Number.isFinite(back) ? back : rearOf(e.hull, y, z), y, z, wide, tall, slot: Math.max(wide / tall, tall / wide) > SLOT, from: 'list' };
     return (y && !alone ? [y, -y] : [y]).map(y => ({ ...n, y, points: [] }));
   });
+}
+
+// What nozzle `n`'s own light in the model is painted with: { tex, uv }, the picture's name and places on it (u, v, u, v ...),
+// or null where the model has no glow there. For its color (sfenginelight.js).
+export function glowPaint(data, n) {
+  const W = boneMatrices(data),
+    size = craftEngines(data)?.hull?.size || 1,
+    tol = size * 0.01;
+  let best = null;
+  for (const mesh of data.meshes) {
+    if (mesh.hidden || unseen(data, mesh) || !additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
+    for (const sub of mesh.subs) {
+      const g = sub.geometry,
+        tex = Object.entries(sub.material?.params || {}).find(([k, v]) => typeof v === 'string' && v && /base|texture/i.test(k) && !/normal|bump/i.test(k))?.[1];
+      if (!tex || !g?.vertices?.uv || !g.indices || !g.nVerts) continue;
+      const P = g.vertices.pos,
+        T = g.vertices.uv,
+        S = g.vertices.skinIndex && g.boneMap ? g.vertices.skinIndex : null,
+        inside = i => {
+          const p = toCraft(W[S ? g.boneMap[S[i * 4]] : mesh.bone] || IDENTITY, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+          return Math.abs(p.y - n.y) < n.wide / 2 + tol && Math.abs(p.z - n.z) < n.tall / 2 + tol && Math.abs(p.x - n.x) < size * 0.12;
+        },
+        uv = [];
+      for (let t = 0; t + 2 < g.indices.length && uv.length < 400; t += 3) {
+        const c = [g.indices[t], g.indices[t + 1], g.indices[t + 2]];
+        if (!c.some(inside)) continue;
+        const u = (T[c[0] * 2] + T[c[1] * 2] + T[c[2] * 2]) / 3,
+          v = (T[c[0] * 2 + 1] + T[c[1] * 2 + 1] + T[c[2] * 2 + 1]) / 3;
+        uv.push(u, v);
+        for (const i of c) uv.push((u + T[i * 2]) / 2, (v + T[i * 2 + 1]) / 2);
+      }
+      if (uv.length && (!best || uv.length > best.uv.length || (ENGINE_NAME.test(mesh.name) && !best.named))) best = { tex, uv, named: ENGINE_NAME.test(mesh.name) };
+    }
+  }
+  return best;
 }
 
 // The nozzles of a ship's model, as nozzlesFor gives them.

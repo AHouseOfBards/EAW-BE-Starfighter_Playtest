@@ -25,6 +25,7 @@ export const SHIP_MARKS = {
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
   sfDarkened: [HERE, 'how much of sfScar has had the lights near it put out (sfsystems.js)'],
   sfEnginesOut: [HERE, 'how many of its engines have had their light put out, destroyed (sfsystems.js)'],
+  sfNozzleOut: [HERE, 'tells whether the engine a nozzle belongs to is destroyed, by its place in the ship (sfsystems.js; sfenginelight.js leaves it dark)'],
   sfNozzleFires: [HERE, 'dead nozzles that burn in place of a cold damage effect of the model, in its own space (sfsystems.js, sfdamage.js)'],
   sfLostPlaces: [HERE, 'places on an opened target\'s hull, that its fires are laid out from (sfdamage.js)'],
   sfOpened: [HERE, 'some of its hardpoints, which its mod lets no one destroy, were opened to a raid as its key systems (sfsystems.js)'],
@@ -39,6 +40,8 @@ export const SHIP_MARKS = {
   sfFlier: [SENT, "the name of the person flying it (its teammates' HUDs show it above the craft)"],
   sfRepairing: [SENT, "a pilot's craft out of combat by its side's Hangar ship (Flash Action), being repaired and re-armed (the HUD says so)"],
   // Scenes and endings.
+  sfGlowOff: [HERE, 'the glowing cards of its model in its engines are hidden, as sfenginelight.js lights them (render.js)'],
+  sfBoosting: [HERE, "a joined page: whether its afterburner is on, from the host's snapshots (sfnetclient.js)"],
   sfWear: [SENT, 'how much battle damage a Fleet Battle ship takes on: where it starts, where it ends and over how long (sfdamage.js)'],
   sfCrippled: [SENT, 'a Fleet Battle ship that lost a scene and jumps out burning, and when its next fire is due'],
   sfNoWreck: [HERE, 'a ship lost in a corvette push: it falls away and leaves no wreck (sfpush.js pushFalls)'],
