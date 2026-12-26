@@ -315,8 +315,12 @@ const ENGINE_LIGHTS = /ENGINE|THRUST|EXHAUST/i,
   LAMPS = 0.18;
 // (blue at its birth, far more than red)
 const coldLight = ({ tracks: [r, , b] = [] }) => !!r && !!b && b[0] > 1.5 * r[0];
-// (steady light, not a blast's, wide against the ship's half length `long`, both in the model's own units)
-const wideGlow = ({ blend, burst, tracks }, long) => blend === 1 && !burst && Math.max(tracks?.[4]?.[0] || 0, tracks?.[4]?.[16] || 0) > 0.3 * long;
+// (steady light, not a blast's, wide against the ship's half length `long`, both in the model's own units. One that bursts
+// for ever is steady too: that is a fire's own glow, unless it is blue)
+const wideGlow = ({ blend, burst, nBursts, tracks }, long) => {
+  const most = i => Math.max(tracks?.[i]?.[0] || 0, tracks?.[i]?.[16] || 0);
+  return blend === 1 && most(4) > 0.3 * long && (!burst || (nBursts > 1e6 && most(2) > 1.5 * most(0)));
+};
 const darkening = new WeakMap(), // each target's meshes still to be darkened, a little in each frame
   A_FRAME = 1.5; // (ms: a large hull's take a tenth of a second and more in all, under the blast)
 // (`effect` gives a particle effect by its name: particles.js cannot be brought in here, as workers run this file too)
@@ -457,15 +461,17 @@ function darken(u, at, burns) {
 }
 
 // A mesh's corners in the model's space, one after another.
-function placesOf(o, hull) {
+function placesOf(o, hull, what = 'position') {
   const M = hull.clone().multiply(o.matrixWorld).elements,
-    { position } = o.geometry.attributes,
+    position = o.geometry.attributes[what],
+    at = what === 'position' ? 1 : 0, // (a way it faces is only turned, not moved)
     where = [];
+  if (!position) return where;
   for (let v = 0; v < position.count; v++) {
     const x = position.getX(v),
       y = position.getY(v),
       z = position.getZ(v);
-    for (let r = 0; r < 3; r++) where.push(M[r] * x + M[r + 4] * y + M[r + 8] * z + M[r + 12]);
+    for (let r = 0; r < 3; r++) where.push(M[r] * x + M[r + 4] * y + M[r + 8] * z + at * M[r + 12]);
   }
   return where;
 }
@@ -528,9 +534,13 @@ function plainOf(material) {
 // large ones are cut small where the soot thins out, or it would end along them.
 const FINE = 0.16, // the longest side of a cut triangle, as a share of the place's reach
   CORE = 0.65, // the share of the reach that is all black
-  BLACK = 0.94;
+  BLACK = 0.94,
+  // (hull that looks away from the nozzle and from aft, as the back and the far side of a round hull do, is out of the
+  // fire's sight: the soot reaches only this share as far there, which is the outside of the cowl)
+  AWAY = 0.3;
 function* blacken(o, hull, at, soot) {
   const where = placesOf(o, hull),
+    looks = placesOf(o, hull, 'normal'),
     index = o.geometry.index.array,
     whole = at[0][4] === Infinity, // (no end ahead: a pane, black to its rim)
     side = FINE * at[0][3],
@@ -539,14 +549,22 @@ function* blacken(o, hull, at, soot) {
     todo = [];
   let done = 0;
   yield;
-  const corner = (p, v) => outOf(p, where[v * 3], where[v * 3 + 1], where[v * 3 + 2]),
+  const corner = (p, v) => {
+      const [x, y, z] = where.slice(v * 3, v * 3 + 3),
+        far = outOf(p, x, y, z);
+      if (whole || !looks.length) return far;
+      const [nx, ny, nz] = looks.slice(v * 3, v * 3 + 3),
+        to = ((p[0] - x) * nx + (p[1] - y) * ny + (p[2] - z) * nz) / (Math.hypot(p[0] - x, p[1] - y, p[2] - z) || 1),
+        sees = unit((Math.max(to, ny) / (Math.hypot(nx, ny, nz) || 1) - 0.35) * 2.5);
+      return far / (AWAY + (1 - AWAY) * sees);
+    },
     apart = (a, b) => Math.hypot(where[a * 3] - where[b * 3], where[a * 3 + 1] - where[b * 3 + 1], where[a * 3 + 2] - where[b * 3 + 2]),
     half = (a, b) => {
       const key = a < b ? a * 4194304 + b : b * 4194304 + a;
       let v = halves.get(key);
       if (v === undefined) {
         halves.set(key, (v = where.length / 3));
-        for (let r = 0; r < 3; r++) where.push((where[a * 3 + r] + where[b * 3 + r]) / 2);
+        for (const list of [where, looks]) for (let r = 0; r < 3 && list.length; r++) list.push((list[a * 3 + r] + list[b * 3 + r]) / 2);
       }
       return v;
     },
@@ -556,7 +574,7 @@ function* blacken(o, hull, at, soot) {
         laid.set(v, (k = soot.dark.length));
         const [x, y, z] = where.slice(v * 3, v * 3 + 3);
         let near = Infinity;
-        for (const p of at) near = Math.min(near, outOf(p, x, y, z));
+        for (const p of at) near = Math.min(near, corner(p, v));
         // (an uneven edge, as fire leaves one)
         near += 0.05 * (Math.sin((x * 0.35 + z * 0.5) / side) + Math.sin((y * 0.4 - z * 0.25) / side + 1));
         const t = whole ? 1 : unit((1 - near) / (1 - CORE));
