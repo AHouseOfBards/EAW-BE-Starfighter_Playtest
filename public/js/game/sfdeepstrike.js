@@ -952,7 +952,7 @@ export const deepStrikeMethods = {
     const tune = dsTune();
     const { atk, def } = this.deepStrikeSides();
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? dsFor(atk, 'intercept') : 1;
-    if (target.isFighter && from.sfGround) return flakShare();
+    if (target.isFighter && from.sfGround) return flakShare(from.sfGround);
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
     if (target.isFighter) {
       const guns = dsFor(atk, DS_GUNS_FIELD[this.variant]) ?? tune.gunsScale;

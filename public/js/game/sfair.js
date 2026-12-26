@@ -6,6 +6,7 @@ import { hullPoints } from './sflandhit.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { BAND } from './sfherolight.js';
 import { CELL } from './sffxcells.js';
+import { landWind } from './sfweather.js';
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v),
   smooth = (a, b, v) => {
@@ -13,14 +14,8 @@ const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v),
     return k * k * (3 - 2 * k);
   };
 
-// The wind over the land at `time`: the way it blows (x, y, length 1), its speed (units a second) and how much of a gust
-// is going through (0 to 1). A clear day's light breeze.
-export function breeze(land, time) {
-  const to = land.windTo || 0,
-    s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
-    gust = smooth(0, 1, (s + 0.5) / 1.9);
-  return { x: Math.cos(to), y: Math.sin(to), speed: 9 * (0.8 + 0.6 * gust), gust };
-}
+// The wind over the land: light on a clear day, hard in bad weather.
+export const breeze = landWind;
 // How much of a storm a wind of `speed` is, 0 to 1: a clear day's is none.
 export const stormOf = speed => clamp((speed - 14) / 90);
 

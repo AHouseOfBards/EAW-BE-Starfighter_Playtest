@@ -12,6 +12,7 @@ import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
 import { dotsOf } from './sflandsky.js';
 import { hazeSun } from './sflandtex.js';
+import { landWind } from './sfweather.js';
 
 const TURN = 2.399963; // (the golden angle: no two near each other look the same way)
 // As many triangles as a plant is filled up to, how many more of each card there may be, and
@@ -63,15 +64,6 @@ export const SWAY_GLSL = `
     return vec3(to, -min(h * 0.75, down * 0.45 + dot(to, to) / (2.0 * max(h, 1.0))));
   }`;
 
-// The wind over the land at `time`, as sfweather.js landWind gives it: its place is there once that is merged.
-function breeze(land, time) {
-  const to = land.windTo ?? ((((land.seed ?? 1) >>> 0) * 0.618034) % 1) * Math.PI * 2,
-    s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
-    k = Math.min(1, Math.max(0, (s + 0.5) / 1.9)),
-    gust = k * k * (3 - 2 * k);
-  return { x: Math.cos(to), y: Math.sin(to), speed: 9 * (0.8 + 0.6 * gust), gust };
-}
-
 export class Sway {
   constructor(land) {
     this.land = land;
@@ -86,7 +78,7 @@ export class Sway {
   }
   frame(world, dt, eye) {
     const land = this.land,
-      W = breeze(land, world.time),
+      W = landWind(land, world.time),
       hard = Math.min(1.9, 0.12 + W.speed / 42),
       wind = SWAY.wind.value;
     this.wind += (hard - this.wind) * Math.min(1, dt * 1.5);
@@ -467,7 +459,7 @@ const FRAG = `
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   void main() {
     vec4 t = texture2D(map, vUv);

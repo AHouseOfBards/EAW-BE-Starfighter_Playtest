@@ -209,7 +209,7 @@ const FRAG = `
     float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
     s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(0.5 * shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec4 vShade; flat in vec4 vLayers;
   out vec4 outColor;
@@ -311,7 +311,7 @@ const FRAG = `
     }
     // (some pictures are one loud colour, which filled the screen from this near)
     float loud = max(tint.r, max(tint.g, tint.b)), much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
-    if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much);
+    if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much);
     // (dark and wet along the water, here far up the shore and there hardly: a band of one height was a pool's rim)
     float damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * vShade.z * vShade.z, vWorld.z - wet)) * (0.25 + 0.75 * vShade.z); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out. A
@@ -401,7 +401,9 @@ export function glareOf(mean, name = '') {
     sky = lumOf(soft) / Math.max(0.01, lumOf(Y)),
     // (right in the sun)
     lit = mean.map((m, c) => m * (S[c] + soft[c] + (0.56 * Y[c] * sky + 0.19 * lumOf(soft) - soft[c]) * snow)),
-    down = Math.min(1, (1.2 - 0.22 * snow) / Math.max(...lit, 0.01)),
+    // (pale rock has far lighter dots than snow, which burnt out: it is taken down more. Sand and grass have colour to show)
+    peak = 0.9 + 0.08 * snow + 0.42 * ramp(0.15, 0.4, grey) * (1 - snow),
+    down = Math.min(1, peak / Math.max(...lit, 0.01)),
     // (white there, whatever colour the sun has)
     warm = lit[0] > lit[2] ? snow * 0.8 : 0;
   return { by: lit.map(v => down * (1 + (lumOf(lit) / Math.max(0.01, v) - 1) * warm)), snow };
