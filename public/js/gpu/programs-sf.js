@@ -455,7 +455,9 @@ fn sunlit(wp: vec3f) -> f32 {
   let a = t.a * smoothstep(0.0, 0.25, v.vUp);
   if (a < 0.2) { discard; }
   let far = distance(P.cameraPosition, v.vWorld);
-  let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
+  var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
+  let top = max(own.r, max(own.g, own.b)); let loud = smoothstep(0.5, 0.8, (top - min(own.r, min(own.g, own.b))) / max(top, 0.001)) * smoothstep(0.12, 0.3, top);
+  own = mix(own, vec3f(dot(own, vec3f(0.299, 0.587, 0.114))), 0.4 * loud) * (1.0 - 0.25 * loud);
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
   let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
   c *= light * sunlit(v.vWorld) * v.vGround.a * mix(0.86, 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))));
@@ -657,6 +659,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
   var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
   let rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(P.sunColor, vec3f(0.3, 0.59, 0.11))))) * (dot(rise.xy, P.sunDir.xy) / max(length(P.sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
+  soft += P.sunColor * (max(P.sunDir.z, 0.0) * 0.42 * (1.0 - n.z) * (1.0 - smoothstep(-0.05, 0.4, dot(n, P.sunDir))));
   let even = dot(soft, vec3f(0.3, 0.59, 0.11)); soft = mix(soft, even * (vec3f(0.19) + 0.56 * P.fogTint / max(dot(P.fogTint, vec3f(0.3, 0.59, 0.11)), 0.01)), white);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
