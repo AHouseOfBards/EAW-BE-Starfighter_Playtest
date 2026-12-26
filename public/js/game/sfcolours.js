@@ -12,6 +12,7 @@ const SAFE = {
   '#ff5544': FOE,
   '#ff5a36': FOE,
   '#ff6342': FOE,
+  '#ff6a48': FOE,
   '#ff6b52': FOE,
   '#ff4632': FOE,
   '#ff4b3e': FOE,

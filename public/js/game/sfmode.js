@@ -797,7 +797,7 @@ export class StarfighterMode {
           const hangarAlive = this.teamHangarAlive(vicSt);
           ps.respawnTimer = hangarAlive ? RESPAWN_DELAY_BASE : RESPAWN_DELAY_NO_HANGAR;
           ps.needsPick = true;
-          this.world.onEvent('sfSquadWiped', { player: ps.player, respawnTimer: ps.respawnTimer, killer: killerUnit, killerName, crashed: !attacker });
+          this.world.onEvent('sfSquadWiped', { player: ps.player, respawnTimer: ps.respawnTimer, killer: killerUnit, killerName, lost: attacker ? '' : u.fstate?.oobLost ? 'out' : 'crash' });
         }
       }
     }

@@ -18,7 +18,7 @@ Ask what the pilot has to do about it.
 Examples:
 
 - **Banner:** a new phase, a side going on offense, a bomber strike to protect or intercept, reinforcements arriving.
-  When the pilot is lost: `SHOT DOWN` or `SQUADRON DESTROYED`, with who did it, or `CRASHED`.
+  When the pilot is lost: `SHOT DOWN` or `SQUADRON DESTROYED`, with who did it, `CRASHED` or `LEFT THE BATTLEFIELD`.
 - **Progress:** `WE DESTROYED A CRUISER`, `2 LEFT` for the attackers, `WE LOST A CRUISER`, `2 LEFT` for the defenders. The
   last system of its kind on a ship is `THEIR SHIELDS ARE DOWN` or `WE LOST OUR SHIELDS`. Losses within about a second are
   one banner: `WE LOST 2 CRUISERS`. The words are in `sfraidnews.js`.

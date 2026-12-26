@@ -37,7 +37,7 @@ function padControls(state) {
         key = padName(id, own);
       return key ? [[key + (a.hold ? ' (Hold)' : ''), name || a.short || a.label]] : [];
     };
-  const alt = !own ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo';
+  const alt = !own ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold)' : state.altFire ? 'Linked Shot (hold)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo';
   const sticks = padSticks(own),
     does = side => [sticks.aim === side ? 'Pitch' : 'Throttle', sticks.yaw === side ? 'Yaw' : 'Roll'].join(' & ');
   const cameras = padName(['PAD_CINEMA_PREV', 'PAD_CINEMA_NEXT'], own);
@@ -803,7 +803,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
       behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room,
       // the warning of a missile coming in, which nothing is drawn over (starfighter-hud.md)
-      missileBox = !hideHud && state.incomingMissile ? { x: cx - 107 * uiScale, y: Math.max(58 * uiScale, cy - 118 * uiScale) - 2 * uiScale, w: 214 * uiScale, h: 30 * uiScale } : null,
+      missileText = state.incomingMissile ? `${state.incomingMissile.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${state.incomingMissile.dist}m` : '',
+      missileWide = missileText ? ((ctx.font = `bold ${Math.round(11.5 * uiScale)}px ${FONT_MONO}`), Math.max(210 * uiScale, ctx.measureText(missileText).width + 44 * uiScale)) : 0,
+      missileBox = !hideHud && missileText ? { x: cx - missileWide / 2 - 2 * uiScale, y: Math.max(58 * uiScale, cy - 118 * uiScale) - 2 * uiScale, w: missileWide + 4 * uiScale, h: 30 * uiScale } : null,
       onWarning = (x, y, room) => !!missileBox && meet(missileBox, { x: x - room, y: y - room, w: 2 * room, h: 2 * room });
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
     // (over land they fly in: everything is on from the first, and fades up from black with the view)
@@ -1167,10 +1169,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const urgent = m.dist < 380;
         // (its edge and its marks pulse; its words and plate stay)
         const pulse = 0.7 + 0.3 * Math.sin(nowMs * (urgent ? 0.03 : 0.018));
-        const label = `${m.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${m.dist}m`;
         ctx.font = `bold ${Math.round(11.5 * uiScale)}px ${FONT_MONO}`;
-        const tw = ctx.measureText(label).width;
-        const bw = Math.max(210 * uiScale, tw + 44 * uiScale);
+        const bw = missileWide;
         const bh = 26 * uiScale;
         const bx = cx - bw * 0.5;
         const by = Math.max(58 * uiScale, cy - 118 * uiScale);
@@ -1193,7 +1193,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = '#ffe4be';
-        ctx.fillText(label, bx + 30 * uiScale, by + bh * 0.68);
+        ctx.fillText(missileText, bx + 30 * uiScale, by + bh * 0.68);
 
         // Pulsing double-chevron missile radar pointer on outer central ring (r = 104)
         if (camera) {
@@ -1208,7 +1208,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             sx /= len;
             sy /= len;
           }
-          const ringR = 104 * uiScale;
+          let ringR = 104 * uiScale;
+          // (beyond the warning's own plate where it would lie on it)
+          while (ringR < 190 * uiScale && onWarning(cx + sx * ringR, cy + sy * ringR, 12 * uiScale)) ringR += 3 * uiScale;
           const mx = cx + sx * ringR;
           const my = cy + sy * ringR;
           const ang = Math.atan2(sy, sx);
@@ -1281,7 +1283,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bx = cx - bw * 0.5;
         const by = cy - (state.incomingMissile ? 164 : 118) * uiScale;
         ctx.save();
-        ctx.fillStyle = `rgba(110, 12, 12, ${(0.88 * pulse).toFixed(2)})`;
+        ctx.fillStyle = 'rgba(110, 12, 12, 0.9)';
         ctx.fillRect(bx, by, bw, bh);
         ctx.strokeStyle = `rgba(255, 88, 72, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 2;
@@ -2345,7 +2347,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           x: 302,
           rows: [
             ['Left Click', 'Fire Blasters'],
-            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
+            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold)' : state.altFire ? 'Linked Shot (hold)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
             [keysText('FLIGHT_TARGET'), 'Target Ahead'],
             [keysText('FLIGHT_NEAREST'), 'Target Nearest Enemy'],
             [keysText('FLIGHT_TARGET_ATTACKER'), 'Target My Attacker'],

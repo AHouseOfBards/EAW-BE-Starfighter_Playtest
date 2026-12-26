@@ -62,7 +62,7 @@ const SF_SKIP_AFTER = 1.5;
 const SF_COCKPIT_WARM_AT = 60;
 // The craft a squadron flies, by the squadron's name.
 // The view after a pilot's squadron is lost (s): their own craft going, then who did it, up to `all`; after a crash their
-// own craft only. The Hangar opens after it, before the wait for a new craft is over (sfstats.js RESPAWN_DELAY_BASE).
+// own craft only, as when who did it is lost too. The Hangar opens after it, before the wait for a new craft is over (sfstats.js RESPAWN_DELAY_BASE).
 const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5 };
 
 const craftOf = key => {
@@ -535,7 +535,7 @@ export const uiMethods = ({ rideFrac }) => ({
       if (this.direct) this.releaseDirect();
       const killer = d.killer && !d.killer.dead ? d.killer : null,
         seen = from && Number.isFinite(own?.x) ? { from, at: [own.x, own.y, own.z || 0], back: Math.max(40, (own.hitRadius || 8) * 5) } : null;
-      if (killer || (d.crashed && seen)) {
+      if (killer || (d.lost && seen)) {
         // The pilot sees their own craft go first, then who did it; after a crash, their own craft only.
         const all = killer ? DEATH_CAM.all : DEATH_CAM.crash;
         this.sfDeathCam = {
@@ -543,7 +543,7 @@ export const uiMethods = ({ rideFrac }) => ({
           own: seen,
           left: all,
           all,
-          banner: killer ? { title: squadron ? 'SQUADRON DESTROYED' : 'SHOT DOWN', subtitle: `BY ${d.killerName || displayName(killer.type)}` } : { title: 'CRASHED', subtitle: '' }
+          banner: killer ? { title: squadron ? 'SQUADRON DESTROYED' : 'SHOT DOWN', subtitle: `BY ${d.killerName || displayName(killer.type)}` } : { title: d.lost === 'out' ? 'LEFT THE BATTLEFIELD' : 'CRASHED', subtitle: '' }
         };
       } else {
         this.openHangarPicker();
@@ -839,16 +839,20 @@ export const uiMethods = ({ rideFrac }) => ({
     if (this.sfDeathCam) {
       this.sfDeathCam.left = Math.max(0, this.sfDeathCam.left - dt);
       const dc = this.sfDeathCam,
-        k = dc.killer;
-      const showing = dc.left > 0 && (dc.own || (k && !k.dead));
+        k = dc.killer && !dc.killer.dead ? dc.killer : null,
+        past = dc.all - dc.left,
+        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : DEATH_CAM.crash),
+        showing = dc.left > 0 && (own || !!k);
       (this.battlefrontHud ||= new BattlefrontHUD()).show(showing);
       if (showing) this.pendingHudState = { width: this.r.width, height: this.r.height, cutsceneOnly: true, lost: true, sfBanner: dc.banner };
-      if (dc.left > 0 && dc.own && dc.all - dc.left < DEATH_CAM.own) {
+      this.r.sfWatched = showing && !own ? k : null; // (drawn, though nobody on this side may see it any more)
+      if (showing && own) {
         if (this.r.chase?.cockpit) this.r.chase.cockpit.root.visible = false;
         this.r.cameraOverride = t => this.watchItGo(dc.own, t);
         return;
       }
-      if (k && !k.dead && dc.left > 0) {
+      if (showing) {
+        dc.turned = true;
         this.r.cameraOverride = t => {
           const cam = this.r.camera;
           // (its turns followed softly)

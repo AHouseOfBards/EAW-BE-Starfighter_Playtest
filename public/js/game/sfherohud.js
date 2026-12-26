@@ -58,13 +58,13 @@ export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, labe
       y = Math.max(46 * scale, floor, cy - (high ? 212 : 172) * scale), // (over an incoming missile's warning, and the battlefield edge's; `floor`: under the banner)
       // (an enemy's doing, so in the enemy's colour: a tractor beam's own blue would read as a friend's)
       foe = t.kind === 'SF_TRACTOR' ? foeRGB() : rgb;
-    ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.9)'; // (the words and the plate stay; the edge pulses)
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = `rgba(${foe}, ${pulse.toFixed(3)})`;
     ctx.lineWidth = 1.4 * scale;
     ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center';
-    ctx.fillStyle = `rgba(${foe}, ${pulse.toFixed(3)})`;
+    ctx.fillStyle = `rgb(${foe})`;
     ctx.fillText(text[0], cx, y + 17 * scale);
     ctx.fillStyle = '#eef6ff';
     ctx.font = `bold ${Math.round(11.5 * scale)}px ${font}`;

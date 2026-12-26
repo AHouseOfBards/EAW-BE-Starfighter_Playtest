@@ -270,6 +270,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       if (st.oobRemaining <= 0) {
         st.oobRemaining = 0;
         u.oobTimer = 0;
+        st.oobLost = true; // (what the pilot is told: sfmode.js)
         world.damage(u, Math.max(u.maxHealth * 10, 9999), { damageType: 'Damage_Default', shields: false, quiet: false });
       }
     } else {
