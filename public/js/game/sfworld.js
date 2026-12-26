@@ -279,6 +279,9 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
         k = 1 + past / (Math.hypot(dx, dy, dz) || 1);
       return this.meshStep(target, x, y, z, x + dx * k, y + dy * k, z + dz * k) >= 0;
     };
+    // (what a raid is out to destroy has a place that stands for it: sfcore.js)
+    const core = shooter?.isFighter && this.starfighterMode?.aimPlace?.(target);
+    if (core && bears(core)) return core;
     const first = hullAim(target, x, y, gun, this.time);
     let backup = null;
     const good = p => {

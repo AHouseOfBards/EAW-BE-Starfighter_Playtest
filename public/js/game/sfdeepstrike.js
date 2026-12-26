@@ -22,8 +22,9 @@
 import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
-import { MATCH, matchStation, pilotArmor } from './sfshipguns.js';
-import { sfLiving, sfOwn } from './sffactions.js';
+import { matchStation, pilotArmor } from './sfshipguns.js';
+import { sfOwn } from './sffactions.js';
+import { openSystems, pickSystems } from './sfsystems.js';
 import { lossText } from './sfraidnews.js';
 import { coreAt, coreOf } from './sfcore.js';
 import { floorAt } from './sffloor.js';
@@ -110,6 +111,8 @@ const DS_LAST_HULL = 0.002;
 // A Flagship's key systems are this many times tougher than the same hardpoints elsewhere (a Starbase's are
 // tough enough already).
 const DS_SYSTEM_HEALTH = 6;
+// The speed left to a Flagship whose engines were destroyed, as in a Fleet Battle.
+const DS_NO_ENGINES = 0.35;
 // A whole attacking AI squadron lost costs this many tickets, shared between its craft, so a seven-ship TIE wing
 // costs no more than a five-ship X-Wing flight.
 export const DS_SQUAD_TICKETS = 5;
@@ -129,6 +132,9 @@ export const DS_STRIKE_FROM = 6600;
 // and for a Starbase this far to one side of it.
 const DS_LAUNCH_IN = 1440;
 const DS_LAUNCH_ASIDE = 2000;
+// From the second phase on they jump in this far short of the target's hull: from their edge of the map it was a flight of
+// 7000 or more, and most of a phase's fighting was on the way there.
+const DS_PRESS_ON = 3400;
 // (a launch point that moves with the target stays this far inside the map's edges, less levelWith's own margin)
 const DS_LAUNCH_ROOM = 580;
 // Objective ships within this of each other are fought over as one area, which reaches this far past their hulls.
@@ -250,11 +256,12 @@ const DS_MOD = {
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
-    tickets: 35,
-    stationTickets: 36,
+    // (raiders' tickets pay for a phase two of real systems, opened for the raid: sfsystems.js)
+    tickets: 46,
+    stationTickets: 40,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { stationTickets: 52, convoyTickets: 56, flagshipGuns: 0.28 },
+      COVENANT: { tickets: 74, stationTickets: 95, convoyTickets: 56, flagshipGuns: 0.28 },
       UNSC: { convoyTickets: 111, intercept: 1, stationGuns: 0.085, strike: { station: 0.33 } }
     },
     gunsScale: 0.15,
@@ -336,7 +343,7 @@ const STAGES = {
   convoy: {
     1: {
       atk: { title: 'RAID THE ENEMY CONVOY', sub: 'DESTROY ITS ESCORTS', goal: 'DESTROY THE ESCORTS' },
-      def: { title: 'DEFEND THE CONVOY', sub: 'PROTECT ITS ESCORTS', goal: 'PROTECT THE ESCORTS' }
+      def: { title: 'PROTECT THE CONVOY', sub: 'PROTECT ITS ESCORTS', goal: 'PROTECT THE ESCORTS' }
     },
     2: {
       atk: { title: 'ATTACK THE REAR TRANSPORTS', sub: 'THEIR ESCORTS ARE DESTROYED', goal: 'DESTROY THE REAR TRANSPORTS' },
@@ -738,7 +745,10 @@ export const deepStrikeMethods = {
     if (!C) return;
     if (!this.world.winner) {
       const t = this.courseTime();
-      if (t > 1) C.speed += clamp(Math.max(0, C.length - C.at) / t - C.speed, -0.5 * dt, 0.5 * dt);
+      const target = this.deepStrikeSides().def?.target;
+      if (target && !target.engineAlive()) C.slow ??= C.speed * DS_NO_ENGINES;
+      const want = C.slow ?? Math.max(0, C.length - C.at) / t;
+      if (t > 1 || C.slow) C.speed += clamp(want - C.speed, -0.5 * dt, 0.5 * dt);
     }
     C.at += C.speed * dt;
     this.moveReveal();
@@ -777,6 +787,15 @@ export const deepStrikeMethods = {
     }
     u.going = u.speed > 1;
     u.syncObj?.();
+  },
+
+  // Brings the raiders' launch points up to the target `t` (never further back than they are).
+  pressOn(atk, t) {
+    const side = atk.index === 0 ? -1 : 1,
+      x = t.x + side * (this.hullBox(t).hx + DS_PRESS_ON),
+      on = v => (side < 0 ? Math.max(v, x) : Math.min(v, x));
+    atk.midAnchor = { ...atk.midAnchor, x: on(atk.midAnchor.x) };
+    atk.stageAnchor = this.clearPoint(on(atk.stageAnchor.x), atk.stageAnchor.y, atk.stageAnchor.heading ?? atk.anchor.heading);
   },
 
   // Both sides' launch points, level with the target. Every couple of seconds is enough at its pace.
@@ -830,19 +849,15 @@ export const deepStrikeMethods = {
   },
 
   // The target's key systems, phase two's objective: its shield generators, and its engines (a Flagship) or fighter
-  // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns.
+  // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns. A mod may let none
+  // of its hardpoints be destroyed: then some of them are opened for the raid (sfsystems.js).
   markSystems(u) {
+    let parts = (u.hardpoints || []).filter(h => h.destroyable);
+    const opened = parts.length < 2 ? pickSystems(u) : [];
+    if (opened.length) openSystems(u, (parts = opened));
     const kind = h => String(h.kind || h.def?.name || '');
-    let parts = (u.hardpoints || []).filter(h => h.destroyable),
-      want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
-    // A living ship has neither, and its mod lets none of its parts be shot: here its dovin basal and its launch
-    // tendrils can be, as tough as another ship's systems.
-    const living = parts.length < 2 && sfLiving(u);
-    if (living) {
-      parts = (u.hardpoints || []).filter(h => h.maxHealth > 0);
-      want = /WEAPON_SPECIAL|FIGHTER_BAY/i;
-    }
-    const list = parts.filter(h => want.test(kind(h))).slice(0, living ? 4 : undefined);
+    const want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
+    const list = opened.length ? opened : parts.filter(h => want.test(kind(h)));
     const guns = parts.filter(h => !list.includes(h) && /WEAPON/i.test(kind(h))).sort((a, b) => b.maxHealth - a.maxHealth);
     while (list.length < 2 && guns.length) list.push(guns.shift());
     // Bombers take them in one order whatever the hull's layout: a Starbase's fighter bays first, then shield
@@ -851,9 +866,6 @@ export const deepStrikeMethods = {
     for (const h of list) {
       h.sfObjective = true;
       h.sfObjectiveRank = rank(h);
-      // (each takes its own hits: two of a Miid Ro'ik's launch tendrils share one mesh, and sim.js finishHardpoints sends
-      // the second's hits to the first)
-      if (living) (h.destroyable = h.targetable = true), (h.route = h), (h.maxHealth = MATCH.hardpoint.flagship);
       if (this.variant !== 'station') h.maxHealth *= DS_SYSTEM_HEALTH;
       h.health = h.maxHealth;
     }
@@ -1128,6 +1140,7 @@ export const deepStrikeMethods = {
     const { atk, def } = this.deepStrikeSides();
     if (!def || !atk) return;
     this.advanceCourse(dt);
+    this.updateBarrage(dt);
     // Strike bombers that have done their part jump out.
     if (this.activeEvent?.kind === 'bomber_raid') this.withdrawStrike(this.activeEvent.units.filter(u => u.sfEventBomber && !(u.sfLoad > 0)));
     if (this.dsPhase === 3 && this.deepStrikeBeaten(def.target)) {
@@ -1197,6 +1210,7 @@ export const deepStrikeMethods = {
       t.sfHullFloor = this.dsPhase >= 3 ? DS_LAST_HULL : DS_FLOOR[this.dsPhase];
       // In the last phase every hit is on its hull, wherever it lands.
       if (this.dsPhase >= 3) t.sfNoHp = true;
+      this.pressOn(atk, t);
     }
     const text = this.stageText();
     this.world.onEvent('sfPhaseBanner', {

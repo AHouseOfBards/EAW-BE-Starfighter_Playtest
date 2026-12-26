@@ -94,9 +94,10 @@ export function vongChamber(k) {
     [[96, 74], [118, 74], [138, 70], [154, 62]].forEach(([a, top], q) => {
       const U = [top, top - 14, 42, 26, 8, -10, -28],
         P = U.map((u, i) => H.on(e * (a + 3 * lumps(i * 0.9, a, e) - Math.max(0, 40 - i * 14) * (q < 3 ? -0.55 : 0.1)), u, 0.965));
-      c.rope(P, P.map((_, i) => 0.027 * (0.75 + 0.25 * lumps(i * 1.1, a, 3) + 0.08 * i)), CRUST, { k: 0.018 });
+      c.rope(P, P.map((_, i) => 0.027 * (0.75 + 0.25 * lumps(i * 1.1, a, 3) + 0.08 * i)), CRUST, { k: 0.035 });
       const Q = [60, 44, 26, 8, -10, -26].map((u, i) => H.on(e * (a + 10 + 1.5 * lumps(i, a, 5)), u, 1.03));
-      c.rope(Q, [0.03, 0.05, 0.068, 0.07, 0.055, 0.03], HIDE, { k: 0.012 });
+      // (it runs up onto the ribs: the net is too coarse behind him for a cleft between, whose sides would show as squares)
+      c.rope(Q, [0.03, 0.05, 0.068, 0.07, 0.055, 0.03], HIDE, { k: 0.055 });
     });
   });
   // where he sits: lobes of hide that close on him
