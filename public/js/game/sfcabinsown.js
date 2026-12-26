@@ -318,9 +318,9 @@ export const kWing = k =>
         [2, [[1, 'toggles', [['FEED', 1], ['CROSS', 0], ['VENT', 0], ['TEST', 0]]]]]
       ],
       right: [
-        [3, [[1, 'arms', 'RACKS', { cols: 6 }]]],
-        [2.2, [[1, 'guards', '', ['ARM', 'SALVO']]]],
-        [1.7, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
+        [2.5, [[1, 'arms', 'RACKS', { cols: 6 }]]],
+        [3, [[1, 'guards', '', ['ARM', 'SALVO']]]],
+        [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ]
     },
     desk: { rib: { zs: [-0.5, -0.28, 0.02, 0.26], w: 0.034, d: 0.022 } },
@@ -424,9 +424,9 @@ export const pursuer = k =>
         [2.6, [[1, 'keys', 'JAMMER', ['wwrw.w', 'w.wbww'], 0.8]]]
       ],
       right: [
-        [2.6, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]],
-        [2.4, [[1, 'guards', '', ['ION', 'TUBES']]]],
-        [1.7, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
+        [2.5, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]],
+        [3, [[1, 'guards', '', ['ION', 'TUBES']]]],
+        [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ]
     },
     side(k, s, e, sill) {
