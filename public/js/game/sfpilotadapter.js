@@ -6,6 +6,7 @@
 // and hardpoints, Squad (mode, order, target, sfLeash, sfPairAt...), and the tables of sfdifficulty.js and sfdefs.js.
 // What it writes: a craft's fstate.fotg (its pilot's state), partner, boostBlend and aimHp, and through sfcruise.js cruise;
 // a squadron's sfPairs; and a guided shot that is shaken off loses its target.
+import { flyLowWay, lowWaysOf } from './sflowways.js';
 import { sbfThrottle } from './sflog.js';
 import { humanRow, skillOf } from './sfdifficulty.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
@@ -15,7 +16,6 @@ import { floorAhead } from './sfland.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
-import { flyLowWay, lowWaysOf } from './sflowways.js';
 import * as AI from './pilotai/index.js';
 
 const { SHIP_ROLE, ROLE_PROFILES } = AI;
