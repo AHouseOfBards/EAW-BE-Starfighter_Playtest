@@ -30,6 +30,7 @@ import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
 import { overcast, weatherEnv } from './sfweatherview.js';
+import { LandClouds } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -780,9 +781,13 @@ export async function layLandView(renderer, world) {
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
   const sunlight = new SunShadows(land, ground, props.userData.tiles, [...dress.wrecks, ...dress.moving.map(o => ({ ...o, obj: o.holder, z: 0, visualRadius: 60 }))]),
+    clouds = new LandClouds(renderer, world, land, sky),
     usual = renderer.updateShadows;
   renderer.updateShadows = function (w, r = this.renderer) {
-    if (w === world) sunlight.draw(this, w, r);
+    if (w === world) {
+      sunlight.draw(this, w, r);
+      clouds.draw(r);
+    }
     else {
       this.updateShadows = usual;
       this.updateShadows(w, r);
@@ -834,7 +839,7 @@ export async function layLandView(renderer, world) {
   document.body.append(black);
   // (what the raid's buildings change to as they are hit comes to it from there)
   const shine = (dress.shine = new LandShine());
-  await Promise.all([look.ready, leaves.ready(), sky.ready, shine.hold(root)]);
+  await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
   forgetSmalls();
   renderer.scene.add(root);
   const { dispose } = renderer;
@@ -843,6 +848,7 @@ export async function layLandView(renderer, world) {
     black.remove();
     cloud.dispose();
     sunlight.dispose();
+    clouds.dispose();
     look.free();
     sky.free();
     leaves.free();
@@ -867,6 +873,7 @@ export async function layLandView(renderer, world) {
     kick,
     fight,
     dress,
+    clouds,
     air,
     counts: props.userData.counts,
     small,
@@ -938,6 +945,8 @@ export async function layLandView(renderer, world) {
       view.cloudy = k;
       air.cloud = sight ? Math.max(0, Math.min(1, -(lead.pitch || 0) * 2)) : 0;
       dress.frame(dt, r);
+      clouds.frame(dt, dress.flash.light?.strength || 0);
+      look.shaded(clouds.shadow);
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
       // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)

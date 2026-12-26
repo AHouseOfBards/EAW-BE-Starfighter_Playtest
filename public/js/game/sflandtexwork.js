@@ -1179,6 +1179,96 @@ export function skyOf({ n }) {
   return { data };
 }
 
+// What the clouds that stand in the air are made of (sfclouds.js). `solid`: a block of cloud, 64 dots each way and without an
+// end, cut in 64 slices that lie side by side in one picture, each with a dot more round it: heaps in the red, finer ones in
+// the green, and the same of the next slice in the blue and the alpha. `cover`: how much cloud there is over each place,
+// in the red.
+export const SOLID = { n: 64, across: 8, wide: 528 };
+export function cloudOf({ n = 512 } = {}) {
+  const { n: M, across, wide } = SOLID,
+    rnd = i => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    },
+    // (how near the middle of the nearest of m x m x m balls, 1 at it)
+    balls = (m, seed) => {
+      const P = Float32Array.from({ length: m * m * m * 3 }, (_, i) => rnd(i + seed)),
+        out = new Float32Array(M * M * M);
+      for (let z = 0, o = 0; z < M; z++)
+        for (let y = 0; y < M; y++)
+          for (let x = 0; x < M; x++, o++) {
+            const u = (x / M) * m,
+              v = (y / M) * m,
+              w = (z / M) * m,
+              i = Math.floor(u),
+              j = Math.floor(v),
+              k = Math.floor(w);
+            let near = 9;
+            for (let c = -1; c <= 1; c++)
+              for (let b = -1; b <= 1; b++)
+                for (let a = -1; a <= 1; a++) {
+                  const q = ((((k + c + m) % m) * m + ((j + b + m) % m)) * m + ((i + a + m) % m)) * 3,
+                    dx = i + a + P[q] - u,
+                    dy = j + b + P[q + 1] - v,
+                    dz = k + c + P[q + 2] - w,
+                    d = dx * dx + dy * dy + dz * dz;
+                  if (d < near) near = d;
+                }
+            out[o] = 1 - Math.min(1, Math.sqrt(near));
+          }
+      return out;
+    },
+    [b4, b8, b16] = [balls(4, 1), balls(8, 977), balls(16, 5003)],
+    level = (f, lo = 0.02, hi = 0.98) => {
+      const s = f.slice().sort(),
+        a = s[Math.floor(s.length * lo)],
+        b = s[Math.floor(s.length * hi)];
+      return Uint8Array.from(f, v => 255 * Math.max(0, Math.min(1, (v - a) / (b - a))));
+    },
+    heaps = level(b4.map((v, i) => v * 0.6 + b8[i] * 0.28 + b16[i] * 0.12)),
+    fine = level(b8.map((v, i) => v * 0.6 + b16[i] * 0.4)),
+    data = new Uint8Array(wide * wide * 4),
+    cell = wide / across;
+  for (let z = 0; z < M; z++) {
+    const X = (z % across) * cell,
+      Y = Math.floor(z / across) * cell;
+    for (let y = 0; y < cell; y++)
+      for (let x = 0; x < cell; x++) {
+        const i = ((y + M - 1) % M) * M + ((x + M - 1) % M),
+          a = z * M * M + i,
+          b = ((z + 1) % M) * M * M + i,
+          o = ((Y + y) * wide + X + x) * 4;
+        data[o] = heaps[a];
+        data[o + 1] = fine[a];
+        data[o + 2] = heaps[b];
+        data[o + 3] = fine[b];
+      }
+  }
+  // the cover: large fields of it, in them clouds of several sizes
+  const N = noiseOf(83),
+    sizes = [
+      [7, 0.5],
+      [15, 0.3],
+      [31, 0.16],
+      [63, 0.08]
+    ].map(([m, much]) => [N.cells(m), m, much]),
+    C = new Float32Array(n * n);
+  for (let y = 0, o = 0; y < n; y++)
+    for (let x = 0; x < n; x++, o++) {
+      const u = (x + 0.5) / n,
+        v = (y + 0.5) / n,
+        // (no two of a size stand in rows)
+        wx = u + 0.025 * (N.many(u + 0.4, v, 5, 2) - 0.5),
+        wy = v + 0.025 * (N.many(u, v + 0.7, 5, 2) - 0.5);
+      C[o] = 0.55 * N.many(u, v, 6, 4);
+      for (const [cells, m, much] of sizes) {
+        stones(cells, m, m, wx - Math.floor(wx), wy - Math.floor(wy));
+        C[o] += much * Math.max(0, 1 - S[0]);
+      }
+    }
+  return { mips: [{ data }, { data: level(C, 0.001, 0.999) }] };
+}
+
 // A picture made small in each way that something is judged by it: { high8: its dots, ... }.
 export function smallsOf({ mips: [m], kind }) {
   const full = new OffscreenCanvas(m.width, m.height),
@@ -1201,7 +1291,7 @@ export const SMALL = [
   ['low', 128]
 ];
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
+export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, cloud: cloudOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {

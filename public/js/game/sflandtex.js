@@ -433,6 +433,7 @@ export function landGround(t) {
   }
   const C = t.clouds || {},
     cloudAt = new THREE.Vector3(0, 0, C.tile > 0 ? C.tile : 500),
+    tile = cloudAt.z,
     clouds = loadTexture(C.texture || ''),
     { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel } = lighting;
   const material = new THREE.ShaderMaterial({
@@ -533,6 +534,13 @@ export function landGround(t) {
       U.footAt.value.copy(at);
     },
     ready,
+    // (the shadow of the clouds that stand over it, in place of the map's own picture of one: sfclouds.js)
+    shaded(by) {
+      const map = by?.map || clouds;
+      if (U.clouds.value !== map) lighting.cloudMap.value = U.clouds.value = map;
+      if (by) lighting.cloudAt.value.copy(cloudAt.copy(by.at));
+      else cloudAt.z = tile;
+    },
     tick(dt) {
       cloudAt.x += drift[0] * dt;
       cloudAt.y += drift[1] * dt;
