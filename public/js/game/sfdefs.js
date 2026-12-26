@@ -789,11 +789,16 @@ const craftMissiles = n => {
   const { canTorp, ordnanceKind, torpLockTime, torpReload, torpCapDmg } = STARFIGHTER_PROFILES.awing;
   return { canTorp, ordnanceKind, torpLockTime, torpReload, torpCapDmg, torpMax: n };
 };
+// And proton torpedoes, where its archetype has missiles (`torpedoes`, how many): the X-wing's.
+const craftTorpedoes = n => {
+  const { canTorp, ordnanceKind, torpLockTime, torpReload, torpCapDmg } = STARFIGHTER_PROFILES.xwing;
+  return { canTorp, ordnanceKind, torpLockTime, torpReload, torpCapDmg, torpMax: n };
+};
 
 // Gives a craft type its archetype: the profile it flies with (and any tweak of it) and its squadron size.
 // `profile` flies it on another profile than its archetype's (a hero freighter that is not the Falcon), `as` is a hero
 // ace's class (HERO_ACE_CLASS).
-export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, profile, as, foils } = {}) {
+export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, torpedoes, profile, as, foils } = {}) {
   const a = SF_ARCHETYPES[arch];
   if (!type || !a) return;
   const base = STARFIGHTER_PROFILES[profile] || STARFIGHTER_PROFILES[a.profile];
@@ -802,6 +807,7 @@ export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, pr
   if (elite && !tweak && (arch === 'interceptor' || arch === 'shieldedInterceptor'))
     tweak = { sfShield: Math.max(base.sfShield || 0, 38), sfShieldRegen: Math.max(base.sfShieldRegen || 0, 4), laserDmg: (base.laserDmg || 3.85) * 1.1 };
   if (missiles) tweak = { ...tweak, ...craftMissiles(missiles) };
+  if (torpedoes) tweak = { ...tweak, ...craftTorpedoes(torpedoes) };
   type._sbfProfile = tweak ? { ...base, ...tweak, id: base.id } : base;
   type._sfArch = arch;
   type._sfNoFoils = foils === false; // (its game gives it the S-foil ability, but nothing on it moves)
