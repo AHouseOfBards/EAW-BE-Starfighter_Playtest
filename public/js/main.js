@@ -103,6 +103,7 @@ import { loadDialogs, openDialog } from './game/dialogs.js';
 import { Menus } from './game/menus.js';
 import { openLobby, skirmishCreditRange } from './game/lobby.js';
 import { openMultiplayer, storedName } from './game/multiplayer.js';
+import { HostGame } from './game/sfhostgame.js';
 import { BUILD } from './build.js';
 import {
   snapshot,
@@ -3925,8 +3926,9 @@ async function boot() {
     leaveFor('space');
     launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup(part) });
   };
-  const sfSetup = cancel =>
+  const sfSetup = (cancel, host = null) =>
     openSetup({
+      host,
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
       factions: FACTIONS,
       init: { teamFactions: [getTeam1(), getTeam2()], players, credits: getCredits(), popCap: getPop() },
@@ -3937,6 +3939,7 @@ async function boot() {
         launch(setup);
       }
     });
+  const hostSf = (cancel, kind) => sfSetup(cancel, new HostGame({ version: BUILD, launch: relaunch, kind }));
   const freeFlight = cancel =>
     openFreeMenu({
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
@@ -3986,7 +3989,8 @@ async function boot() {
           }
         }
       : {};
-    const ok = await openMultiplayer({
+    const back = over.back || (() => leaveTo(location.pathname));
+    const ok = await (host ? hostSf(back, kind) : openMultiplayer({
       maps,
       landMaps,
       customMaps,
@@ -3998,10 +4002,10 @@ async function boot() {
       quit: () => leaveFor('multiplayer'),
       kind,
       sf,
-      host,
-      back: () => leaveTo(location.pathname),
+      back,
+      ...(sf ? { hostSf } : {}),
       ...over
-    }).catch(e => {
+    })).catch(e => {
       console.warn('multiplayer', e);
       return false;
     });
@@ -4220,6 +4224,7 @@ async function boot() {
       join: params.get('join'),
       kind: params.get('multiplayer') === 'lan' ? 'lan' : 'internet',
       sf: params.has('sf'),
+      ...(params.has('sf') ? { hostSf } : {}),
       back: () => leaveTo(location.pathname)
     }).catch(e => {
       console.warn('multiplayer', e);

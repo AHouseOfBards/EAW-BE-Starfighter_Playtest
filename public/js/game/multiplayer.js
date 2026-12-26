@@ -23,7 +23,7 @@ import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unp
 import { inApp } from '../platform.js';
 import { browserMath, helloRefusal } from './mathcheck.js';
 import { battleChecks, optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText, localCraftScale } from './campaignsettings.js';
-import { SF_SOURCES, sfFactionsOf, sfSideLabel, sfSource, sfSubmods } from './sffactions.js';
+import { sfFactionsOf, sfSideLabel } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 
 // The AI difficulty a Starfighter battle's listing names (`ai`), as its AI list shows it.
@@ -45,7 +45,7 @@ export const storedName = () => {
     return '';
   }
 };
-const storeName = n => {
+export const storeName = n => {
   try {
     localStorage.setItem(NAME_KEY, n);
   } catch {}
@@ -297,14 +297,6 @@ export const gameTypeName = g =>
   T(g.text, g.fallback)
     .replace(/\s*[([][^)\]]*(?:not\s+supported|unsupported)[^)\]]*[)\]]/gi, '')
     .trim() || g.fallback;
-// In a Starfighter mode with submods on: which mod's Starfighter set-up is played, and that the submods' own factions
-// are not offered (sffactions.js sfSubmods).
-const submodNote = () => {
-  const subs = sfSubmods();
-  if (!subs.length) return '';
-  const parent = SF_SOURCES[sfSource()]?.label || 'the supported mod';
-  return ` Played with ${parent}'s Starfighter set-up. Submods on: ${subs.join(', ')}. Only factions ${parent} has are offered.`;
-};
 export const gameTypeAbout = g => {
   const text = T(g.desc, g.about || '');
   return UNSUPPORTED.test(text) ? g.about || '' : text;
@@ -409,16 +401,16 @@ export function campaignVariant(entry, faction) {
   return entry.variants?.find(v => String(v.str('Starting_Active_Player')).toUpperCase() === key) || entry.campaign;
 }
 
-// Starfighter Command (`sf`) hosts only the Starfighter modes; the game's own Multiplayer only the others.
-async function hostOptions({ name, campaigns, maps, landMaps, customMaps, sf = false }) {
+// (the Starfighter modes are hosted from Starfighter Command: sfhostgame.js)
+async function hostOptions({ name, campaigns, maps, landMaps, customMaps }) {
   const official = { space: maps, land: landMaps };
   const hasPairs = planetaryPairs(official, customMaps).size || planetaryPairs(customMaps, official).size;
   const types = GAME_TYPES.filter(
     g =>
-      isSfMode(g.type) === sf &&
+      !isSfMode(g.type) &&
       (g.type !== 'planetaryRTS' || hasPairs) &&
       (g.type !== 'campaign' || campaigns.length) &&
-      (g.type === 'campaign' || g.type === 'space' || g.type === 'instant' || g.type === 'planetary' || isSfMode(g.type) || landMaps.length || customMaps.land.length)
+      (g.type === 'campaign' || g.type === 'space' || g.type === 'instant' || g.type === 'planetary' || landMaps.length || customMaps.land.length)
   );
   let type = (() => {
     try {
@@ -431,7 +423,6 @@ async function hostOptions({ name, campaigns, maps, landMaps, customMaps, sf = f
   if (!types.some(g => g.type === type)) type = types[0].type;
   const dlg = await openDialog('IDD_INTERNET_HOST_OPTIONS_DIALOG', lobbyScreen);
   if (!dlg) return { name: `${name}'s game`, password: '', type };
-  if (sf) escapeLeaves(dlg, 'IDC_CANCEL_BUTTON');
   for (const id of ['IDC_INTERNET_HOST_CLAN_COMBO', 'IDC_TEXT_HOST_CLAN']) dlg.show(id, false);
   const nameBox = dlg.edit('IDC_INTERNET_GAME_NAME_EDIT'),
     passBox = dlg.edit('IDC_INTERNET_GAME_PASSWORD_EDIT');
@@ -455,7 +446,7 @@ async function hostOptions({ name, campaigns, maps, landMaps, customMaps, sf = f
   }
   const describe = () => {
     const g = gameType(type);
-    dlg.setText('IDC_GAME_TYPE_DESCRIPTION_TEXT', gameTypeAbout(g) + (isSfMode(type) ? submodNote() : ''));
+    dlg.setText('IDC_GAME_TYPE_DESCRIPTION_TEXT', gameTypeAbout(g));
     const d = dlg.ctl('IDC_GAME_TYPE_DESCRIPTION_TEXT');
     if (d) d.style.whiteSpace = 'normal';
   };
@@ -581,7 +572,7 @@ export async function openMultiplayer({
   join: invited = null,
   kind = 'internet',
   sf = false,
-  host: hostAtOnce = false
+  hostSf = null // (cancel, kind) => Starfighter Command's own set-up for a host, in place of the game's
 }) {
   const K = KINDS[kind] || KINDS.internet;
   lobbyScreen = sf ? { ...SCREEN, stretch: false } : SCREEN;
@@ -845,9 +836,9 @@ export async function openMultiplayer({
       K,
       kind,
       options,
-      sfJoin: !host && isSfMode(mode),
+      sfJoin: !host && (sf || isSfMode(mode)),
       back: () => {
-        openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, sf });
+        openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, sf, hostSf });
       }
     });
     if (!ok) {
@@ -884,10 +875,15 @@ export async function openMultiplayer({
     enter(picked.id, false, null, picked.locked);
   };
   const hostGame = async () => {
-    if (busy) return false;
-    const o = await hostOptions({ name: myName(), campaigns, maps, landMaps, customMaps, sf });
+    if (busy) return;
+    if (hostSf) {
+      storeName(myName());
+      stop();
+      dlg.close();
+      return hostSf(() => openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, sf, hostSf }), kind);
+    }
+    const o = await hostOptions({ name: myName(), campaigns, maps, landMaps, customMaps });
     if (o) enter(newGameId(), true, o);
-    return !!o;
   };
   dlg.on(K.host, hostGame);
   if (K.refresh)
@@ -955,14 +951,6 @@ export async function openMultiplayer({
     stop();
     back();
   });
-  // (Starfighter Command's Host a Battle: straight to the host's options, and back out of the list if they are closed)
-  if (hostAtOnce)
-    hostGame().then(hosted => {
-      if (!hosted) {
-        stop();
-        back();
-      }
-    });
   return true;
 }
 
@@ -1667,6 +1655,11 @@ async function openStaging(args) {
         st = m.st;
         slots = Array.isArray(m.slots) ? m.slots : [];
         for (const s of slots) if (s && typeof s === 'object') for (const k of ['name', 'was']) if (s[k]) s[k] = cleanName(s[k], '');
+        // (a code from the strategy game's lobby, entered here)
+        if (!starfighter()) {
+          joining?.remove();
+          joining = null;
+        }
         render();
         if (starfighter() && !askedSide && mine() >= 0) {
           askedSide = true;

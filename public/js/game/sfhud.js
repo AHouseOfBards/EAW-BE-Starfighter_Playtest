@@ -827,7 +827,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
       // the plaque under it, while there is one, and whether a mark would be behind that
       bannerWide = Math.min(470 * uiScale, width - 24),
-      plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
+      plaque = state.sfBanner ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, (modeBar?.bottom ?? 0) + 10 * uiScale), high: 56 * uiScale } : null,
       behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room,
       // the warning of a missile coming in, which nothing is drawn over (starfighter-hud.md)
       missileText = state.incomingMissile ? `${state.incomingMissile.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${state.incomingMissile.dist}m` : '',
@@ -1617,6 +1617,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (state.sfBanner) {
           drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, bar.bottom + 10 * uiScale), uiScale);
         }
+        ctx.restore();
+      }
+      // (Free Flight has no bar of its own to say it with)
+      if (!topBar && !inHyperspace && !hideHud && state.sfBanner) {
+        ctx.save();
+        drawPlaque(ctx, state.sfBanner, cx, bannerWide, height * 0.2, uiScale);
         ctx.restore();
       }
 

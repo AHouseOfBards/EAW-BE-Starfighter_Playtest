@@ -143,7 +143,7 @@ export class MapPick {
       m.el.hidden = !on;
       m.el.style.display = on ? '' : 'none';
       shown += on;
-      m.el.querySelector('.nm span').textContent = (this.land ? [m.land, m.times?.includes('night') && TIMES.night] : [m.size, m.nebulae && 'Nebulae']).filter(Boolean).join(' · ');
+      m.el.querySelector('.nm span').textContent = (this.land ? [m.land, m.times?.includes('night') && TIMES.night] : [m.size, m.nebulae && 'nebulae']).filter(Boolean).join(', ');
     }
     this.box.querySelector('[data-count]').textContent = shown === this.maps.length ? `${shown}` : `${shown} of ${this.maps.length}`;
     // (none that would show every map, or none)

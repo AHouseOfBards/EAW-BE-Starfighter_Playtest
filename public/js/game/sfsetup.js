@@ -1,9 +1,11 @@
-// Set Up Battle, alone: the mode, the map by its picture, the mode's options, and the two sides. It keeps its choices where
+// Set Up Battle, alone or as a host: the mode, the map by its picture, the mode's options, and the two sides. It keeps its choices where
 // the lobby does (lobby.js loadSetup), and hands the battle the same set-up.
 import { DIFFICULTY } from './sfdifficulty.js';
-import { DS_VARIANTS, SF_MODES, findRaidMaps, isRaidMap, raidMapsKnown, sfMapFilter, sfModeFog, sfModeKey, sfSquadsPerSide } from './sfmodes.js';
+import { DS_VARIANTS, SF_MODES, findRaidMaps, isRaidMap, raidMapsKnown, sfMapFilter, sfModeFog, sfModeKey, sfPilotsPerSide, sfSquadsPerSide } from './sfmodes.js';
 import { loadSetup, saveSetup } from './lobby.js';
-import { rosterForFaction, sfFactionsOf, sfPicks, sfSideLabel } from './sffactions.js';
+import { contentNow } from '../content.js';
+import { listLocalPref, setListLocalPref } from './lobbycontent.js';
+import { rosterForFaction, sfFactionsOf, sfPicks, sfSideLabel, submodNote } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 import { sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
@@ -95,9 +97,20 @@ export function setupState(saved, factions, init) {
   };
 }
 
+// The host's own part: how others get in, and what the game list calls the battle.
+const invite = host => {
+  const box = (key, label, value, more = '') => `<label><span>${label}</span><input class="find" data-host="${key}" value="${esc(value)}" spellcheck="false" autocomplete="off" ${more}></label>`,
+    // (mods that are not on the Workshop are only counted on the game list, unless the host says otherwise)
+    locals = (contentNow()?.mods || []).some(m => !/^\d{1,20}$/.test(String(m.workshop ?? '')));
+  return `<div class="pl pad host"><div class="row"><h2>Invite friends</h2><span class="sp"></span><span class="dim say" aria-live="polite"></span></div>
+    <div class="row"><div class="code">Join code: <b>${host.id}</b></div><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
+    <div class="fields">${box('name', 'Your name', host.name, 'maxlength="24"')}${box('title', 'Battle name', host.title, 'maxlength="48"')}${box('password', 'Password', '', 'type="password" maxlength="24" autocomplete="new-password" placeholder="None"')}</div>
+    ${locals ? `<button class="pl sfb${listLocalPref() ? ' on' : ''}" aria-pressed="${listLocalPref()}" data-do="locals"><span>Name my local mods on the game list</span></button>` : ''}</div>`;
+};
+
 // Opens it. `maps`: the space maps this game has; `init`: { teamFactions, credits, popCap, players } as the lobby's;
-// `start(setup)` launches, `cancel` is Back.
-export async function openSetup({ maps, factions, init, start, cancel }) {
+// `start(setup)` launches, `cancel` is Back. `host` (sfhostgame.js HostGame): others can join, and it starts the battle.
+export async function openSetup({ maps, factions, init, start, cancel, host = null }) {
   await findRaidMaps().catch(() => null);
   const saved = loadSetup(true),
     st = setupState(saved, factions, init),
@@ -133,16 +146,42 @@ export async function openSetup({ maps, factions, init, start, cancel }) {
       true
     );
 
+  let starting = false;
   const acts = {
-    start() {
-      if (!st.mapFile) return;
-      flown = true;
+    async start() {
+      if (!st.mapFile || starting) return;
       const m = pick.chosen,
         // (what this map does not have is not asked of it)
         asked = m?.read && ground() ? { ...st, dsTime: m.times?.includes(st.dsTime) ? st.dsTime : '', dsWeather: st.dsWeather === 'none' || m.weather?.includes(st.dsWeather) ? st.dsWeather : '' } : st;
       const setup = setupBattle(asked, factions, { credits: init.credits, popCap: init.popCap, colors });
+      if (host) {
+        starting = true;
+        const ok = await host.start(setup).catch(e => host.say(e.message));
+        starting = false;
+        if (!ok) return;
+      }
+      flown = true;
       screen.close();
-      start(setup);
+      if (!host) start(setup);
+    },
+    copy() {
+      const done = () => host.say('Link copied'),
+        by = () => {
+          const t = Object.assign(document.createElement('textarea'), { value: host.link });
+          t.style.cssText = 'position:fixed;opacity:0';
+          document.body.append(t);
+          t.select();
+          const ok = document.execCommand('copy');
+          t.remove();
+          screen.$('[data-do="copy"]').focus();
+          ok ? done() : host.say(host.link);
+        };
+      navigator.clipboard?.writeText ? navigator.clipboard.writeText(host.link).then(done, by) : by();
+    },
+    locals(b) {
+      setListLocalPref(!listLocalPref());
+      b.classList.toggle('on', listLocalPref());
+      b.setAttribute('aria-pressed', listLocalPref());
     },
     mode(b) {
       st.mode = b.dataset.mode;
@@ -179,31 +218,46 @@ export async function openSetup({ maps, factions, init, start, cancel }) {
     acts,
     onClose() {
       remember();
-      if (!flown) cancel?.();
+      if (flown) return;
+      host?.close();
+      cancel?.();
     },
     html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>Set Up Battle</h1><div class="row">${MODES.map(m => `<button class="pl sfb tall" data-do="mode" data-mode="${m}"><span>${SF_MODES[m].label}</span></button>`).join('')}</div></div>
-    <div class="cols" style="grid-template-columns:1.2fr 1.2fr 1fr"><div class="col"><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(20 * var(--u)),1fr))"></div></div>
+    <div class="cols" style="grid-template-columns:1.2fr 1.2fr 1fr"><div class="col"><div class="pl pad target" hidden></div><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(20 * var(--u)),1fr))"></div></div>
     <div class="col"><div class="pl" style="flex:1;min-height:calc(24 * var(--u))"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1></div></div></div><div class="pl pad opts"></div></div>
-    <div class="col"><div class="teams"></div><button class="pl sfb go on" data-do="start"><span>Start</span></button></div></div>`
+    <div class="col">${host ? invite(host) : ''}<div class="teams"></div><button class="pl sfb go on" data-do="start"><span>Start</span></button></div></div>`
   });
 
+  if (host) {
+    host.say = text => screen.el.isConnected && (screen.$('.say').textContent = text);
+    for (const box of screen.el.querySelectorAll('[data-host]')) box.oninput = () => (host[box.dataset.host] = box.value);
+    host.open();
+  }
+
+  const note = submodNote();
   let rows = [];
   function options() {
     const sides = sfPicks(st.teamFactions, factions).map(label);
     rows = setupRows(st, { sides, map: pick?.chosen });
+    // (what a Deep Strike is against also decides which maps there are: it stands over them)
+    const button = (n, tall) => rows[n].list.map(([text, on], i) => `<button class="pl sfb${tall}${on ? ' on' : ''}" aria-pressed="${on}" data-do="opt" data-row="${n}" data-i="${i}"><span>${esc(text)}</span></button>`).join(''),
+      target = rows.findIndex(r => r.title === 'Target');
+    screen.$('.target').innerHTML = target < 0 ? '' : `<h2>Target</h2><div class="set">${button(target, ' tall')}</div>`;
+    screen.$('.target').hidden = target < 0;
     screen.$('.opts').innerHTML = `<div class="opt">${rows
-      .map((r, n) => `<span>${r.title}</span><div class="set">${r.list.map(([text, on], i) => `<button class="pl sfb${on ? ' on' : ''}" aria-pressed="${on}" data-do="opt" data-row="${n}" data-i="${i}"><span>${esc(text)}</span></button>`).join('')}</div>`)
-      .join('')}</div>`;
+      .map((r, n) => n === target ? '' : `<span>${r.title}</span><div class="set">${button(n, '')}</div>`)
+      .join('')}</div>${note ? `<div class="dim">${esc(note)}</div>` : ''}`;
   }
   function teams() {
-    const now = sfPicks(st.teamFactions, factions);
+    const now = sfPicks(st.teamFactions, factions),
+      places = host && sfPilotsPerSide(st.mode, sfSetupOptions(st, st.mode, 0));
     screen.$('.teams').innerHTML = now
       .map((f, t) => {
         const role = st.mode === 'deep_strike' ? ((st.dsRole === 'defend') === !!t ? 'Attackers' : 'Defenders') : '',
           body =
             changing === t
               ? sfFactionsOf(factions).map(x => `<button class="pl sfb${x === f ? ' on' : ''}" data-do="side" data-side="${esc(x)}"><span>${esc(label(x))}</span></button>`).join('')
-              : (t ? '' : '<div class="you">You</div>') + rosterForFaction(f).map(r => `<div class="craft">${esc(r.name)}</div>`).join('');
+              : (t ? '' : '<div class="you">You</div>') + (host ? '<div class="open">Open</div>'.repeat(places - !t) : '') + (host ? '' : rosterForFaction(f).map(r => `<div class="craft">${esc(r.name)}</div>`).join(''));
         return `<div class="pl pad team ${t ? 'them' : 'us'}"><h2>${esc(label(f))}</h2>${role ? `<div class="dim">${role}</div>` : ''}<button class="pl sfb" data-do="change" data-team="${t}"><span>Change faction</span></button><div class="list">${body}</div></div>`;
       })
       .join('');

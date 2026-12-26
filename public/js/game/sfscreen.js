@@ -39,6 +39,10 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .card .nm span{color:var(--dim);font-size:calc(1.75 * var(--u));display:block;margin-top:calc(.3 * var(--u));min-height:1.15em}
 .sf-screen .card:hover{--f:#2a2616}.sf-screen .card.on{background:var(--lit);--f:#43370f;color:var(--lit)}
 .sf-screen .big{flex:1;min-height:0;background:#05060a;margin:max(1px,calc(.17 * var(--u)));margin-bottom:0;overflow:hidden}
+.sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}
+.sf-screen .host{display:flex;flex-direction:column;align-items:flex-start;gap:calc(1.1 * var(--u))}.sf-screen .host .row{align-self:stretch}.sf-screen .code{flex:1;font-size:calc(2 * var(--u));color:var(--dim)}.sf-screen .code b{color:var(--lit);user-select:text;font-weight:400}
+.sf-screen .fields{align-self:stretch;display:grid;grid-template-columns:repeat(3,1fr);gap:calc(1.2 * var(--u))}.sf-screen .fields label{display:grid;gap:calc(.5 * var(--u));color:var(--dim);font-size:calc(1.7 * var(--u))}.sf-screen .fields input.find{width:100%;box-sizing:border-box}
+.sf-screen .open{padding:calc(.7 * var(--u)) calc(1 * var(--u));text-align:left;font-size:calc(1.85 * var(--u));color:var(--dim);border:1px solid var(--line)}
 .sf-screen .teams{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:calc(1.8 * var(--u))}
 .sf-screen .team{display:flex;flex-direction:column;align-items:center;gap:calc(1.2 * var(--u));min-height:0;text-align:center}.sf-screen .us{--line:#2f6f85}.sf-screen .them{--line:#8a4030}
 .sf-screen .us h2{color:#55c3ea}.sf-screen .them h2{color:#f2643f}

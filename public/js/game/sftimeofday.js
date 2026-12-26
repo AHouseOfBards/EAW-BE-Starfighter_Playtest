@@ -8,7 +8,10 @@ export const TIMES = { day: 'Day', dusk: 'Dusk', night: 'Night' };
 export const timeWish = v => (TIMES[v] ? v : '');
 
 // Lights whose names say nothing of the time, or say it wrong, by map: { name: time }.
-const NAMED = {};
+const NAMED = {
+  // (it has no day)
+  '_LAND_PLANET_UMBARA_02.TED': { 'Umb 1': 'night', 'Umb 2': 'night' }
+};
 
 // The time of day of `env`, a light of land map `file`.
 export function timeOf(file, env) {
