@@ -17,7 +17,7 @@
 import { CELL } from './sffxcells.js';
 import { HeroLight, heroLamp, stonesOf, BAND, BALL, SKIN, FRONT } from './sfherolight.js';
 import { enginePlaces } from './sfhyperstreaks.js';
-import { heroSound, heroBlast, heroBlastReady, heroHush, heroWarm } from './sfherosound.js';
+import { heroSound, heroBlast, heroBlastReady, heroEngine, heroHush, heroWarm } from './sfherosound.js';
 import { SF_HERO_RULES, heroNow, tubes } from './sfheroabilities.js';
 import { cos, exp, len, sin } from './sfquickmath.js';
 import { SF_PREFS } from './sfprefs.js';
@@ -195,10 +195,10 @@ function shell(b, size, c, a, mode, t, rise = 1, fade = 0, hit = undefined) {
 // `puff` how much further off it stands than 1. From the cockpit it is a soft ball far enough out to see past.
 const FIELD = { shield: 0, hex: 1, run: 2, static: 3, bow: 4 },
   AS_BALL = [BALL.shield, BALL.hex, BALL.swirl, BALL.static, BALL.bow];
-function field(u, b, c, a, kind, t, rise = 1, fade = 0, puff = 1, edges = 0, layers = 2) {
-  if (b.inside || !G.light.field(u, c, a, kind, t, (puff - 1) * 0.2 * b.r, rise, fade, edges)) return void shell(b, 1.2, c, a * (b.inside ? 2.4 : 0.8), AS_BALL[kind], t, rise, fade);
+function field(u, b, c, a, kind, t, rise = 1, fade = 0, puff = 1, edges = 0, layers = 2, stern = -9) {
+  if (b.inside || !G.light.field(u, c, a, kind, t, (puff - 1) * 0.2 * b.r, rise, fade, edges, stern)) return void shell(b, 1.2, c, a * (b.inside ? 2.4 : 0.8), AS_BALL[kind], t, rise, fade);
   // (from further off the two are one)
-  if (layers > 1 && off(b) < 110) G.light.field(u, c, a * 0.45, kind, t + 7, ((puff - 1) * 0.2 + 0.09) * b.r, rise, fade, edges);
+  if (layers > 1 && off(b) < 110) G.light.field(u, c, a * 0.45, kind, t + 7, ((puff - 1) * 0.2 + 0.09) * b.r, rise, fade, edges, stern);
 }
 // How much of an effect's first burst of light is left on the hull `t` seconds in: after half a second its markings are clear again.
 const burst = t => clamp(1.6 - t * 2.6);
@@ -271,6 +271,10 @@ function trail(q, secs, b) {
 
 // Sounds: the pilot's own in their ears, anyone else's from where it is.
 const say = (s, name, loud = 1) => heroSound(G.world.audio, name, s.u.id === G.world.possessedEntityId ? null : s.u, loud);
+const turned = (s, name) => {
+  say(s, name);
+  heroEngine(G.world.audio, s.u, s.u.id === G.world.possessedEntityId ? null : s.u, name === 'show');
+};
 // The game's own sound for an ability. The battle runs where nothing is heard, so each page plays it (sfheroabilities.js
 // sfOwn). A click of the game's controls is only for the pilot who pressed the key.
 function sayOwn(u, name, at = u) {
@@ -301,10 +305,15 @@ function follow(s, secs, take, any = false) {
 // go; end(s): as it ends; tail: how long after it something of it is still drawn (draw is called with left < 0).
 const GOLD = [1, 0.66, 0.2],
   BLUE = [0.3, 0.6, 1],
-  FIRE = [1, 0.42, 0.1];
+  FIRE = [1, 0.42, 0.1],
+  SHIELD = [0.42, 0.72, 1];
+
+// Sensor Jamming's fronts: one each `every` seconds, `secs` on its way, `wide` of its reach across.
+const JAM = { every: 2.6, secs: 1.1, wide: 0.05 };
 
 // How each kind is shown. on(s): as it starts; draw(s, t, left, b): each frame it is on, `t` seconds in, with `left` to
 // go; end(s): as it ends; tail: how long after it something of it is still drawn (draw is called with left < 0).
+
 const LOOK = {
   INVULNERABILITY: {
     tail: 0.5,
@@ -314,16 +323,18 @@ const LOOK = {
         // (its last second gutters, then what is left burns away)
         k = left < 0 ? 1 : left < 1 ? 0.55 + 0.45 * n1(Math.floor(G.now * 16), 3) : 1,
         fade = left < 0 ? clamp(-left / 0.5) : 0,
-        pulse = 0.85 + 0.15 * sin(t * 5);
+        pulse = 0.85 + 0.15 * sin(t * 5),
+        // (not on its engines, which are white already: with this over them the whole stern is one flat white band)
+        stern = -b.L / b.half + 0.1;
       if (t < 0.7) {
         const q = t / 0.7;
-        field(s.u, b, GOLD, own(b, 1.4, 0.4) * (1 - q), FIELD.run, t, 1, q, 1 + 1.1 * ease(q));
+        field(s.u, b, GOLD, own(b, 1.4, 0.4) * (1 - q), FIELD.run, t, 1, q, 1 + 1.1 * ease(q), 0, 2, stern);
         if (t < 0.3) flare(b, b.r * 6, GOLD, own(b, 0.8, 0.3) * (1 - t / 0.3), 0.5);
       }
       pass(b, t, GOLD);
       // gold runs over the hull from the nose back, and lies on it like metal still soft
-      G.light.skin(s.u, GOLD, own(b, mix(0.4, 0.7, burst(t)), mix(0.13, 0.34, burst(t))) * k * pulse * (1 - fade), SKIN.energy, t, { rim: 2.2, x: 1.2 - 2.6 * rise, wide: rise < 1 ? 0.09 : 0.001, keep: rise < 1 ? 1 : 0, scale: 1.3, fade: fade * 0.8 });
-      field(s.u, b, GOLD, own(b, 1.6, mix(2.1, 0.8, burst(t))) * k, FIELD.run, t, rise, fade, 1, own(b, 0.4, 0.93) * (1 - burst(t)));
+      G.light.skin(s.u, GOLD, own(b, mix(0.4, 0.7, burst(t)), mix(0.13, 0.34, burst(t))) * k * pulse * (1 - fade), SKIN.energy, t, { rim: 2.2, x: Math.max(1.2 - 2.6 * rise, stern + 0.12), wide: rise < 0.8 ? 0.09 : 0.001, keep: 1, scale: 1.3, fade: fade * 0.8 });
+      field(s.u, b, GOLD, own(b, 1.6, mix(2.1, 0.8, burst(t))) * k, FIELD.run, t, rise, fade, 1, own(b, 0.4, 0.93) * (1 - burst(t)), 2, stern);
       heroLamp(b.at(0, 0, b.r * 1.5), b.r * 5, GOLD, own(b, 0.5, mix(0.08, 0.25, burst(t))) * k * (1 - fade));
       if (!b.inside) glow(b, b.r * 3.4, GOLD, own(b, 0.12, 0.03) * k * (1 - fade));
       if (left > 0) glances(s, b, 1.15, GOLD, 'ping');
@@ -486,8 +497,8 @@ const LOOK = {
   STEALTH: {
     tail: 0.7,
     hidden: true, // (it is drawn for those who cannot see the craft, too)
-    on: s => say(s, 'hide'),
-    end: s => say(s, 'show'),
+    on: s => turned(s, 'hide'),
+    end: s => turned(s, 'show'),
     draw(s, t, left, b) {
       const camo = s.e.l === 'camo',
         c = camo ? [0.5, 0.42, 1] : [0.42, 0.82, 1],
@@ -592,6 +603,14 @@ const LOOK = {
           r = mix(b.r * 1.3, reach, q ** 0.8);
         round(b, r, c, own(b, 2.1 + 2 * far, 0.5) * k * (1 - q) ** 0.8 * clamp(q * 7), BALL.static, G.now + i * 7);
       }
+      // a clear thin front that runs out to where it reaches, every few seconds: so far around, nothing can aim. (Level with its
+      // wings for its own pilot, who sees it go out ahead and to both sides; to the eye for anyone else.)
+      const beat = t % JAM.every;
+      if (beat < JAM.secs) {
+        const q = beat / JAM.secs,
+          r = mix(b.r * 1.2, reach, ease(q)) / 0.86;
+        G.light.front(b, r, b.mine ? b.u1 : null, c, own(b, 1.5 + far, 1.1) * k * (1 - q) ** 0.7 * clamp(q * 12), FRONT.shock, G.now, JAM.wide, 0.3);
+      }
       // (and the edge of what it covers, always faintly there to whoever is outside it: from within it is a veil over the
       // whole view, hardly to be seen and dear to draw)
       round(b, reach, c, own(b, 0.9 + 1.6 * far, 0.3) * clamp((off(b) - reach * 0.95) / (reach * 0.3)) * k * (0.8 + 0.2 * sin(t * 6)), BALL.static, G.now * 0.5);
@@ -643,9 +662,38 @@ const LOOK = {
       // light creeps over its hull in surges and cuts out, a scan runs along it, and what it breaks sparks and smokes
       const on = clamp((t - 0.35) / 0.2) * k,
         mine = own(q, 1.25, q.mine ? 0.7 : 1);
-      G.light.skin(v, c, 1.4 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
+      G.light.skin(v, c, 0.8 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
       // (and torn green static clings to it as long as it is held, so that there is never a doubt which craft has it)
       field(v, q, c, (0.75 + 0.6 * first) * on * mine * (0.75 + 0.25 * n1(slot, 78)), FIELD.static, G.now, 1, 0, 1.15 + 0.25 * first, 0.5 * (1 - first), 1);
+      // what it does to it: its shield fails, seen to flicker and burn into holes as it drains, and then gives way all at once;
+      // and its guns sputter (render.js: `sfSputter`), their shots with bits of the same green about them
+      v.sfSputter = left > 0 ? G.world.time + 0.2 : 0;
+      if (v.maxShield > 0 && left > 0) {
+        const kept = clamp(v.shield / v.maxShield);
+        if (v.shield > 1 && !s.broke) {
+          s.shielded = true;
+          const lit = n1(slot, 80) > 0.3 ? 1 : 0.18;
+          field(v, q, SHIELD, own(q, 2.3, 1.5) * lit * (0.5 + 0.5 * kept), FIELD.shield, G.now * 2, 1, 0.72 * (1 - kept), 1.5);
+        } else if (s.shielded) s.broke ??= G.now;
+      }
+      const x = s.broke === undefined ? 1 : (G.now - s.broke) / 0.75;
+      if (x < 1) {
+        field(v, q, SHIELD, own(q, 3, 1.8) * (1 - x) ** 0.6, FIELD.shield, G.now * 2, 1, 0.25 + 0.75 * x, 1.6 + 3.4 * ease(x));
+        G.light.front(q, q.r * (1.2 + 3.2 * ease(x)), null, SHIELD, own(q, 1.3, 0.6) * (1 - x) ** 1.5, FRONT.shock, G.now, 0.14, 0.4);
+        if (x < 0.35) flare(q, q.r * 4.5, SHIELD, own(q, 1.1, 0.45) * (1 - x / 0.35), 0.5);
+        for (let i = 0; i < 22; i++) {
+          const w = way(i, s.seed % 60);
+          spark(along(q, w, q.r * (1 + (1.4 + 2.2 * n1(i, 8)) * ease(x))), w, q.r * 0.3 * (1 - x), q.r * 0.03, SHIELD, 1.5 * (1 - x));
+        }
+        heroLamp(q, q.r * 7, SHIELD, 2 * (1 - x) ** 2);
+      }
+      let near = 0;
+      for (const p of G.world.projectiles) {
+        if (p.from !== v || p.dead || p.missile || n1(slot, p.id % 997) > 0.45 || ++near > 8) continue;
+        const h = unit(p.vx, p.vy, p.vz),
+          w = way(slot, p.id % 991);
+        spark({ x: p.x - h.x * 9 + w.x * 1.5, y: p.y - h.y * 9 + w.y * 1.5, z: p.z - h.z * 9 + w.z * 1.5 }, unit(h.x + w.x, h.y + w.y, h.z + w.z), 2.4, 0.2, c, 0.9);
+      }
       for (let i = 0; i < 5; i++) if (n1(slot, i) > 0.4) hullArc(q, slot * 5 + i, q.r * 0.07, c, 1.5 * on * mine, 1.05);
       const at = Math.floor(G.now * 2.6),
         h = (G.now * 2.6) % 1,
@@ -659,7 +707,7 @@ const LOOK = {
         const y = (t * 0.7 + i / 5) % 1;
         puff(q.at(-q.L * (0.2 + 1.9 * y), (n1(i, 6) - 0.5) * q.W, q.H * 0.5 + q.r * 0.3 * y), q.r * (0.1 + 0.3 * y), [0.13, 0.17, 0.13], 0.5 * on * sin(y * Math.PI) * mine, i + s.seed, 0.92);
       }
-      heroLamp(q, q.r * 5, c, (0.5 + 0.6 * n1(slot, 5)) * on);
+      heroLamp(q, q.r * 5, c, (0.22 + 0.3 * n1(slot, 5)) * on); // (a white hull keeps its lines)
       if (!q.inside) glow(q, q.r * 2.8, c, own(q, 0.13, 0.04) * on);
     }
   },
@@ -836,6 +884,13 @@ const LOOK = {
         }
         const h = Math.min(1, -left / 0.5),
           all = [s.u, ...s.e.to.slice(1)];
+        // (the mark stays on it while they all strike, and opens as it goes)
+        if (v && !v.dead) {
+          const q = body(v),
+            on = clamp((2.5 + left) / 0.6);
+          G.light.front(q, Math.max(q.r, off(q) * 0.012) * mix(2.7, 2, on), null, c, own(q, 1.1, 0.7) * on, FRONT.mark, t, 0.9 + 0.25 * sin(t * 12), 0, 0);
+          G.light.skin(v, c, own(q, 0.7, 0.45) * on, SKIN.energy, t, { rim: 2.4 });
+        }
         // each one's shot: a burning lance that runs in on the target with the others, and bursts there
         s.fires ||= new Set();
         const first = p => all.includes(p.from) && !s.fires.has(p.from) && !p.missile && (p.age || 0) < 0.15 && left > -0.6 && s.fires.add(p.from);
@@ -894,8 +949,8 @@ const LOOK = {
           // (it thins to nothing at its old end, and at both once the turn is over)
           const age = q => clamp((G.now - P[Math.round(q * (P.length - 1))].t) / 1.3),
             tip = q => clamp(q * 5) * (left < 0 ? clamp((1 - q) * 3) : 1);
-          G.light.band(P, q => b.r * (0.05 + 0.34 * age(q) ** 0.7), q => own(b, 0.95, 0.6) * tip(q) * (1 - age(q)) ** 1.2 * clamp(age(q) * 9 + 0.2), [0.55, 0.76, 1], BAND.vapour, t, b.r * 0.35);
-          G.light.band(P, q => b.r * 0.05 * (1 - age(q)) + 0.05, q => own(b, 1.05, 0.55) * tip(q) * (1 - age(q)) ** 3, c, BAND.plasma, t * 3, 3);
+          G.light.band(P, q => b.r * (0.04 + 0.2 * age(q) ** 0.7), q => own(b, 0.7, 0.36) * tip(q) * (1 - age(q)) ** 1.2 * clamp(age(q) * 9 + 0.2), [0.55, 0.76, 1], BAND.vapour, t, b.r * 0.35);
+          G.light.band(P, q => b.r * 0.035 * (1 - age(q)) + 0.04, q => own(b, 0.7, 0.3) * tip(q) * (1 - age(q)) ** 3, c, BAND.plasma, t * 3, 3);
         }
         if (!(k > 0)) return;
         const up = (sin(t * 7) >= 0 ? 1 : -1) * (j ? 1 : -1),
@@ -927,7 +982,7 @@ const LOOK = {
       // it comes up from the nose back; then a wave of new power runs along it, again and again, as it refills
       pass(b, t, c);
       const wave = t < 0.6 ? -1 : ((t - 0.6) * 0.9) % 1;
-      field(s.u, b, c, own(b, 1.5, over ? 0.6 : mix(1.7, 0.7, burst(t))) * k, mode, t, rise, fade, size, over ? 0 : own(b, 0.3, 0.93) * (1 - burst(t)));
+      field(s.u, b, c, own(b, 1.5, over ? 0.6 : mix(1.7, 0.7, burst(t))) * k, mode, t, rise, fade, size, (over ? own(b, 0, 0.55) : own(b, 0.3, 0.93)) * (1 - burst(t)));
       if (wave >= 0 && left > 0) field(s.u, b, c, own(b, 0.9, 0.35) * (1 - wave) * k, mode, t, Math.max(0.02, wave * 0.98), 0.45, size * 1.3, over ? 0 : own(b, 0.3, 0.9), 1);
       G.light.skin(s.u, c, own(b, over ? 0.75 : 0.7, over ? 0.18 : mix(0.06, 0.3, burst(t))) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
       if (t < 0.6) {
@@ -1041,7 +1096,10 @@ const LOOK = {
           e = q.turn(cos(go * 2 + i), sin(go * 2 + i) * 0.7, 0.5),
           l = len(e.x, e.y, e.z);
         round(p, size, [0.95, 0.88, 0.78], 1 - gone, BALL.solid, t + i, 1, 0, [e.x / l, e.y / l, e.z / l, 1]);
-        glow(along(p, { x: e.x / l, y: e.y / l, z: e.z / l }, size), Math.max(size * 1.1, off(p) * 0.0025), [1, 0.1, 0.06], 0.7 * (1 - gone));
+        // (its eye burns red, to be seen where the droid itself is a speck)
+        const eye = along(p, { x: e.x / l, y: e.y / l, z: e.z / l }, size);
+        glow(eye, Math.max(size * 2.4, off(p) * 0.0065), [1, 0.07, 0.04], 0.75 * (1 - gone) * (0.8 + 0.2 * sin(t * 9 + i * 2)));
+        glow(eye, Math.max(size * 0.9, off(p) * 0.0026), [1, 0.42, 0.3], 1 - gone);
         for (let j = 0; j < 3; j++) {
           const g = j * 2.1 + sin(go * 14 + j) * 0.4,
             // (out from under it along the hull, and down to a foot on it)
@@ -1055,14 +1113,14 @@ const LOOK = {
         const spot = along(p, n, -size * 0.9),
           slot = Math.floor(G.now * 30) + i * 7,
           flick = 0.45 + 0.55 * n1(slot);
-        flare(spot, Math.max(q.r * 0.6, off(spot) * 0.013) * flick, saw, own(q, 1.1, 0.9), 0.35);
+        flare(spot, Math.max(q.r * 0.75, off(spot) * 0.017) * flick, saw, own(q, 1.3, 1.1), 0.35);
         if (i < 2) heroLamp(along(spot, n, size * 3), q.r * 2.6, saw, 1.6 * flick);
         for (let j = 0; j < 12; j++) {
           const beat = G.now * 2.7 + j / 12 + i * 0.3,
             h = beat % 1,
             w = way(Math.floor(beat) * 3 + i, j),
             d = unit(-q.f.x * (0.5 + h) + w.x * 0.75, -q.f.y * (0.5 + h) + w.y * 0.75, -q.f.z * (0.5 + h) + w.z * 0.75 + 0.35 - h * 0.6);
-          spark(along(spot, d, q.r * 1.9 * h * (0.5 + 0.7 * n1(j, 6))), d, q.r * 0.16 * (1 - 0.6 * h), q.r * 0.018, h < 0.4 ? [1, 0.8, 0.45] : saw, 1.4 * (1 - h));
+          spark(along(spot, d, q.r * 1.9 * h * (0.5 + 0.7 * n1(j, 6))), d, q.r * 0.24 * (1 - 0.6 * h), Math.max(q.r * 0.024, off(spot) * 0.0006), h < 0.4 ? [1, 0.8, 0.45] : saw, 1.8 * (1 - h));
         }
         for (let j = 0; j < 3; j++) {
           const h = (t * 1.1 + j / 3 + i * 0.2) % 1;
@@ -1116,7 +1174,13 @@ const LOOK = {
           // (thin round whoever is in it: they see out)
           away = off(on(0)),
           open = away > R.size * 6,
-          thin = p => (open ? 1 : clamp((off(p) - R.size * 0.7) / (R.size * 1.8), 0.05, 1)),
+          // (and before the pilot who laid it, thin about where they aim)
+          sight = p => {
+            const d = off(p) || 1,
+              c = ((p.x - G.eye.x) * G.way.x + (p.y - G.eye.y) * G.way.y + (p.z - G.eye.z) * G.way.z) / d;
+            return b.mine && G.r.chase?.on ? mix(1, 0.3, clamp((c - 0.95) / 0.04)) : 1;
+          },
+          thin = p => (open ? 1 : clamp((off(p) - R.size * 0.7) / (R.size * 1.8), 0.05, 1)) * sight(p),
           near = clamp(1.4 - away / 1500),
           far = clamp((away - 300) / 500),
           eye = unit(G.eye.x - q[0], G.eye.y - q[1], G.eye.z - q[2]);
@@ -1220,11 +1284,14 @@ function flares(s, t, left, b) {
     const i = s.lures.length,
       side = i % 2 ? 1 : -1,
       from = b.at(-b.r * 0.5, side * b.r * 0.3, 0),
-      to = b.at(-b.r * (3 + n1(i) * 2), side * b.r * (2.5 + 2.5 * n1(i, 1)), b.r * (n1(i, 2) * 3 - 1.8)),
+      to = b.at(b.r * (n1(i) * 3 - 0.5), side * b.r * (2.5 + 2.5 * n1(i, 1)), b.r * (n1(i, 2) * 3 - 1.8)),
       d = len(to.x - from.x, to.y - from.y, to.z - from.z) || 1,
       v = 55 + 30 * n1(i, 3);
     if (i && i % 8 === 0) say(s, 'flares', 0.8);
-    s.lures.push({ s: spread, i, t: G.now, ...from, vx: ((to.x - from.x) / d) * v + b.f.x * (s.u.speed || 0) * 0.9, vy: ((to.y - from.y) / d) * v + b.f.y * (s.u.speed || 0) * 0.9, vz: ((to.z - from.z) / d) * v });
+    // (thrown forward at the pace of the craft, and slow to lose it: the spread hangs about it, in its pilot's view and an
+    // onlooker's, for as long as it burns, and is not left behind in a second)
+    const go = s.u.speed || 0;
+    s.lures.push({ s: spread, i, t: G.now, ...from, vx: ((to.x - from.x) / d) * v, vy: ((to.y - from.y) / d) * v, vz: ((to.z - from.z) / d) * v, gx: b.f.x * go, gy: b.f.y * go, gz: b.f.z * go });
   }
   let lamps = 0;
   for (const l of s.lures) {
@@ -1232,7 +1299,7 @@ function flares(s, t, left, b) {
     if (age > 3.6) continue;
     const at = q => {
       const m = (1 - exp(-q * 1.1)) / 1.1;
-      return { x: l.x + l.vx * m, y: l.y + l.vy * m, z: l.z + l.vz * m - 5 * q * q };
+      return { x: l.x + l.vx * m + l.gx * q * (1 - 0.05 * q), y: l.y + l.vy * m + l.gy * q * (1 - 0.05 * q), z: l.z + l.vz * m + l.gz * q * (1 - 0.05 * q) - 5 * q * q };
     };
     const burn = clamp((3 - age) / 0.7),
       p = at(Math.min(age, 3)),
