@@ -9,6 +9,7 @@ const CELL = 40, // the grid (units)
   FLY = 46, // how high over the highest ground near it a way lies
   ROUND = 6, // cells: how far round a place the ground and roofs count that it lies under
   LEAST = 24, // half the width of the narrowest way
+  WIDE = 40, // and of those looked for first
   STEEP = 82, // ground that rises this much over two cells is a wall
   DEEP = 55, // a place this far under what is round it may be the end of a way
   APART = 820, // how far apart such places are taken
@@ -282,7 +283,7 @@ export class LowWays {
     let turn = 0;
     const steps = [];
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b) steps.push([a, b, b * nx + a, Math.hypot(a, b) * CELL]);
-    const way = (A, B) => {
+    const way = (A, B, room) => {
       heap.k.length = heap.c.length = 0;
       turn++;
       const most = 3.2 * Math.hypot(A.x - B.x, A.y - B.y),
@@ -315,7 +316,7 @@ export class LowWays {
         for (const [a, b, o, d] of steps) {
           if (i + a < 0 || i + a >= nx || j + b < 0 || j + b >= ny) continue;
           const q = k + o;
-          if (mark[q] === -turn || D[q] < LEAST) continue;
+          if (mark[q] === -turn || D[q] < room) continue;
           const rise = Math.abs(Z[q] - Z[k]);
           if (rise > d * 1.1) continue;
           const c =
@@ -329,7 +330,7 @@ export class LowWays {
       }
     };
     const tried = new Set();
-    const join = first =>
+    const join = (first, room) =>
       places.forEach((A, a) => {
         if (a < first) return;
         const by = places
@@ -341,12 +342,12 @@ export class LowWays {
           const key = Math.min(a, b) * 65536 + Math.max(a, b);
           if (tried.has(key)) continue;
           tried.add(key);
-          way(A, B);
+          way(A, B, room);
         }
       });
-    join(choose(42, 0));
+    join(choose(WIDE, 0), WIDE);
     // (then those the ways between them passed by: a side valley, a narrow gap)
-    join(choose(LEAST, 11));
+    join(choose(LEAST, 11), LEAST);
     this.stats.places = places.length;
     const no = new Int32Array(n).fill(-1);
     for (let k = 0; k < n; k++) if (used[k]) no[k] = this.add(px(k % nx), py((k / nx) | 0), Z[k], Math.min(260, D[k]), S[k]);
@@ -439,6 +440,17 @@ export class LowWays {
   //   by      another craft's line: `with` 1 to take the same, -1 to take another
   //   taste   a number of the pilot's own, so that two do not always choose alike
   toward(c, gx, gy, want) {
+    this.stats.asked++;
+    let line = this.find(c, gx, gy, want, 140);
+    // (one it cannot turn into so soon, or that is too narrow somewhere: once more, from further on)
+    if (line === false) line = this.find(c, gx, gy, want, 420);
+    if (line === false) this.stats.tight++;
+    else if (line) this.stats.given++;
+    return line || null;
+  }
+
+  // The same, joined no nearer than `nearest` units off: a line, null where there is none, or false where the best is no good.
+  find(c, gx, gy, want, nearest) {
     const { X, Y, Z, W, S, next, cost, from, mark, end } = this,
       { room, near, far, most, least, guns = 0, by = null, taste = 0 } = want,
       straight = Math.hypot(gx - c.x, gy - c.y),
@@ -446,7 +458,6 @@ export class LowWays {
       fx = Math.cos(c.heading),
       fy = Math.sin(c.heading),
       limit = straight * most + 350;
-    this.stats.asked++;
     heap.k.length = heap.c.length = 0;
     const turn = ++this.turn;
     if (by && !by.points) by.points = new Set(by.nodes);
@@ -456,7 +467,7 @@ export class LowWays {
         dy = Y[k] - c.y,
         d = Math.hypot(dx, dy),
         ahead = (dx * fx + dy * fy) / (d || 1);
-      if (d < 140 || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8) return;
+      if (d < nearest || ahead < 0.35 || W[k] < room || Math.abs(Z[k] - c.z) > d * 0.8) return;
       cost[k] = d * (1.25 + 0.9 * (1 - ahead));
       from[k] = -1;
       mark[k] = turn;
@@ -485,14 +496,11 @@ export class LowWays {
           dy = Y[q] - Y[k],
           d = Math.hypot(dx, dy);
         // (never back round a sharp corner)
-        let bend = 0;
-        if (p >= 0) {
-          const ax = X[k] - X[p],
-            ay = Y[k] - Y[p];
+        const ax = X[k] - (p >= 0 ? X[p] : c.x),
+          ay = Y[k] - (p >= 0 ? Y[p] : c.y),
           bend = (ax * dx + ay * dy) / ((Math.hypot(ax, ay) || 1) * (d || 1));
-          if (bend < 0.1) continue;
-        }
-        let m = 1 + 0.35 * clamp(1 - S[q] / 110, 0, 1) + (p >= 0 ? 0.35 * (1 - bend) : 0);
+        if (bend < (p >= 0 ? 0.1 : 0.45)) continue;
+        let m = 1 + 0.35 * clamp(1 - S[q] / 110, 0, 1) + (p >= 0 ? 0.35 : 4) * (1 - bend);
         // (its own liking for one stretch or another)
         m *= 0.86 + 0.28 * liking(taste, Math.floor(X[q] / 640), Math.floor(Y[q] / 640));
         if (guns && this.gunsAt(q) & guns) m *= 1.7;
@@ -510,13 +518,7 @@ export class LowWays {
     for (let k = best; k >= 0; k = from[k]) nodes.push(k);
     nodes.reverse();
     if (nodes.length * CELL < least) return null;
-    const line = this.lineOf(c, nodes, want);
-    if (!line) {
-      this.stats.tight++;
-      return null;
-    }
-    this.stats.given++;
-    return line;
+    return this.lineOf(c, nodes, want) || false;
   }
 
   // The line a craft flies through those points from where it is, or null where it would touch something.
