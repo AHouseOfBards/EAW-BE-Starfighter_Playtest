@@ -18,6 +18,7 @@ Ask what the pilot has to do about it.
 Examples:
 
 - **Banner:** a new phase, a side going on offense, a bomber strike to protect or intercept, reinforcements arriving.
+  When the pilot is lost: `SHOT DOWN` or `SQUADRON DESTROYED`, with who did it, `CRASHED` or `LEFT THE BATTLEFIELD`.
 - **Progress:** `WE DESTROYED A CRUISER`, `2 LEFT` for the attackers, `WE LOST A CRUISER`, `2 LEFT` for the defenders. The
   last system of its kind on a ship is `THEIR SHIELDS ARE DOWN` or `WE LOST OUR SHIELDS`. Losses within about a second are
   one banner: `WE LOST 2 CRUISERS`. The words are in `sfraidnews.js`.
@@ -28,7 +29,7 @@ Examples:
 Some things are not messages:
 
 - **Warnings about the pilot's own craft** (missiles, an enemy behind them, leaving the battlefield) stay near the
-  reticle. Nothing else may be drawn over them.
+  reticle. Nothing else may be drawn over them. Their words and plate stay solid: only the edge and the marks pulse.
 - **The pilot's own shields and hull** are two short bars under the reticle in the chase view. They show for 3 seconds
   after a change, and stay while the hull is under half. The cockpit has them on its panel. Hardcore has none.
 - **An enemy behind** is a mark on that side of the reticle, larger as it closes in. The words `ENEMY ON YOUR SIX` come
@@ -36,7 +37,9 @@ Some things are not messages:
 - **What state the craft is in**, such as `PROTECTED`, stands over the craft's card in the corner, and under the reticle
   in the cockpit.
 - **The next step** in Flash Action stays under the morale bar, because it is true for the whole phase.
-- **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`.
+- **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`. Their words are always on a dark
+  plate. Aim marks have a dark edge. Both must read over snow and a bright sky. An enemy Hero's mark
+  has a second outline.
 
 Rules:
 
