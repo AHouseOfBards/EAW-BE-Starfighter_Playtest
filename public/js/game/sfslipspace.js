@@ -83,9 +83,11 @@ export function drawSlip(u) {
 }
 
 // The pilot's own squadron rides the tunnel instead (chaseview.js), its craft whole. Their portals are held, unseen,
-// until they are out of it, and shut behind them.
+// until they are out of it. The pilot's shuts behind the view; a wingman's, which stands ahead of the view and beside the
+// pilot's craft, has been shutting since its craft was clear of it, or it would hide the pilot's.
 export function ownSlip(u) {
-  if (!slipOf(u)) return;
+  const S = slipOf(u);
+  if (!S) return;
   // (a plane that hides nothing, or the hull is drawn dark for the ride as in a regular battle)
   const g = (u.hyperGlow ||= [0, 0, 0, 0]);
   g[0] = g[1] = 0;
@@ -93,7 +95,8 @@ export function ownSlip(u) {
   g[3] = CUT;
   const q = portalOf(u);
   q.hidden = true;
-  q.open = 1;
+  const clear = ((u.hyper.f - HYPER.show) / (HYPER.frames - HYPER.show)) * S.T - S.ta;
+  q.open = u === u.squad?.fighters[0] ? 1 : 1 - clamp01(clear / CLOSES);
 }
 
 // The parts of a jumping ship that are drawn on their own (shields, engines, skinned parts) take the plane as their
