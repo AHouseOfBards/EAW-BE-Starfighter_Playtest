@@ -106,10 +106,11 @@ export function frameShot(cam, shot, t) {
       // Behind and above the subject, looking past it at `other` (or on along its course).
       const o = seen(shot.other) || shot._o ? place(shot, shot.other, '_o') : null,
         // (nearer to a starfighter, or it is only a few dots in the picture)
-        back = u?.isFighter ? r * 4 + 22 : r * 7 + 40;
-      cx = p.x - fx * back + lx * r * 1.6;
-      cy = p.y - fy * back + ly * r * 1.6;
-      cz = p.z + r * 1.8 + 8;
+        near = u?.isFighter ? 0.6 : 1,
+        back = u?.isFighter ? r * 2.4 + 13 : r * 7 + 40;
+      cx = p.x - fx * back + lx * r * 1.6 * near;
+      cy = p.y - fy * back + ly * r * 1.6 * near;
+      cz = p.z + (r * 1.8 + 8) * near;
       tx = o ? p.x + (o.x - p.x) * 0.35 : p.x + fx * r * 12;
       ty = o ? p.y + (o.y - p.y) * 0.35 : p.y + fy * r * 12;
       tz = o ? p.z + ((o.z || 0) - p.z) * 0.35 : p.z;
