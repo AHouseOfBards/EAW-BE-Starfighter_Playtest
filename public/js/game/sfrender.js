@@ -8,7 +8,8 @@ import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
 import { clearOfEye, nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
-import { drawHyper } from './sfhyperfx.js';
+import { drawDropIn, drawFallBack, drawHyper } from './sfhyperfx.js';
+import { DROP, dropIn, fallBack } from './sfwingin.js';
 import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
@@ -43,6 +44,12 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
         u.obj.updateMatrix();
       }
       if (u.hyperGlow) u.hyperGlow[3] = 0;
+      // (the pilot is out, and this one is still to come)
+      const k = dropIn(u, u.squad?.fighters[0]);
+      if (k !== null) return drawDropIn(u, k, DROP, sp, this.camera.position);
+      // (the pilot is still in the tunnel, and this one lets them go first)
+      const back = fallBack(u, u.squad?.fighters[0]);
+      if (back !== null) return drawFallBack(u, back, this.camera.position);
       ownSlip(u);
       return;
     }
@@ -161,7 +168,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     if (kick) kick.draw(world, fx, dt || 0, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
-      fx.blasts.length = fx.strikes.length = fx.bursts.length = fx.scars.length = fx.grazes.length = fx.grazeAt = 0;
+      fx.blasts.length = fx.strikes.length = fx.flaks.length = fx.bursts.length = fx.scars.length = fx.grazes.length = fx.grazeAt = 0;
       fx.clear();
     } else fx.drawBlasts(dt || 0, eye);
     fx.end();

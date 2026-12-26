@@ -321,7 +321,10 @@ const bigMap = await loadMap(dynamicName('large', 7));
   sf.bf2Corvettes(st1);
   const corvettes = st1.escorts.filter(e => e.sfFocus && !e.dead);
   assert.equal(corvettes.length, 2, 'a side has two focus-fire corvettes out at most');
-  assert(Math.hypot(corvettes[0].hyper ? corvettes[0].hyper.tx - corvettes[1].hyper.tx : corvettes[0].x - corvettes[1].x, corvettes[0].hyper ? corvettes[0].hyper.ty - corvettes[1].hyper.ty : corvettes[0].y - corvettes[1].y) > 1000, 'and they are not together');
+  // (well apart in all three directions, as the game places them: one may come in high above the other)
+  const [here, there] = corvettes.map(e => ({ x: e.hyper ? e.hyper.tx : e.x, y: e.hyper ? e.hyper.ty : e.y, z: e.z || 0 }));
+  const apart = Math.hypot(here.x - there.x, here.y - there.y, here.z - there.z);
+  assert(apart > 1000, `and they are not together (${Math.round(apart)} apart, ${Math.round(Math.abs(here.z - there.z))} of it in height)`);
   assert(!events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'corvettes'), 'corvettes arrive without a banner');
   for (const e of corvettes) e.hyper = null;
   w.kill(corvettes[0], p0);

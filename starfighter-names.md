@@ -104,7 +104,7 @@ marked with one of these names, and a target lock on any part of any ship uses t
 
 | Name | What it is |
 | --- | --- |
-| ENGINES | Any engine. |
+| ENGINES | Any engine. On an opened target one mark stands for all of them |
 | SHIELDS | A shield generator |
 | HANGAR | A fighter bay |
 | GRAVITY WELL, TRACTOR BEAM | As they say |
@@ -114,6 +114,9 @@ marked with one of these names, and a target lock on any part of any ship uses t
 | MAIN CANNON, SHIELD LEECH, COMMS ARRAY, BRIDGE | As they say, by the mod's own name for them |
 | HULL | A part that is no gun and no system: some mods count a piece of the plating as one |
 | GUN | A gun whose mod says nothing about what it is |
+
+An **opened** target is one whose mod lets fewer than two of its parts be destroyed: three or four of them can be, for the
+raid only (`sfsystems.js`).
 
 ## What a pilot sees
 

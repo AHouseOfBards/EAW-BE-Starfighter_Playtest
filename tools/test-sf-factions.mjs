@@ -63,6 +63,7 @@ assert.equal(F.pickShip(F.fleetForFaction('Rebel'), 'capital'), 'Calamari_Cruise
 // archetypes: a mod craft flies one of our profiles at our squadron size; a twelve-craft squadron no table names comes
 // down to a bomber's or a multirole's size; a base-game squadron is left as it is
 const D = await import('../public/js/game/sfdefs.js');
+const { shipRoleProfile } = await import('../public/js/game/sfpilotadapter.js');
 const fake = (n, cats) => ({ name: 'Fake', list: k => (k === 'Squadron_Units' ? Array(n).fill('Fake_Craft') : []), categories: () => new Set(cats) });
 assert.equal(D.squadSizeFor(fake(12, []), fake(1, ['FIGHTER'])), 5, 'a big squadron: multirole size');
 assert.equal(D.squadSizeFor(fake(12, []), fake(1, ['BOMBER'])), 3, 'a big bomber squadron: bomber size');
@@ -139,5 +140,13 @@ assert.equal(F.sfIdentity('Rebel', '1129810972'), 'CIS', 'and its Rebels the Con
   const t = D.starfighterProfileForType(e);
   assert(t.canTorp && t.ordnanceKind === 'torpedo' && t.torpMax === 6 && t.torpLockTime > 0, 'six torpedoes, which take a lock');
   assert(t.laserDmg > D.STARFIGHTER_PROFILES.awing.laserDmg, "an Elite's edge with them");
+  // how the AI flies a craft is by its name, unless its row says `flownAs`
+  const flown = (name, row) => {
+    const v = { ...fake(3, ['FIGHTER']), name };
+    D.setCraftArchetype(v, 'multirole', row);
+    return shipRoleProfile({ type: v }).role;
+  };
+  assert.equal(flown('Starviper'), 'interceptor');
+  assert.equal(flown('Starviper', { flownAs: 'fighter' }), 'fighter', 'its row before its name');
 }
 console.log('sf factions: ok (base game rows full, fighter rule, older fields unchanged, seeded weighted picks, mod rows complete)');

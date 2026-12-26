@@ -18,6 +18,12 @@ export function makeCabin(id, load = '') {
   def.build(k);
   // (one that was grown has nothing in it that was set there by itself)
   if (!def.look?.grown) seat(k);
+  return finishCabin(id, k);
+}
+
+// The rest of it, once all its parts are where they stay in the Kit `k`.
+export function finishCabin(id, k) {
+  const def = CABINS[id];
   k.smoothGlass();
   k.shade();
   k.light?.();

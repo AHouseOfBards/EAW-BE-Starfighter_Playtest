@@ -38,7 +38,9 @@ export function shipRoleProfile(u) {
   const name = String(t?.name || '').toUpperCase();
   const cats = t?.categories?.();
   let p = ROLE_PROFILES[SHIP_ROLE.FIGHTER];
-  if (/BOMBER|Y[-_ ]?WING|B[-_ ]?WING|SKIPRAY/.test(name) || cats?.has('BOMBER')) p = ROLE_PROFILES[SHIP_ROLE.BOMBER];
+  // (`flownAs` in a craft's row, sffactions.js, before what its name says)
+  if (ROLE_PROFILES[t?._sfFlownAs]) p = ROLE_PROFILES[t._sfFlownAs];
+  else if (/BOMBER|Y[-_ ]?WING|B[-_ ]?WING|SKIPRAY/.test(name) || cats?.has('BOMBER')) p = ROLE_PROFILES[SHIP_ROLE.BOMBER];
   else if (/INTERCEPTOR|A[-_ ]?WING|TIE[-_ ]?FIGHTER|TIE[-_ ]?SCOUT|V[-_ ]?WING|Z[-_ ]?95|STARVIPER/.test(name))
     p = ROLE_PROFILES[SHIP_ROLE.INTERCEPTOR];
   if (t) t._sbfRoleProfile = p;
