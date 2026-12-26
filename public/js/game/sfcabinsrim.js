@@ -446,7 +446,7 @@ export function hutt(k, own = null) {
     sit: { wide: 0.46, ribs: 4, head: 0.02 },
     ...own?.desk?.(s, { bronze, worn, jade, plum })
   });
-  const FLARE = { green: paint(0x2c4a38, 0.72), red: paint(0x6e3a22, 0.72), band: paint(0x8a7f62, 0.85) };
+  const FLARE = { green: paint(0x1c2f25, 0.75), red: paint(0x45251a, 0.75), band: paint(0x564e3b, 0.88) };
   // flares in their clips, by the hand that would light one: green for his friends, red for everybody else
   const clips = own?.clips || -0.03;
   if (!own?.plain) k.both(e => {
@@ -712,12 +712,12 @@ export function corporate(k, own = null) {
       limb(k, [end, lerp(end, top[5], 0.5), top[5]].map(p => m(e, p)), [0.034, 0.028, 0.032], white, { flat: 1.2, seg: 12, to });
       limb(k, [end, [0.675, -0.075, 0.2], c].map(p => m(e, p)), [0.024, 0.026, 0.026], white, { flat: 1.2, seg: 12, to: [0, -0.1, 0] });
       // where one length of the frame is pushed into the next: a rubber sleeve, and a clip over it at the foot of each post
-      const sleeve = (a, b, t, w, r) => limb(k, [t - w, t, t + w].map(q => m(e, lerp(a, b, q))), [r, r, r], dark, { flat: 1.25, seg: 16, steps: 1, to });
+      const sleeve = (a, b, t, w, r, flat) => limb(k, [t - w, t, t + w].map(q => m(e, lerp(a, b, q))), [r, r, r], dark, { flat, seg: 24, steps: 1, to });
       const mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02));
-      sleeve(low[2], mid, 0.17, 0.055, 0.0205);
-      sleeve(end, lerp(end, top[5], 0.5), 0.3, 0.05, 0.0365);
-      sleeve(low[3], low[4], 0.5, 0.045, 0.0225);
-      sleeve(end, [0.675, -0.075, 0.2], 0.3, 0.05, 0.0275);
+      sleeve(low[2], mid, 0.17, 0.055, 0.0235, 1.4);
+      sleeve(end, lerp(end, top[5], 0.5), 0.3, 0.05, 0.0385, 1.25);
+      sleeve(low[3], low[4], 0.5, 0.045, 0.0255, 1.3);
+      sleeve(end, [0.675, -0.075, 0.2], 0.3, 0.05, 0.0305, 1.25);
       // the shell behind: one moulding from the glass back, a soft step pressed round it
       wall(k, [end, c, v, top[5]].map(p => m(e, p)), s.shell, to);
       const f = (z, t) => {
