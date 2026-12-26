@@ -102,8 +102,13 @@ export function leastAt(land, x, y, z, clear = VIEW.clear, bare = false) {
   return top + clear;
 }
 
-// Whether a hill is between a view at (x, y, z) and what it shows, `at`.
-const hidden = (land, x, y, z, at) => land.hitGround(x, y, z, x + (at.x - x) * 0.94, y + (at.y - y) * 0.94, z + (at.z - z) * 0.94 + 4) >= 0;
+// Whether a hill is between a view at (x, y, z) and what it shows, `at`, or a tree (`trees`: for what is no craft among them).
+const hidden = (land, x, y, z, at, trees = false) => {
+  const X = x + (at.x - x) * 0.94,
+    Y = y + (at.y - y) * 0.94,
+    Z = z + (at.z - z) * 0.94 + 4;
+  return land.hitGround(x, y, z, X, Y, Z) >= 0 || (trees && !!land.things && land.things.hit(x, y, z, X, Y, Z) >= 0 && land.things.met.plant);
+};
 
 export class ClearView {
   constructor(land) {
@@ -147,7 +152,7 @@ export class ClearView {
     if (at) {
       let need = 0;
       for (const t of cut ? [0] : VIEW.ahead) need = Math.max(need, leastAt(land, p.x + _a.x * t, p.y + _a.y * t, p.z, VIEW.clear, craft) - p.z - Math.max(0, _a.z * t));
-      for (let k = 0; k < VIEW.most && hidden(land, p.x, p.y, p.z + need, cam.userData.of); k++) need += VIEW.step;
+      for (let k = 0; k < VIEW.most && hidden(land, p.x, p.y, p.z + need, cam.userData.of, !craft); k++) need += VIEW.step;
       if (cut) (this.lift = need), (this.rise = 0);
       else {
         // (as by a spring that does not swing past, up in time and slowly down: over a wood it stays up between the trees;
