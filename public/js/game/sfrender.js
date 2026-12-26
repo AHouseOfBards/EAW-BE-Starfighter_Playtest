@@ -90,7 +90,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   // While a battle loads: takes every picture of the battle beyond it, so it is all there when the battle first shows. Gives
   // up after `most` milliseconds (the rest are then taken as the battle runs).
   async readySfBackdrop(world, most = 45000) {
-    if (world.sfLand) await layLandView(this, world);
+    if (world.sfLand) await (await layLandView(this, world)).warm();
     const until = performance.now() + most;
     do {
       this.updateSfBackdrop(world, 0, this.renderer);

@@ -83,6 +83,8 @@ balanced within itself.
 | Confederacy, Republic at War | Hyena and droid bomber | Craft the mod defines and leaves out of its skirmish build list |
 | UNSC and Covenant, Humanity's Retaliation | Heroes and some second craft | Named aces: stronger copies of the mod's own craft |
 | Galactic Empire, Yuuzhan Vong and Mandalorians, Age of Legends | One Hero each | Named aces: the Shadow Droids, Shimrra's Slayers and Mirta Gev, from the mod's own craft |
+| Every faction but the New Republic, Age of Legends | Torpedoes or missiles | These have no launcher in the mod and carry their class's: Cabur, Clawcraft, Krsiss, Scarsiss, Sekotan biofighter, Throat Slasher, 181st, Spike Squadron, Gray Squadron and Shimrra's Slayers |
+| Galactic Empire, Age of Legends | Scimitar's torpedoes | The mod gives it concussion missiles. It carries torpedoes to do a bomber's work. |
 | Yuuzhan Vong, Age of Legends | `station` | A Dreadship at rest. No Yuuzhan Vong station in the mod has a gun. |
 | Yuuzhan Vong, Age of Legends | Second multirole craft | The Sekotan biofighter, which the mod gives them |
 | Mandalorians, Age of Legends | `escortFrigate` and `corvette` | The Crusader and Jehavey'ir are in both |
