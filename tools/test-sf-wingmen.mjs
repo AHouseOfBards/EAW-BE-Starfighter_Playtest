@@ -1,7 +1,8 @@
 // A pilot's own squadron out of hyperspace (public/js/game/sfwingin.js), and its Sword and Shield formations: each wingman
 // rides the tunnel in the pilot's view with its own hand, comes out at its own moment, some before the pilot and some after,
 // and is nowhere moved in a jump beside them; and one that keeps formation is never quite still, never far from its place
-// and never in step with another. On the page that runs the battle, and on one that joined it over a link.
+// and never in step with another. The chase view is the flight view by the time the craft is the pilot's: nothing in it jumps
+// as the tunnel ends. On the page that runs the battle, and on one that joined it over a link.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
@@ -36,6 +37,8 @@ const { rosterForFaction } = await import('../public/js/game/sfstats.js');
 const { driftAt, lengthOf } = await import('../public/js/game/sflandhand.js');
 const { dropIn, fallBack, placeOf, waitOf } = await import('../public/js/game/sfwingin.js');
 const { formationOffset } = await import('../public/js/game/pilotai/index.js');
+const { ChaseView } = await import('../public/js/game/chaseview.js');
+const { uiMethods } = await import('../public/js/game/sfui.js');
 const { loadMap } = await import('../public/js/ted.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 
@@ -68,6 +71,10 @@ class Page {
   constructor(w) {
     this.w = w;
     this.rows = [];
+    const chase = new ChaseView({});
+    chase.showReticle = () => {};
+    this.r = { chase, camera: new THREE.PerspectiveCamera(50, 1.78, 1, 60000), cameraOverride: null };
+    this.views = { ...uiMethods({ rideFrac: () => 0.8 }), r: this.r, world: w, flightInput: { cameraMode: 'chase' }, sfNeedChaseEnter: true };
     w.onEvent = (k, d) => {
       if (k !== 'sfPlayerSpawned' || !d?.player?.human || !d.squad || (w === H) !== (d.player.id === 0)) return;
       const D = S.directState();
@@ -88,8 +95,20 @@ class Page {
     if (!lead || lead.dead) return;
     const c = Math.cos(lead.heading),
       s = Math.sin(lead.heading);
+    // (the chase view, as the page draws it: sfui.js)
+    const { r, views: ui } = this,
+      cam = r.camera;
+    r.chase.setFlightPose(lead.x, lead.y, lead.z, lead.heading, lead.pitch || 0, lead.roll || 0, 'chase', 0.66, 0, 0, 0, 0, lead.type.name, lead.speed);
+    if (lead.hyper) ui.rideInView(lead);
+    else (assert.ok(!ui.sfNeedChaseEnter, 'the flight view has the craft before the tunnel ends'), (r.cameraOverride = null));
+    r.chase.frameAt = performance.now();
+    if (r.cameraOverride) r.cameraOverride(STEP);
+    else r.chase.frame(cam, 0, 0, 0, null, null, this.w);
+    const d = cam.getWorldDirection(new THREE.Vector3()),
+      e = [cam.position.x - lead.x, cam.position.y - lead.y];
     this.rows.push({
       t,
+      view: [e[0] * c + e[1] * s, e[1] * c - e[0] * s, cam.position.z - lead.z, wrap(Math.atan2(d.y, d.x) - lead.heading) * 100, Math.asin(d.z) * 100],
       out: !lead.hyper,
       form: this.D.wingmanFormation,
       crew: this.squad.fighters.slice(1).map(u => {
@@ -184,6 +203,11 @@ for (const [name, p] of Object.entries(pages)) {
     out = p.rows.find(r => r.out).t,
     ride = p.rows.filter(r => r.t > p.rows[0].t + 0.1 && r.t < out + 1.3);
   assert.ok(out - p.rows[0].t > 3 && n >= 3, `${name}: the squadron is there through the tunnel`);
+  // (the view: how far it goes in the ride's last second and the first of the flight, and its sharpest change from step to step)
+  const view = p.rows.filter(r => r.t > out - 1.6 && r.t < out + 1).map(r => r.view),
+    jerk = Math.max(...view.slice(2).map((v, i) => Math.max(...v.map((x, j) => Math.abs(x - 2 * view[i + 1][j] + view[i][j])))));
+  if (process.env.SHOW) console.log(name.padEnd(7), 'view goes', [0, 1, 2, 3, 4].map(i => span(view.map(v => v[i])).toFixed(1)).join(' '), 'jerk', jerk.toFixed(2));
+  assert.ok(jerk < 0.4, `${name}: the view does not jump as the tunnel ends (${jerk.toFixed(2)} units or hundredths of a radian)`);
   const moments = [];
   for (let k = 0; k < n; k++) {
     const at = ride.map(r => r.crew[k].at),
