@@ -3,7 +3,9 @@
 // land, on every map of the game or mod with each side defending, in steps as they are drawn. And the base itself: each gun
 // and building stands on its ground where its mark is, in the battle and on a page that is told of it.
 // And a craft flown low under the trees has the chase and the cinematic views under them with it: none goes from
-// under a tree to over it, or back, from one frame to the next, and no tree is between them for long. One game a run:
+// under a tree to over it, or back, from one frame to the next, and no tree is between them for long. A camera that is put
+// there by something else stays where it was put, and a cutscene's shot of such a craft rises over the trees in one move
+// and does not go up and down with each of them. One game a run:
 // `node tools/test-sf-land-camera.mjs [Workshop ID]`, the base game without one. Skipped where the mod isn't there.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -51,7 +53,8 @@ const DT = 1 / 20,
 let shots = 0,
   raised = 0,
   most = 0,
-  woods = 0;
+  woods = 0,
+  shotJump = 0;
 
 // Flies a craft straight and low through gaps in the trees of `land`, and looks at it as the page does.
 function underTrees(land, name) {
@@ -97,6 +100,48 @@ function underTrees(land, name) {
         assert.ok(behind < 24, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s at ${d | 0}`);
       }
     }
+    // a camera with no craft of the pilot's in it, that says nothing of what it shows: along the same way, twice as fast
+    const free = new ClearView(land);
+    for (let d = 0; d < LONG; d += SPEED / 30) {
+      cam.position.set(x + c * d, y + s * d, z);
+      free.step(cam, 1 / 60);
+      assert.ok(cam.position.distanceTo(_d.set(x + c * d, y + s * d, z)) < 0.01, `${name}: a camera put under the trees at ${x + c * d | 0}, ${y + s * d | 0} is moved by ${(cam.position.z - z).toFixed(0)}`);
+    }
+    // and a cutscene's shots of the craft
+    for (const style of stylesFor({ isFighter: true }))
+      for (const side of [0.65, -0.65]) {
+        const u = { isFighter: true, x, y, z, heading: h, speed: SPEED, visualRadius: 9 },
+          shot = { unit: u, side, style, dur: 4 },
+          view = new ClearView(land),
+          what = `${name}: ${style} of a craft under the trees at ${x | 0}, ${y | 0} from ${side}`;
+        let up = null,
+          turned = null, // the height it last turned back from, and which way it goes
+          way = 0,
+          turns = 0;
+        for (let t = 0; t < 4; t += 1 / 60) {
+          u.x = x + c * SPEED * t;
+          u.y = y + s * SPEED * t;
+          u.z = Math.max(z, land.surfaceAt(u.x, u.y) + 18);
+          frameShot(cam, shot, t);
+          const was = up,
+            from = cam.position.z;
+          view.step(cam, 1 / 60);
+          up = cam.position.z - from;
+          if (was === null) {
+            turned = up;
+            continue;
+          }
+          shotJump = Math.max(shotJump, Math.abs(up - was));
+          assert.ok(Math.abs(up - was) < 9, `${what} jumps by ${(up - was).toFixed(0)}, ${t.toFixed(2)} s in`);
+          if (way * (up - turned) >= 0 && way) turned = up;
+          else if (Math.abs(up - turned) > 6) {
+            if (way) turns++;
+            way = Math.sign(up - turned);
+            turned = up;
+          }
+        }
+        assert.ok(turns < 3, `${what} goes up and down ${turns} times`);
+      }
   }
 }
 for (const file of maps)
@@ -216,4 +261,4 @@ for (const file of maps)
           }
         }
   }
-console.log(`ground raid cameras OK (${id || 'base game'}: ${maps.length} maps, ${shots} shots, ${woods} flights under trees, ${raised} frames raised, by ${most.toFixed(0)} at most)`);
+console.log(`ground raid cameras OK (${id || 'base game'}: ${maps.length} maps, ${shots} shots, ${woods} flights under trees (a shot of one moves up by ${shotJump.toFixed(1)} a frame at most), ${raised} frames raised, by ${most.toFixed(0)} at most)`);

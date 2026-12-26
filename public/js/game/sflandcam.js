@@ -1,7 +1,8 @@
-// No view of a ground raid (sfland.js) is from under its ground or water, or from inside a hill, a building or a tree; and one
-// that shows something (a cutscene's shot, the view of a craft that was lost) is not from behind a hill either. Asked once
-// a frame, when whatever holds the camera has placed it (render.js): it is raised as far as that takes, and turned to what it showed.
-// A view of the pilot's own craft stays under the trees with it: it comes in closer instead (ownView).
+// No view of a ground raid (sfland.js) is from under its ground or water. One that shows something (a cutscene's shot, the
+// view of a craft that was lost) is not from inside a building or a tree or from behind a hill either: it is raised as far as
+// that takes, and turned to what it showed. Asked once a frame, when whatever holds the camera has placed it (render.js).
+// A view of the pilot's own craft stays under the trees with it: it comes in closer instead (ownView). Any other camera is
+// left where it was put. None of them goes up and down again from one frame to the next.
 import * as THREE from 'three';
 
 export const VIEW = {
@@ -15,8 +16,11 @@ export const VIEW = {
   most: 40,
   // a view that moved further than this in a frame is another one
   cut: 220,
-  // how quickly it is raised and let down again (a second)
-  ease: 2.2,
+  // how quickly a shot is raised and let down again (a second), and how far ahead of it is looked for what it must rise over
+  // (seconds, at the speed it goes)
+  up: 3.5,
+  down: 0.8,
+  ahead: [0, 0.3, 0.6, 0.9],
   // a view of the pilot's own craft: how quickly it comes in from behind a tree, the chase view and a cinematic one, how
   // quickly that goes back out, and how quickly it rises over the top of what it flies over
   into: 18,
@@ -80,6 +84,8 @@ export class ClearView {
     this.land = land;
     this.lift = 0;
     this.was = new THREE.Vector3();
+    this.went = 0; // how far it moved in the last frame
+    this.rise = 0; // how fast a shot is being raised
     // a view of the pilot's own craft: which one, how much of its way out from the craft it is let go (and how fast that
     // changes), how far it is raised over what is under it, and where a camera that stands still was moved to
     this.mode = null;
@@ -96,21 +102,39 @@ export class ClearView {
       showing = !chase && cam.userData.showing,
       at = showing ? cam.userData.shows : null;
     cam.userData.showing = false;
-    const cut = was.distanceTo(p) > VIEW.cut || !!at !== !!this.shown;
-    const still = was.distanceTo(p) < 0.01;
+    const went = was.distanceTo(p),
+      // (one shot may follow another from close by)
+      cut = went > (at ? Math.min(VIEW.cut, 40 + 3 * this.went) : VIEW.cut) || !!at !== !!this.shown,
+      still = went < 0.01,
+      s = Math.min(0.1, dt || 0);
+    if (at) _a.copy(p).sub(was).divideScalar(s || 1); // how fast it goes
     was.copy(p);
+    this.went = cut ? 0 : went;
     this.shown = !!at;
     if (chase) this.lift = this.ownView(cam, dt, chase, cut || (chase.mode || 'chase') !== this.mode, still);
     else this.mode = null;
-    let need = 0;
     if (at) {
-      const least = leastAt(land, p.x, p.y, p.z) - p.z;
-      need = Math.max(0, least);
+      let need = 0;
+      for (const t of cut ? [0] : VIEW.ahead) need = Math.max(need, leastAt(land, p.x + _a.x * t, p.y + _a.y * t, p.z) - p.z - Math.max(0, _a.z * t));
       for (let k = 0; k < VIEW.most && hidden(land, p.x, p.y, p.z + need, cam.userData.of); k++) need += VIEW.step;
-      this.lift = cut ? need : this.lift + (need - this.lift) * (1 - Math.exp(-VIEW.ease * Math.min(0.1, dt || 0)));
-      // (never lower than what is under it, however fast that comes)
-      this.lift = Math.max(this.lift, least, 0);
-    } else if (!chase) this.lift = Math.max(0, leastAt(land, p.x, p.y, p.z) - p.z);
+      if (cut) (this.lift = need), (this.rise = 0);
+      else {
+        // (as by a spring that does not swing past, up in time and slowly down: over a wood it stays up between the trees;
+        // one that still rises when nothing more is ahead first comes to rest)
+        const rises = this.rise > 1 && need < this.lift,
+          w = rises || need > this.lift ? VIEW.up : VIEW.down;
+        if (rises) need = this.lift;
+        const k = Math.exp(-w * s),
+          d = this.lift - need,
+          v = this.rise + w * d;
+        this.lift = need + (d + v * s) * k;
+        this.rise = (this.rise - w * v * s) * k;
+      }
+      // (never lower than the ground under it, however fast that comes)
+      let g = land.surfaceAt(p.x, p.y);
+      for (let k = 0; k < 6; k++) g = Math.max(g, land.surfaceAt(p.x + Math.cos(k * 1.047) * VIEW.about, p.y + Math.sin(k * 1.047) * VIEW.about));
+      this.lift = Math.max(this.lift, g + VIEW.clear - p.z, 0);
+    } else if (!chase) this.lift = Math.max(0, land.surfaceAt(p.x, p.y) + VIEW.chase - p.z);
     if (!(this.lift > 0.01)) return;
     if (at) {
       p.z += this.lift;
