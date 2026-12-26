@@ -47,7 +47,7 @@ export const DIFFICULTY = {
     runWeave: 0.4, // how far its course swings while it runs, as a share of the widest...
     runTurnEvery: 2.4, // ...and about how many seconds apart the swings are
     extendCurve: 0, // radians a second it keeps turning through the break after a pass
-    lowOften: 0.34, // 0..1: how often it takes a low way by itself (pilotai/lowflight.js),
+    lowOften: 0.48, // 0..1: how often it takes a low way by itself (pilotai/lowflight.js),
     wayRoom: 55, // the room it wants to each side of its middle there,
     wayPace: 0.74, // and the most of its top speed it flies there
     breakHelix: 0, // units of corkscrew a craft weaves into a break or a missile dodge (0: a clean turn)
@@ -133,7 +133,7 @@ export const DIFFICULTY = {
     runWeave: 0.75,
     runTurnEvery: 1.6,
     extendCurve: 0.05,
-    lowOften: 0.5,
+    lowOften: 0.62,
     wayRoom: 40,
     wayPace: 0.88,
     breakHelix: 15,
@@ -213,7 +213,7 @@ export const DIFFICULTY = {
     runWeave: 1,
     runTurnEvery: 0.75,
     extendCurve: 0.6,
-    lowOften: 0.72,
+    lowOften: 0.8,
     wayRoom: 26,
     wayPace: 1,
     breakHelix: 75,
@@ -271,7 +271,7 @@ DIFFICULTY.hardcore = {
   missileReactDist: 1000,
   missileEvadeChance: 1,
   missileEvadeTurn: 1.6,
-  lowOften: 0.8,
+  lowOften: 0.86,
   commandEvery: 1.5,
   lowClear: 24,
   cover: 1

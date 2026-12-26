@@ -11,8 +11,8 @@ import { STATE } from './situation.js';
 const FAR = 1300, // it is worth it to a place further off than this
   SHORT = 420, // it comes out this far before a craft it goes for, at least...
   SHORT_SHIP = 1000, // ...and before a ship or a building
-  REST = [9, 17], // seconds in the open after one
-  AGAIN = [4, 5], // and until it thinks of it again, after it did not want to or found none
+  REST = [8, 14], // seconds in the open after one
+  AGAIN = [4, 5], // and until it thinks of it again, after it did not want to (sooner where it found none)
   FLEE = 1100, // from a pursuer no further off than this
   FLEE_TO = 2300, // and to somewhere about this far ahead
   MEET = 650, // a craft it goes for this near, and in front of it: it leaves the way and fights
@@ -148,7 +148,7 @@ function takeWay(B, u, fg, T) {
     hide: T.bomber || T.squad?.order === 'guard'
   });
   if (!way) {
-    fg.lowAt = now + (beside ? 1.5 : some(u, now, 99, AGAIN) * (flees ? 0.4 : 0.8));
+    fg.lowAt = now + (beside ? 1.5 : some(u, now, 99, AGAIN) * 0.4);
     return null;
   }
   return {
