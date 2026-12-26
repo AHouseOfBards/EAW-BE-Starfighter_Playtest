@@ -7256,7 +7256,8 @@ export class World {
       damage: shotDamage(proj, opts && opts.damage) * mult,
       mult,
       blastRange: proj.num('Projectile_Blast_Area_Range', 0),
-      blastDamage: proj.num('Projectile_Blast_Area_Damage', 0),
+      blastDamage: opts?.harmless ? 0 : proj.num('Projectile_Blast_Area_Damage', 0),
+      harmless: !!opts?.harmless,
       ion: opts ? opts.ion || 0 : 0,
       ionSpeed: opts && opts.ionSpeed,
       ionDelay: opts && opts.ionDelay,
@@ -7885,6 +7886,7 @@ export class World {
   // `shot`, when given, is the shot: one homing on a fighter must pass closer (sfordnance.js), and one from a pilot on
   // another page is tested against where they saw the fighters (sfhits.js).
   shotStrike(team, x0, y0, z0, x1, y1, z1, step, from = null, shot = null) {
+    if (shot?.harmless) return -1;
     let hit = -1,
       hitPart = null,
       ht = 2;

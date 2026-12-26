@@ -8,6 +8,7 @@ import { Player, HYPER, LOGIC_FPS, directState, projectileEffects } from './sim.
 import { slipRate } from './sfslip.js';
 import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
+import { showFlak } from './sfbarrage.js';
 import { heroSync, showSeismic } from './sfheroabilities.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { sfGunPitch, sfGunReach, sfGunSound, sfOrdnanceSound, sfShipSound } from './sfvoice.js';
@@ -17,6 +18,7 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
+import { openSystems } from './sfsystems.js';
 import { holdBeside, placeBeside } from './sflandhand.js';
 import { flyAsTold } from './sflandraid.js';
 import { rideAsTold } from './sfwingin.js';
@@ -666,6 +668,7 @@ export const clientMethods = {
         return void (this.overDue ??= data || {});
       }
       if (ev[1] === 'sfSeismic') return void (data && showSeismic(w, data));
+      if (ev[1] === 'sfFlak') return void (data && showFlak(w, data));
       // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
       if (ev[1] === 'sfOpening') this.openingDue = data;
       // (one this page took when it came in: claimSquad)
@@ -714,8 +717,7 @@ export const clientMethods = {
       const u = this.byId.get(id);
       if (!u) continue;
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
-      // (key systems can be shot, whatever the mod says of them: sfdeepstrike.js markSystems)
-      if (Array.isArray(f.sfSystems)) for (const h of u.sfSystems) if (h) h.destroyable = h.targetable = true;
+      if (f.sfSystems) openSystems(u, u.sfSystems || []);
     }
   },
 
@@ -938,6 +940,7 @@ export const clientMethods = {
       b: D.b,
       missile: !!(fl & 2),
       laneBolt: !!(fl & 64),
+      harmless: !!(fl & 128),
       life: D.life,
       end: D.end,
       age: 0,

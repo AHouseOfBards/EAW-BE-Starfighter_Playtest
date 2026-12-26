@@ -162,6 +162,8 @@ export class Shot {
     this.guide = made.guide || 0;
     // (a Fleet Battle lane ship's bolt: World.shotStrike tests it only against fighters and the ship it was fired at)
     this.laneBolt = kind === SHOT_PLAIN && !!made.laneBolt;
+    // (a shot that goes through everything and does nothing: a raid's flak, sfbarrage.js)
+    this.harmless = made.harmless || false;
     this.seek = made.seek || null;
     this.lag = made.lag || 0;
     store.lane[row] = this.laneBolt ? 1 : 0;

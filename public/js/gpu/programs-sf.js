@@ -1222,4 +1222,27 @@ const sfPitGlass = pit({
 }`
 });
 
-families.push(sfGround, sfSky, sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+// game/sfsystems.js laySoot: the soot round a Deep Strike target's lost engines.
+const sfSoot = simple({
+  name: 'sfSoot',
+  match: m => m.isShaderMaterial && m.name === 'sfSoot',
+  vertex: () => [
+    ['position', 3, 0],
+    ['soot', 1, 1]
+  ],
+  params: [
+    ['black', 'c3'],
+    ['risen', 'f']
+  ],
+  code: () => `
+struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
+@vertex fn vs(@location(0) position: vec3f, @location(1) soot: f32) -> VOut {
+  var o: VOut;
+  let p = D.modelView * vec4f(position, 1.0);
+  o.pos = glDepth(P.proj * vec4f(p.xyz * 0.9992, 1.0)); o.vSoot = soot;
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
+});
+
+families.push(sfSoot, sfGround, sfSky, sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
