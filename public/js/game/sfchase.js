@@ -41,6 +41,11 @@ const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
 
 const UNDER_HIGH = 0.6;
 
+// How much further back the chase camera goes on a boost: `by` of its distance, so every craft looks as much smaller,
+// large or small. `pace` is how quickly it eases there and back (a second). It sets off a touch after the boost, and a
+// boost let go and pressed again only turns it round. Not in a cruise, which has a look of its own.
+const BOOST_BACK = { by: 0.15, pace: 3.6, full: 0.45 }; // (`full`: a boost's whole strength, as ui.js gives it here)
+
 // How much further than it flies the pilot's craft is drawn banked in a turn: `per` radians for each radian a second it
 // turns, `most` at most (45 degrees more, 65 in all), so the bank goes with the turn the craft makes and not the stick.
 const MORE_BANK = { per: 0.55, most: 0.8 },
@@ -144,6 +149,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.mode = mode;
     this.speedNorm = speedNorm;
     this.boosting = +boostVisual || 0;
+    this.boostAsked = Math.min(1, this.boosting / BOOST_BACK.full) * (1 - Math.min(1, this.cruise || 0));
     this.mfdState = mfdState;
     const fp = (this.flightPose ||= { heading: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, rollRate: 0, shipType: '', speed: 0 });
     fp.heading = heading || 0;
@@ -573,6 +579,26 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       this.slideUp = (this.slideUp || 0) + (to(fp.pitchRate) - (this.slideUp || 0)) * k;
     }
     eye.addScaledVector(_right, (this.slideSide || 0) * FRAME.slide * dist).addScaledVector(_up, (this.slideUp || 0) * FRAME.dive * dist);
+    this.boostBack(fp, dt, eye);
+  },
+
+  // Takes the camera `eye` straight away from the craft on a boost (BOOST_BACK), so that the craft keeps its place in the
+  // view. It goes on a spring that never swings past, exact for a frame of any length; it stands still while paused.
+  boostBack(fp, dt, eye) {
+    if (fp) {
+      const to = this.boostAsked || 0,
+        w = BOOST_BACK.pace,
+        off = (this.boostOut || 0) - to,
+        v = this.boostPace || 0,
+        gone = Math.exp(-w * dt);
+      this.boostOut = to + (off + (v + w * off) * dt) * gone;
+      this.boostPace = (v - w * (v + w * off) * dt) * gone;
+    }
+    const p = this.pivot,
+      more = BOOST_BACK.by * (this.boostOut || 0) * (1 - (this.behindBlend || 0));
+    eye.x += (eye.x - p.x) * more;
+    eye.y += (eye.y - p.y) * more;
+    eye.z += (eye.z - p.z) * more;
   },
 
   // The pilot's own craft is drawn banked further into a turn than it flies (its guns and hull go by the battle's roll,
