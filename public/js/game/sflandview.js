@@ -430,6 +430,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
       if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => slopeUnder(land, w.elements, from.boundingBox))), 2));
+      if (tuft?.attributes.leaf) g.setAttribute('bend', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => bendUnder(land, w.elements, from.boundingBox))), 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, t.at.length);
@@ -466,6 +467,16 @@ function slopeUnder(land, m, box) {
     // (no steeper than a hill is: a wall beside it is none of its own ground)
     held = v => Math.max(-1.2, Math.min(1.2, v));
   return [held((land.heightAt(x + r, y) - land.heightAt(x - r, y)) / (2 * r)) + m[8] / up, held((land.heightAt(x, y + r) - land.heightAt(x, y - r)) / (2 * r)) + m[9] / up];
+}
+
+// How the ground under it is bent, from the same: along x, along y and across both (none at a wall or a step); and how far
+// it was let down so that no side of it hung in the air, which its cards, each on the ground by itself, have no need of.
+function bendUnder(land, m, box) {
+  const r = Math.max(15, 0.35 * Math.min(box.max.x - box.min.x, box.max.y - box.min.y) * Math.hypot(m[0], m[1], m[2])),
+    h = (i, j) => land.heightAt(m[12] + i * r, m[13] + j * r),
+    mid = 2 * h(0, 0),
+    b = [(h(1, 0) + h(-1, 0) - mid) / (2 * r * r), (h(0, 1) + h(0, -1) - mid) / (2 * r * r), (h(1, 1) + h(-1, -1) - h(1, -1) - h(-1, 1)) / (4 * r * r)];
+  return Math.max(...b.map(Math.abs)) * r > 0.35 ? [0, 0, 0, 0] : [...b, Math.max(0, Math.min(4, mid / 2 - m[14] - 0.2))];
 }
 
 // What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low

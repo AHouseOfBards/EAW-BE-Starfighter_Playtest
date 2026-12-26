@@ -250,18 +250,19 @@ const FRAG = `
       vec2 l = TURN * at + 0.21, lx = TURN * gx, ly = TURN * gy;
       t = mix(t, textureGrad(map, vec3(l, pic), lx, ly), big); b = mix(b, relief > 0.0 ? mix(vec3(0.5, 0.5, 1.0), textureGrad(bump, vec3(l, bum), lx, ly).xyz, 0.75) : vec3(0.5, 0.5, 1.0), big);
     }
-    // (under a low sun more of what is large in the picture than of its single dark and light dots)
-    if (broken && more < 1.0) t.rgb = mix(t.rgb, textureGrad(map, vec3(at + o, pic), gx * 7.0, gy * 7.0).rgb, 0.6 * (1.0 - more) * (1.0 - big));
+    // (near: how far one dot of the picture is too large on the screen, in steps of 4.7)
+    float wide = float(textureSize(map, 0).x), near = -0.23 * log2(max(min(dot(gx, gx), dot(gy, gy)) * wide * wide, 1e-6)) - 0.12;
+    // (under a low sun more of what is large in the picture than of its single dark and light dots: the mean of 14 of its dots or more, also close by)
+    if (broken && more < 1.0) { float s = max(7.0, 14.0 * exp2((near + 0.12) / 0.46)); t.rgb = mix(t.rgb, textureGrad(map, vec3(at + o, pic), gx * s, gy * s).rgb, 0.6 * (1.0 - more) * (1.0 - big)); }
     b = mix(vec3(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
     // (close by, where one dot of the picture is many of the screen, it was a smear: the same picture again, 4.7 times as
-    // small and, from closer still, 22 times, for what is finer in it. near: 1 for each such step the dots are too large)
-    float wide = float(textureSize(map, 0).x), near = -0.23 * log2(max(min(dot(gx, gx), dot(gy, gy)) * wide * wide, 1e-6)) - 0.12;
+    // small and, from closer still, 22 times, for what is finer in it)
     if (broken && detail > 0.5 && near > 0.0) {
       vec3 mean = textureLod(map, vec3(at, pic), 12.0).rgb, h = vec3(0.0); vec2 hb = vec2(0.0); float second = smoothstep(1.0, 2.0, near), first = 1.0 - second;
       if (first > 0.0) { vec2 a = SMALLER * at + 0.37, ax = SMALLER * gx, ay = SMALLER * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * first; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * first; }
       if (second > 0.0) { vec2 a = SMALLEST * at + 0.71, ax = SMALLEST * gx, ay = SMALLEST * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * second; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * second; }
       float share = smoothstep(0.0, 1.0, near);
-      t.rgb = mix(t.rgb, mean, 0.3 * share * more) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), 0.62 * share * more);
+      t.rgb = mix(t.rgb, mean, 0.3 * share * more) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), share * mix(0.5, 0.62, more));
       b.xy = b.xy * (1.0 - 0.3 * share * more) + hb * 0.7 * share * more;
     }
     // (and a slow change of light and colour over the land)
@@ -273,7 +274,7 @@ const FRAG = `
       // (and finer again for ground right under the craft)
       if (dots < 1.2) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots));
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
-      t.rgb *= 1.0 + f.b * 0.5 * more; b.xy += f.rg * 0.6 * more;
+      t.rgb *= 1.0 + f.b * mix(0.8, 0.5, more); b.xy += f.rg * 0.6 * more;
     }
     b.xy *= calm * more;
     vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
@@ -284,7 +285,7 @@ const FRAG = `
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     tint = gloss = bent = vec3(0.0); white = 0.0;
     // (under a low sun by day every furrow had a black side and a yellow one, and soil lay in stripes like a zebra's: there the
-    // ground is its own picture, with little relief, and nothing finer put to it)
+    // ground is its own picture, with no relief; only close by is anything finer put to it, and that in its colour alone)
     day = smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(sunDir.z * 1.5, 0.3, 1.0), day); more = smoothstep(0.78, 0.98, calm);
     vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
     if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }

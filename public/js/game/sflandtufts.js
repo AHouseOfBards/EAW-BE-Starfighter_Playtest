@@ -148,12 +148,14 @@ export function cardsOf(geo) {
 
 // (gpu/programs-sf.js has its twin for WebGPU: change both together)
 const VERT = `
-  attribute vec3 leaf; attribute vec4 ground; attribute float seen; attribute vec2 slope;
+  attribute vec3 leaf; attribute vec4 ground; attribute float seen; attribute vec2 slope; attribute vec4 bend;
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
   void main() {
-    // (each card on the ground where it stands: on a slope one side of a clump hung in the air, the other was buried)
+    // (each card on the ground where it stands: on a slope one side of a clump hung in the air, the other was buried; and on
+    // the round of a rise all its sides were, cut off along a hard line)
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz;
-    at.z += dot(slope, at.xy - instanceMatrix[3].xy);
+    vec2 off = at.xy - instanceMatrix[3].xy;
+    at.z += dot(slope, off) + dot(bend, vec4(off * off, off.x * off.y, 1.0));
     vec3 to = cameraPosition - at;
     // (far off it is let down into the ground, and gone before its tile is)
     float k = seen > 0.0 ? 1.0 - smoothstep(0.82 * seen, seen, distance(cameraPosition.xy, at.xy)) : 1.0;

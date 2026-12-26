@@ -412,16 +412,17 @@ const sfTuft = simple({
     ['instanceMatrix', 16, 8],
     ['ground', 4, 3],
     ['seen', 1, 4],
-    ['slope', 2, 5]
+    ['slope', 2, 5],
+    ['bend', 4, 6]
   ],
   params: [['bright', 'f']],
   code: () => `
-struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(5) slope: vec2f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
+struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(5) slope: vec2f, @location(6) bend: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f, @location(2) vUp: f32, @location(3) vGround: vec4f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   var at = (mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0)).xyz;
-  at.z += dot(i.slope, at.xy - i.im3.xy); let to = P.cameraPosition - at;
+  let off = at.xy - i.im3.xy; at.z += dot(i.slope, off) + dot(i.bend, vec4f(off * off, off.x * off.y, 1.0)); let to = P.cameraPosition - at;
   let k = select(1.0, 1.0 - smoothstep(0.82 * i.seen, i.seen, distance(P.cameraPosition.xy, at.xy)), i.seen > 0.0);
   let size = length(i.im0.xyz) * k; let steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
   var d = to.xy / max(length(to.xy), 0.01);
@@ -589,16 +590,16 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     let l = TURN * at + 0.21; let lx = TURN * gx; let ly = TURN * gy;
     t = mix(t, textureSampleGrad(mapT, mapS, l, pic, lx, ly), big); if (relief > 0.0) { b = mix(b, mix(vec3f(0.5, 0.5, 1.0), textureSampleGrad(bumpT, bumpS, l, bum, lx, ly).xyz, 0.75), big); }
   }
-  if (broken && more < 1.0) { t = vec4f(mix(t.rgb, textureSampleGrad(mapT, mapS, at + o, pic, gx * 7.0, gy * 7.0).rgb, 0.6 * (1.0 - more) * (1.0 - big)), t.a); }
-  b = mix(vec3f(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
   let wide = f32(textureDimensions(mapT).x); let near = -0.23 * log2(max(min(dot(gx, gx), dot(gy, gy)) * wide * wide, 0.000001)) - 0.12;
+  if (broken && more < 1.0) { let s = max(7.0, 14.0 * exp2((near + 0.12) / 0.46)); t = vec4f(mix(t.rgb, textureSampleGrad(mapT, mapS, at + o, pic, gx * s, gy * s).rgb, 0.6 * (1.0 - more) * (1.0 - big)), t.a); }
+  b = mix(vec3f(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
   if (broken && near > 0.0) {
     let mean = textureSampleLevel(mapT, mapS, at, pic, 12.0).rgb; let first = 1.0 - smoothstep(1.0, 2.0, near); let second = smoothstep(1.0, 2.0, near);
     var h = vec3f(0.0); var hb = vec2f(0.0);
     if (first > 0.0) { let a = SMALLER * at + 0.37; let ax = SMALLER * gx; let ay = SMALLER * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * first; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * first; }
     if (second > 0.0) { let a = SMALLEST * at + 0.71; let ax = SMALLEST * gx; let ay = SMALLEST * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * second; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * second; }
     let share = smoothstep(0.0, 1.0, near);
-    t = vec4f(mix(t.rgb, mean, 0.3 * share * more) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), 0.62 * share * more), t.a);
+    t = vec4f(mix(t.rgb, mean, 0.3 * share * more) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), share * mix(0.5, 0.62, more)), t.a);
     b = vec3f(b.xy * (1.0 - 0.3 * share * more) + hb * 0.7 * share * more, b.z);
   }
   if (own) { t = vec4f(t.rgb * (1.0 + slow * vec3f(0.15, 0.13, 0.08)), t.a); }
@@ -608,7 +609,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
     if (dots < 1.2) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots)); }
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
-    t = vec4f(t.rgb * (1.0 + f.b * 0.5 * more), t.a); b = vec3f(b.xy + f.rg * 0.6 * more, b.z);
+    t = vec4f(t.rgb * (1.0 + f.b * mix(0.8, 0.5, more)), t.a); b = vec3f(b.xy + f.rg * 0.6 * more, b.z);
   }
   b = vec3f(b.xy * calm * more, b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));

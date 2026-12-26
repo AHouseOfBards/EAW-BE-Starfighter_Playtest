@@ -29,6 +29,7 @@ const { undergrowth } = await import('../public/js/game/sflandunder.js');
 // (a foot this far over the ground is in the air, in units: blades are some ten tall. On a cliff's edge a few are: no more
 // than this part of them all)
 const AIR = 2.5,
+  DEEP = 2.5,
   FEW = 0.02;
 
 const maps = await findRaidMaps();
@@ -44,13 +45,13 @@ for (const file of maps) {
     // (their pictures are of no matter here)
     leaves = { picture: m => m, of: m => m, look: m => m },
     under = Object.assign(() => [0.4, 0.4, 0.3, 1], { darkest: () => 0.35, plain: () => [0.4, 0.4, 0.3, 1] }),
-    s = { cards: 0, air: 0, most: 0, steep: 0, low: 0, over: 0, bare: 0 };
+    s = { cards: 0, air: 0, most: 0, steep: 0, low: 0, over: 0, bare: 0, deep: 0 };
   for (const more of [false, true]) {
     const things = more ? undergrowth(land) : land.things.list,
       group = await propsOf(land, leaves, under, things, 1600, 0, more);
     for (const t of group.userData.tiles)
       for (const o of t.meshes) {
-        const { leaf, position, slope } = o.geometry.attributes;
+        const { leaf, position, slope, bend } = o.geometry.attributes;
         if (!leaf || leaf.itemSize !== 3) continue;
         if (!slope || !o.geometry.attributes.seen) s.bare++;
         for (let i = 0; i < o.count; i++) {
@@ -61,11 +62,12 @@ for (const file of maps) {
             const [x, y, z] = [position.getX(k), position.getY(k), position.getZ(k)],
               dx = m[0] * x + m[4] * y + m[8] * z,
               dy = m[1] * x + m[5] * y + m[9] * z,
-              foot = m[14] + m[2] * x + m[6] * y + m[10] * z + (slope ? slope.getX(i) * dx + slope.getY(i) * dy : 0),
+              foot = m[14] + m[2] * x + m[6] * y + m[10] * z + (slope ? slope.getX(i) * dx + slope.getY(i) * dy : 0) + (bend ? bend.getX(i) * dx * dx + bend.getY(i) * dy * dy + bend.getZ(i) * dx * dy + bend.getW(i) : 0),
               gap = foot - 0.9 * Math.hypot(m[0], m[1], m[2]) - land.heightAt(m[12] + dx, m[13] + dy);
             s.cards++;
             if (hill) s.steep++;
             if (gap > AIR) s.air++;
+            if (gap < -DEEP) s.deep++;
             s.most = Math.max(s.most, gap);
           }
         }
@@ -80,7 +82,7 @@ for (const file of maps) {
   }
   const air = s.cards ? s.air / s.cards : 0,
     over = s.low ? s.over / s.low : 0;
-  console.log(`${file}: ${s.cards} cards of grass and flowers, ${s.steep} on slopes, ${s.air} in the air (${(air * 100).toFixed(2)}%, the highest ${s.most.toFixed(1)}); ${s.low} bushes and ferns, ${s.over} over the ground${s.bare ? `; ${s.bare} lots of cards know nothing of the slope they are on` : ''}`);
+  console.log(`${file}: ${s.cards} cards of grass and flowers, ${s.steep} on slopes, ${s.air} in the air (${(air * 100).toFixed(2)}%, the highest ${s.most.toFixed(1)}), ${s.deep} buried (${((100 * s.deep) / Math.max(1, s.cards)).toFixed(2)}%); ${s.low} bushes and ferns, ${s.over} over the ground${s.bare ? `; ${s.bare} lots of cards know nothing of the slope they are on` : ''}`);
   if (air > FEW || over > FEW || s.bare) bad++;
 }
 assert.equal(bad, 0, `${bad} of ${maps.length} maps have grass or bushes in the air`);
