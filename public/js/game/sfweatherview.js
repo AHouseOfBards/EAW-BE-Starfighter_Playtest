@@ -36,29 +36,49 @@ const KIND = { rain: 0, snow: 1, sand: 2 };
 //   from   where on it the air meets the glass and runs outward from (right, up, back): below the nose of a canopy, about
 //          the middle of a round window that faces ahead
 //   drops  how large what is on it is beside its real size
-//   spread how far from ahead there is glass to see them on (radians)
+//   spread how far from ahead there is glass to see them on, at the height of the eye (radians; measured from the panes, 1.2 at most)
 //   screen a picture of the outside in place of a window: the weather breaks it up, and nothing wets it
-const CANOPY = { from: [0, -0.62, -1], drops: 1, spread: 1.02 };
-const WINDOW = { from: [0, -0.16, -1], drops: 1, spread: 0.76 };
+const CANOPY = { from: [0, -0.62, -1], drops: 1, spread: 1.2 };
+const WINDOW = { from: [0, -0.16, -1], drops: 1, spread: 0.63 };
 const LENS = { from: [0, 0, -1], drops: 1, spread: 1 };
 const SCREEN = { from: [0, 0, -1], drops: 1, spread: 1, screen: true };
 export const GLASS = {
+  // (canopies as they come, glass almost all round)
+  ...Object.fromEntries(
+    (
+      'rebel_xwing rebel_ywing halo_broadsword rebel_bwing rebel_awing rebel_vwing rebel_z95 zann_houndstooth ' +
+      'zann_pirate zann_skipray gen_republic gen_separatist gen_royal gen_veteran gen_hutt gen_corporate halo_sabre ' +
+      'halo_longsword torrent ntb morning_star t_wing h_wing cutlass pursuer janah ntb_wedge porax hex_bomber scyk ' +
+      'fang actis rebel_ewing a9 gen_mandalorian vong_skipper davaab vong_chamber sekotan'
+    )
+      .split(' ')
+      .map(id => [id, CANOPY])
+  ),
   tie_standard: WINDOW,
+  rebel_falcon: { ...WINDOW, spread: 1.2 },
   tie_interceptor: WINDOW,
   tie_bomber: WINDOW,
   tie_defender: WINDOW,
-  tie_phantom: WINDOW,
-  tie_advanced: WINDOW,
-  rebel_falcon: { ...WINDOW, spread: 1.02 },
+  tie_advanced: { ...WINDOW, spread: 0.6 },
+  tie_phantom: { ...WINDOW, spread: 0.66 },
+  slave1: { ...CANOPY, spread: 1.16 },
+  zann_starviper: { ...CANOPY, spread: 0.99 },
+  zann_ig2000: { ...CANOPY, spread: 0.6 },
+  gen_droid: { ...LENS, spread: 1.2 },
+  gen_chiss: { ...CANOPY, spread: 0.65 },
   gen_gunboat: { ...WINDOW, spread: 0.95 },
-  gen_droid: LENS,
-  vong_skipper: WINDOW,
-  vong_chamber: { ...WINDOW, spread: 0.6 },
-  sekotan: { ...WINDOW, spread: 0.6 },
-  a9: CANOPY, // (flown from the TIE Interceptor's cockpit, under a canopy of its own)
-  halo_banshee: SCREEN,
-  halo_seraph: SCREEN,
-  halo_cov_heavy: SCREEN
+  halo_banshee: { ...SCREEN, spread: 0.48 },
+  halo_seraph: { ...SCREEN, spread: 1.2 },
+  halo_cov_heavy: { ...SCREEN, spread: 1.2 },
+  k_wing: { ...CANOPY, spread: 0.49 },
+  tie_v38: { ...WINDOW, spread: 1.2 },
+  scimitar: { ...CANOPY, spread: 0.63 },
+  ginivex: { ...CANOPY, spread: 1.07 },
+  umbaran: { ...CANOPY, spread: 1.17 },
+  kimogila: { ...CANOPY, spread: 0.58 },
+  missile_boat: { ...CANOPY, spread: 1.06 },
+  gauntlet: { ...CANOPY, spread: 0.99 },
+  besuliik: { ...CANOPY, spread: 0.51 }
 };
 // A craft with a cabin of its own (sfcockpitcabins.js) goes by that, and any other by the cockpit it is flown from.
 export const glassOf = (cabin, cockpit) => GLASS[cabin] || GLASS[cockpit] || CANOPY;

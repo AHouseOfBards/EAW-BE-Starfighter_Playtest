@@ -199,6 +199,7 @@ for (const kind of Object.keys(WEATHER)) {
   const { GLASS, glassOf } = await import('../public/js/game/sfweatherview.js');
   const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
   for (const id of Object.keys(GLASS)) assert(CABINS[id], `${id}: glass for a cockpit there is not`);
+  for (const id of Object.keys(CABINS)) assert(GLASS[id], `${id}: a cockpit whose glass is not measured`);
   assert.equal(glassOf('tie_bomber', 'tie_bomber'), GLASS.tie_bomber);
   assert.notEqual(glassOf('a9', 'tie_interceptor'), GLASS.tie_interceptor);
 }
