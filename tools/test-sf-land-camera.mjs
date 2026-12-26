@@ -37,7 +37,7 @@ const { ownBase } = await import('../public/js/game/sflandbase.js');
 const { SF_SOURCES, sfFactionOffer, sfSource } = await import('../public/js/game/sffactions.js');
 const { frameShot, stylesFor } = await import('../public/js/game/sfcinema.js');
 const { clientMethods } = await import('../public/js/game/sfnetclient.js');
-const { ClearView, ownCraft } = await import('../public/js/game/sflandcam.js');
+const { ClearView, overTrees, ownCraft } = await import('../public/js/game/sflandcam.js');
 globalThis.document ||= { addEventListener() {}, removeEventListener() {}, pointerLockElement: null };
 const { ChaseView } = await import('../public/js/game/chaseview.js');
 
@@ -267,7 +267,7 @@ for (const file of maps)
             assert.ok(p.z > land.surfaceAt(p.x, p.y) + 8, `${what}, ${t.toFixed(1)} s in, is ${(land.surfaceAt(p.x, p.y) - p.z).toFixed(0)} under the ground or water`);
             // (the first frame of each shot sees what it is of, whichever hill is about)
             if (t === 0 && u.sfGround) assert.ok(land.hitGround(p.x, p.y, p.z, p.x + (of.x - p.x) * 0.9, p.y + (of.y - p.y) * 0.9, p.z + (of.z - p.z) * 0.9 + 4) < 0, `${what} has a hill in front of it`);
-            if (t === 0 && u.sfGround) assert.ok(!(land.things?.hit(p.x, p.y, p.z, p.x + (of.x - p.x) * 0.9, p.y + (of.y - p.y) * 0.9, p.z + (of.z - p.z) * 0.9 + 4) >= 0 && land.things.met.plant), `${what} has a tree in front of it`);
+            if (t === 0 && u.sfGround) assert.ok(p.z > overTrees(land, p.x, p.y, of) - 0.1, `${what} looks into the trees before it`);
             cam.getWorldDirection(_d);
             assert.ok(_d.dot((u.isFighter ? of : at).sub(p).normalize()) > 0.99, `${what} looks away from it`);
           }
