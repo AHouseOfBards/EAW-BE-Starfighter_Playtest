@@ -60,7 +60,7 @@ export const SETTINGS = [
     title: 'Flight',
     rows: [
       sens('mouse', 'Mouse sensitivity'),
-      sens('centre', 'Stick centring', 'How fast the mouse stick returns to the middle'),
+      sens('centre', 'Stick centring', 'How fast the mouse stick springs back'),
       choice(() => +inverted(), v => setInverted(!!v), 0, 'Invert pitch', '', ON)
     ]
   },
