@@ -531,13 +531,30 @@ function roughness(land, x, y, r) {
 
 // Where the small guns stand: spaced evenly round each generator and round the command center's shield, each on the most
 // level, dry place near there that is clear of all else (`placed`, `stood`). Each one's ground is made level.
+function levelBy(land, x, y, r, all) {
+  // (between two buildings' ground of different heights it takes that of the one whose slope is most under it)
+  let to = null,
+    most = 1.35;
+  for (const q of all) {
+    const far = Math.max(0, Math.hypot(q.x - x, q.y - y) - r) / q.r;
+    if (far < most) (most = far), (to = land.heightAt(q.x, q.y));
+  }
+  return to;
+}
+// Whether ground of `r` at (x, y), at the height it would take, has some of another building's under it that is lower or higher.
+function torn(land, x, y, r, all) {
+  const to = levelBy(land, x, y, r, all);
+  return to !== null && all.some(q => Math.hypot(q.x - x, q.y - y) < q.r * 1.35 + r && Math.abs(land.heightAt(q.x, q.y) - to) > 3);
+}
 function smallSites(land, sites, placed, stood, face) {
   const S = RAID.stages[SMALL_GUN],
     out = [];
   for (const [p, round] of [...sites[2].map(p => [p, S.round]), ...sites[3].map(p => [p, land.dome.r + S.off])])
     for (let k = 0; k < S.each; k++) {
       let best = null,
-        least = Infinity;
+        least = Infinity,
+        clear = null,
+        fair = Infinity;
       for (let n = 0; n < 77; n++) {
         const turn = ((n % 11) - 5) * 0.09,
           more = Math.floor(n / 11) * 30,
@@ -551,14 +568,11 @@ function smallSites(land, sites, placed, stood, face) {
         for (const q of stood) bad += Math.max(0, q.r + 1.5 * S.level - Math.hypot(q.x - x, q.y - y));
         for (const q of out) bad += Math.max(0, 4 * S.level - Math.hypot(q.x - x, q.y - y));
         if (bad < least) (least = bad), (best = { x, y, r: S.level });
+        if (bad < fair && !torn(land, x, y, S.level, [...placed, ...stood])) (fair = bad), (clear = { x, y, r: S.level });
       }
-      // (between two buildings' ground of different heights it takes that of the one whose slope is most under it)
-      let to = null,
-        most = 1.35;
-      for (const q of [...placed, ...stood]) {
-        const far = Math.max(0, Math.hypot(q.x - best.x, q.y - best.y) - S.level) / q.r;
-        if (far < most) (most = far), (to = land.heightAt(q.x, q.y));
-      }
+      // (not where the ground under it would be part one building's and part another's: its floor hung over the step)
+      if (torn(land, best.x, best.y, S.level, [...placed, ...stood])) best = clear || best;
+      const to = levelBy(land, best.x, best.y, S.level, [...placed, ...stood]);
       land.level(best.x, best.y, S.level, true, to);
       out.push(best);
     }

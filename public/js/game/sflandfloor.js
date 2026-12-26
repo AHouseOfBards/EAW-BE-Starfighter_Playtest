@@ -12,7 +12,9 @@ import { lieOf, smallsOf, work } from './sflandtex.js';
 import { WORK } from './sflandtexwork.js';
 
 const REACH = 26, // how far from a gun's foot the ground is darker
+  LET_IN = 0.55, // a gun's plates lie in the ground all round: how much of it is up against them at least (muchAt)
   DOTS = 1300; // a floor's picture is no wider than this
+const BOX = [6, 8, 6.5]; // a gun's power box: along the cables, across them and up
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The pictures are made off the page's thread (sflandfloorwork.js), or here where that cannot be.
@@ -276,7 +278,7 @@ async function colourOf(l) {
   return sum.map((v, c) => clamp(v * (l.diffuse?.[c] ?? 1), 0.02, 0.95));
 }
 
-// Cables on the ground from the guns to what stands by them, over a gun's floor and what is banked up against that (`banked`:
+// Cables on the ground from the guns to a box of their power by what stands about them, a group for each gun (`userData.gun`: its place), over a gun's floor and what is banked up against that (`banked`:
 // how high those are over the ground at a place, a function for each floor).
 function cablesOf(land, seed, banked) {
   const rnd = randoms(seed),
@@ -284,27 +286,50 @@ function cablesOf(land, seed, banked) {
     upAt = (x, y) => banked.reduce((n, f) => Math.max(n, f(x, y)), 0),
     // (at the edge of a floor it is as high as the floor a little before it, so it goes round that and not through it)
     top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0);
+  const out = [];
   for (const o of land.stores || []) {
     if (!o.from) continue;
+    parts.length = 0;
+    // (they end at a box of its power, before what stands there)
+    const [x, y] = o.from,
+      gap = Math.hypot(o.x - x, o.y - y),
+      l = gap - Math.min(gap * 0.4, o.r + BOX[0]),
+      ex = x + ((o.x - x) * l) / gap,
+      ey = y + ((o.y - y) * l) / gap,
+      sx = -(o.y - y) / gap,
+      sy = (o.x - x) / gap,
+      foot = top(ex, ey);
     for (let k = 0; k < 2; k++) {
-      const [x, y] = o.from,
-        l = Math.hypot(o.x - x, o.y - y),
-        sx = -(o.y - y) / l,
-        sy = (o.x - x) / l,
-        bow = (rnd() - 0.5) * 34,
+      const bow = (rnd() - 0.5) * 34,
         turn = 1 + rnd() * 2,
         n = Math.max(14, Math.ceil(l / 2.5)),
         at = Array.from({ length: n }, (_, i) => {
           const t = i / (n - 1),
             off = Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5 + (k - 0.5) * 3,
-            X = x + (o.x - x) * t + sx * off,
-            Y = y + (o.y - y) * t + sy * off;
+            X = x + (ex - x) * t + sx * off,
+            Y = y + (ey - y) * t + sy * off;
           return new THREE.Vector3(X, Y, top(X, Y) + 0.5);
         });
       parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
     }
+    const box = (w, d, h, up, ahead = 0) => {
+      const g = new THREE.BoxGeometry(d, w, h);
+      g.rotateZ(Math.atan2(o.y - y, o.x - x));
+      g.translate(ex + ((o.x - x) / gap) * ahead, ey + ((o.y - y) / gap) * ahead, foot + up + h / 2);
+      return g;
+    };
+    const [d, w, h] = BOX;
+    // (its foot and lid, and the plate the cables go in at, are dark as they are)
+    parts.push(box(w + 1.6, d + 1.6, 3, -2), box(w + 0.8, d + 0.8, 0.7, h), box(w * 0.62, 0.5, h * 0.5, 1.2, -d / 2));
+    const all = new THREE.Group();
+    all.add(joined(parts, [34, 33, 32, 255], 70), joined([box(w, d, h, 0)], [104, 106, 98, 255], 45));
+    all.userData.gun = o.from;
+    out.push(all);
   }
-  if (!parts.length) return null;
+  return out;
+}
+// Shapes in the world's own places as one mesh, of one colour and gloss.
+function joined(parts, color, gloss) {
   const pos = [],
     nor = [],
     idx = [];
@@ -314,7 +339,7 @@ function cablesOf(land, seed, banked) {
     nor.push(...g.attributes.normal.array);
     for (const i of g.index.array) idx.push(i + n);
   }
-  return meshOf(pos, nor, idx, [34, 33, 32, 255], [128, 128, 255, 70]);
+  return meshOf(pos, nor, idx, color, [128, 128, 255, gloss]);
 }
 
 // A mesh in the world's own places, of one colour and gloss all over.
@@ -357,7 +382,7 @@ function rimsOf(lines) {
 // slot: sflandview.js groundMesh), so that no line shows where one ends. `sheet`: what will have how dark it is about the
 // floor (`dark`, a dot a unit with WALK to spare round it). `bareAt`: how much of it lies open at a place. What it adds goes on
 // to `to`. Returns how high it is over the ground at a place in the floor's axes, and `rise`, all of that as a field.
-function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false) {
+function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false, least = 0) {
   const { axisX, axisY, nx, ny, cellAt } = land.grid,
     wide = S.nx * SLAB + 2 * BANK,
     w = Math.ceil(wide / FINE),
@@ -394,7 +419,7 @@ function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false) {
       d = Math.sqrt(d);
       const on = onFloor(S, u, v),
         bare = bareAt(X, Y),
-        much = muchAt(X, Y, bare),
+        much = Math.max(least * bare, muchAt(X, Y, bare)),
         run = 10 + (BANK - 14) * much,
         k = clamp(1 - d / run, 0, 1),
         ground = land.heightAt(X, Y);
@@ -603,7 +628,7 @@ export async function layFloors(land, ground = null) {
       if (o.look?.light) for (const [a, b] of rim) rims.push([...out(a), ...out(b), z + THICK, o.look.light]);
       // (the ground by its edge is darker, right against it)
       const sheet = shadeSheet(land, null, m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4),
-        over = bank && bankOf(land, S, m[12], m[13], c, s, sheet, bareAt, banks, !!o.look);
+        over = bank && bankOf(land, S, m[12], m[13], c, s, sheet, bareAt, banks, !!o.look, o.look && o.kind === 'worn' ? LET_IN : 0);
       banked.push((x, y) => {
         const u = (x - m[12]) * c + (y - m[13]) * s,
           v = (y - m[13]) * c - (x - m[12]) * s;
@@ -618,7 +643,8 @@ export async function layFloors(land, ground = null) {
   await Promise.all(pictures);
   for (const mesh of await Promise.all(floors)) root.add(mesh);
   const cables = cablesOf(land, land.seed || 1, banked);
-  if (cables) root.add(cables);
+  if (cables.length) root.add(...cables);
+  land.cables = cables;
   if (rims.length) root.add(rimsOf(rims));
   if (banks.idx.length) root.add(banksMesh(land, banks, await ground));
   root.add(sheetOf(sheets, 'SfLandShade'));

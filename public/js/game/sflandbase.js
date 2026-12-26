@@ -74,7 +74,7 @@ const SMALL = {
 // stand on the bare ground; `all`: its guns and vehicles have one too, and those on concrete the map has (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
 // `power`: false where its buildings and guns have none for a hit to drain. Halo's plasma takes a target's power before its
 // hull, and would do nothing else to them for minutes; other games' ion guns drain it as they always have.
-// `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
+// `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js). `paints`: its pictures in other paint (the same).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
@@ -96,6 +96,8 @@ const OWN = {
     gun: { Barrel_Bone_Name: 'Barrel_01', SFXEvent_Fire: 'Unit_UNSC_M40_SUNDEVIL' },
     shot: 'Proj_UNSC_M910_RAMPART',
     fields: { UNSC_SCORPION_TANK: 'Proj_UNSC_GAUSS', UNSC_SCORPION_GRIZZLY: 'Proj_UNSC_GAUSS', UNSC_Warthog: 'Proj_UNSC_GAUSS', UNSC_COBRA: 'Proj_UNSC_GAUSS', AT_ST_Walker: 'Proj_UNSC_GAUSS' },
+    // (its small gun is all but black, and its shape was lost)
+    paints: { EV_JUGGERNAUT: { gain: [1.1, 0.9, 0.9], base: [54, 56, 44], flat: true }, EV_JUGGERNAUT_WHEEL: { gain: [1.2, 1, 1.1], base: [38, 38, 34], flat: true } },
     falls: {}
   },
   // The Covenant's command center is a grounded corvette: the mod's own model for each of its citadels and temples. The
@@ -126,6 +128,8 @@ const OWN = {
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
     // (its anti-aircraft Wraith is red, the rest of its army purple; and both have parts with no picture at all, black)
     skins: { COVN_AA_WRAITH: 'EV_SPMAT', EV_SPMAT: 'EV_SPMAT' },
+    // (its turret's bare metal is grey under a purple shell)
+    paints: { 'HEAVYPLASMA_BASE COLOR_FINAL': { gain: [0.74, 0.62, 1] } },
     falls: { 2: [16, 0.08] }
   }
 };

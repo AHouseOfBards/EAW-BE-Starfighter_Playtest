@@ -60,15 +60,23 @@ export function filled(px, w) {
   return out;
 }
 
-const picture = name => {
-  if (!made.has(name))
+// `px` in other paint: `gain`, how much of its red, green and blue there is, on `base`, what there is where it is black.
+function painted(px, { gain, base = [0, 0, 0] }) {
+  const out = new Uint8Array(px);
+  for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, base[c] + px[i + c] * gain[c]);
+  return out;
+}
+
+const picture = (name, paint = null) => {
+  const key = name + (paint ? '|' + [...paint.gain, ...(paint.base || [])] : '');
+  if (!made.has(key))
     made.set(
-      name,
+      key,
       loadDDS(name).then(dds => {
         const m = dds?.mipmaps.find(m => m.width <= SIZE && m.width === m.height),
           kind = dds?.format === THREE.RGBA_S3TC_DXT1_Format ? 1 : dds?.format === THREE.RGBA_S3TC_DXT5_Format ? 5 : 0;
         if (!m || !dds.compressed || !kind) return null;
-        const t = new THREE.DataTexture(filled(decodeDXT(m.data, m.width, m.height, kind), m.width), m.width, m.height, THREE.RGBAFormat);
+        const t = new THREE.DataTexture(paint ? painted(decodeDXT(m.data, m.width, m.height, kind), paint) : filled(decodeDXT(m.data, m.width, m.height, kind), m.width), m.width, m.height, THREE.RGBAFormat);
         t.generateMipmaps = true;
         t.minFilter = THREE.LinearMipmapLinearFilter;
         t.magFilter = THREE.LinearFilter;
@@ -79,7 +87,7 @@ const picture = name => {
         return t;
       })
     );
-  return made.get(name);
+  return made.get(key);
 };
 let level = null;
 const flat = () => {
@@ -92,20 +100,23 @@ const flat = () => {
 
 // Every part of the model under `root` that wears one of `skins` ({ its picture: the one instead }) gets that one, and no
 // relief: what these have for it is made for another model, or is no relief at all.
-export async function reskin(root, skins) {
-  if (!root || !skins) return;
+// (`paints`: those that keep theirs in other paint, by its name: painted. `flat`: without its relief.)
+export async function reskin(root, skins, paints = null) {
+  if (!root || !(skins || paints)) return;
   const parts = [];
   root.traverse(o => o.material?.uniforms?.map && o.material.uniforms.normalMap && parts.push(o));
   await Promise.all(parts.map(o => o.material.uniforms.map.value?.userData?.ready));
   const worn = new Map();
   for (const o of parts) {
     const m = o.material,
-      to = skins[String(m.uniforms.map.value?.name || '').toUpperCase().replace(/\.\w+$/, '')],
-      map = to && (await picture(to));
+      name = String(o.userData.texture || m.uniforms.map.value?.name || '').toUpperCase().replace(/\.\w+$/, ''),
+      to = skins?.[name],
+      paint = to ? null : paints?.[name],
+      map = to ? await picture(to) : paint && (await picture(name, paint));
     if (!map) continue;
     if (!worn.has(m)) {
       const own = m.clone();
-      own.uniforms = { ...m.uniforms, map: { value: map }, normalMap: { value: flat() } };
+      own.uniforms = { ...m.uniforms, map: { value: map }, ...(to || paint.flat ? { normalMap: { value: flat() } } : {}) };
       own.userData = m.userData;
       worn.set(m, own);
     }
