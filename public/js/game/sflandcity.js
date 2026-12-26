@@ -60,13 +60,16 @@ const BURIED = -200;
 const KERB = /HalfWall_B$/i,
   KERB_HALF = 66,
   KERB_UP = 6,
-  // the covered ways over a great place, which its map hangs in the air: down onto the roof in the middle and out into the
-  // fronts all round it
+  // the covered ways over a great place, which its map hangs in the air: down onto the roof in the middle, and out over
+  // the fronts to the kerb all round it, one length more on each
   WAYS = /Urban_Tunnel/i,
   WAYS_DOWN = 77,
-  WAYS_OUT = 1.27,
+  WAYS_OUT = 1.34,
+  WAYS_STEP = 130,
   // what is built out over an edge, its foot in the bank on one side only: the walls along a canal, the paving on them
-  EDGE = /HalfWall|Urban_Square_A/i;
+  EDGE = /HalfWall|Urban_Square_A/i,
+  // what lies flat on a pool's bed, its rim under the bank
+  BED = /Urban_Girder/i;
 // How far past the battle its buildings are solid, and how far out there are any.
 const SOLID = 3200,
   SEEN = 15000;
@@ -362,12 +365,16 @@ export function cityPlan(map, O, cx, cy) {
     base = sorted[sorted.length >> 1];
   const standing = (o, to, line) => {
     const place = O.places.find(([x, y, r]) => Math.hypot(o.pos[0] - x, o.pos[1] - y) < r);
-    const held = WAYS.test(o.type.name) ? 'span' : EDGE.test(o.type.name) ? 'edge' : null; // (for the tests: how it stands, if not flat)
+    const held = WAYS.test(o.type.name) ? 'span' : EDGE.test(o.type.name) ? 'edge' : BED.test(o.type.name) ? 'flat' : null; // (for the tests: how it stands, if not flat)
     if (!place) return { ...to, held, z: o.pos[2] - base - (line ? 5 : 0) + (KERB.test(o.type.name) && o.pos[1] > O.quays[1] ? KERB_UP : 0), long: line ? K : 1 };
     const ways = WAYS.test(o.type.name),
       k = ways ? WAYS_OUT : 1,
       out = ways ? { ...to, x: to.x + (o.pos[0] - place[0]) * K * (k - 1), y: to.y + (o.pos[1] - place[1]) * K * (k - 1) } : to;
-    return { ...out, held, z: o.pos[2] - base - (ways ? WAYS_DOWN : 0), size: [K * to.scale * k, K * to.scale, to.scale], scale: to.scale * K };
+    const one = { ...out, held, z: o.pos[2] - base - (ways ? WAYS_DOWN : 0), size: [K * to.scale * k, K * to.scale, to.scale], scale: to.scale * K },
+      [dx, dy] = [o.pos[0] - place[0], o.pos[1] - place[1]];
+    if (!ways || Math.hypot(dx, dy) * K < 80) return one;
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    return [one, { ...one, x: one.x + WAYS_STEP * Math.cos(a), y: one.y + WAYS_STEP * Math.sin(a) }];
   };
   return {
     terrain,

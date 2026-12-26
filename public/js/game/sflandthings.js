@@ -123,7 +123,7 @@ function placesOf(land, modelOf) {
       if (city) {
         // (only what stands where the city is as its map has it, but for loose stones on a slope)
         if (land.city.taken(p.x, p.y, name, o.pos[2], o.rot[2]) || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
-        out.push(land.city.standing(o, { type: T, name, x: p.x, y: p.y, rot: o.rot, scale }, isLine(T)));
+        out.push(...[land.city.standing(o, { type: T, name, x: p.x, y: p.y, rot: o.rot, scale }, isLine(T))].flat());
         continue;
       }
       // (nor in the water, but for what the map has growing at its edge)
@@ -329,7 +329,7 @@ export async function isDrawn(o, flowers, snow) {
 }
 
 // What a city's own map has a little over the ground goes down onto it (`o`, moved). False: it is a grating that would lie deep
-// in the ground or stick out of a bank, and is left out.
+// in the ground and stick out of a bank, and is left out.
 function settled(land, o, shape) {
   if (o.held === 'edge') {
     const air = overEdge(shape, placed(o).m, land.groundAt || land.heightAt);
@@ -338,9 +338,8 @@ function settled(land, o, shape) {
   }
   if (!LOOSE.test(o.name)) return true;
   const { gap, sunk } = fitOf(land, shape, placed(o).m);
-  if (GRATING.test(o.name) && gap + sunk > 9) return false;
   if (gap < 0.8) return true;
-  if (sunk >= 0 && gap > 9) return true;
+  if (sunk >= 0 && gap > 9) return !GRATING.test(o.name);
   o.z -= gap - (sunk < 0 ? 0 : 0.6);
   return true;
 }

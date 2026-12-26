@@ -91,7 +91,7 @@ for (const file of maps)
           assert.ok(air < 0, `${name}: an end of ${t.type.name} at ${t.x | 0}, ${t.y | 0} is ${air.toFixed(1)} over the ground`);
         }
       }
-      if (over) continue;
+      if (over && over !== 'flat') continue;
       const { gap, sunk } = fitOf(land, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
         { flat, tall } = footOf(t.shape),
         uneven = gap + sunk - flat * t.scale,
@@ -113,7 +113,7 @@ for (const file of maps)
             air = Math.max(...c.ring.map(([x, y, z]) => m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13])));
           assert.ok(air < 1, `a stone of ${at} hangs ${air.toFixed(1)} over the ground`);
         }
-      if (land.water !== null && land.heightAt(t.x, t.y) < land.water) continue;
+      if (over === 'flat' || (land.water !== null && land.heightAt(t.x, t.y) < land.water)) continue;
       const [kind, , bears] = LEAST.find(([, is]) => is.test(t.type.name + ' ' + t.file));
       assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
       most[kind] = Math.max(most[kind] || 0, uneven);
