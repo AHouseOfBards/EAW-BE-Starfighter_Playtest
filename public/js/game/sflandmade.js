@@ -156,7 +156,8 @@ export function deepSeen(land, t, eye) {
   if (eye.z < deck + 60) return d < (eye.z < deck ? 5200 : 2600);
   if (d > (t.lower ? 4600 : 3400) + (eye.z - deck) * 2) return false;
   // over it: how far down past the near edge one sees the far wall
-  return aside < 40 || (eye.z * wide) / aside > (t.lower ? 760 : 432);
+  // (below the roofs, in a ramp or a side street, one looks into it through the gap in the wall)
+  return aside < 40 || eye.z < 0 || (eye.z * wide) / aside > (t.lower ? 760 : 432);
 }
 
 // Even numbers from 0 to 1, the same ones on every page for the same `seed`.
