@@ -22,6 +22,8 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **Steady camera under trees:** in Ground Base the view stays behind your craft when you fly under trees, and a cinematic
+  camera no longer breaks the picture there.
 - **Clearer combat screen:** warnings and distances stay readable over snow and bright skies, enemy Heroes have a double
   outline, and the marks keep out of each other's way.
 - **When you are lost:** you see your own craft go, then who shot you down, and the screen says whether you were shot down,
