@@ -712,7 +712,12 @@ export function corporate(k, own = null) {
       limb(k, [end, lerp(end, top[5], 0.5), top[5]].map(p => m(e, p)), [0.034, 0.028, 0.032], white, { flat: 1.2, seg: 12, to });
       limb(k, [end, [0.675, -0.075, 0.2], c].map(p => m(e, p)), [0.024, 0.026, 0.026], white, { flat: 1.2, seg: 12, to: [0, -0.1, 0] });
       // where one length of the frame is pushed into the next: a rubber sleeve, and a clip over it at the foot of each post
-      const sleeve = (a, b, t, w, r, flat) => limb(k, [t - w, t, t + w].map(q => m(e, lerp(a, b, q))), [r, r, r], dark, { flat, seg: 24, steps: 1, to });
+      // (its ends are cut square: down to the frame inside a hair's breadth)
+      const band = (a, b, t, w, r, flat, paint) => limb(k, [-w, -w * 0.97, -w * 0.88, 0, w * 0.88, w * 0.97, w].map(q => m(e, lerp(a, b, t + q))), [0.8, 0.97, 1, 1, 1, 0.97, 0.8].map(f => f * r), paint, { flat, seg: 32, steps: 1, close: false, to });
+      const sleeve = (a, b, t, w, r, flat) => {
+        band(a, b, t, w, r, flat, dark);
+        band(a, b, t, w * 0.22, r + 0.0022, flat, s.steel);
+      };
       const mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02));
       sleeve(low[2], mid, 0.17, 0.055, 0.0235, 1.4);
       sleeve(end, lerp(end, top[5], 0.5), 0.3, 0.05, 0.0385, 1.25);
