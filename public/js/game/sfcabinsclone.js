@@ -262,7 +262,13 @@ export function separatist(k, own = null) {
     // (a gland of the same bone where they go into the rib, and come out of it)
     for (const z of [-0.246, -0.163]) {
       const p = bent.reduce((a, p) => (Math.abs(p[2] - z) < Math.abs(a[2] - z) ? p : a));
-      k.at(p[0], p[1] + 0.0004, z, () => limb(k, [[0, -0.033, 0], [0, 0, 0], [0, 0.033, 0]], [0.017, 0.025, 0.017], bone, { seg: 20, steps: 6, close: 'roll', to: [0, 0, 9] }));
+      if (own) {
+        // (no rib to go into: a clamp round all three, screwed to the wall)
+        k.at(p[0], p[1], z, () => {
+          k.box(0.034, 0.066, 0.03, s.frame, 0.004);
+          for (const q of [-1, 1]) k.at(-e * 0.0175, q * 0.022, 0, 0, -e * HALF, 0, () => k.bolt(0.0042, s.steel));
+        });
+      } else k.at(p[0], p[1] + 0.0004, z, () => limb(k, [[0, -0.033, 0], [0, 0, 0], [0, 0.033, 0]], [0.017, 0.025, 0.017], bone, { seg: 20, steps: 6, close: 'roll', to: [0, 0, 9] }));
     }
     // (each tie is drawn tight about all three)
     for (const z of [-0.5, -0.3, -0.05, 0.12, 0.42]) {
