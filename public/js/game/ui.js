@@ -63,6 +63,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
+import { lockRange, weatherHides } from './sfweather.js';
 import { mixin } from './sfmixin.js';
 import { isField } from './sfscenery.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
@@ -1538,6 +1539,7 @@ export class UI {
             altCharge: this.altCharged(),
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
+            torpLockRange: this.torpLockRange,
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
             ...(this.world.starfighterMode
               ? {
@@ -1561,10 +1563,10 @@ export class UI {
       }
       // (a Hero's jamming, flares or stealth throws a lock off: sfheroabilities.js)
       const lost = this.battlefrontTarget;
-      if (this.world?.starfighterMode && lost?.isFighter && !lost.dead && lost.player?.team !== lead.player.team && (lost.cloaked || this.world.jammed(lost))) {
+      if (this.world?.starfighterMode && lost?.isFighter && !lost.dead && lost.player?.team !== lead.player.team && (lost.cloaked || this.world.jammed(lost) || weatherHides(this.world, lead, lost, 1.1))) {
         this.battlefrontTarget = this.battlefrontTargetHp = null;
         this.torpedoLockTimer = 0;
-        this.game.message(`LOCK LOST · ${lost.cloaked ? 'TARGET HIDDEN' : 'TARGET JAMMED'}`, 'bad');
+        this.game.message(`LOCK LOST · ${lost.cloaked ? 'TARGET HIDDEN' : this.world.jammed(lost) ? 'TARGET JAMMED' : 'TARGET OUT OF SIGHT'}`, 'bad');
       }
       if (this.battlefrontTarget && this.battlefrontTarget.dead) {
         // Auto-switch to the closest visible enemy when the currently tracked target is destroyed.
@@ -1590,7 +1592,7 @@ export class UI {
       const isMissileShip = capsNow.ordnanceKind === 'missile';
       const lockedDist = lockedPos ? Math.hypot(lockedPos.x - lead.x, lockedPos.y - lead.y, (lockedPos.z || 0) - (lead.z || 0)) : Infinity;
       // EaW proton torpedoes have 2200m max flight distance -> 1850m effective lock range (Concussion Missiles are unguided dumbfire.)
-      const torpLockMaxRange = 1850 + (lockedHp ? 120 : locked?.hitRadius || 0);
+      const torpLockMaxRange = lockRange(this.world, 1850) + (lockedHp ? 120 : locked?.hitRadius || 0);
       const lockedAngPad = locked
         ? Math.min(0.7, Math.atan2(lockedHp ? 65 : Math.max(locked.hitRadius || 0, locked.visualRadius || 0) * 0.85, Math.max(20, lockedDist)))
         : 0;
@@ -1598,6 +1600,7 @@ export class UI {
       // Whether a torpedo could be locked on from here, which the cockpit's targeting computers show (sfcockpitscopes.js).
       // False without a guided torpedo left to fire.
       this.torpInRange = !!(!isMissileShip && capsNow.canTorp && locked && lockedPos && (this.torpAmmo ?? 0) > 0 && lockedDist <= torpLockMaxRange);
+      this.torpLockRange = torpLockMaxRange;
       if (
         this.torpInRange &&
         !(this.torpReloadTimer > 0) &&
@@ -1732,9 +1735,10 @@ export class UI {
         if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || isField(u)) continue;
         const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
         if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520) && !(threatOnSix?.d2 <= d2)) threatOnSix = { x: u.x, y: u.y, z: u.z || 0, d2, d: Math.sqrt(d2) };
-        if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
+        if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u)) && !weatherHides(this.world, lead, u)) {
           const gid = u.squad ? `sq:${u.squad.id}` : `u:${u.id}`;
-          if (!seenSet.has(gid)) {
+          // (nor a building of a ground raid's base before its stage: starfighter-hud.md)
+          if (!seenSet.has(gid) && !(u.sfGround && this.world.starfighterMode?.closedTarget(u))) {
             seenSet.add(gid);
             if (!spottedHostile && nowMs - (this.lastSpotAlertAt || 0) > 4500) {
               this.lastSpotAlertAt = nowMs;

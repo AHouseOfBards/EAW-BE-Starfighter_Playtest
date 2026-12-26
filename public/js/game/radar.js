@@ -27,6 +27,11 @@ const LEAST = 0.022; // the smallest mark, as a share of the map's width: about 
 // Over land every mark is the plain one, solid with a dark edge: a mod's own picture for a craft is only a blot there.
 const PLAIN = 'i_radar_default_blip.tga';
 const LEAST_LAND = 0.045; // over a land map, whose relief is behind them
+// Over land the buildings a raid is after now have a ring, and all other buildings are faint.
+const GOAL_RING = '#fff1c4',
+  OTHER_BUILDING = 0.45;
+// A Fleet Battle has hundreds of craft: their dots are smaller and fainter than its ships, and so are its alarms.
+const CROWD = { size: 0.75, dot: 0.7, alarm: 0.45 };
 // How much of its picture the base game's mark fills. Some mods' marks are a few dots in the middle of theirs: over a land
 // map those are drawn larger by what is missing.
 const FILLED = 0.5;
@@ -428,8 +433,10 @@ export class Radar {
       const hw = half * e.def.scale * W,
         hh = half * e.def.scale * H;
       g.globalCompositeOperation = l.additive ? 'lighter' : 'source-over';
+      g.globalAlpha = this.crowd ? CROWD.alarm : 1;
       g.drawImage(l.cv, X(e.x) - hw, Y(e.y) - hh, hw * 2, hh * 2);
     }
+    g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
 
@@ -480,6 +487,7 @@ export class Radar {
 
   drawIcons(g, w, player, X, Y, W, H, dpr, radar, sel, bit) {
     let fill = null;
+    const goals = [];
     for (let pass = 0; pass < 2; pass++)
       for (const u of w.units) {
         if (u.dead || u.hyper) continue;
@@ -512,7 +520,7 @@ export class Radar {
         const c = selected ? sel : owner ? this.colorOf(owner) : this.tone(NEUTRAL);
         const hit = u.radarHit > 0;
         if (hit) u.radarHit = 0;
-        g.globalAlpha = hit ? 0.5 : 1;
+        g.globalAlpha = (hit ? 0.5 : 1) * (this.over && !u.isFighter && !goal ? OTHER_BUILDING : 1);
         const x = X(u.x),
           y = Y(u.y);
         if (!t.icon) {
@@ -528,6 +536,7 @@ export class Radar {
         const k = this.over ? spread(img) / 2 : 0.5,
           hw = Math.max(t.sx, this.least) * W * k,
           hh = Math.max(t.sy, this.least) * H * k;
+        if (goal) goals.push([x, y, Math.max(hw, hh)]);
         const a = (t.facing ? -(u.heading - Math.PI / 2) : 0) + (t.turn ? Math.PI / 2 : 0);
         if (a) {
           g.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x, y);
@@ -563,7 +572,7 @@ export class Radar {
         if (isEnemy && (!t.enemy || hidden || (!radar && w.fog && !seen))) continue;
         if (!own && w.fog && !this.seeAll && !seen && !t.fogged) continue;
         const c = sel && q.selected ? sel : q.player.id >= 0 ? this.colorOf(q.player) : this.tone(NEUTRAL);
-        g.globalAlpha = 1;
+        g.globalAlpha = this.crowd ? CROWD.dot : 1;
         const x = X(cx / n),
           y = Y(cy / n);
         if (!t.icon) {
@@ -576,7 +585,7 @@ export class Radar {
         let img = c.icons.get(pic);
         if (!img && (img = this.icon(pic, c.c))) c.icons.set(pic, img);
         if (!img) continue;
-        const k = this.over ? spread(img) / 2 : 0.5,
+        const k = this.over ? spread(img) / 2 : this.crowd ? CROWD.size / 2 : 0.5,
           hw = Math.max(t.sx, this.least) * W * k,
           hh = Math.max(t.sy, this.least) * H * k,
           a = (t.facing ? -(lead.heading - Math.PI / 2) : 0) + (t.turn ? Math.PI / 2 : 0);
@@ -587,6 +596,17 @@ export class Radar {
         } else g.drawImage(img, x - hw, y - hh, hw * 2, hh * 2);
       }
     g.globalAlpha = 1;
+    // (over the craft round them)
+    for (const [x, y, r] of goals) {
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(0,0,0,0.8)';
+      g.lineWidth = 3.4 * dpr;
+      g.stroke();
+      g.strokeStyle = GOAL_RING;
+      g.lineWidth = 1.6 * dpr;
+      g.stroke();
+    }
   }
 
   draw(cv, ui, dt, preview = null) {
@@ -598,6 +618,7 @@ export class Radar {
     this.ours = player?.team;
     // (some mods' marks for craft are next to nothing on the small map)
     this.over = this.flown && !!w.sfLand; // a battle over land
+    this.crowd = this.flown && w.starfighterMode.kind === 'bf2_fleet_battle';
     this.least = !this.flown ? 0 : this.over ? LEAST_LAND : LEAST;
     const box = cv.getBoundingClientRect(),
       dpr = window.devicePixelRatio || 1;
