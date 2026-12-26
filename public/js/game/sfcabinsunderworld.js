@@ -1,6 +1,6 @@
 // The Underworld's cabins (sfcockpitcabins.js has the table).
 
-import { along, board, bottle, cage, casting, caution, cheek, eject, flip, grip, HALF, KNOBS, latch, lerp, loom, mask, materials, onePilot, onWall, pedals, pod, quilt, screens, seat, shelf, sight, skin, skirt, stick, wall, weld, under } from './sfcabinparts.js';
+import { along, board, bottle, cage, casting, caution, cheek, eject, flip, grip, HALF, KNOBS, latch, lerp, limb, loom, mask, materials, onePilot, onWall, pedals, pod, quilt, screens, seat, shelf, sight, skin, skirt, stick, wall, weld, under } from './sfcabinparts.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- Slave I
@@ -497,7 +497,8 @@ export function pirate(k) {
   k.tube([[0.535, -0.09, -0.52], [0.33, 0.29, -0.62]], 0.0155, rust, { seg: 14 });
   k.at(0.535, -0.095, -0.52, 0, 0, 0.3, () => k.box(0.07, 0.022, 0.07, raw, 0.004));
   k.at(0.322, 0.3, -0.624, 0, 0, 0.36, () => k.box(0.022, 0.07, 0.06, raw, 0.004));
-  for (let i = 0; i < 20; i++) k.at(0.529 + Math.cos(i * 0.314) * 0.019, -0.079, -0.52 + Math.sin(i * 0.314) * 0.019, () => k.ball(0.0046, slag, { seg: 7 }));
+  // (run on with a hand torch: a thick, uneven fillet from the pad up on to the pipe)
+  limb(k, [0.004, 0.012, 0.02, 0.029].map(t => [0.535 - 0.463 * t, -0.09 + 0.858 * t, -0.52 - 0.226 * t]), [0.027, 0.023, 0.0185, 0.0165], slag, { seg: 22, steps: 3, rough: 0.07 });
   onePilot(k, s, {
     sill,
     // three pieces: a green housing round the left screen, bare plate for the middle one, a blue one lower on the right

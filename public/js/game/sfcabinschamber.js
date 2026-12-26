@@ -155,19 +155,26 @@ export function vongChamber(k) {
 
   // ================ what is finer than the net
   // a knob grown on something at `p`, that looks towards `to`: `r` thick
-  const knob = (p, to, r, m, long = 1.15) => {
+  const knob = (p, to, r, m, long = 1.15, rough = 0.09) => {
     const d = plus(to, p.map(v => -v)),
       l = Math.hypot(...d);
-    cord(k, [-1, -0.8, -0.45, 0, 0.4, 0.7, 0.88, 0.97, 1.01].map(t => p.map((v, i) => v + (d[i] / l) * t * r * long)), [0.3, 0.6, 0.9, 1, 0.92, 0.71, 0.47, 0.24, 0.02].map((f, i) => r * f * (1 + 0.09 * lumps(i * 0.7, p[0] * 80, p[1] * 80))), m, { seg: 14, steps: 1, close: false });
+    cord(k, [-1, -0.8, -0.45, 0, 0.4, 0.7, 0.88, 0.97, 1.01].map(t => p.map((v, i) => v + (d[i] / l) * t * r * long)), [0.3, 0.6, 0.9, 1, 0.92, 0.71, 0.47, 0.24, 0.02].map((f, i) => r * f * (1 + rough * lumps(i * 0.7, p[0] * 80, p[1] * 80))), m, { seg: 14, steps: 1, close: false });
   };
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * TURN + 0.2, r = 0.0165 + 0.003 * lumps(i * 1.9, 3, 1); knob(fromEye([Math.cos(a) * 0.073, Math.sin(a) * 0.073, -0.02]), fromEye([Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0.02]), r, i % 2 ? SHELL : CRUST); }
-  k.both(e => {
-    for (let i = 0; i < 15; i++) {
-      const a = (i / 15) * TURN + 0.1 * e,
-        at = f => [Math.cos(a) * 0.0985 * f, Math.sin(a) * 0.1025 * f];
-      knob(pod(e, [...at(0.985), -0.001]), pod(e, [...at(1.15), 0.02]), 0.0142 + 0.0045 * lumps(i * 1.7, e, 1), i % 4 === 1 ? SHELL : CRUST);
+  // the growth round the eye and the two pods: barnacles, no two alike, some of them only stumps
+  const crop = (n, ring, seed, r) => {
+    for (let i = 0; i < n; i++) {
+      const q = lumps(i * 2.3, seed, 1),
+        w = lumps(i * 3.1, seed, 5),
+        a = ((i + 0.38 * w) / n) * TURN + 0.2,
+        small = i % 5 === 3;
+      ring(a, r * (small ? 0.62 : 1 + 0.34 * q), small ? 0.8 : 1.25 + 0.5 * w, (i + (seed > 0 ? 1 : 0)) % 3 ? CRUST : SHELL, 0.5 * w);
     }
-  });
+  };
+  crop(11, (a, r, long, m, lean) => knob(fromEye([Math.cos(a) * 0.073, Math.sin(a) * 0.073, -0.02]), fromEye([Math.cos(a + lean * 0.3) * 0.09, Math.sin(a + lean * 0.3) * 0.09, 0.02]), r, m, long, 0.24), 3, 0.0165);
+  k.both(e => crop(17, (a, r, long, m, lean) => {
+    const at = (f, b) => [Math.cos(b) * 0.0985 * f, Math.sin(b) * 0.1025 * f];
+    knob(pod(e, [...at(0.985, a), -0.001]), pod(e, [...at(1.15, a + lean * 0.25), 0.02]), r, m, long, 0.24);
+  }, e, 0.0142));
   // the dovin basal itself: two lobes in one hide, veins over them, and the claws that hold it down
   const lobe = (p, r, h, m, n = 30) => sweep(k, n, i => Array.from({ length: 15 }, (_, j) => {
     const a = (i / n) * TURN,
