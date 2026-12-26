@@ -5,6 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
+import { comesNear } from './sflandspan.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
@@ -540,8 +541,28 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
+  // Whether any comes within `room` of the way from a to b (sflandspan.js), a short one, or `tall` over or under it.
+  const crowds = (ax, ay, az, bx, by, bz, room, tall) => {
+    const x = (ax + bx) / 2,
+      y = (ay + by) / 2,
+      half = Math.hypot(bx - ax, by - ay) / 2 + room,
+      lo = Math.min(az, bz) - tall,
+      hi = Math.max(az, bz) + tall;
+    turn++;
+    for (let ix = Math.floor((x - half) / CELL); ix <= Math.floor((x + half) / CELL); ix++)
+      for (let iy = Math.floor((y - half) / CELL); iy <= Math.floor((y + half) / CELL); iy++) {
+        const c = cells.get(ix * 65536 + iy);
+        if (!c || lo > c.top) continue;
+        for (const t of c.list) {
+          if (t.seen === turn) continue;
+          t.seen = turn;
+          if ((t.x - x) ** 2 + (t.y - y) ** 2 < (t.wide + half) ** 2 && lo < t.top && hi > t.bottom && comesNear(t, ax, ay, az, bx, by, bz, room, tall)) return true;
+        }
+      }
+    return false;
+  };
   // (`met`: the thing that was hit last)
-  land.things = { list, solid, hit, get met() { return met; }, near, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
+  land.things = { list, solid, hit, get met() { return met; }, near, crowds, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
   land.levelled();
   return land.things;
 }

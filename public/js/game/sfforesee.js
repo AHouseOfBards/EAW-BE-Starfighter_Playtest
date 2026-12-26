@@ -7,6 +7,7 @@ import { hullPoints } from './sflandhit.js';
 const STEP = 0.1, // seconds of flight worked out at a time...
   LEG = 2, // ...and as many of them tried against what stands there in one go
   CLOSE = 0.3, // for so long it wants no more room than its hull takes, and all it wants as long again after that
+  LINES = [0, 1, -1],
   BESIDE = [0, 0.5, -0.5, 1, -1],
   _n = { x: 0, y: 0, z: 1 };
 
@@ -84,9 +85,9 @@ export class Foresight {
       mz = (az + bz) / 2;
     if (land.near(mx, my, mz, long / 2 + room)) {
       const down = room * 0.7;
-      for (const k of BESIDE) if (land.hit(ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz) >= 0) return true;
-      if (land.hit(ax, ay, az - down, bx, by, bz - down) >= 0 || land.hit(ax, ay, az + down * 0.6, bx, by, bz + down * 0.6) >= 0) return true;
-      if (land.hit(bx - sx, by - sy, bz, bx + sx, by + sy, bz) >= 0) return true;
+      if (land.things?.crowds(ax, ay, az, bx, by, bz, room, down)) return true;
+      for (const k of LINES) if (land.hit(ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz) >= 0) return true;
+      if (land.hit(ax, ay, az - down, bx, by, bz - down) >= 0) return true;
       if (land.domeHit(ax, ay, az, bx, by, bz) >= 0) return true;
     }
     for (const b of this.near) {
