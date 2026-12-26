@@ -39,6 +39,78 @@ export function footOf(shape) {
   return f;
 }
 
+// The separate stones of `shape`, a rock or a heap of them, or null: the box of each (`lo`, `hi`), and where it lies: the
+// height (`bed`) at which it is as good as its whole width, and points about it there (`ring`).
+const heaps = new WeakMap();
+export function stonesOf(shape) {
+  if (heaps.has(shape)) return heaps.get(shape);
+  heaps.set(shape, null);
+  const { T, box: b } = shape,
+    n = T.length / 9;
+  if (n < 4 || n > 6000) return null;
+  // (triangles with a corner in common are one stone)
+  const up = Int32Array.from({ length: n }, (_, i) => i),
+    top = i => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    },
+    corners = new Map(),
+    k = 4000 / Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+  for (let i = 0; i < n * 3; i++) {
+    const key = Math.round((T[i * 3] - b[0]) * k) * 67108864 + Math.round((T[i * 3 + 1] - b[1]) * k) * 8192 + Math.round((T[i * 3 + 2] - b[2]) * k),
+      t = (i / 3) | 0,
+      q = corners.get(key);
+    if (q === undefined) corners.set(key, t);
+    else up[top(t)] = top(q);
+  }
+  const all = new Map();
+  for (let i = 0; i < n * 3; i++) {
+    const r = top((i / 3) | 0);
+    if (!all.has(r)) all.set(r, []);
+    all.get(r).push(T.subarray(i * 3, i * 3 + 3));
+  }
+  let list = [...all.values()].map(P => {
+    P.sort((p, q) => p[2] - q[2]);
+    const lo = [0, 1, 2].map(e => P.reduce((m, p) => Math.min(m, p[e]), Infinity)),
+      hi = [0, 1, 2].map(e => P.reduce((m, p) => Math.max(m, p[e]), -Infinity)),
+      l = [Infinity, Infinity],
+      h = [-Infinity, -Infinity];
+    let i = 0;
+    for (; i < P.length; i++) {
+      for (const e of [0, 1]) {
+        l[e] = Math.min(l[e], P[i][e]);
+        h[e] = Math.max(h[e], P[i][e]);
+      }
+      if ([0, 1].every(e => h[e] - l[e] >= 0.6 * (hi[e] - lo[e]))) break;
+    }
+    const bed = Math.min(P[Math.min(i, P.length - 1)][2], lo[2] + 0.35 * (hi[2] - lo[2]));
+    return { lo, hi, bed, ring: P.filter(p => p[2] <= bed + 1e-3).map(p => [p[0], p[1], bed]) };
+  });
+  // (nor a flake, which is no stone, nor one that lies on another)
+  list = list.filter(c => Math.min(...c.hi.map((v, e) => v - c.lo[e])) > 0.12 * Math.max(...c.hi.map((v, e) => v - c.lo[e])));
+  list = list.filter(c => {
+    const [x, y] = c.ring[0];
+    return !list.some(q => q !== c && q.lo[2] < c.lo[2] - 0.1 && q.hi[2] > c.lo[2] - 0.05 * (b[5] - b[2]) && [x, y].every((v, e) => Math.abs(v - (q.lo[e] + q.hi[e]) / 2) < 0.4 * (q.hi[e] - q.lo[e])));
+  });
+  if (!list.length || list.length > 60) return null;
+  heaps.set(shape, list);
+  return list;
+}
+// Has rock `shape` lie on all its stones, each in the ground as far as it is thin underneath: they stood on their lowest
+// corners, and those of a heap that are higher than the rest hung in the air.
+const laid = new WeakSet();
+export function layStones(shape) {
+  if (laid.has(shape)) return;
+  laid.add(shape);
+  const list = stonesOf(shape),
+    f = footOf(shape);
+  if (!list || !f.at.length) return;
+  const beds = list.map(c => c.bed);
+  f.at = Float32Array.from(list.flatMap(c => c.ring.flat()));
+  f.flat = Math.max(...beds) - Math.min(...beds);
+  f.apart = list.length;
+}
+
 const reach = new WeakMap();
 // How far shape `shape` reaches from its middle, up and across, but for a stray piece or two of it: all but the farthest
 // 1 part in 200 of its surface.
@@ -162,7 +234,7 @@ export function footBox(shape, m) {
 
 // The way the ground lies under `shape` placed by `m`: how much it rises along x and along y.
 export function lieOf(land, shape, m) {
-  const { at } = footOf(shape);
+  const { at, apart: own } = footOf(shape);
   let n = 0,
     X = 0,
     Y = 0,
@@ -175,7 +247,8 @@ export function lieOf(land, shape, m) {
   for (let i = 0; i < at.length; i += 3) {
     const x = m[0] * at[i] + m[4] * at[i + 1] + m[8] * at[i + 2],
       y = m[1] * at[i] + m[5] * at[i + 1] + m[9] * at[i + 2],
-      z = land.heightAt(x + m[12], y + m[13]);
+      // (a heap made for a slope lies as that did)
+      z = land.heightAt(x + m[12], y + m[13]) - (own ? m[2] * at[i] + m[6] * at[i + 1] + m[10] * at[i + 2] : 0);
     n++;
     X += x;
     Y += y;
