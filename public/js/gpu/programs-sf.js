@@ -1585,7 +1585,7 @@ fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     if (d > 0.0) {
       let thick = smoothstep(0.0, 0.35, d) * D.ahead.w; let take = 1.0 - exp(-thick * dt * len); let w = left * take;
       let dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; let h = clamp((p.z - D.layer.x) / (D.layer.y - D.layer.x), 0.0, 1.0);
-      var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24, h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
+      var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
       if (D.right.w < 0.5) { l = 0.72 * exp(-dark * D.ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h); }
       else if (D.right.w < 1.5) { l = clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0); }
       light += w * l; all += w; first += w * t; second += w * t * t; left -= w;

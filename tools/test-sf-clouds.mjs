@@ -48,7 +48,7 @@ const A = read('game/sfclouds.js'),
       .filter(v => v !== 0)
       .sort((a, b) => a - b);
 assert.deepEqual(numbers(part(A, 'float cloud(vec3 p', '\n  float odd')), numbers(part(B, 'fn cloud(p: vec3f', '\nfn odd')), 'the two shaders make other clouds');
-for (const k of ['smoothstep(0.03, 0.24, h)', '1.6 * h + 0.5 * (0.3 - d)', '0.55 * smoothstep(0.0, 0.6, h)', '0.28 * smoothstep(-0.1, 0.8, h)', '1.6 * wide'])
+for (const k of ['smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)', '1.6 * h + 0.5 * (0.3 - d)', '0.55 * smoothstep(0.0, 0.6, h)', '0.28 * smoothstep(-0.1, 0.8, h)', '1.6 * wide'])
   for (const s of [A, B]) assert.ok(s.includes(k), `only one of the two shaders has ${k}`);
 console.log('ok: both shaders have the same numbers');
 
@@ -56,4 +56,8 @@ const kinds = [...part(A, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ fo
 assert.deepEqual(kinds, ['fair', 'rain', 'snow', 'sand']);
 const by = readdirSync(js + 'game').filter(f => /\.js$/.test(f) && /from '\.\/sfclouds\.js'/.test(read('game/' + f)));
 assert.deepEqual(by.sort(), ['sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of the clouds');
+const over = new Function(part(A, 'const COVER', '\nexport const TILE').replace('export ', '') + '; return coverOver;')();
+const shares = Array.from({ length: 200 }, (_, s) => over('FOREST', s * 7919) / over('FOREST', 0));
+// (seed 0 has the least there is: 0.7 of the kind's share, and the most is 1.3)
+assert.ok(Math.min(...shares) >= 1 && Math.max(...shares) <= 1.3 / 0.7 + 1e-9 && Math.max(...shares) > 1.7, 'a battle has more or less cloud than its land should');
 console.log('ok: each weather has its clouds, and only what is drawn knows of them');

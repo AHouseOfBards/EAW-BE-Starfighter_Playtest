@@ -33,7 +33,9 @@ const KINDS = {
   sand: { form: 2, foot: [-60, 2100], much: 0.4, thick: 0.018, heap: [1100, 260], lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
 };
 // How much of the sky fair clouds cover over each kind of land.
-const COVER = { DESERT: 0.14, VOLCANIC: 0.3, URBAN: 0.3, ARCTIC: 0.36, SWAMP: 0.42, FOREST: 0.38, TEMPERATE: 0.36 };
+const COVER = { DESERT: 0.2, VOLCANIC: 0.4, URBAN: 0.4, ARCTIC: 0.48, SWAMP: 0.56, FOREST: 0.52, TEMPERATE: 0.48 };
+// How much of it that is over land of this kind in the battle of this seed: from three tenths less to three more.
+export const coverOver = (kind, seed) => (COVER[String(kind || '').toUpperCase()] ?? 0.46) * (0.7 + 0.6 * ((((seed * 0.618034) % 1) + 1) % 1));
 export const TILE = 10500; // (units to one picture of the cover)
 const FAR = 15000;
 // By the setting for shaders: how many times smaller than the screen the picture is, and the steps gone (in cloud, or near it, they are less than half as long).
@@ -90,7 +92,7 @@ const MARCH = `
         float dark = max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0, h = clamp((p.z - layer.x) / (layer.y - layer.x), 0.0, 1.0);
         // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin; the foot of
         // a wall of sand is as light as the haze over the ground before it)
-        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24, h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
+        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
         light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
       }
       t += dt;
@@ -161,7 +163,7 @@ export class LandClouds {
     Object.assign(this, { renderer, world, land });
     this.kind = land.weather?.kind || 'fair';
     const K = (this.look = { ...KINDS[this.kind] });
-    if (this.kind === 'fair') K.much = (COVER[String(land.source.terrainType || '').toUpperCase()] ?? 0.34) * (0.7 + 0.6 * ((((land.opts?.seed || land.seed || 0) * 0.618034) % 1) + 1) % 1);
+    if (this.kind === 'fair') K.much = coverOver(land.source.terrainType, land.seed || 0);
     const V = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }),
       C = () => ({ value: new THREE.Color() }),
       floor = K.form === 2 ? land.lo : land.hi,
