@@ -17,6 +17,7 @@ import { floorAhead } from './sfland.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
+import { weatherHides } from './sfweather.js';
 import * as AI from './pilotai/index.js';
 
 const { SHIP_ROLE, ROLE_PROFILES } = AI;
@@ -345,7 +346,7 @@ class Bridge {
   sees(u, e) {
     const w = this.world,
       p = u.ref.player;
-    return !w.canSee || !p || w.canSee(p, e.ref);
+    return (!w.canSee || !p || w.canSee(p, e.ref)) && !weatherHides(w, u.ref, e.ref);
   }
 
   look(c, T) {

@@ -988,6 +988,13 @@ export function isFighterFlight(type) {
   return isSquadronType(type) || type.behaviors().has('FIGHTER_LOCOMOTOR') || !!createdTeam(type);
 }
 
+// The model's up in the frame of its turret `bone` at rest, for a bone whose own z lies flat; null for one that stands.
+function uprightTurn(inst, bone) {
+  const turned = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bone.getWorldQuaternion(new THREE.Quaternion())).invert(),
+    up = new THREE.Vector3(0, 0, 1).applyQuaternion(turned);
+  return Math.abs(up.z) > 0.5 ? null : up;
+}
+
 export class Unit {
   constructor(world, type, player, x, y, heading, unitEra = null) {
     this.world = world;
@@ -1817,6 +1824,8 @@ export class Unit {
         yaw: 0,
         hp,
         speed: speed(def),
+        // (a mode's own gun whose bone does not stand up turns about the model's up all the same)
+        turn: sfTurret && !hp ? uprightTurn(inst, bone) : null,
         tilt,
         tiltRest: tilt.quaternion.clone(),
         axis,
@@ -7167,7 +7176,8 @@ export class World {
     // An AI pilot's gun shot at anyone but a human pilot (theirs are spread below) misjudges how far its target will
     // move by up to its skill's leadError (a share of the lead), and so misses a crossing target more than one ahead.
     if (this.starfighterMode && shooter.isFighter && cat !== CAT.MISSILE && isGun(proj) && !this.isPossessed(shooter) && !this.isPossessed(target)) {
-      const e = skillOf(this, shooter).leadError || 0;
+      const sk = skillOf(this, shooter),
+        e = (this.sfLand && target.sfEventBomber && sk.leadStrike) || sk.leadError || 0;
       if (e > 0) {
         const k = 1 + e * (simRandom() + simRandom() - 1) * 2;
         lead.x = tp.x + (lead.x - tp.x) * k;

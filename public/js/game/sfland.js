@@ -354,7 +354,7 @@ export function makeLand(map, opts = {}) {
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
   // (its spikes, drops and shores: how far each corner is from the water)
-  const shore = city ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null);
+  const shore = city ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null, O.cliffs);
 
   const inX = X.m * O.cell,
     inY = Y.m * O.cell,
@@ -703,6 +703,10 @@ export function makeLand(map, opts = {}) {
   return land;
 }
 
+// The maps known for their cliffs, blocks of rock with sheer sides, and how steep those are: smoothed as the ground of the
+// others is (sflandshape.js), they were round hills and cones.
+const CLIFFS = { '_MP_LAND_MANDALORE.TED': 3.6, '_MP_LAND_KESSEL.TED': 3 };
+
 // A haze darker than this is black.
 const BLACK = 0.14;
 
@@ -824,7 +828,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   if (air?.woods) src.objects = src.objects.map(o => ({ ...o, type: db.type(air.woods[o.type?.name.toUpperCase()]) || o.type }));
   sow(src, file);
   // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
-  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, ...air.ground } : {})));
+  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;

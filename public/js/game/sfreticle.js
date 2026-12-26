@@ -19,6 +19,10 @@ const share = (v, most) => (most > 0 ? Math.max(0, Math.min(1, (v || 0) / most))
 function ticks(ctx, x, y, w, h, full, color, alpha) {
   const gap = w / TICKS,
     on = Math.ceil(full * TICKS - 1e-6);
+  // (a thin dark edge, for a white hull or snow behind them)
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(x - 1.5, y - 1.5, w + 1.5, h + 3);
   for (let i = 0; i < TICKS; i++) {
     ctx.fillStyle = i < on ? color : 'rgba(10, 14, 18, 0.6)';
     ctx.globalAlpha = i < on ? alpha : alpha * 0.7;

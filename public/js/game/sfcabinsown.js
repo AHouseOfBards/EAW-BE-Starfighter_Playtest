@@ -216,8 +216,12 @@ const flatPanes = (k, s, roof) => {
 export const tWing = k =>
   corporate(k, {
     tint: { trim: 0x2f63a0, web: 0x2f63a0, leather: 0x26344e, tub: 0x474e55 },
+    moulding: 0x8b949c,
     // nothing in it that does not make it fly: the hull's own frames, with the rods of the throttles and the wiring run over them
     desk: {
+      // (a pressed plate with its corners cut off, and a round sight: Incom's yard, not the firm's)
+      plate: { line: [[-0.2, -0.254], [0.2, -0.254], [0.262, -0.236], [0.3, -0.2], [0.3, -0.12], [0.272, -0.0865], [-0.272, -0.0865], [-0.3, -0.12], [-0.3, -0.2], [-0.262, -0.236]], m: paint(0x5c666f, 0.5), deep: 0.05, r: 0.0035 },
+      look: { x: -0.294, round: true, m: paint(0x5c666f, 0.5), trim: paint(0x2f63a0, 0.45), arm: [[-0.255, -0.035, -0.575], [-0.36, -0.07, -0.62], [-0.52, -0.115, -0.72]], armR: 0.011 },
       rib: { zs: [-0.5, -0.33, -0.05, 0.22], w: 0.03, d: 0.02, m: paint(0x8d9298, 0.4) },
       onRight: [
         [-0.38, 0.22, [[2, [[1, 'dials', 'ENGINES', [['L', 0.7], ['R', 0.68]]]]]]],
@@ -629,7 +633,7 @@ export const ginivex = k =>
   separatist(k, {
     frame(k, s) {
       const bone = paint(0x978a6c, 0.6);
-      const sill = bubble(k, [{ x: 0.5, y: -0.15, z: -0.92, top: 0.38, lean: 0.3, p: 2 }, { x: 0.63, y: -0.1, z: -0.36, top: 0.6, lean: 0.12, p: 2 }, { x: 0.6, y: -0.05, z: 0.49, top: 0.5, p: 2 }], s.frame, { n: 6, foot: { y: -0.17, z: -1.18 }, r: 0.016, sill: 0.028, arches: [[1, 0.036, bone, 1.5]], solid: 1, skin: s.tub });
+      const sill = bubble(k, [{ x: 0.5, y: -0.15, z: -0.92, top: 0.38, lean: 0.3, p: 2 }, { x: 0.63, y: -0.1, z: -0.36, top: 0.6, lean: 0.12, p: 2 }, { x: 0.6, y: -0.05, z: 0.49, top: 0.5, p: 2 }], s.frame, { n: 6, foot: { y: -0.17, z: -1.18 }, r: 0.016, sill: 0.028, arches: [[0, 0.013, bone, 1.4], [1, 0.036, bone, 1.5]], solid: 1, skin: s.tub });
       // the fan's ribs, where they come through the shell to the shaft that turns them
       // (`t` from the front arch to the back wall, `q` how far out: each rib starts inside the arch)
       const on = (a, t, q) => [lerp([0.63, 0], [0.6, 0], t)[0] * Math.cos(a) * q, lerp([-0.1, 0], [-0.05, 0], t)[0] + (0.7 - 0.15 * t) * Math.sin(a) * q, -0.36 + 0.12 * Math.sin(a) + t * (0.85 - 0.12 * Math.sin(a))];

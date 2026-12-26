@@ -1078,8 +1078,10 @@ offers those it has.
   | `wide` | The least width of a stage's buildings, instead of the raid's. 0 keeps the size you gave them. |
   | `sink` | How deep a stage's buildings stand in the ground, to hide a floor that comes with the model |
   | `gun`, `shot` | What the gun's type lacks (its barrel's bone, its sound) and what it fires |
+  | `small` | Its small gun's type, and what that lacks |
   | `fields` | The vehicles that fight round the base, each with its shot |
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
+  | `paints` | Its own pictures in other paint, by the picture's name: `gain`, how much of its red, green and blue there is, `base`, the color where it is black, and `flat`, without its relief |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
   | `grown` | The base is alive: its buildings stand on bare ground, with no slabs, crates or cables |
@@ -1119,6 +1121,11 @@ offers those it has.
   bones on the barrel. A gun without them never fires, and `test-sf-land-seat.mjs` fails for it. Watch one follow a
   craft that circles it, and one that flies low. A living gun with no turret gets `gun: { SF_Mouth: 'Yes' }` and spits
   from its top (AoL's Vong).
+- **Nine small guns stand round the generators and the command center** (`SMALL_GUN` in `sflandbase.js`, its numbers in
+  `RAID.stages`), so the base still shoots once its anti-aircraft guns are gone. They are never a target of the raid, have
+  no mark, and can be destroyed at any time. `SMALL` picks a side's own by the model of its anti-aircraft gun: a mod with
+  another gun model needs a row there. A side with an `OWN` row names its small gun in `small`, with the same extra
+  fields as `gun`, and `SF_Tip` for a model whose muzzle bone has a name of its own.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
   `sflandraid.js`).
 - **The shield over the command center** is as large as the building needs, up to `RAID.dome.most` (a larger building is

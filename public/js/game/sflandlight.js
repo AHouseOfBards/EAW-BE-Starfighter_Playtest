@@ -8,6 +8,7 @@ import { lighting } from '../model.js';
 import { isMade, PLANT } from './sflandthings.js';
 import { stonesOf } from './sflandseat.js';
 
+const clamp = v => Math.max(0, Math.min(1, v));
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 // `c` as light of brightness 1, `much` of it in its own colour. (a nearly black one has no colour to speak of)
 const hueOf = (c, much) => {
@@ -27,7 +28,11 @@ export function skyLight(sky, ground) {
       A.toArray().map((v, i) => v + F.toArray()[i]),
       0.7
     ),
-    up = hueOf(sky, 0.5).map((v, i) => ((v + own[i]) / 2) * all),
+    S = lighting.sunColor.value.toArray(),
+    // (a cold light under a warm sky, as on Kessel: its rock is that cold in the shade too, and does not go brown)
+    cold = clamp((3 * (S[2] - S[0])) / Math.max(...S, 0.01)) * clamp((4 * (sky[0] - sky[2])) / Math.max(...sky, 0.01)),
+    ice = hueOf(S, 0.36),
+    up = hueOf(sky, 0.5).map((v, i) => (((v + own[i]) / 2) * (1 - cold) + ice[i] * cold) * all),
     down = hueOf(ground, 0.25).map((v, i) => Math.min(up[i], v * all * BACK));
   A.setRGB(...down);
   // (what fillTerm gives a face that looks straight up: model.js)
