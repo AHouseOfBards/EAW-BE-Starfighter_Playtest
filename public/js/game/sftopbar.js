@@ -223,6 +223,11 @@ export function drawTopBar(ctx, sf, { cx, width, scale: k, fontUi, fontNum, unde
   let bottom = y + h;
   if (under) {
     ctx.textAlign = 'center';
+    // (on a dark plate, for snow and a bright sky)
+    ctx.font = `bold ${10.5 * k}px ${fontUi}`;
+    const wide = Math.min(w, ctx.measureText(under).width) + 12 * k;
+    ctx.fillStyle = 'rgba(8, 7, 6, 0.8)';
+    ctx.fillRect(cx - wide / 2, bottom + 6 * k, wide, 15 * k);
     ctx.fillStyle = '#ffe07a';
     drawFit(ctx, under, cx, bottom + 17 * k, w, 10.5 * k, fontUi, { shadow: true });
     bottom += 22 * k;

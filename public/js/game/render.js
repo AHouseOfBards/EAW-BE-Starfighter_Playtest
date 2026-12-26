@@ -44,7 +44,7 @@ import { unitOut, unitIn } from './sim.js';
 import { releaseRenderer } from '../rendererrelease.js';
 import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
-import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
+import { beginHyperFx, burnShare, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
@@ -2792,7 +2792,8 @@ export class Renderer {
         if (u.softNozzles && !isPlayerFighter && (!u.hyper || u.hyper.fly) && u.obj?.visible && u.engineAlive())
           softEngines(u, craftLook(u.type), u.softNozzles, Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1))), sp, bolts);
         const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
-        if (u.isMobile && (!u.hyper || u.hyper.fly) && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
+        const burn = isPlayerFighter || !u.hyper ? burnShare(u) : +!!u.hyper.fly;
+        if (u.isMobile && burn > 0 && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
           const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
           const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
@@ -2826,14 +2827,14 @@ export class Renderer {
               ez = u.z + lz;
             if (isPlayerFighter) {
               // (drawn over everything: not through the cloud a ground raid's pilot comes in by)
-              const clear = 1 - (this.sfLandView?.cloudy || 0);
+              const clear = burn * (1 - (this.sfLandView?.cloudy || 0));
               const coreSz = (0.65 + thr * 0.52 + bk * 0.42) * sizeK;
               ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), clear * Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
               ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, clear * Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
             }
             if (bk > 0.05) {
-              ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
-              ps.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk);
+              ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk * burn);
+              ps.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk * burn);
             }
           }
         }

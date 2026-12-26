@@ -15,6 +15,9 @@ export const VIEW = {
   // the steps it is raised by to see over a hill, and the most of them
   step: 24,
   most: 40,
+  // how far round a tree's middle its leaves reach, and how steeply a view of a building may look down over trees (1: 45 degrees)
+  crown: 60,
+  steep: 0.8,
   // a view that moved further than this in a frame is another one
   cut: 220,
   // how quickly a shot is raised and let down again (a second), and how far ahead of it is looked for what it must rise over
@@ -105,6 +108,23 @@ export function leastAt(land, x, y, z, clear = VIEW.clear, bare = false) {
 // Whether a hill is between a view at (x, y, z) and what it shows, `at`.
 const hidden = (land, x, y, z, at) => land.hitGround(x, y, z, x + (at.x - x) * 0.94, y + (at.y - y) * 0.94, z + (at.z - z) * 0.94 + 4) >= 0;
 
+// How high a view over (x, y) must be to look over the trees before it at `at`, a building: over the crown of each whose
+// middle is within VIEW.crown of the line there (only the trunk may be solid), but never more steeply down than VIEW.steep.
+export function overTrees(land, x, y, at) {
+  const dx = at.x - x,
+    dy = at.y - y,
+    l2 = dx * dx + dy * dy || 1;
+  let high = -Infinity;
+  for (const t of land.things?.solid || []) {
+    if (!t.plant || t.tall < 30) continue;
+    const k = Math.max(0, ((t.x - x) * dx + (t.y - y) * dy) / l2);
+    // (those that stand about the building itself are left)
+    if (k > 0.6 || Math.hypot(x + dx * k - t.x, y + dy * k - t.y) > VIEW.crown) continue;
+    high = Math.max(high, (t.top + VIEW.clear - at.z * k) / (1 - k));
+  }
+  return Math.min(high, at.z + Math.sqrt(l2) * VIEW.steep);
+}
+
 export class ClearView {
   constructor(land) {
     this.land = land;
@@ -148,6 +168,7 @@ export class ClearView {
       let need = 0;
       for (const t of cut ? [0] : VIEW.ahead) need = Math.max(need, leastAt(land, p.x + _a.x * t, p.y + _a.y * t, p.z, VIEW.clear, craft) - p.z - Math.max(0, _a.z * t));
       for (let k = 0; k < VIEW.most && hidden(land, p.x, p.y, p.z + need, cam.userData.of); k++) need += VIEW.step;
+      if (!craft) need = Math.max(need, overTrees(land, p.x, p.y, cam.userData.of) - p.z);
       if (cut) (this.lift = need), (this.rise = 0);
       else {
         // (as by a spring that does not swing past, up in time and slowly down: over a wood it stays up between the trees;

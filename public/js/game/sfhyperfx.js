@@ -356,6 +356,15 @@ export function engineFlare(u) {
   return clamp01((150 - h.f) / 105) ** 1.5;
 }
 
+// How much of its engines' light the craft flown shows: all of it in flight, and in its arrival's jump none, then more and
+// more over the last part (as the view goes over to the flight view: sfui.js settleIn).
+export function burnShare(u) {
+  const h = u.hyper;
+  if (!h || h.fly) return 1;
+  const k = h.out ? 0 : clamp01((h.f - 110) / 37);
+  return k * k * (3 - 2 * k);
+}
+
 // For tests: how many things are left behind, and how many lines were drawn last.
 export const hyperFxCount = () => used;
 export const hyperLineCount = () => streaks?.count || 0;
