@@ -579,6 +579,14 @@ export function longsword(k) {
     [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
   ], { cut: cut.map(([x, y]) => [x, y * 0.73]) });
   sight(k, s, { x: -0.292, y: -0.0135, m: s.shell, trim: s.trim, arm: [[-0.255, -0.035, -0.575], [-0.34, -0.07, -0.64], [-0.36, -0.13, -0.86]], armR: 0.011, grips: true });
+  // (its foot: two lugs under it, bolted to the bar along the ledge)
+  k.at(-0.292, -0.0135, -0.5, -0.06, 0.48, 0, () => {
+    k.at(0, -0.062, -0.004, () => k.box(0.1, 0.012, 0.03, s.gun, 0.002));
+    k.both(q => k.at(q * 0.034, -0.074, 0.004, () => {
+      k.box(0.02, 0.034, 0.018, s.gun, 0.003);
+      k.at(0, 0.004, 0.0092, () => k.bolt(0.0044, s.steel));
+    }));
+  });
   // ---- the console between the seats: four throttles, the chart under its clip, the bay's doors
   k.at(CX, -0.5, -0.13, () => k.box(0.3, 0.52, 0.86, s.shell, 0.014));
   shelf(k, { ...s, big: 1.5 }, CX, 0.27, -0.236, [

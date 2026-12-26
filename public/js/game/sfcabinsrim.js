@@ -446,11 +446,14 @@ export function hutt(k, own = null) {
     sit: { wide: 0.46, ribs: 4, head: 0.02 },
     ...own?.desk?.(s, { bronze, worn, jade, plum })
   });
+  const FLARE = { green: paint(0x2c4a38, 0.72), red: paint(0x6e3a22, 0.72), band: paint(0x8a7f62, 0.85) };
   // flares in their clips, by the hand that would light one: green for his friends, red for everybody else
   const clips = own?.clips || -0.03;
   if (!own?.plain) k.both(e => {
     for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, clips - 0.045 + i * 0.03, 0, 0, e * 0.43, () => {
-      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 26);
+      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? FLARE.green : FLARE.red, 26);
+      // (the maker's band round each, rubbed brown by the clip)
+      k.at(0, 0.012 + 0.005 * (i % 3), 0, () => k.cyl(0.0108, 0.0108, 0.026, FLARE.band, 26));
       k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 26));
     });
     for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, clips, 0, 0, e * 0.43, () => (k.box(0.012, 0.012, 0.125, s.gun, 0.002), k.both(q => k.at(e * 0.032, 0, q * 0.05, () => k.box(0.06, 0.009, 0.014, s.gun, 0.002)))));
@@ -685,7 +688,7 @@ export function gunboat(k, own = null) {
 // moulded so a wet cloth cleans them, a counter on each thing that is charged for by the hour, and a slot for the licence.
 export function corporate(k, own = null) {
   const s = materials({ shell: 0xa9aca8, frame: 0xbfc1bc, tub: 0x5d6468, trim: 0xc8641e, hull: 0xa85a3c, mark: 0xd8d4c8, floor: 0x565c60, leather: 0x2f4a4e, roll: 0x2a2f32, web: 0xc8641e, face: '#1d2a2e', ink: '#cfe6e2', gloss: 0.36, lit: { on: 0xffb040, good: 0x46e0c0, cool: 0x5ad0e8 }, ...own?.tint }),
-    white = paint(own?.moulding ?? 0xc6c8c2, own?.moulding ? 0.42 : 0.3),
+    white = paint(own?.moulding ?? 0x9fa19a, own?.moulding ? 0.42 : 0.46),
     dark = paint(0x33393d, 0.42),
     teal = 0x35d8c0,
     A = [0, 0.33, 0.62, 0.92, 1.25, 1.6],
@@ -708,6 +711,13 @@ export function corporate(k, own = null) {
       limb(k, [low[2], lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)), top[2]].map(p => m(e, p)), [0.02, 0.0115, 0.017], white, { flat: 1.4, seg: 12, to });
       limb(k, [end, lerp(end, top[5], 0.5), top[5]].map(p => m(e, p)), [0.034, 0.028, 0.032], white, { flat: 1.2, seg: 12, to });
       limb(k, [end, [0.675, -0.075, 0.2], c].map(p => m(e, p)), [0.024, 0.026, 0.026], white, { flat: 1.2, seg: 12, to: [0, -0.1, 0] });
+      // where one length of the frame is pushed into the next: a rubber sleeve, and a clip over it at the foot of each post
+      const sleeve = (a, b, t, w, r) => limb(k, [t - w, t, t + w].map(q => m(e, lerp(a, b, q))), [r, r, r], dark, { flat: 1.25, seg: 16, steps: 1, to });
+      const mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02));
+      sleeve(low[2], mid, 0.17, 0.055, 0.0205);
+      sleeve(end, lerp(end, top[5], 0.5), 0.3, 0.05, 0.0365);
+      sleeve(low[3], low[4], 0.5, 0.045, 0.0225);
+      sleeve(end, [0.675, -0.075, 0.2], 0.3, 0.05, 0.0275);
       // the shell behind: one moulding from the glass back, a soft step pressed round it
       wall(k, [end, c, v, top[5]].map(p => m(e, p)), s.shell, to);
       const f = (z, t) => {
