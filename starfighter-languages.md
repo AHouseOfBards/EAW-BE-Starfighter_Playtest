@@ -361,7 +361,7 @@ Readouts:
 | --- | --- | --- |
 | ahead, left | COMM CODE, VOLUME, RADIO, GUARD, RELAY, TEST, SOLAR FEED L | HULL, FIRE, ION, PWR |
 | ahead, middle | LASER, ION, LINK, WING 1, WING 2, WING 3, TRACTOR | LOCK, MISSILE, HEAT, SHIELD LOW, OVERDRIVE |
-| ahead, right | SOLAR FEED R | WARHEADS, GUNS OUT |
+| ahead, right | SOLAR FEED R | ORDNANCE, GUNS OUT |
 | left side console | PYLON L, LIVE - KEEP SHUT, DRIVE, FULL, IDLE, SHIELDS | FORE, AFT |
 | right side console | PYLON R, LIVE - KEEP SHUT, HYPERDRIVE, JUMP, ABORT, RANGE, TRACTOR BEAM, COMMS, WING |  |
 | overhead, middle | CABIN, HATCH SEAL, BEACON |  |
@@ -463,8 +463,8 @@ Readouts:
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
 | ahead, left | TRANSPONDER, NAME, MASKED, TANKS, TRIM, PURGE, HAIL | LOCK, SHIELD, LOW, POWER, ION |
-| ahead, middle | PWR, PUMP, IFF, VENT, ROCKETS, GUNS, LAMPS, HAIL, TRACK | ALT, MISSILE, HEAT |
-| ahead, right | PUMPS | GUNS OUT, ROCKETS, FIRE, HULL |
+| ahead, middle | PWR, PUMP, IFF, VENT, ORDNANCE, GUNS, LAMPS, HAIL, TRACK | ALT, MISSILE, HEAT |
+| ahead, right | PUMPS | GUNS OUT, ORDNANCE, FIRE, HULL |
 | left side console | THROTTLE, GO, STOP, COMMS, CH, CREW, FUSES |  |
 | right side console | BOARDING, CLAMP, CUT, TOW, SUIT, O2, FAN, MARK |  |
 | behind, middle | LAMP, VENT, BEACON, BLOW, KEEP HATCH CLEAR |  |
@@ -499,7 +499,7 @@ Readouts:
 | --- | --- | --- |
 | ahead, left | REACTOR, AFT, TURRET, DECK, VANES, UP, LEVEL, DOWN | SHIELD, LOW, POWER, ION |
 | ahead, middle | ENG L, ENG R, VANE, LTS, SAFE, ARM | LOCK, MISSILE, HEAT, GUNS OUT, ALT |
-| ahead, right | TURRET, ION, SAFE, BURST, GAIN, LINK, UP, DOWN, GEAR | WARHEADS, FIRE, HULL, ION GUNS, UP, numbers 1 to 3 |
+| ahead, right | TURRET, ION, SAFE, BURST, GAIN, LINK, UP, DOWN, GEAR | ORDNANCE, FIRE, HULL, ION GUNS, UP, numbers 1 to 3 |
 | left side console | HYDRAULICS, FUSES, THROTTLE, FULL, STOP, COMMS, CHANNEL, CREW, WING |  |
 | right side console | ION FEED, SHIELDS, TURRET, TRAIN, RAISE, CABIN, SUIT | DOWN, LOCKED |
 | overhead, middle | LAMP, BEACON, WIPE, DE-ICE, TURRET | HATCH |
@@ -629,8 +629,8 @@ Readouts:
 | Where | In Outer Rim Basic | In our letters |
 | --- | --- | --- |
 | ahead, left | BURNERS, STARTER, CROSS, DRAIN, ENGINE | SHIELD, LOW, POWER, ION |
-| ahead, middle | GO, PUMP, LTS, ROCKET, GUNS, HAIL | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
-| ahead, right | ROCKETS, ARM, DUMP | ROCKETS, HULL, FIRE |
+| ahead, middle | GO, PUMP, LTS, ORDNANCE, GUNS, HAIL | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
+| ahead, right | ORDNANCE, ARM, DUMP | ORDNANCE, HULL, FIRE |
 | left side console | SPEED, FAST, SLOW, FEED, KAJIDIC, CALL |  |
 | right side console | GOVERNOR, LIMIT, MASK, AIR, COOL |  |
 
@@ -1064,8 +1064,8 @@ Readouts:
 | Where | In Outer Rim Basic | In our letters |
 | --- | --- | --- |
 | ahead, left | TANKS, PUMP, SPARE, CROSS, ENGINE | SHIELD, LOW, POWER, ION |
-| ahead, middle | GO, PUMP, LTS, ROCKET, GUNS, HAIL | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
-| ahead, right | GAIN, ROCKETS, ARM, DUMP | ROCKETS, HULL, FIRE |
+| ahead, middle | GO, PUMP, LTS, ORDNANCE, GUNS, HAIL | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
+| ahead, right | GAIN, ORDNANCE, ARM, DUMP | ORDNANCE, HULL, FIRE |
 | left side console | SPEED, FAST, SLOW, FEED, KAJIDIC, CALL |  |
 | right side console | GOVERNOR, LIMIT, MASK, AIR, COOL |  |
 
@@ -1076,8 +1076,8 @@ Readouts:
 | Where | In Outer Rim Basic | In our letters |
 | --- | --- | --- |
 | ahead, left | ESCAPE HATCH, BLOW, FLOOD, BLEED, REACTORS, PRIME, ENGINE | HELD, SHIELD, LOW, POWER, ION |
-| ahead, middle | GO, PUMP, LTS, ROCKET, GUNS, HAIL | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
-| ahead, right | TORPEDO HOLD, HOIST, TRAY, LAMP, ROCKETS, ARM, DUMP | TORPEDOES, HULL, FIRE |
+| ahead, middle | GO, PUMP, LTS, ORDNANCE, GUNS, HAIL | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
+| ahead, right | TORPEDO HOLD, HOIST, TRAY, LAMP, ORDNANCE, ARM, DUMP | TORPEDOES, HULL, FIRE |
 | left side | SHUT |  |
 | left side console | SPEED, FAST, SLOW, FEED, KAJIDIC, CALL |  |
 | right side | STOWED |  |
