@@ -246,11 +246,12 @@ const DS_MOD = {
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
-    tickets: 35,
+    // (raiders' tickets pay for a phase two of real systems, opened for the raid: sfsystems.js)
+    tickets: 50,
     stationTickets: 36,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { stationTickets: 52, convoyTickets: 56, flagshipGuns: 0.28 },
+      COVENANT: { tickets: 74, stationTickets: 105, convoyTickets: 56, flagshipGuns: 0.28 },
       UNSC: { convoyTickets: 111, intercept: 1, stationGuns: 0.085, strike: { station: 0.33 } }
     },
     gunsScale: 0.15,

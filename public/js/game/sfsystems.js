@@ -308,12 +308,15 @@ const ENGINE_LIGHTS = /ENGINE|THRUST|EXHAUST/i,
   // and round a nozzle, as shares of the ship's half length: on every side of it (a cowl can stand far out), and ahead of it
   NOZZLE = 0.16,
   AHEAD = 0.06,
+  THIN = 0.77, // (and at most this share of its half width)
   // round an engine that is only a glowing piece of the model (a window can look like one: not in the ship's fore half),
   // and further out for what glows along the ship, as an engine's lamps do and a side's windows do not
   LAMP = 0.05,
   LAMPS = 0.18;
 // (blue at its birth, far more than red)
 const coldLight = ({ tracks: [r, , b] = [] }) => !!r && !!b && b[0] > 1.5 * r[0];
+// (steady light, not a blast's, wide against the ship's half length `long`, both in the model's own units)
+const wideGlow = ({ blend, burst, tracks }, long) => blend === 1 && !burst && Math.max(tracks?.[4]?.[0] || 0, tracks?.[4]?.[16] || 0) > 0.3 * long;
 const darkening = new WeakMap(), // each target's meshes still to be darkened, a little in each frame
   A_FRAME = 1.5; // (ms: a large hull's take a tenth of a second and more in all, under the blast)
 // (`effect` gives a particle effect by its name: particles.js cannot be brought in here, as workers run this file too)
@@ -337,43 +340,46 @@ export function lightsOut(u, effect) {
     gone = engines.filter(h => !h.alive).length;
   if (gone > (u.sfEnginesOut || 0)) {
     u.sfEnginesOut = gone;
+    const glowing = [];
+    u.obj.traverse(o => o.isMesh && o.visible && o.geometry?.index && o.material?.userData?.additive && glowing.push(o));
     if (gone === engines.length)
       for (const [name, mesh] of u.model.meshByName)
         if (ENGINE_LIGHTS.test(name))
           mesh.traverse(o => {
             if (o.material?.userData?.additive) o.visible = false;
           });
-    // (a nozzle is of the engine nearest to it: a Star Destroyer may have three to lose, one by one)
-    const out = p => !engines.reduce((n, h) => (between(h.local, p) < between(n.local, p) ? h : n)).alive,
-      long = Math.max(u.hitA || 0, u.hitB || 0) / (u.scale || 1),
-      nozzles = nozzlesOf(u).filter(out),
+    // (a nozzle is of the engine whose fire is in it, or else the nearest: a Star Destroyer may have three to lose, one by one)
+    const long = Math.max(u.hitA || 0, u.hitB || 0) / (u.scale || 1),
+      own = (u.proxies || []).filter(px => px.damage && px.hp?.kind === 'HARD_POINT_ENGINE'),
+      out = p => !(own.find(px => between(px.local, p) < 0.04 * long * (u.scale || 1))?.hp || engines.reduce((n, h) => (between(h.local, p) < between(n.local, p) ? h : n))).alive,
+      // (a model with no mark of its nozzles has its engine hardpoint's own fires in them: Thrawn's Revenge's)
+      known = nozzlesOf(u),
+      nozzles = (known.length ? known : own.filter(px => px.local.x < 0).map(px => px.local)).filter(out),
       lamps = nozzlesOf(u, true).filter(p => p.x < 0 && out(p));
-    // (a cold glow in a damage effect, as the base game's Star Destroyer blows cyan vapour out of its nozzles, looks like
-    // an engine that still runs: such an effect in a dead nozzle is not drawn, and the nozzle burns instead, sfdamage.js)
+    // (a damage effect can look like an engine that still runs: the base game's Star Destroyer blows cyan vapour out of its
+    // nozzles, and Awakening of the Rebellion's are lit through by a glow as wide as they are. Such an effect in a dead
+    // nozzle is not drawn, and the nozzle burns instead, sfdamage.js)
     for (const px of u.proxies || []) {
-      if (!out(px.local)) continue;
+      if (own.includes(px) ? px.hp.alive : !out(px.local)) continue;
       if (/engine|^pe_/i.test(px.name)) px.sfOut = true;
-      const at = px.damage && nozzles.find(p => between(p, px.local) < NOZZLE * long * (u.scale || 1));
-      if (at)
+      const at = px.damage && nozzles.length && nozzles.reduce((n, p) => (between(p, px.local) < between(n, px.local) ? p : n)),
+        inIt = at && between(at, px.local) < NOZZLE * long * (u.scale || 1);
+      if (inIt || (at && own.includes(px)))
         Promise.resolve(effect(px.name)).then(
           d => {
-            if (!d?.emitters?.length || !d.emitters.every(coldLight)) return;
+            if (!d?.emitters?.length || !(d.emitters.every(coldLight) || d.emitters.some(e => wideGlow(e, long)))) return;
             px.sfOut = true;
-            (u.sfNozzleFires ||= []).push(inModel(u, at));
+            // (as far aft as it was: the model's nozzle can end behind the mark of it)
+            if (inIt) burnAt(u, { x: Math.min(at.x, px.local.x), y: at.y, z: at.z });
           },
           () => {}
         );
     }
-    if (nozzles.length)
-      darken(
-        u,
-        nozzles.map(p => {
-          // (how wide it can be: half way to the next)
-          const next = nozzles.reduce((n, q) => (between(p, q) > 0.02 * long ? Math.min(n, between(p, q)) : n), Infinity) / (u.scale || 1);
-          return [...inModel(u, p), NOZZLE * long, AHEAD * long, false, Math.min(next / 2, 0.75 * NOZZLE * long)];
-        }),
-        () => true
-      );
+    // (and one that the model gives no fire of its own burns too. An opened target's do already: systemLost)
+    if (!u.sfOpened)
+      for (const p of nozzles) if (!u.proxies?.some(px => px.damage && between(p, px.local) < NOZZLE * long * (u.scale || 1))) burnAt(u, p);
+    if (nozzles.length) scorch(u, nozzles, long);
+    else if (lamps.length) darkening.set(u, [...(darkening.get(u) || []), discs(u, glowing, lamps, long)]);
     if (lamps.length) darken(u, lamps.flatMap(p => [[...inModel(u, p), LAMP * long, Infinity], [...inModel(u, p), LAMPS * long, Infinity, true]]), () => false);
   }
   const S = u.sfOpened && u.sfScar;
@@ -382,6 +388,55 @@ export function lightsOut(u, effect) {
   for (let s = u.sfDarkened || 0; s + 2 < S.length; s += 5) at.push([S[s], S[s + 1], S[s + 2], DARK / (u.scale || 1), Infinity]);
   darken(u, at, name => /HANGAR/i.test(name));
   u.sfDarkened = S.length;
+}
+
+// Fires in the dead nozzle at `p` (sfdamage.js).
+function burnAt(u, p) {
+  const fires = (u.sfNozzleFires ||= []),
+    q = inModel(u, p);
+  if (!fires.some(f => f[0] === q[0] && f[2] === q[2])) fires.push(q);
+}
+// Soot over the hull round the dead nozzles.
+function scorch(u, nozzles, long) {
+  // (a hull as thin as a Recusant's would be black along its whole stern)
+  const reach = Math.min(NOZZLE * long, (THIN * Math.min(u.hitA || Infinity, u.hitB || Infinity)) / (u.scale || 1));
+  darken(
+    u,
+    nozzles.map(p => {
+      // (how wide it can be: half way to the next)
+      const next = nozzles.reduce((n, q) => (between(p, q) > 0.02 * long ? Math.min(n, between(p, q)) : n), Infinity) / (u.scale || 1);
+      return [...inModel(u, p), reach, AHEAD * long, false, Math.min(next / 2, 0.75 * reach)];
+    }),
+    () => true
+  );
+}
+// A model that says nothing of its nozzles but their glow (Thrawn's Revenge's Nebula): of its glowing places aft, those
+// with a disc of light this large facing along the ship (a share of its half length, squared) are nozzles, not windows.
+const DISC = 0.002;
+function* discs(u, meshes, places, long) {
+  const hull = u.obj.matrixWorld.clone().invert(),
+    at = places.map(p => inModel(u, p)),
+    size = at.map(() => 0);
+  for (const o of meshes) {
+    const where = placesOf(o, hull),
+      index = o.geometry.index.array;
+    for (let i = 0; i + 2 < index.length; i += 3) {
+      if (i % 900 === 0) yield;
+      const [a, b, c] = [index[i], index[i + 1], index[i + 2]];
+      if (!endOn(where, a, b, c)) continue;
+      let best = -1,
+        near = LAMP * 2 * long;
+      for (let n = 0; n < at.length; n++) {
+        const d = Math.hypot(...[0, 1, 2].map(r => (where[a * 3 + r] + where[b * 3 + r] + where[c * 3 + r]) / 3 - at[n][r]));
+        if (d < near) ((near = d), (best = n));
+      }
+      if (best >= 0) size[best] += Math.abs(facing(where, a, b, c)[1]) / 2;
+    }
+  }
+  const nozzles = places.filter((p, n) => size[n] > DISC * long * long);
+  if (!nozzles.length) return;
+  for (const p of nozzles) burnAt(u, p);
+  scorch(u, nozzles, long);
 }
 
 // Near the places `at` (each its x, y and z in the model's space, how far round it, how far ahead of it, if only
