@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { comesNear } from './sflandspan.js';
+import { comesNear, isFine } from './sflandspan.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
@@ -30,6 +30,7 @@ const LEAST = 9;
 const LOW = 240,
   LOW_CITY = 320;
 const CELL = 240;
+const LINES = [0, -1, 1, -0.5, 0.5];
 
 // How steep the ground is at (x, y): how much it rises over as far.
 function steep(land, x, y) {
@@ -556,7 +557,17 @@ export function standThings(land, modelOf) {
         for (const t of c.list) {
           if (t.seen === turn) continue;
           t.seen = turn;
-          if ((t.x - x) ** 2 + (t.y - y) ** 2 < (t.wide + half) ** 2 && lo < t.top && hi > t.bottom && comesNear(t, ax, ay, az, bx, by, bz, room, tall)) return true;
+          if ((t.x - x) ** 2 + (t.y - y) ** 2 >= (t.wide + half) ** 2 || lo >= t.top || hi <= t.bottom) continue;
+          if (isFine(t)) {
+            if (comesNear(t, ax, ay, az, bx, by, bz, room, tall)) return true;
+            continue;
+          }
+          // (something very large: by lines, down its middle, along both sides and under it)
+          const l = Math.hypot(bx - ax, by - ay) || 1,
+            sx = ((ay - by) / l) * room,
+            sy = ((bx - ax) / l) * room;
+          for (const k of LINES) if (hitThing(t, ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz, null) >= 0) return true;
+          if (hitThing(t, ax, ay, az - tall, bx, by, bz - tall, null) >= 0) return true;
         }
       }
     return false;

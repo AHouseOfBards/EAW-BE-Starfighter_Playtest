@@ -52,6 +52,7 @@ const land = {
   near: (x, y, z, room) => z - room < 430,
   things: { crowds },
   hit: (ax, ay, az, bx, by, bz) => (Math.min(az, bz) < 0 ? 0 : -1),
+  hitGround: (ax, ay, az, bx, by, bz) => (Math.min(az, bz) < 0 ? 0 : -1),
   domeHit: () => -1
 };
 const row = new Float64Array(F.STRIDE),

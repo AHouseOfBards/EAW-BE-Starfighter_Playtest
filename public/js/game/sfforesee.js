@@ -87,8 +87,9 @@ export class Foresight {
     if (land.near(mx, my, mz, long / 2 + room)) {
       const down = room * 0.7;
       if (!only && land.things?.crowds(ax, ay, az, bx, by, bz, room, down)) return true;
-      for (const k of only ? BESIDE : LINES) if (land.hit(ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz) >= 0) return true;
-      if (land.hit(ax, ay, az - down, bx, by, bz - down) >= 0) return true;
+      const hit = only ? land.hit : land.hitGround;
+      for (const k of only ? BESIDE : LINES) if (hit(ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz) >= 0) return true;
+      if (hit(ax, ay, az - down, bx, by, bz - down) >= 0) return true;
       // (a city of our own has lanes of traffic)
       if (land.traffic?.lane(ax, ay, az, bx, by, bz) >= 0) return true;
       if (land.domeHit(ax, ay, az, bx, by, bz) >= 0) return true;

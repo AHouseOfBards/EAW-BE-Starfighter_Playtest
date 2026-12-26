@@ -14,6 +14,8 @@ const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2
   ROOM = 0.75, // of the room it likes to have low down (lowClear)
   ON_WAY = 1.1, // seconds it looks ahead along a low way, whose line was found clear; as far as anywhere where it climbs
   RISES = 60,
+  NEARER = 0.15, // it changes from the way it has begun for one this much nearer to the way it wants (radians)...
+  LONGER = 0.3, // ...or, where none is clear, for one that is so this much longer (seconds)
   CAUGHT = 0.3, // seconds: it is in among something when no way is clear for longer
   SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
 
@@ -60,21 +62,33 @@ function look(B, u, fg, o, T, way) {
   for (const w of ways) {
     w.h = wrapAngle(to + w.r);
     w.up = clamp(up + w.p, -STEEPEST, STEEPEST);
-    // the detour, a little for the turn it takes from where the craft points now, and it keeps to what it has begun
+    // the detour, a little for the turn it takes from where the craft points now
     w.cost = Math.hypot(w.r * Math.cos(up), w.up - up) + (w.p > 0 ? CLIMB : 0) + 0.25 * Math.abs(wrapAngle(w.h - u.heading));
-    if (was && Math.hypot(wrapAngle(w.h - fg.veerTo), w.up - fg.veerUp) < 0.3) w.cost -= 0.35;
   }
   ways.sort(byCost);
+  // The ways, from the least of a detour on; `space`: with how much room.
+  const fly = (h, p, space) => {
+    const c = Math.cos(p) * FAR;
+    return host.clearFor(u, u.x + Math.cos(h) * c, u.y + Math.sin(h) * c, clamp(u.z + Math.sin(p) * FAR, B.zMin, B.zMax), o.want, 9, false, secs, space);
+  };
   best = -1;
+  // (the way it has begun: on with it while that is clear, or a little nearer to the way it wants, and where none is
+  // clear, only something that is so for longer turns it round)
+  let keeps = false;
+  if (was) {
+    best = fly(fg.veerTo, fg.veerUp, room);
+    keeps = best >= secs;
+  }
+  const held = keeps ? Math.hypot(wrapAngle(fg.veerTo - to) * Math.cos(up), fg.veerUp - up) : 0;
   // (where nothing is clear by as much as it likes, by as much as it needs; and in among branches already, whatever way leads
   // out between them: -1)
   for (const space of room ? [room, 0, -1] : [0, -1]) {
     if (space < 0 && best >= CAUGHT) break;
     for (let i = 0; i < skill.looksAt; i++) {
-      const w = ways[i],
-        c = Math.cos(w.up) * FAR,
-        t = host.clearFor(u, u.x + Math.cos(w.h) * c, u.y + Math.sin(w.h) * c, clamp(u.z + Math.sin(w.up) * FAR, B.zMin, B.zMax), o.want, 9, false, secs, space);
-      if (t <= best) continue;
+      const w = ways[i];
+      if (keeps && Math.hypot(w.r * Math.cos(up), w.up - up) > held - NEARER) continue;
+      const t = fly(w.h, w.up, space);
+      if (t < secs && (keeps || t < best + (was ? LONGER : 1e-6))) continue;
       best = t;
       fg.veerTo = w.h;
       fg.veerUp = w.up;

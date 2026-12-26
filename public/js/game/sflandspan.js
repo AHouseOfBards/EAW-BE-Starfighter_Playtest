@@ -3,7 +3,7 @@
 // is also kept as a board of small squares seen from above, each with the lowest and the highest of it there: an arch
 // leaves its opening free, a tree its shade.
 const SIDE = 30, // squares along the longer side of a model
-  COARSE = 24; // units: a square larger than this says too little (a whole street in one model), and only lines are tried
+  COARSE = 24; // units: a square larger than this says too little (a whole street in one model)
 
 const boards = new WeakMap();
 function boardOf(shape) {
@@ -48,7 +48,13 @@ function boardOf(shape) {
   return b;
 }
 
-// Whether thing `t` comes within `room` of the way from a to b (`tall` of it up and down).
+// Whether thing `t` is kept as a board fine enough to go by.
+export function isFine(t) {
+  const m = t.m;
+  return (t.fine ??= boardOf(t.shape).size * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6])) <= COARSE);
+}
+
+// Whether thing `t` comes within `room` of the way from a to b (`tall` of it up and down): one whose board is fine.
 export function comesNear(t, ax, ay, az, bx, by, bz, room, tall) {
   const e = t.inv,
     m = t.m,
@@ -57,7 +63,6 @@ export function comesNear(t, ax, ay, az, bx, by, bz, room, tall) {
     ky = (t.ky ||= Math.hypot(m[4], m[5], m[6])),
     kz = (t.kz ||= Math.hypot(m[8], m[9], m[10])),
     B = boardOf(t.shape);
-  if (B.size * Math.max(kx, ky) > COARSE) return false;
   const x0 = e[0] * ax + e[4] * ay + e[8] * az + e[12],
     y0 = e[1] * ax + e[5] * ay + e[9] * az + e[13],
     z0 = e[2] * ax + e[6] * ay + e[10] * az + e[14],
