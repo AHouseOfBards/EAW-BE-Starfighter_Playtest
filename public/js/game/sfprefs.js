@@ -28,6 +28,13 @@ export function setSfPref(name, v) {
   return SF_PREFS[name];
 }
 
+// A warning light in the cockpit: whether it is lit at `now` (seconds). At most three flashes a second, whatever `rate` asks,
+// and with flashes turned down it stays lit.
+export const FLASH_MOST = 3;
+export const flashLit = (now, rate) => SF_PREFS.flash < 1 || (now * Math.min(rate, FLASH_MOST)) % 1 < 0.6;
+// The power after an ion hit, 0 to 1 of its swing: it stumbles as slowly as that, or holds half way.
+export const powerDips = now => (SF_PREFS.flash < 1 ? 0.5 : Math.max(0, Math.sin(now * 11) * Math.sin(now * 3.4)));
+
 // The craft last flown for a side, by its key in the Hangar: likely the next one too, so its cockpit is made first.
 const FLOWN = 'sbf.lastFlown.';
 export function lastFlown(side) {

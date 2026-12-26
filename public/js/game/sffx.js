@@ -82,8 +82,9 @@ export function paint(c, x, y, out = [0, 0]) {
     out[0] = 0.15;
   } else {
     // a blast's thin front
-    const w = Math.abs(r - 0.82);
-    out[1] = step(0.13, 0, w) * (0.55 + 0.45 * cloud(x * 4 + 5, y * 4 + 5, s));
+    // (torn, and not quite round: a perfect circle looks like a mark on the lens)
+    const w = Math.abs(r - 0.6 - 0.3 * cloud(x * 1.6 + 7, y * 1.6 + 7, s + 4));
+    out[1] = step(0.16, 0, w) * step(0.3, 0.72, cloud(x * 2.6 + 5, y * 2.6 + 5, s)) * step(1, 0.9, r);
     out[0] = out[1];
   }
   return out;
@@ -121,15 +122,16 @@ const VERT = `attribute vec4 fxAt; attribute vec4 fxTint; attribute vec4 fxShape
     vec2 q = position.xy * fxAt.w * vec2(1.0, fxShape.z);
     float c = cos(fxShape.x), s = sin(fxShape.x);
     vec4 mv = viewMatrix * vec4(fxAt.xyz, 1.0);
-    if (fxAxis.w > 1.5) {
+    if (fxAxis.w > 1.5 && fxAxis.w < 2.5) {
       vec3 n = fxAxis.xyz, e = normalize(abs(n.z) > 0.98 ? vec3(1.0, 0.0, 0.0) : vec3(-n.y, n.x, 0.0)), f = cross(n, e);
       mv = viewMatrix * vec4(fxAt.xyz + e * (q.x * c - q.y * s) + f * (q.x * s + q.y * c), 1.0);
     } else {
       vec2 up = vec2(-s, c); float tall = 1.0;
-      if (fxAxis.w > 0.5) { vec2 a = (viewMatrix * vec4(fxAxis.xyz, 0.0)).xy; float l = length(a); if (l > 0.05) up = a / l; tall = max(l, 0.4); }
+      if (fxAxis.w > 0.5 && fxAxis.w < 1.5) { vec2 a = (viewMatrix * vec4(fxAxis.xyz, 0.0)).xy; float l = length(a); if (l > 0.05) up = a / l; tall = max(l, 0.4); }
       mv.xy += vec2(up.y, -up.x) * q.x + up * q.y * tall;
     }
-    gl_Position = projectionMatrix * mv; }`;
+    gl_Position = projectionMatrix * mv;
+    if (fxAxis.w > 2.5) { mv.z = min(mv.z + fxAt.w, mv.z * 0.2); vec4 near = projectionMatrix * mv; gl_Position.z = near.z / near.w * gl_Position.w; } }`;
 const FRAG = `uniform sampler2D map; varying vec2 vUv; varying vec4 vTint; varying float vSolid;
   void main() {
     vec4 t = texture2D(map, vUv);
@@ -176,7 +178,8 @@ export class FxBatch {
   }
   // Shape `cell` at (x, y, z), `size` its half width, `tall` times as long as wide, turned `spin`. `solid` 0 only adds
   // light, 1 hides what is behind it (from 0.88 up it has no white heat of its own; below 0 it only adds light, and has none either). (ax, ay, az): with `how` 1 its long side lies along that way, with 2 it lies flat on
-  // a surface that faces that way.
+  // a surface that faces that way. With `how` 3 it stands before any surface nearer to it than its size, as the middle of a
+  // ball there would: a flat picture is cut off in a straight line where a wall runs through it.
   add(x, y, z, size, r, g, b, a, cell, spin = 0, tall = 1, solid = 0, how = 0, ax = 0, ay = 0, az = 0) {
     if (this.count >= this.max) return;
     const i = this.count++ * 4,
@@ -213,11 +216,18 @@ export class FxBatch {
 const TAU = Math.PI * 2,
   PX = 0.00075, // a pixel, about this many units per unit of distance
   BLASTS = 40, // the most blasts drawn at once
-  STRIKES = 160, // the most strikes
+  STRIKES = 160, // and the most strikes
+  BURSTS = 60, // the most torpedo bursts,
+  SCARS = 90, // and the most scorches they leave,
+  SCAR_SECS = 45, // each for this long, fading over the last of it
+  SCAR_HOT = 5, // and glowing for this long at first
   GRAZES = 96, // and the most hits on the shields of craft
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
+// The most of its distance from the eye a strike is wide: a big ship's shot on the pilot's own craft bursts right before
+// the camera, and must not hide the battle. A strike on a hull far off is as large as its shot makes it.
+const strikeCap = far => far * (0.12 + 0.13 * step(150, 900, far));
 const mix = (a, b, k) => a + (b - a) * k;
 
 // The fire and smoke of the explosions in the battle beyond (sfbackdrop.js `booms`), which is drawn on a layer of its own.
@@ -261,11 +271,16 @@ export class SfFx {
     this.smoke = new FxBatch(5000, map, 4.6);
     this.fire = new FxBatch(6000, map, 5.1);
     this.bolts = new ShipBolts(4000);
-    scene.add(this.smoke.mesh, this.fire.mesh, this.bolts.mesh);
+    // (what a mod's torpedoes and missiles leave behind, sfshotstyles.js: apart, or a volley of them would crowd out the shots)
+    this.trails = new ShipBolts(5000);
+    this.bolts.fx = this; // (how a mod's shots reach the bursts below: sfshotstyles.js)
+    scene.add(this.smoke.mesh, this.fire.mesh, this.trails.mesh, this.bolts.mesh);
     this.shade = null; // (what dims the sky behind the shots over a land map: sfbolts.js)
     this.scene = scene;
     this.blasts = [];
     this.strikes = [];
+    this.bursts = [];
+    this.scars = [];
     this.grazes = []; // (kept and used again, the oldest first)
     this.grazeAt = 0;
   }
@@ -281,6 +296,7 @@ export class SfFx {
     this.smoke.begin();
     this.fire.begin();
     this.bolts.begin();
+    this.trails.begin();
     this.shade?.begin();
   }
   // A blast `size` across at (x, y, z): a flash, a ball of fire that swells fast, slows and cools to smoke, sparks, and
@@ -308,7 +324,151 @@ export class SfFx {
       if (px > 1) this.drawStrike(b, px, eye);
     }
     this.strikes.length = n;
+    n = 0;
+    for (const s of this.scars) {
+      s.age += dt;
+      const e = s.u.obj?.matrix?.elements;
+      if (s.age >= SCAR_SECS || s.u.dead || !e) continue;
+      this.scars[n++] = s;
+      this.drawScar(s, e, eye);
+    }
+    this.scars.length = n;
+    n = 0;
+    for (const b of this.bursts) {
+      b.age += dt;
+      if (b.age >= b.look.burst.secs) continue;
+      this.bursts[n++] = b;
+      const px = b.look.burst.size / Math.max(1, Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
+      if (px > 1) this.drawBurst(b, px, eye);
+    }
+    this.bursts.length = n;
     for (const b of this.grazes) if (b.u) this.drawGraze(b, dt, eye);
+  }
+  // A craft's torpedo landing at (x, y, z), as its mod's hit says (sffactions.js hitFlashes `burst`: its `size` and
+  // `secs`, its `color` hot and `cool` as it dies): the brightest thing in view for a moment, then a splash that runs
+  // out over the hull. `on` is the hull it hit: the unit, the place and the way the hull faces there in the model's space
+  // (sfshotstyles.js hullAt); null leaves no scorch.
+  burst(x, y, z, look, on) {
+    if (this.bursts.length >= BURSTS) this.bursts.shift();
+    const e = on?.u.obj?.matrix?.elements,
+      seed = (Math.random() * 1e6) | 0;
+    let n = null;
+    if (e) {
+      n = [0, 1, 2].map(i => e[i] * on.n[0] + e[4 + i] * on.n[1] + e[8 + i] * on.n[2]);
+      const l = Math.hypot(n[0], n[1], n[2]) || 1;
+      n = n.map(v => v / l);
+      if (this.scars.length >= SCARS) this.scars.shift();
+      this.scars.push({ u: on.u, at: on.at, n: on.n, look, age: 0, seed });
+    }
+    this.bursts.push({ x, y, z, look, n, age: 0, seed });
+  }
+  drawBurst(b, px, eye) {
+    const { seed, age, look, n } = b,
+      { secs, cool } = look.burst,
+      c = look.color,
+      t = age / secs,
+      off = Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z),
+      // (never so wide, seen from near it, that it blinds the pilot)
+      size = Math.min(look.burst.size, off * 0.3),
+      far = Math.max(size, off),
+      near = (size * 0.35) / far,
+      x = b.x + (eye.x - b.x) * near,
+      y = b.y + (eye.y - b.y) * near,
+      z = b.z + (eye.z - b.z) * near,
+      out = 1 - Math.exp(-age * 6),
+      spin = grain(1, 1, seed) * TAU,
+      { fire, smoke } = this;
+    // the light it throws on the hull about it, and the flash
+    const lit = (1 - t) ** 3;
+    if (lit > 0.01) fire.add(x, y, z, size * 1.7, c[0], c[1], c[2], 0.13 * lit, CELL.ball + (seed & 3), spin, 1, -1);
+    // its front, running out over the hull
+    if (px > 5 && t < 0.6) {
+      const r = size * (0.3 + 1.15 * out),
+        a = 0.38 * (1 - t / 0.6) ** 1.5;
+      if (n) fire.add(b.x + n[0] * size * 0.12, b.y + n[1] * size * 0.12, b.z + n[2] * size * 0.12, r, c[0], c[1], c[2], a, CELL.ring, spin, 1, -1, 2, n[0], n[1], n[2]);
+      else fire.add(x, y, z, r, c[0], c[1], c[2], a * 0.6, CELL.ring, spin, 1, -1);
+    }
+    // the splash: thrown out along the hull, not into it
+    const flung = (i, k) => {
+      const a = grain(i, k, seed) * TAU,
+        u = grain(i, k + 1, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u);
+      let dx = Math.cos(a) * w,
+        dy = Math.sin(a) * w,
+        dz = u;
+      if (n) {
+        const d = dx * n[0] + dy * n[1] + dz * n[2],
+          lift = d < 0 ? -2 * d : 0;
+        dx += n[0] * lift;
+        dy += n[1] * lift;
+        dz += n[2] * lift;
+      }
+      return [dx, dy, dz];
+    };
+    // Its fire, from the edge inwards: the outer puffs are thrown furthest, are smaller and cool first, so that there is a
+    // bright heart, the shot's own color round it, then a dark rim that turns to smoke.
+    const puffs = px > 12 ? 15 : px > 4 ? 7 : 3,
+      heart = look.burst.heart || c.map(v => mix(v, 1, 0.6));
+    for (let i = 0; i < puffs; i++) {
+      const [dx, dy, dz] = flung(i, 2),
+        edge = 1 - (i + 0.8 * grain(i, 4, seed)) / puffs,
+        go = size * (0.06 + 0.64 * edge) * out,
+        q = Math.min(1, t * (0.75 + 0.7 * grain(i, 5, seed))),
+        s = size * (0.17 + 0.27 * grain(i, 6, seed) + 0.12 * (1 - edge)) * (0.6 + 0.8 * out),
+        tall = 0.72 + 0.6 * grain(i, 12, seed),
+        turn = grain(i, 13, seed) * TAU,
+        burn = (1 - step(0.1, 0.75, q)) * Math.min(1, age * 25);
+      if (px > 6) {
+        const thick = 0.6 * step(0.05 + 0.3 * (1 - edge), 0.45, q) * (1 - step(0.5, 1, q));
+        if (thick > 0.01) smoke.add(x + dx * go * 1.25, y + dy * go * 1.25, z + dz * go * 1.25, s * 1.3, 0.12 + 0.12 * cool[0], 0.11 + 0.1 * cool[1], 0.12 + 0.12 * cool[2], thick, CELL.smoke + (i & 3), turn, tall, 0.9, 3);
+      }
+      if (burn <= 0.01) continue;
+      // (each hides what is behind it, so that the folds of the fire show: added up, they are a white blot)
+      const k = q * 2.2 + 0.85 * edge + 0.4 * (grain(i, 11, seed) - 0.5),
+        tone = j => (k < 0.55 ? mix(heart[j], c[j], Math.max(0, k) / 0.55) : k < 1.35 ? mix(c[j], cool[j], (k - 0.55) / 0.8) : cool[j] * mix(1, 0.35, Math.min(1, (k - 1.35) / 0.8)));
+      fire.add(x + dx * go, y + dy * go, z + dz * go, s, tone(0), tone(1), tone(2), burn * 0.92, CELL.ball + ((i + seed) & 3), turn, tall, 0.9, 3);
+    }
+    // its hot heart, over them: small, and gone at once
+    if (age < 0.22) {
+      const k = 1 - age / 0.22,
+        w = v => 0.4 + 0.6 * v;
+      fire.add(x, y, z, size * (0.5 + 0.35 * (1 - k)), c[0], c[1], c[2], 0.55 * k, CELL.ball + ((seed + 1) & 3), spin + 1, 1, -1, 3);
+      fire.add(x, y, z, size * (0.16 + 0.14 * k), w(c[0]), w(c[1]), w(c[2]), k, CELL.ball + ((seed + 2) & 3), spin + 2, 1, -1, 3);
+      fire.add(x, y, z, size * 0.13 * (0.5 + 0.5 * k), 1, 1, 1, k * k, CELL.ball + ((seed + 3) & 3), spin + 3, 1, -1, 3);
+    }
+    if (px < 8) return;
+    for (let i = 0; i < 16; i++) {
+      const q = age / (secs * (0.35 + 0.5 * grain(i, 7, seed)));
+      if (q >= 1) continue;
+      const [dx, dy, dz] = flung(i, 8),
+        go = size * (0.7 + 2 * grain(i, 10, seed)) * (1 - Math.exp(-age * 4)),
+        w = i & 1 ? 1 : 0.45;
+      fire.add(x + dx * go, y + dy * go, z + dz * go, size * 0.026, mix(c[0], 1, 1 - w), mix(c[1], 1, 1 - w), mix(c[2], 1, 1 - w), 1.5 * (1 - q), CELL.spark, 0, 2 + 7 * (1 - q), -1, 1, dx, dy, dz);
+    }
+  }
+  // The scorch one leaves on its hull, hot at first.
+  drawScar(s, e, eye) {
+    const { at, n, look, age, seed, u } = s,
+      { size, cool } = look.burst,
+      x = e[0] * at[0] + e[4] * at[1] + e[8] * at[2] + e[12],
+      y = e[1] * at[0] + e[5] * at[1] + e[9] * at[2] + e[13],
+      z = e[2] * at[0] + e[6] * at[1] + e[10] * at[2] + e[14],
+      px = size / Math.max(1, Math.hypot(x - eye.x, y - eye.y, z - eye.z) * PX);
+    if (px < 4 || u.hyper) return;
+    let nx = e[0] * n[0] + e[4] * n[1] + e[8] * n[2],
+      ny = e[1] * n[0] + e[5] * n[1] + e[9] * n[2],
+      nz = e[2] * n[0] + e[6] * n[1] + e[10] * n[2];
+    const l = Math.hypot(nx, ny, nz) || 1,
+      off = Math.max(0.6, size * 0.02),
+      left = Math.min(1, (SCAR_SECS - age) / 10);
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    this.smoke.add(x + nx * off, y + ny * off, z + nz * off, size * 0.34, 0.03, 0.028, 0.03, 0.92 * left, CELL.scorch, seed, 1, 1, 2, nx, ny, nz);
+    if (age < SCAR_HOT) {
+      const k = (1 - age / SCAR_HOT) ** 2;
+      this.fire.add(x + nx * off * 1.5, y + ny * off * 1.5, z + nz * off * 1.5, size * 0.13, mix(cool[0], look.color[0], k), mix(cool[1], look.color[1], k), mix(cool[2], look.color[2], k), 0.9 * k, CELL.ball + (seed & 3), seed, 1, -1, 2, nx, ny, nz);
+    }
   }
   // A shot on the shield of craft `u` at (x, y, z).
   graze(x, y, z, u) {
@@ -362,8 +522,10 @@ export class SfFx {
   }
   drawStrike(b, px, eye) {
     // (a little toward the eye, or the hull it lies on would hide half of it)
-    const { size, seed, age, life } = b,
-      near = (size * 0.8) / Math.max(size, len(eye.x - b.x, eye.y - b.y, eye.z - b.z)),
+    const { seed, age, life } = b,
+      far = len(eye.x - b.x, eye.y - b.y, eye.z - b.z),
+      size = Math.min(b.size, strikeCap(far)),
+      near = (size * 0.8) / Math.max(size, far),
       x = b.x + (eye.x - b.x) * near,
       y = b.y + (eye.y - b.y) * near,
       z = b.z + (eye.z - b.z) * near,
@@ -383,12 +545,12 @@ export class SfFx {
       const a = grain(i, 2, seed) * TAU,
         u = grain(i, 3, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        far = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - exp(-age * 7)),
+        out = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - exp(-age * 7)),
         s = size * (0.3 + 0.25 * grain(i, 5, seed)) * (0.6 + 0.7 * t),
         burn = (1 - step(0.15, 0.55, t)) * Math.min(1, age * 25),
-        px1 = x + cos(a) * w * far,
-        py1 = y + sin(a) * w * far,
-        pz1 = z + u * far;
+        px1 = x + cos(a) * w * out,
+        py1 = y + sin(a) * w * out,
+        pz1 = z + u * out;
       const thick = 0.7 * step(0.1, 0.35, t) * (1 - step(0.4, 1, t));
       if (thick > 0.01 && px > 4) smoke.add(px1, py1, pz1, s * 1.3, 0.3, 0.25, 0.21, thick, CELL.smoke + (i & 3), spin + i, 1, 0.9);
       if (burn > 0.01) fire.add(px1, py1, pz1, s, 0.95, mix(0.5, 0.2, t * 1.6), mix(0.17, 0.04, t * 1.6), burn, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, 0.8);
@@ -499,6 +661,7 @@ export class SfFx {
     this.smoke.end();
     this.fire.end();
     this.bolts.end();
+    this.trails.end();
     this.shade?.end();
   }
 }

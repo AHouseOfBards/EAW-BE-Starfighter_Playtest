@@ -63,7 +63,7 @@ function sfDestination(B, u, fg, ctx, leash, out) {
       out.r = r;
       return out;
     };
-  if (leash && fg.leashBack) return set(leash, leash.r * 0.4);
+  if (leash && fg.leashBack) return onTheWay(B, u, fg, set(leash, leash.r * 0.4));
   // While squadmates fight a pilot who already has as many attackers as may go after one, the rest do not fly off: they
   // circle the fight, ready for their turn. (An escort stays with what it guards, and bombers with their target.)
   if (order !== 'guard' && u.role.role !== SHIP_ROLE.BOMBER)
@@ -77,17 +77,17 @@ function sfDestination(B, u, fg, ctx, leash, out) {
       (squad.target && !squad.target.dead ? squad.target : null) ||
       (order === 'attack' && squad.orderTarget && !squad.orderTarget.dead ? squad.orderTarget : null),
     at = sent && (sent.isSquad ? sent.fighters.find(f => !f.dead) : sent);
-  if (at && (!leash || between(at, leash) < leash.r + at.hitRadius)) return set(at, at.flown ? WATCH_RADIUS : 0);
+  if (at && (!leash || between(at, leash) < leash.r + at.hitRadius)) return onTheWay(B, u, fg, set(at, at.flown ? WATCH_RADIUS : 0));
   if (order === 'guard' && squad.orderTarget && !squad.orderTarget.dead) {
     const g = squad.orderTarget.isSquad ? squad.orderTarget.fighters.find(f => !f.dead) : squad.orderTarget;
-    if (g) return set(g, GUARD_ORBIT + (g.isFighter ? 0 : g.hitRadius));
+    if (g) return onTheWay(B, u, fg, set(g, GUARD_ORBIT + (g.isFighter ? 0 : g.hitRadius)));
   }
   if ((!order || order === 'idle' || (leash && order !== 'guard')) && u.role.role !== SHIP_ROLE.BOMBER) {
     const e = seekTarget(B, u, squad, leash);
-    if (e) return set(e, e.flown ? WATCH_RADIUS : 0);
+    if (e) return onTheWay(B, u, fg, set(e, e.flown ? WATCH_RADIUS : 0));
   }
-  if (leash) return apart(B, fg, set(leash, Math.min(600, leash.r * 0.4)), leash.r * 0.4);
-  if (squad.mode === 'move' && squad.goal) return apart(B, fg, set(squad.goal, 0), PAIR_APART);
+  if (leash) return onTheWay(B, u, fg, apart(B, fg, set(leash, Math.min(600, leash.r * 0.4)), leash.r * 0.4));
+  if (squad.mode === 'move' && squad.goal) return onTheWay(B, u, fg, apart(B, fg, set(squad.goal, 0), PAIR_APART));
   return apart(
     B,
     fg,
@@ -99,6 +99,26 @@ function sfDestination(B, u, fg, ctx, leash, out) {
 // A squadron's wingman pairs make their own way: the second and later pairs go to a place `most` or less to one side
 // of their squadron's, each its own way round and a little higher or lower, so they do not fly as one group.
 const PAIR_APART = 700;
+
+// On the way to a fight the pairs keep apart too, and close in as they near it. A pair still beside the squadron's
+// first craft, as when they have just arrived, turns away to its own side of the way there until there is room between.
+function onTheWay(B, u, fg, out) {
+  const dx = out.x - u.x,
+    dy = out.y - u.y,
+    d = Math.hypot(dx, dy),
+    n = fg.pairNo || 0;
+  if (!n || u.role.role === SHIP_ROLE.BOMBER || d < PAIR_CLOSE) return out;
+  const first = u.squad?.fighters.find(f => !f.dead);
+  if (first && first !== u && d > PAIR_APART * 2 && between(first, u) < PAIR_ROOM) {
+    const k = (n % 2 ? 0.6 : -0.6) * (n > 2 ? 0.6 : 1);
+    out.x -= dy * k;
+    out.y += dx * k;
+    return out;
+  }
+  return apart(B, fg, out, (d - PAIR_CLOSE) * 0.5);
+}
+const PAIR_CLOSE = 900, // (inside this a pair flies straight at the fight)
+  PAIR_ROOM = 500;
 
 function apart(B, fg, out, most) {
   const n = fg.pairNo || 0;

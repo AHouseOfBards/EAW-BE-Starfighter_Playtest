@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] } };
+    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -196,7 +196,9 @@ const MATERIALS = {
     picture('SpecularTexture', 'SF_CO_WALL_S.dds')
   ],
   sign: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [0.62, 0.62, 0.62, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGN.dds')],
-  sky: () => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SKY.dds'), picture('CloudTexture', 'SF_CO_NONE.dds')]
+  sky: () => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SKY.dds'), picture('CloudTexture', 'SF_CO_NONE.dds')],
+  // (a mesh one sees through)
+  net: () => [chunk(0x10101, text('MeshAlpha.fx')), four('Emissive', [0.12, 0.12, 0.12, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_NET.dds')]
 };
 export const WARM = [1.25, 0.86, 0.47];
 // The bytes of `shape` as a model; `glow`: the colour of its lit windows, `tint`: of its stone.

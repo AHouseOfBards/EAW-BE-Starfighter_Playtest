@@ -8,7 +8,8 @@ import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
 import { landModelOf, noise } from './sfland.js';
 import { deepSeen } from './sflandmade.js';
-import { arrivalBlack } from './sflandraid.js';
+import { arrivalSight, drawnTo } from './sflandraid.js';
+import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
@@ -20,9 +21,11 @@ import { calmWalls } from './sflandpave.js';
 import { LandFight } from './sflandfight.js';
 import { dressStreets } from './sflandstreets.js';
 import { landWater } from './sflandwater.js';
+import { landGlow, lightOf } from './sflandglow.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
 import { LandAir } from './sfair.js';
+import { ClearView } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -341,7 +344,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, type: o.type, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], tint: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { file: o.file, inst, type: o.type, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], tint: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.size ? o.size[2] : o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
     t.tint.push(...(o.tint ? [...o.tint, -1] : [0, 0, 0, 0]));
@@ -375,6 +378,8 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       // (from far off, not its lamps and signs)
       const whole = !plain || /^Great/.test(t.type.name);
       if (!whole && (o.geometry.index?.count || 0) < 240 && t.inst.meshByName?.size > 1) return;
+      // (`unlit`: lamps whose beam of light looks solid by day)
+      if (o.material.userData.additive && land.opts.unlit?.test(t.file)) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const tuft = tuftOf(o)?.geo,
         from = tuft || o.geometry,
@@ -385,7 +390,10 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       if (!g.index?.count && !whole) return;
       if (whole && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
-      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.tint), 4));
+      const tint = new Float32Array(t.tint);
+      // (a glowing plant's lights are not all as bright as the next one's)
+      if (land.opts.glow && o.material.userData.additive) t.at.forEach((w, i) => tint.set([...Array(3).fill(0.3 + 0.55 * (0.5 + 0.5 * noise(w.elements[12] / 37, w.elements[13] / 37))), -1], i * 4));
+      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(tint, 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => (/^Street/.test(t.type.name) ? TURF : under(w.elements[12], w.elements[13])))), 4));
       const im = new THREE.InstancedMesh(g, tuftOf(o)?.material || o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
@@ -405,6 +413,11 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     list.push(t);
   }
   group.userData.tiles = list;
+  if (land.opts.glow)
+    group.userData.lights = list.flatMap(t => {
+      const color = lightOf(t.inst.model);
+      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], color, strength: 1 })) : [];
+    });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
 }
@@ -488,6 +501,115 @@ function pictureOf(land) {
 }
 
 // Puts `world`'s ground into the renderer's scene. Called as the battle loads (sfrender.js readySfBackdrop).
+// The cloud a pilot dives through as they come in (sflandraid.js arrivalSight): it is all round, then torn, its puffs
+// coming out of the middle of the view and past it. It hangs in front of the camera, further off than a cockpit reaches.
+function diveCloud(scene) {
+  const N = 192,
+    c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d'),
+    im = g.createImageData(N, N);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      // (turned and bent, so no edge of it runs straight)
+      const bend = noise(x / 40 + 9, y / 40) * 14,
+        p = x * 0.8 + y * 0.6 + bend,
+        q = y * 0.8 - x * 0.6 - bend,
+        v = 0.5 + noise(p / 34, q / 34) * 0.4 + noise(p / 15 + 40, q / 15) * 0.25 + noise(p / 6, q / 6 + 40) * 0.12,
+        edge = Math.max(0, 1 - Math.hypot(x / N - 0.5, y / N - 0.5) * 2),
+        i = (y * N + x) * 4;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = 215 + 40 * v;
+      im.data[i + 3] = 255 * Math.max(0, Math.min(1, (v - 0.08) * 1.15)) * Math.min(1, edge * 3);
+    }
+  g.putImageData(im, 0, 0);
+  const map = new THREE.CanvasTexture(c),
+    flat = new THREE.PlaneGeometry(1, 1),
+    root = new THREE.Group(),
+    [whole, ...puffs] = [null, map, map].map((map, i) => {
+      const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+      m.frustumCulled = false;
+      m.renderOrder = 9 + i * 0.1; // (under the cockpit, 10)
+      root.add(m);
+      return m;
+    });
+  root.visible = false;
+  scene.add(root);
+  let gone = 0;
+  const tufts = [],
+    _to = new THREE.Vector3();
+  return {
+    root,
+    // The last of it round each of the pilot's `mates`, who come out one after another: `sight(lag)` is how much cloud there
+    // is `lag` seconds before now.
+    round(mates, sight, cam) {
+      mates.forEach((u, i) => {
+        if (tufts.length <= i) {
+          const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+          m.frustumCulled = false;
+          m.renderOrder = 8.9;
+          scene.add(m);
+          tufts.push(m);
+        }
+      });
+      tufts.forEach((m, i) => {
+        const u = mates[i],
+          hand = u?.obj && !u.dead && u.hyper?.fly && !u.hyper.out ? handOf(u) : null,
+          k = hand ? sight(hand.lag) : 0;
+        m.visible = k > 0;
+        if (!m.visible) return;
+        const L = lengthOf(u);
+        _to.copy(cam.position).sub(u.obj.position).normalize();
+        m.position.copy(u.obj.position).addScaledVector(_to, L);
+        m.quaternion.copy(cam.quaternion);
+        m.rotateZ(i * 2.1 + gone * 0.2);
+        m.scale.setScalar(L * (3.4 + 1.6 * (1 - k)));
+        m.material.color.copy(whole.material.color);
+        m.material.opacity = Math.min(1, k * 1.6);
+      });
+    },
+    // `k`: how thick it is, 0 to 1; `air`: the haze's colour, which it is a little whiter than, and never so
+    // bright that it glows
+    set(k, dt, air) {
+      root.visible = k > 0;
+      if (!(k > 0)) return;
+      gone += dt * 1.1;
+      whole.material.color.setRGB(...[air.r, air.g, air.b].map(v => Math.min(0.84, 0.46 + 0.54 * v)));
+      const all = Math.max(0, Math.min(1, (k - 0.4) * 2.8));
+      whole.material.opacity = all * all * (3 - 2 * all);
+      puffs.forEach((p, i) => {
+        const s = (gone + i * 0.5) % 1;
+        p.userData.wide = 1 + s * s * 5;
+        p.material.color.copy(whole.material.color).multiplyScalar(0.92);
+        p.material.opacity = Math.min(1, k * 1.35) * Math.sin(s * Math.PI);
+      });
+    },
+    // (in front of camera `cam`, where it is now: nearer than the own craft's tail, or past the cockpit it is
+    // `inside`; while it is off too, as `set` shows it after this)
+    follow(cam, inside) {
+      const CLOUD = inside ? 40 : 6;
+      root.quaternion.copy(cam.quaternion);
+      root.position.set(0, 0, -CLOUD).applyQuaternion(cam.quaternion).add(cam.position);
+      const high = 2 * CLOUD * Math.tan((cam.fov * DEG) / 2),
+        wide = high * Math.max(1, cam.aspect);
+      whole.scale.set(wide * 1.3, high * 1.5, 1);
+      puffs.forEach((p, i) => {
+        p.scale.setScalar(wide * 1.5 * (p.userData.wide || 1));
+        p.rotation.z = i * 2.2;
+      });
+    },
+    dispose() {
+      root.removeFromParent();
+      for (const m of tufts) {
+        m.removeFromParent();
+        m.material.dispose();
+      }
+      map.dispose();
+      flat.dispose();
+      for (const m of [whole, ...puffs]) m.material.dispose();
+    }
+  };
+}
+
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
     env = land.source.environment,
@@ -513,8 +635,11 @@ export async function layLandView(renderer, world) {
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
   root.add(await layFloors(land, { material, slot }), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
-  const props = await propsOf(land, land.things.list, own ? 800 : 1600);
+  // (`tile`: a map with many kinds of things, a few of each about, draws them in larger pieces)
+  const props = await propsOf(land, land.things.list, own ? 800 : land.opts.tile || 1600);
   root.add(props);
+  const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
+  if (glow) root.add(glow);
   // (the same pieces, plainer and plainer the further off they are)
   const plainer = [];
   if (own && !own.near) for (const t of props.userData.tiles) t.far = 14000;
@@ -615,20 +740,28 @@ export async function layLandView(renderer, world) {
   }
   const crowd = land.city ? new CityCrowd(land, [props, plain, street, skyline].filter(Boolean)) : null;
   if (crowd) root.add(crowd.root);
-  const black = document.createElement('div');
-  black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
+  const cloud = diveCloud(renderer.scene),
+    black = document.createElement('div');
+  black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:51;opacity:0;display:none';
   document.body.append(black);
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
     dress.dispose();
     black.remove();
+    cloud.dispose();
     sunlight.dispose();
     water?.userData.dispose?.();
+    glow?.userData.dispose();
     return dispose.apply(this, a);
   };
   const traffic = land.traffic ? await trafficView(land.traffic) : null;
   if (traffic) root.add(traffic.root);
+  let ridden = 0,
+    late = 0,
+    way = null,
+    warm = false;
+  const clear = new ClearView(world.sfLand);
   const view = (renderer.sfLandView = {
     traffic,
     world,
@@ -645,15 +778,44 @@ export async function layLandView(renderer, world) {
     crowd,
     air,
     counts: props.userData.counts,
+    // (from its cockpit or its hull the pilot sees what the craft does)
+    clearView(dt) {
+      const { chase, camera, cameraOverride } = renderer,
+        own = cameraOverride ? null : chase?.on ? chase.flightPose : null;
+      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own && { x: own.x, y: own.y, z: own.z, apart: chase.mode.startsWith('cine') });
+      cloud.follow(camera, renderer.chase?.inCockpit);
+      const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
+      cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
+    },
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
+      glow?.userData.frame(renderer.camera.position);
       shadows.root.visible = !gfx.shadows;
       if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,
-        k = world.winner ? 0 : arrivalBlack(lead, world.time);
-      black.style.display = k > 0 ? '' : 'none';
-      black.style.opacity = k;
+        h = lead?.hyper?.fly ? lead.hyper : null;
+      way = h && { h, f: drawnTo(way?.h === h ? way.f : null, h.f, dt) };
+      const sight = world.winner || view.away ? null : arrivalSight(lead, world.time, way?.f),
+        k = sight?.cloud || 0;
+      // (they come in from black, which waits a moment for a cockpit still being made)
+      const C = renderer.chase;
+      if (!sight || sight.held) ridden = late = 0;
+      else if (ridden > 0 || late > 1 || !(C?.mode === 'cockpit' && !C.inCockpit)) ridden += dt;
+      else late += dt;
+      const dark = sight ? Math.max(0, 1 - ridden / 0.55) : 0;
+      // (its shaders are made well before the first ride)
+      if (!warm) {
+        warm = true;
+        cloud.root.visible = true;
+        Promise.resolve((renderer.gpu || renderer.renderer)?.compileAsync?.(cloud.root, renderer.camera)).catch(() => {});
+        cloud.root.visible = false;
+      }
+      black.style.display = dark > 0 ? '' : 'none';
+      black.style.opacity = dark;
+      cloud.set(k, dt, lighting.fogTint.value);
+      view.cloudy = k;
+      air.cloud = sight ? Math.max(0, Math.min(1, -(lead.pitch || 0) * 2)) : 0;
       dress.frame(dt, r);
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);

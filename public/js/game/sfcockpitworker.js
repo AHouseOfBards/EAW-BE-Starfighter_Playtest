@@ -7,7 +7,7 @@ onmessage = ({ data }) => {
       const pixels = surfacePixels(data.surface, data.n);
       postMessage({ surface: data.surface, n: data.n, pixels }, [pixels.buffer]);
     } else {
-      const { made, give } = makeCabin(data.cabin);
+      const { made, give } = makeCabin(...data.cabin.split('@'));
       postMessage({ cabin: data.cabin, made }, give);
     }
   } catch (e) {

@@ -37,7 +37,7 @@ import { Renderer, loadBlobMaterials, BACKDROP_LAYER } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
-import { fleetTypes, sfPicks } from './game/sffactions.js';
+import { fleetTypes, sfOwnPaint, sfPicks } from './game/sffactions.js';
 import { academyPlan } from './game/sfacademy.js';
 import { showAcademyEnd } from './game/sfacademyend.js';
 import { showStarfighterScoreboard } from './game/sfscoreboard.js';
@@ -568,7 +568,7 @@ class Game {
     world.battleSeed = (this.setup.seed ?? Math.random() * 4294967296) >>> 0;
     // in multiplayer the host's Fighter size counts for everyone: hits are worked out on the host
     if (spaceShooter) world.craftScale = Math.max(1, Math.min(4, +(this.setup.craftScale ?? spaceCfg.size) || 1));
-    world.colorize = colorizes(this.setup);
+    world.colorize = colorizes(this.setup) && !(this.setup.starfighterMode && sfOwnPaint());
     world.bring = type => {
       this.bring(type);
     };

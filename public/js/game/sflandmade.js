@@ -2,7 +2,7 @@
 // game (tools/coruscant makes them), which no mod can change. This is what the battle has to know of each.
 import { db, ObjType } from '../gamedata.js';
 
-// `floor`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
+// `deepest`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
 // 1/e, its colour, and from what height that counts (`foot`). `ceiling`: over the highest ground. `near`: how far off its
 // pieces are drawn whole, then plainer, then as plain as they get, where they come in three (_F, _G: far off, further).
@@ -18,7 +18,7 @@ export const MADE = {
     clear: 90,
     made: true,
     // (height 0: the plates the low city stands on; the deepest place lies this far under them)
-    floor: -1122,
+    deepest: -1122,
     ceiling: 1900,
     haze: [1500, 9000],
     low: [0.0003, 1000, [0.42, 0.24, 0.14]],
@@ -66,7 +66,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 800, ROOFS: 6, TOWER: 13, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 800, ROOFS: 12, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).

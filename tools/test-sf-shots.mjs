@@ -139,7 +139,8 @@ assert.equal(openingBeats({ units: [], time: 0 }, mode, T[0], 15), null, 'no fle
   const { db } = await import('../public/js/gamedata.js');
   const { SF_SOURCES } = await import('../public/js/game/sffactions.js');
   const { travelOf } = await import('../public/js/game/sfarrival.js');
-  const source = Object.values(SF_SOURCES).find(s => s.slipspace);
+  // (a game every side of which comes this way: Age of Legends has only one that does)
+  const source = Object.values(SF_SOURCES).find(s => s.slipspace && s.slipspace.other !== null);
   source.aces = null;
   db.type = name => (name === source.marker ? {} : null);
   const clear = (shot, S, b, what) => {

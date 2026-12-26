@@ -29,6 +29,9 @@ own copy of the game.
 - **Ground Base:** buildings and guns stand properly in the ground around them.
 - **Steadier flying:** the view no longer jumps in turns, and craft bank harder.
 - **Faster over land:** every craft flies 10% faster over a planet, and cruising builds up sooner and holds in harder turns.
+- **Deep Strike says what happens:** banners tell you when a cruiser, a system or a gun is lost, and only the current phase's
+  targets are marked, with an arrow at the screen's edge to the nearest one.
+- **Squadrons fly in pairs:** computer squadrons spread out as pairs on their way to a fight, not as one group.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
 
 Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.
@@ -126,13 +129,13 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 | Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
+| Republic at War | `...\steamapps\workshop\content\32470\1129810972` |
+| Age of Legends | `...\steamapps\workshop\content\32470\1463042552` |
 
 ### Being worked on
 
 - *Empire at War Remake 5.0*
-- *Age of Legends*
 - *Revan's Revenge*
-- *Republic at War*
 - *Phoenix Rising*
 - *Star Wars Alliance Rebellion*
 - *Awakening of the Clone Wars*

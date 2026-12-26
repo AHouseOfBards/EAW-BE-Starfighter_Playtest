@@ -8,6 +8,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
 import { drawIonView, shieldsJammed } from './sfion.js';
 import { drawHeroThreat } from './sfherohud.js';
+import { aimSpoiled, spoiledAhead } from './sfheroabilities.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
@@ -17,9 +18,11 @@ import { CINE_SHOTS } from './sfcinecams.js';
 import { HARDCORE } from './sfhardcore.js';
 import { MISSILE_LEAD } from './sfcockpitscopes.js';
 import { drawHealthTicks, drawTailMark } from './sfreticle.js';
-import { reachOf } from './sflandraid.js';
+import { arrivalSight, reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { PIT_FOV, panelAt } from './sfpanels.js';
+import { isField } from './sfscenery.js';
+import { systemName } from './sfsystems.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
 
@@ -83,6 +86,7 @@ const _lead = { x: 0, y: 0, z: 0 },
   _missileLead = { x: 0, y: 0, z: 0 };
 const xyz = p => [p.x, p.y, p.z];
 const _hpPos = { x: 0, y: 0, z: 0 };
+const _aimPos = { x: 0, y: 0, z: 0 };
 
 const FONT_UI = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", sans-serif';
 const FONT_MONO = '"EmpireAtWar-Medium", Consolas, "Cascadia Code", monospace';
@@ -106,13 +110,29 @@ const markSize = (camera, half, d, h, u) => Math.max(22 * u, Math.min(h * 0.32, 
 // A marker that has to be found (sf.objectives `big`): four corner brackets round the spot, its name and distance above.
 // Round something large (`half` across), so that its words are clear of it.
 // `free(x, y, w, h)` says whether its words would stand clear of a nearer marker's; if not, it is its brackets alone.
-function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
-  const k = 9 * u,
-    top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
+// `under(wide, top, bottom)` says whether its words go under it instead, away from the crosshair.
+// Keeps what is drawn next out of `rects` ({ x, y, w, h } each), until ctx.restore().
+function keepOut(ctx, width, height, rects) {
+  for (const o of rects) {
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.rect(o.x, o.y, o.w, o.h);
+    ctx.clip('evenodd');
+  }
+}
+
+function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0, under = null) {
+  const k = 9 * u;
+  let top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
   ctx.save();
   ctx.lineWidth = 2.2 * u;
   ctx.shadowColor = 'rgba(0,0,0,.8)';
   ctx.shadowBlur = 4 * u;
+  // (its corners do not run through the words of a nearer mark)
+  if (words) {
+    ctx.save();
+    keepOut(ctx, width, height, words.filter(o => o.x < p.x + r && o.x + o.w > p.x - r && o.y < p.y + r && o.y + o.h > p.y - r));
+  }
   ctx.beginPath();
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     ctx.moveTo(p.x + sx * r, p.y + sy * (r - k));
@@ -120,9 +140,11 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
     ctx.lineTo(p.x + sx * (r - k), p.y + sy * r);
   }
   ctx.stroke();
+  if (words) ctx.restore();
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   const wide = ctx.measureText(obj.label).width + 10 * u;
+  if (under?.(wide, top, p.y + r)) top = p.y + r + 32 * u;
   if (free && !free(p.x - wide / 2, top - 29 * u, wide, 28 * u)) return ctx.restore();
   // (`plate`: over a planet's bright ground and sky, its text is on a dark plate)
   if (obj.plate) {
@@ -136,11 +158,35 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
   ctx.restore();
 }
 
+// Where a label `w` wide goes beside its target: on the right (x) or, where a cabin's screen lies under any of it there, on
+// the left (other). Null where neither side is clear: the label is left out. `y` and `h`: its top and height.
+export function labelBeside(overPanel, x, other, y, w, h) {
+  if (!overPanel) return x;
+  const clear = at => {
+    for (let i = 0; i <= 4; i++) if (overPanel(at + (w * i) / 4, y) || overPanel(at + (w * i) / 4, y + h)) return false;
+    return true;
+  };
+  return clear(x) ? x : clear(other) ? other : null;
+}
+
+// Whether a big mark's words, `wide` across and just above `top`, go under it instead, because the crosshair at `aim` would
+// be on them. `was`: they are under it already, and stay there until the crosshair is well clear, so that they do not jump
+// to and fro while the nose moves.
+export function wordsUnder(aim, x, top, wide, u, was) {
+  const room = (was ? 34 : 20) * u;
+  return Math.abs(aim.x - x) < wide / 2 + room && aim.y > top - 29 * u - room && aim.y < top - u + room;
+}
+
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
 // arrow at the screen's edge goes in the cockpit, whose instruments fill the bottom of the view.
-function clearOfPanel(overPanel, cx, cy, x, y, room) {
+export function clearOfPanel(overPanel, cx, cy, x, y, room) {
   // (with the middle of the view on the cabin itself, as when looking to the side, there is no glass to stop at)
-  if (!overPanel || overPanel(cx, cy)) return [x, y];
+  if (!overPanel) return [x, y];
+  // (looking aside, the middle of the view can be on the cabin's wall: then straight up from there, to the window)
+  if (overPanel(cx, cy)) {
+    for (let up = y; up > cy * 0.25; up -= room / 4) if (!overPanel(x, up) && !overPanel(x, up + room * 0.6)) return [x, up];
+    return [x, y];
+  }
   const far = Math.hypot(x - cx, y - cy),
     step = 12,
     dx = (x - cx) / far,
@@ -153,10 +199,26 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
   return [x, y];
 }
 
+// What an arrow at the screen's edge keeps off: the cabin's panels (`overPanel`), the minimap in the bottom left corner
+// (`map`: its width from the screen's edge, 0 while it is off) and the ship's card and sensors in the bottom right (`card`).
+export function edgeCover(overPanel, map, card, height, room) {
+  if (!overPanel && !map && !card) return null;
+  return (x, y) =>
+    !!overPanel?.(x, y) || (map > 0 && x < map + room && y > height - map - room) || (!!card && x > card.left - room && y > card.top - room);
+}
+
+// A dark plate behind words that are over something bright.
+function darkPlate(ctx, x, y, w, h) {
+  const ink = ctx.fillStyle;
+  ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = ink;
+}
+
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
-// `drawn`: the marks already at the edge this frame, which this one keeps clear of.
-function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
+// `drawn`: the marks already at the edge this frame, which this one keeps clear of; and it goes under the banner (`plaque`).
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
   let dx = _v.x,
     dy = -_v.y;
@@ -176,6 +238,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
     [ax, ay, step] = Math.abs(ex - cx) > hw - 2 ? [0, ey > cy ? -1 : 1, 36 * u] : [ex > cx ? -1 : 1, 0, 120 * u];
   let x = ex,
     y = ey;
+  if (plaque && x > plaque.left - 70 * u && x < plaque.right + 70 * u && y < plaque.top + plaque.high + 20 * u) y = plaque.top + plaque.high + 20 * u;
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
   ctx.save();
@@ -198,10 +261,14 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   ctx.shadowBlur = 4 * u;
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
-  // (the label clear of its arrow: moved in by half its width as well where the arrow points sideways)
+  // (the label clear of its arrow whichever way that points: moved in until one side of its box is past the arrow)
   const half = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) / 2,
-    ty = y - dy * 30 * u,
-    tx = x - dx * (30 * u + half * Math.abs(dx));
+    away = Math.min((half + 24 * u) / Math.max(Math.abs(dx), 1e-6), (32 * u) / Math.max(Math.abs(dy), 1e-6)),
+    // (beside the arrow where they would be across the crosshair: over a cockpit's dash, which holds the arrow high)
+    across = Math.abs(x - dx * away - w / 2) < half + 45 * u && Math.abs(y - dy * away - h / 2) < 60 * u,
+    ty = across ? y : y - dy * away,
+    tx = across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away;
+  if (obj.plate) darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
   ctx.restore();
@@ -454,6 +521,8 @@ const KILL_MARK = 600;
 
 export class BattlefrontHUD {
   constructor() {
+    this.aimAt = { x: 0, y: 0 }; // where the crosshair is
+    this.under = new Set(); // the objectives' marks whose words are under them (wordsUnder)
     this.canvas = null;
     this.ctx = null;
     this.visible = false;
@@ -670,10 +739,23 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const pit = cockpitBlend > 0.9 && camera ? state.cockpitView : null,
       overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height, state.sfMode ? PIT_FOV : camera.fov) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
+      // (the arrows at the edge keep off the minimap and the ship's card too; the map's size: `body.sbf-flight #minimap`)
+      underEdge = edgeCover(
+        overPanel,
+        state.sfMode && SF_PREFS.minimap && !state.hardcore ? Math.min(height * 0.206, width * 0.14) + 10 : 0,
+        state.sfMode && cockpitBlend < 0.5 ? this.cardLayer?.out : null,
+        height,
+        18 * uiScale
+      ),
       // (nor over the mode's bar at the top: within `room` of it)
-      overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room;
+      overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
+      // the plaque under it, while there is one, and whether a mark would be behind that
+      bannerWide = Math.min(470 * uiScale, width - 24),
+      plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
+      behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room;
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
-    const inHyperspace = !!(fighter && fighter.hyper);
+    // (over land they fly in: everything is on from the first, and fades up from black with the view)
+    const inHyperspace = !!(fighter?.hyper && !fighter.hyper.fly);
     const hideSensors = !!(hideHud || inHyperspace);
 
     // Cinematic Phase Transition Cutscene: all flight UI off, clean widescreen letterbox + title only.
@@ -876,6 +958,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     {
       if (!this.reticleEl?.isConnected) this.reticleEl = document.querySelector('.chase-reticle');
       const ret = this.reticleEl;
+      this.aimAt = { x: cx, y: cy };
       if (ret) {
         let tf = '',
           off = false;
@@ -892,6 +975,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               vw,
               vh
             );
+          if (p) this.aimAt = { x: (p.x / vw) * width, y: (p.y / vh) * height };
           if (p) tf = `translate(${(p.x - vw / 2).toFixed(1)}px, ${(p.y - vh / 2).toFixed(1)}px)`;
           off = cine && (!p || p.x < 0 || p.y < 0 || p.x > vw || p.y > vh);
         }
@@ -1242,7 +1326,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(spTxt).width + 22 * uiScale;
         ctx.fillStyle = 'rgba(8, 28, 44, 0.82)';
-        const [px, py] = plateAt(bw, 120);
+        const [px, py] = plateAt(bw, 70);
         ctx.fillRect(px, py, bw, 20 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.1;
@@ -1270,7 +1354,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const text = `[${key}] ` + parts.map(p => p.t).join('   ');
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(text).width + 22 * uiScale,
-          [px, by] = plateAt(bw, 172); // (under the ion warning: sfion.js)
+          [px, by] = plateAt(bw, 96); // (under the ion warning, sfion.js, and clear of the cockpit's own warnings)
         const ready = parts.some(p => p.c === '#ffd86b'),
           on = parts.some(p => p.c === '#8ef0ff');
         ctx.fillStyle = 'rgba(8, 22, 34, 0.8)';
@@ -1299,7 +1383,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(label).width + 24 * uiScale;
         ctx.fillStyle = 'rgba(8, 36, 52, 0.84)';
-        const [px, py] = plateAt(bw, 92);
+        const [px, py] = plateAt(bw, 70);
         ctx.fillRect(px, py, bw, 22 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.2;
@@ -1329,11 +1413,18 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (below !== this.messagesTop && typeof document !== 'undefined') document.body.style.setProperty('--sf-messages-top', (this.messagesTop = below) + 'px');
 
         // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
-        if (!inHyperspace && camera && sf.objectives?.length) {
+        // (nor through the cloud a pilot comes in through over land: they come up as it opens)
+        const sight = fighter?.hyper?.fly ? arrivalSight(fighter, fighter.world.time) : null,
+          open = sight ? (sight.held ? 0 : Math.max(0, 1 - 1.5 * sight.cloud)) : 1;
+        if (!inHyperspace && open > 0 && camera && sf.objectives?.length) {
+          ctx.globalAlpha = open;
           ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
           ctx.textAlign = 'center';
           const atEdge = [],
             words = [];
+          // (over a ship's own hull, bright or red, its marks' words are on a dark plate)
+          const wordPlate = (x, y, wide) => darkPlate(ctx, x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale);
+          let nearest = false; // (whether the one arrow of those that share one is drawn)
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
           const free = (x, y, w, h) => !words.some(o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) && !!words.push({ x, y, w, h });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
@@ -1341,28 +1432,57 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
-              if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
+              const one = obj.edge === 'nearest';
+              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque);
+              nearest ||= one;
               continue;
             }
             ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
             ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
             if (obj.big) {
-              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
+              const key = sf.objectives.indexOf(obj),
+                // (not under it over a cockpit's screens)
+                under = (wide, t, bottom) => {
+                  const on = !overPanel?.(p.x, bottom + 30 * uiScale) && wordsUnder(this.aimAt, p.x, t, wide, uiScale, this.under.has(key));
+                  this.under[on ? 'add' : 'delete'](key);
+                  return on;
+                };
+              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free, words, width, height, under);
+              continue;
+            }
+            const said = `${obj.label} ${d}m`;
+            if (behindPlaque(p.x, p.y, 7 * uiScale)) {
+              // (behind the plaque: its words just under that, with a point up to where it is)
+              const wide = ctx.measureText(said).width,
+                at = plaque.top + plaque.high + 8 * uiScale;
+              if (!free(p.x - wide / 2, at, wide, 20 * uiScale)) continue;
+              ctx.beginPath();
+              ctx.moveTo(p.x - 5 * uiScale, at + 6 * uiScale);
+              ctx.lineTo(p.x, at);
+              ctx.lineTo(p.x + 5 * uiScale, at + 6 * uiScale);
+              ctx.fill();
+              if (obj.plate) wordPlate(p.x, at + 17 * uiScale, wide);
+              ctx.fillText(said, p.x, at + 17 * uiScale);
               continue;
             }
             ctx.lineWidth = 1.4;
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
             // (above a craft that is near, not across it)
-            const text = `${obj.label} ${d}m`,
-              y = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
-              wide = ctx.measureText(text).width;
-            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(text, p.x, y);
+            const wide = ctx.measureText(said).width,
+              above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
+              // (or under it, where they would be behind the plaque)
+              y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
+            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) {
+              if (obj.plate) wordPlate(p.x, y, wide);
+              ctx.fillText(said, p.x, y);
+            }
           }
+          ctx.globalAlpha = 1;
         }
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          const bw = Math.min(470 * uiScale, width - 24);
+          const bw = bannerWide;
           const bh = 56 * uiScale;
           const bx = cx - bw * 0.5;
           const by = Math.max(height * 0.2, bar.bottom + 10 * uiScale);
@@ -1372,7 +1492,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           bGrad.addColorStop(1, 'rgba(18, 15, 7, 0.96)');
           ctx.fillStyle = bGrad;
           ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = '#d8ba56';
+          // (a loss of the pilot's own side is edged in red)
+          const bad = state.sfBanner.progress === 'bad';
+          ctx.strokeStyle = bad ? sideColour('#ff5a36') : '#d8ba56';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(bx, by + bh);
@@ -1479,10 +1601,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           dz = (u.z || 0) - (fighter.z || 0);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > maxRange2 || d2 < 25) continue;
-        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
+        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u) || isField(u)) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || behindPlaque(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
         const dist = Math.round(Math.sqrt(d2));
         const nearK = 1 - Math.min(1, dist / 2600);
         const r = (u.isFighter ? 5.5 : 7.5) * uiScale;
@@ -1519,7 +1641,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > NAME_RANGE * NAME_RANGE) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || behindPlaque(p.x, p.y, 14 * uiScale) || overPanel?.(p.x, p.y)) continue;
         if ((p.x - cx) ** 2 + (p.y - cy) ** 2 < clear2) continue;
         if (!opened) {
           ctx.save();
@@ -1575,14 +1697,41 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.textAlign = 'left';
     }
 
+    // (an enemy craft that a Hero's ability makes hard to hit: under it, or over it where that would cover the crosshair or the pilot's own bars, why the guns get no aim help. Hardcore's HUD has none)
+    const spoiled = !hideSensors && fighter && !fighter.dead && camera && world?.starfighterMode && !state.hardcore ? spoiledAhead(world, fighter) : null,
+      sp = spoiled && world.viewerSees(spoiled) ? projectPoint(camera, spoiled.x, spoiled.y, spoiled.z || 0, width, height) : null;
+    if (sp) {
+      const text = aimSpoiled(world, spoiled);
+      ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
+      const w = ctx.measureText(text).width + 10,
+        h = 15 * uiScale,
+        x = sp.x - w / 2,
+        // (what a label may not cover, from the crosshair: its middle; the pilot's shields, hull and heat below; warnings above)
+        kept = [[-12, 12, 12], [50, 88, 90], ...(state.incomingMissile ? [[-120, -90, 170]] : []), ...(state.heroThreat ? [[-214, -130, 170]] : [])],
+        covers = top => kept.some(([a, b, half]) => top < cy + b * uiScale && top + h > cy + a * uiScale && Math.abs(sp.x - cx) < half * uiScale + w / 2),
+        under = sp.y + 40 * uiScale,
+        y = covers(under) ? sp.y - 60 * uiScale : under;
+      if (![x, x + w].some(at => overBar(at, y, 4) || behindPlaque(at, y, 4) || overPanel?.(at, y) || overPanel?.(at, y + h))) {
+        ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffd87a';
+        ctx.fillText(text, x + 5, y + h * 0.72);
+      }
+    }
+
     // 2. Target Lock Box, Off-Screen Chevron, Lead Pip, HardPoint Diamond & Torpedo Ring
     if (!hideSensors && target && !target.dead && fighter && camera) {
-      const tp = projectPoint(camera, target.x, target.y, target.z || 0, width, height);
-      const dist = Math.round(Math.hypot(target.x - fighter.x, target.y - fighter.y, (target.z || 0) - (fighter.z || 0)));
+      const mode = world?.starfighterMode,
+        at = mode?.aimPlace?.(target, _aimPos) || target;
+      const tp = projectPoint(camera, at.x, at.y, at.z || 0, width, height);
+      const dist = Math.round(Math.hypot(at.x - fighter.x, at.y - fighter.y, (at.z || 0) - (fighter.z || 0)));
       const margin = 38;
       const onScreen = !!(tp && tp.x >= margin && tp.x <= width - margin && tp.y >= margin && tp.y <= height - margin && !overBar(tp.x, tp.y, 14 * uiScale) && !overPanel?.(tp.x, tp.y + 14 * uiScale));
 
       if (onScreen) {
+        // (behind the banner, not over its words)
+        ctx.save();
+        if (plaque) keepOut(ctx, width, height, [{ x: plaque.left, y: plaque.top, w: plaque.right - plaque.left, h: plaque.high }]);
         const box = 22 * uiScale;
         const b = 7 * uiScale;
         ctx.strokeStyle = sideColour('#ff6342');
@@ -1609,28 +1758,36 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const lw = ctx.measureText(label).width,
           // (beside a ground target, not over it)
           side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box,
-          // (on the left where it would run into the mode's bar)
-          lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) ? tp.x - side - 16 - lw : tp.x + side + 6;
-        ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
-        ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
-        ctx.fillStyle = sideColour('#ffbfa8');
-        ctx.fillText(label, lx + 5, tp.y - 2);
+          // (on the left where it would run into the mode's bar or the banner; beside the cockpit's sight, not across it)
+          left = tp.x - side - 16 - lw,
+          right = tp.x + side + 6,
+          underPlaque = x => !!plaque && x < plaque.right && x + lw + 10 > plaque.left && tp.y + 3 > plaque.top && tp.y - 14 < plaque.top + plaque.high,
+          lx = labelBeside(overPanel, overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, tp.y - 14, lw + 10, 17);
+        if (lx !== null) {
+          ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
+          ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
+          ctx.fillStyle = sideColour('#ffbfa8');
+          ctx.fillText(label, lx + 5, tp.y - 2);
+        }
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
         const subHps = !target.isFighter && !target.sfNoHp && target.hardpoints?.length
-          ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable)
+          ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable && !mode?.closedPart?.(h))
           : [];
         if (subHps.length > 0) {
           const key = keyFor('FLIGHT_HARDPOINT', flightInput?.usingGamepad, state);
           const subHint = targetHp && targetHp.alive
-            ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
+            ? `SUB: ${systemName(targetHp)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
-          const shw = ctx.measureText(subHint).width;
-          ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
-          ctx.fillRect(tp.x + box + 6, tp.y + 5, shw + 10, 14);
-          ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
-          ctx.fillText(subHint, tp.x + box + 11, tp.y + 15);
+          const shw = ctx.measureText(subHint).width,
+            sx = labelBeside(overPanel, tp.x + box + 6, tp.x - box - 16 - shw, tp.y + 5, shw + 10, 14);
+          if (sx !== null) {
+            ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
+            ctx.fillRect(sx, tp.y + 5, shw + 10, 14);
+            ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
+            ctx.fillText(subHint, sx + 5, tp.y + 15);
+          }
         }
 
         // Shield + Hull micro-bars
@@ -1667,9 +1824,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ctx.textAlign = 'left';
           }
         }
+        ctx.restore();
       } else {
         // Off-screen directional chevron clamped to viewport rim
-        _proj.set(target.x, target.y, target.z || 0).applyMatrix4(camera.matrixWorldInverse);
+        _proj.set(at.x, at.y, at.z || 0).applyMatrix4(camera.matrixWorldInverse);
         let sx = _proj.x,
           sy = -_proj.y;
         const len = Math.hypot(sx, sy);
@@ -1685,7 +1843,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bar = state.sfMode && sy < 0 ? this.barLayer?.out : null;
         const ry = height * 0.5 - (bar ? bar.bottom + 20 * uiScale : 44 * uiScale);
         const scale = Math.min(Math.abs(rx / (sx || 1e-4)), Math.abs(ry / (sy || 1e-4)));
-        const [ax, ay] = clearOfPanel(overPanel, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
+        const [ax, ay] = clearOfPanel(underEdge, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
         const ang = Math.atan2(sy, sx);
         ctx.save();
         ctx.translate(ax, ay);
@@ -1707,7 +1865,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillStyle = '#f2c96b';
         // (clear of the arrow: moved in by half its width as well where the arrow points sideways)
         const half = ctx.measureText(`${dist}m`).width / 2;
-        ctx.fillText(`${dist}m`, ax - sx * (16 * uiScale + half * Math.abs(sx)), ay - sy * 20 * uiScale + 3);
+        const tx = ax - sx * (16 * uiScale + half * Math.abs(sx)),
+          ty = ay - sy * 20 * uiScale + 3;
+        // (dark round the edges, or it is lost against a bright sky)
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3 * uiScale;
+        ctx.strokeStyle = 'rgba(8, 7, 6, 0.75)';
+        ctx.strokeText(`${dist}m`, tx, ty);
+        ctx.fillText(`${dist}m`, tx, ty);
         ctx.textAlign = 'left';
       }
 
@@ -1715,10 +1880,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (!target.isFighter && !target.sfNoHp && target.hardpoints?.length) {
         ctx.save();
         for (const h of target.hardpoints) {
-          if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || typeof h.worldPos !== 'function') continue;
+          if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || mode?.closedPart?.(h) || typeof h.worldPos !== 'function') continue;
           h.worldPos(_hpPos);
           const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
-          if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
+          if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || behindPlaque(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
           const r = 4.5 * uiScale;
           ctx.strokeStyle = 'rgba(242, 201, 107, 0.55)';
           ctx.lineWidth = 1.2;
@@ -1736,7 +1901,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (targetHp && targetHp.alive && typeof targetHp.worldPos === 'function') {
         targetHp.worldPos(_hpPos);
         const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
-        if (hpP && hpP.x > 16 && hpP.x < width - 16 && hpP.y > 16 && hpP.y < height - 16 && !overBar(hpP.x, hpP.y, 11 * uiScale) && !overPanel?.(hpP.x, hpP.y)) {
+        if (hpP && hpP.x > 16 && hpP.x < width - 16 && hpP.y > 16 && hpP.y < height - 16 && !overBar(hpP.x, hpP.y, 11 * uiScale) && !behindPlaque(hpP.x, hpP.y, 11 * uiScale) && !overPanel?.(hpP.x, hpP.y)) {
           const hb = 11 * uiScale;
           ctx.save();
           ctx.strokeStyle = '#5cf2ff';
@@ -1752,7 +1917,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.lineTo(hpP.x - dr, hpP.y);
           ctx.closePath();
           ctx.stroke();
-          const hpName = String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 18);
+          const hpName = systemName(targetHp);
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const hw = ctx.measureText(hpName).width;
           ctx.fillStyle = 'rgba(10, 18, 28, 0.84)';
@@ -1885,6 +2050,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             lh,
             dpr
           );
+        L.out = { left: lx / dpr + m, top: ly / dpr + m };
         if (lc) {
           lc.save();
           lc.translate(cardX, cardY);

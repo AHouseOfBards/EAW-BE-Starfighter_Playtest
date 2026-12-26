@@ -49,12 +49,13 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, craftLook, effectPoints, effectScale, effectSecs, nozzlesOf, softEngines, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
-import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
+import { unitTeamColor } from './teamcolor.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
 import { PIT_FOV } from './sfpanels.js';
@@ -222,14 +223,15 @@ class BoltBatch {
     geo.setAttribute('tint', this.aC);
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: texture } },
-      vertexShader: `attribute vec4 tail; attribute vec4 head; attribute vec3 tint; varying vec2 vUv; varying vec3 vTint;
+      vertexShader: `attribute vec4 tail; attribute vec4 head; attribute vec3 tint; varying vec2 vUv; varying vec3 vTint; varying float vSoft;
         void main() { vTint = tint; vUv = vec2(position.x * 0.5 + 0.5, position.y);
+          vSoft = head.w;
           vec4 a = viewMatrix * vec4(tail.xyz, 1.0); vec4 b = viewMatrix * vec4(head.xyz, 1.0);
           vec2 d = b.xy - a.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(0.0, 1.0);
           vec4 p = mix(a, b, position.y); p.xy += vec2(-d.y, d.x) * position.x * tail.w;
           gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
-        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(vTint * t.r * 2.2 + vec3(t.a) * 0.55, 1.0); }`,
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint; varying float vSoft;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(vTint * t.r * 2.2 + vec3(t.a) * 0.55 * (1.0 - vSoft), 1.0); }`,
       transparent: true,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -244,7 +246,8 @@ class BoltBatch {
   begin() {
     this.count = 0;
   }
-  add(x0, y0, z0, x1, y1, z1, width, r, g, b) {
+  // (`soft`: 1 leaves out the white-hot line down its middle)
+  add(x0, y0, z0, x1, y1, z1, width, r, g, b, soft = 0) {
     if (this.count >= this.max) return;
     const i = this.count++;
     const a = this.a,
@@ -259,7 +262,7 @@ class BoltBatch {
     b4[k] = x1;
     b4[k + 1] = y1;
     b4[k + 2] = z1;
-    b4[k + 3] = 0;
+    b4[k + 3] = soft;
     c[k3] = r;
     c[k3 + 1] = g;
     c[k3 + 2] = b;
@@ -397,8 +400,6 @@ export class CameraRig {
   }
 }
 
-// An engine effect's ring sprites (sffactions' sources: HR's OotF_UNSC_Engine_Blue_Ring), left out where it is carried.
-const ENGINE_RING = /RING/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
@@ -1403,7 +1404,7 @@ export class Renderer {
         // (cloning copies the textures; the copy draws the loaded ones)
         for (const [name, uniform] of Object.entries(src.uniforms)) if (uniform.value?.isTexture) o.material.uniforms[name].value = uniform.value;
         if (src.uniforms.time) o.material.uniforms.time = src.uniforms.time;
-        if (env.skyTone?.sky === t) toneSky(o.material, env.skyTone.tone);
+        if (env.skyTone?.sky === t) toneSky(o.material, env.skyTone);
         o.material.depthTest = false;
         o.material.depthWrite = false;
         o.frustumCulled = false;
@@ -1699,7 +1700,8 @@ export class Renderer {
       if (end && u.obj.visible) this.explosion(u.x, u.y, u.z, size, false, this.particleOf(end));
       return;
     }
-    const inst = buildModel(data, { teamColor: u.player && u.player.id >= 0 ? u.player.color : null });
+    const side = u.player?.id >= 0 ? u.player : null,
+      inst = buildModel(data, { teamColor: side && (u.world?.starfighterMode ? unitTeamColor(u.world.colorize !== false, u.type, side.factionName, side.color) : side.color) });
     const holder = new THREE.Group();
     u.syncObj();
     holder.position.copy(u.obj.position);
@@ -1885,11 +1887,13 @@ export class Renderer {
     };
   }
 
-  startShotFx(shot, look) {
+  startShotFx(shot, look, size = shot.def._shotModel.scale) {
     const grown = shot.vfx || 1, // (a fleet ship's shots in a Starfighter mode: sfshipscale.js)
-      scale = shot.def._shotModel.scale * grown;
+      scale = size * grown;
     const handles = [];
     const craft = !shot.missile && shot.from?.isFighter && shot.from.world?.starfighterMode;
+    // (a missile is many times as fast there as in the strategy game its smoke was made for: see particlesim.js)
+    const smooth = !!(shot.missile && this.sfFx?.on);
     // (a Hero's Lucky Shot has a flare made for the RTS's view: beside a pilot it would fill the screen)
     const lucky = shot.from?.isFighter && shot.from.world?.starfighterMode && /LUCKY/i.test(shot.def.name),
       eye = lucky && this.camera.position;
@@ -1900,7 +1904,7 @@ export class Renderer {
         frame.scale *= grown * (lucky ? Math.min(1, Math.max(0.05, eye.distanceTo(_boltAt.set(shot.x, shot.y, shot.z)) / 600)) : 1);
         return shown;
       };
-      const handle = this.fxParticles.spawn(proxy.name, pose, { basis: proxy.basis });
+      const handle = this.fxParticles.spawn(proxy.name, pose, { basis: proxy.basis, smooth });
       if (handle) handles.push(handle);
     }
     if (handles.length) this.shotFx.push(shot);
@@ -1908,10 +1912,16 @@ export class Renderer {
   }
 
   attachProxy(u, px) {
+    // (such a craft's engines are drawn soft in place of this effect: sfcraftlook.js)
+    if (u.world?.starfighterMode && /engine|^pe_/i.test(px.name) && craftLook(u.type)?.soft) {
+      const l = px.local;
+      (u.softNozzles ||= new Map()).set(px.name + (px.bone?.name || ''), nozzlesOf(u.proxyPoints(px) || [[0, 0, 0]]).map(p => ({ x: l.x - p[1], y: l.y + p[0], z: l.z + p[2], px })));
+      return true;
+    }
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
-      shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
+      shown = u.world?.starfighterMode ? effectScale(px.name, u.type) : 1;
     const sys = this.fxParticles.spawn(
       px.name,
       f => {
@@ -1968,10 +1978,10 @@ export class Renderer {
       // (a ring sprite in such an effect, which the game trails out behind as a glowing tube, would sit round the
       // nozzle as a ring when carried: Humanity's Retaliation's ships' engines)
       {
-        points: u.proxyPoints(px),
+        points: u.world?.starfighterMode ? effectPoints(px.name, u.type, u.proxyPoints(px)) : u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
-        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
+        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_DROP : null
       }
     );
     px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
@@ -1989,8 +1999,10 @@ export class Renderer {
       if (list.length > 12) list.shift();
     }
     if (file && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
-      this.spawnParticle(x, y, z, 0, 0, 0, size * 1.2, size * 1.5, 0.22, 1, 0.9, 0.7, 1.1);
+      const glow = this.sfGlow(x, y);
+      // (a craft's explosion, by its size: a mod's may be far too large for a pilot beside it)
+      this.fxParticles.burst(file, x, y, z, this.sfFx?.on && size < 60 ? effectScale(file) : 1, 2.5, glow);
+      this.spawnParticle(x, y, z, 0, 0, 0, size * 1.2, size * 1.5, 0.22, 1, 0.9, 0.7, 1.1 * glow);
       if (big)
         this.rig.shake = Math.min(40, this.rig.shake + size * 0.05 * Math.min(1, 2500 / (Math.hypot(x - this.rig.x, y - this.rig.y) + 1)));
       return;
@@ -2114,11 +2126,14 @@ export class Renderer {
 
   // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
   hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    // (true: drawn in place of the mod's own effect)
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
+      // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
+      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
+      else this.fxParticles.burst(file, x, y, z);
       return;
     }
     this.spawnParticle(x, y, z, 0, 0, 0, size, size * 2, 0.18, 1, 0.75, 0.35, 1);
@@ -2129,13 +2144,15 @@ export class Renderer {
   }
 
   shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     // (a craft's shield in a Starfighter battle: a small splash that goes along with it)
     if (target?.isFighter && this.sfFx?.on) return this.sfFx.graze(x, y, z || 0, target);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
+      // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
+      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
+      else this.fxParticles.burst(file, x, y, z);
       return;
     }
     this.spawnParticle(x, y, z + 4, 0, 0, 0, 10, 40, 0.2, 0.35, 0.6, 1, target.shieldMesh ? 0.5 : 0.9);
@@ -2314,6 +2331,7 @@ export class Renderer {
       if (!(this.chase && this.chase.active && this.chase.k >= 0.999 && this.chase.mode !== 'orbit')) this.rig.apply(dt);
       if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0, null, this.scene, world);
     }
+    this.sfLandView?.clearView(dt);
     if (this.chase) this.chase.updateHyperspaceTunnel(this.camera, this.scene, dt);
     this.planetaryFlight?.pose(true);
     this.camera.updateMatrixWorld();
@@ -2440,7 +2458,8 @@ export class Renderer {
         p.fxSeen = stamp;
         if (p.hidden) continue;
         const P = p.def;
-        if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit);
+        if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit, this.chase?.inCockpit ? cpos : null);
+        else if (p.from?.sfGround && p.age < 0.2 && hasMouth(p.from.type)) mouthFlash(p, p.speed > 0 ? 1 / p.speed : 0, this.ownSprites, lit);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,
@@ -2493,34 +2512,37 @@ export class Renderer {
             cand.push(c);
           }
         }
+        // (a craft's shot a source gives another look, whether that is a beam or a model: sffactions.js gunLooks)
+        const D = world.starfighterMode ? drawnAs(p) : P;
         // (a mod's shots that its source describes: sfshotstyles.js)
-        if (P._sfStyle && world.starfighterMode) {
+        if (D._sfStyle && world.starfighterMode) {
+          p.style ||= this.shotStyles.styleOf(D, p.from);
           this.shotStyles.draw(p, sp, bolts, stamp);
           continue;
         }
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
         const inv = p.speed > 0 ? 1 / p.speed : 0;
-        const look = this.shotModels.lookOf(p.def);
+        const look = this.shotModels.lookOf(D);
         // (a mod's bolt can carry a flash that starts at the gun, and a wide glow, which from its own cockpit would fill
         // the view: the pilot's bolts fly without the flash there, and without the glow until they are clear of it)
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
         const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
         // (a mod's craft bolt too thin to be seen from another craft is drawn as the base game's is: sfbolts.js)
-        if (look && !p.missile && world.starfighterMode && p.from?.isFighter && threadBolt(P, look)) {
+        if (look && !p.missile && world.starfighterMode && p.from?.isFighter && threadBolt(D, look)) {
           p.fxs = NO_FX;
           if (!cullShots || shotShown(p.x, p.y, p.z, p.length)) this.sfShot(p, inv, p.from === flown, p.width * THREAD_WIDE, p.length * THREAD_LONG);
           continue;
         }
         if (look) {
           if (p.fxs === null) {
-            startShotIdle(p, p.def, look);
-            p.fxs = look.proxies.length && !own ? this.startShotFx(p, look) : NO_FX;
+            startShotIdle(p, D, look);
+            p.fxs = look.proxies.length && !own ? this.startShotFx(p, look, D._shotModel.scale) : NO_FX;
           }
-          if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
+          if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * D._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p),
-              p.def._shotModel.scale * (p.vfx || 1),
+              D._shotModel.scale * (p.vfx || 1),
               p.x,
               p.y,
               p.z,
@@ -2538,7 +2560,7 @@ export class Renderer {
               c = /TORP/i.test(p.def.name) ? MOD_TORPEDO_GLOW : MOD_MISSILE_GLOW;
             sp.add(p.x, p.y, p.z, 21 * k, c[0], c[1], c[2], 1.3);
             sp.add(p.x, p.y, p.z, 9 * k, 1, 0.95, 0.85, 1.1);
-            if (Math.random() < dt * 45) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 3 * k, 5 * k, 0.45, c[0] * 0.7, c[1] * 0.7, c[2] * 0.7, 0.55);
+            this.shotStyles.tail(p, 3.4 * k, 0.45, c[0], c[1], c[2], stamp);
           }
         } else if (p.missile && p.def.num('Projectile_Custom_Render', 0) > 0) {
           laser(p, inv);
@@ -2549,11 +2571,12 @@ export class Renderer {
               k = p.vfx || 1;
             sp.add(p.x, p.y, p.z, (10 + p.width * 2.2) * k, Math.min(1, L.r + 0.25), Math.min(1, L.g + 0.25), Math.min(1, L.b + 0.25), 1.3);
             sp.add(p.x, p.y, p.z, (4 + p.width) * k, 1, 0.95, 0.85, 1.1);
-            if (Math.random() < dt * 45) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 3 * k, 5 * k, 0.45, L.r * 0.7, L.g * 0.7, L.b * 0.7, 0.55);
+            this.shotStyles.tail(p, 3.4 * k, 0.45, L.r, L.g, L.b, stamp);
           }
         } else if (p.missile) {
           sp.add(p.x, p.y, p.z, 7 + p.width, p.r, p.g, p.b, 1.2);
-          if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
+          if (world?.starfighterMode) this.shotStyles.tail(p, 4, 0.5, p.r, p.g, p.b, stamp);
+          else if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
         } else laser(p, inv);
       }
       // ships' bolts sent only to be seen (sffarbolts.js), drawn as their own shots are but thin: a shot model's core
@@ -2756,6 +2779,8 @@ export class Renderer {
           for (const m of u.engineMeshes) if (m.visible !== on) m.visible = on;
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
+        if (u.softNozzles && !isPlayerFighter && (!u.hyper || u.hyper.fly) && u.obj?.visible && u.engineAlive())
+          softEngines(u, craftLook(u.type), u.softNozzles, Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1))), sp, bolts);
         const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
         if (u.isMobile && (!u.hyper || u.hyper.fly) && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
@@ -2790,9 +2815,11 @@ export class Renderer {
               ey = u.y + s * lx + c * ly,
               ez = u.z + lz;
             if (isPlayerFighter) {
+              // (drawn over everything: not through the cloud a ground raid's pilot comes in by)
+              const clear = 1 - (this.sfLandView?.cloudy || 0);
               const coreSz = (0.65 + thr * 0.52 + bk * 0.42) * sizeK;
-              ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
-              ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
+              ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), clear * Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
+              ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, clear * Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
             }
             if (bk > 0.05) {
               ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
@@ -3085,7 +3112,7 @@ export class Renderer {
     r.gpuLabel = 'post';
     if (offscreen) post.end(cam);
     r.gpuLabel = 'flare';
-    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam), dt || 0.016);
+    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam) || !!(this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()), dt || 0.016);
     r.gpuLabel = null;
     if (r.endFrame) r.endFrame();
     if (r.isMirror) r.flush();

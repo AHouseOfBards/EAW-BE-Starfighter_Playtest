@@ -22,8 +22,10 @@
 import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
-import { matchStation, pilotArmor } from './sfshipguns.js';
-import { sfOwn } from './sffactions.js';
+import { MATCH, matchStation, pilotArmor } from './sfshipguns.js';
+import { sfLiving, sfOwn } from './sffactions.js';
+import { lossText } from './sfraidnews.js';
+import { coreAt, coreOf } from './sfcore.js';
 import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './sffleet.js';
 import { noReinforcements } from './sfstats.js';
@@ -34,6 +36,8 @@ import { flakShare, GROUND_STAGES, GROUND_TARGET, RAID, raidFor } from './sfland
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const live = u => !!u && !u.dead;
+// (a ship, or a hardpoint)
+const gone = p => !p || p.dead === true || p.alive === false;
 
 // How near a key system with no mesh of its own an unaimed hit must be to damage it (systemNear).
 export const DS_NEAR_SYSTEM = 150;
@@ -58,6 +62,8 @@ export const DS_MISS = 15;
 // four strikes (one for each transport of a convoy), and at 300 s many raids ran out of it with the target nearly gone.
 export const DS_PHASE_TIME = [0, 300, 300, 360];
 export const DS_RETRY_TIME = 210;
+// Losses this close together (seconds) are told in one banner.
+const DS_NEWS_JOIN = 1.2;
 // The last phase's alert: this many seconds before its clock runs out.
 export const DS_ALERT = 60;
 // Cruisers guarding the target.
@@ -183,6 +189,16 @@ const DS_MOD = {
     intercept: 1.38,
     strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
   },
+  // Republic at War
+  '1129810972': {
+    tickets: 80,
+    stationTickets: 80,
+    convoyTickets: 100,
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.38,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
+  },
   '1770851727': {
     tickets: 66,
     stationTickets: 68,
@@ -221,6 +237,17 @@ const DS_MOD = {
     escortGuns: 0.12,
     intercept: 1.25,
     strike: { cruiser: 0.8, escort: 1.4, transport: 1.4, systems: 0.8, stationSystems: 0.9, capital: 0.66, station: 0.52 }
+  },
+  // Age of Legends
+  '1463042552': {
+    tickets: 74,
+    stationTickets: 78,
+    convoyTickets: 100,
+    attackers: {},
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.4,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 1.0, capital: 0.56, station: 0.9 }
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
@@ -285,12 +312,12 @@ const STAGES = {
       def: { title: 'DEFEND THE FLAGSHIP', sub: 'PROTECT ITS CRUISERS', goal: 'PROTECT THE CRUISERS' }
     },
     2: {
-      atk: { title: 'THEIR COVER IS DOWN', sub: 'PRESS ON TO THE FLAGSHIP', goal: 'DESTROY ITS KEY SYSTEMS' },
-      def: { title: 'WE LOST OUR COVER', sub: 'PROTECT THE FLAGSHIP', goal: 'PROTECT ITS KEY SYSTEMS' }
+      atk: { title: 'ATTACK THE FLAGSHIP SYSTEMS', sub: 'THEIR CRUISERS ARE DESTROYED', goal: 'DESTROY ITS KEY SYSTEMS' },
+      def: { title: 'DEFEND THE FLAGSHIP SYSTEMS', sub: 'WE LOST OUR CRUISERS', goal: 'PROTECT ITS KEY SYSTEMS' }
     },
     3: {
-      atk: { title: 'THEIR FLAGSHIP IS CRIPPLED', sub: 'DESTROY IT BEFORE IT JUMPS', goal: 'DESTROY THE FLAGSHIP' },
-      def: { title: 'OUR FLAGSHIP IS CRIPPLED', sub: 'PROTECT IT UNTIL IT JUMPS', goal: 'PROTECT IT UNTIL IT JUMPS' }
+      atk: { title: 'DESTROY THE FLAGSHIP', sub: 'BEFORE IT JUMPS', goal: 'DESTROY THE FLAGSHIP' },
+      def: { title: 'DEFEND THE FLAGSHIP', sub: 'UNTIL IT JUMPS', goal: 'PROTECT IT UNTIL IT JUMPS' }
     }
   },
   station: {
@@ -299,12 +326,12 @@ const STAGES = {
       def: { title: 'DEFEND THE STARBASE', sub: 'PROTECT ITS CRUISERS', goal: 'PROTECT THE CRUISERS' }
     },
     2: {
-      atk: { title: 'THEIR COVER IS DOWN', sub: 'PRESS ON TO THE STARBASE', goal: 'DESTROY ITS KEY SYSTEMS' },
-      def: { title: 'WE LOST OUR COVER', sub: 'PROTECT THE STARBASE', goal: 'PROTECT ITS KEY SYSTEMS' }
+      atk: { title: 'ATTACK THE STARBASE SYSTEMS', sub: 'THEIR CRUISERS ARE DESTROYED', goal: 'DESTROY ITS KEY SYSTEMS' },
+      def: { title: 'DEFEND THE STARBASE SYSTEMS', sub: 'WE LOST OUR CRUISERS', goal: 'PROTECT ITS KEY SYSTEMS' }
     },
     3: {
-      atk: { title: 'THEIR STARBASE IS CRIPPLED', sub: 'DESTROY IT BEFORE HELP ARRIVES', goal: 'DESTROY THE STARBASE' },
-      def: { title: 'OUR STARBASE IS CRIPPLED', sub: 'PROTECT IT UNTIL HELP ARRIVES', goal: 'PROTECT IT UNTIL HELP ARRIVES' }
+      atk: { title: 'DESTROY THE STARBASE', sub: 'BEFORE HELP ARRIVES', goal: 'DESTROY THE STARBASE' },
+      def: { title: 'DEFEND THE STARBASE', sub: 'UNTIL HELP ARRIVES', goal: 'PROTECT IT UNTIL HELP ARRIVES' }
     }
   },
   convoy: {
@@ -313,12 +340,12 @@ const STAGES = {
       def: { title: 'DEFEND THE CONVOY', sub: 'PROTECT ITS ESCORTS', goal: 'PROTECT THE ESCORTS' }
     },
     2: {
-      atk: { title: 'THEIR ESCORTS ARE DESTROYED', sub: 'DESTROY THE REAR TRANSPORTS', goal: 'DESTROY THE REAR TRANSPORTS' },
-      def: { title: 'WE LOST OUR ESCORTS', sub: 'PROTECT THE REAR TRANSPORTS', goal: 'PROTECT THE REAR TRANSPORTS' }
+      atk: { title: 'ATTACK THE REAR TRANSPORTS', sub: 'THEIR ESCORTS ARE DESTROYED', goal: 'DESTROY THE REAR TRANSPORTS' },
+      def: { title: 'PROTECT THE REAR TRANSPORTS', sub: 'WE LOST OUR ESCORTS', goal: 'PROTECT THE REAR TRANSPORTS' }
     },
     3: {
-      atk: { title: 'THE REST ARE RUNNING', sub: 'DESTROY THEM BEFORE THEY JUMP', goal: 'DESTROY THE LAST TRANSPORTS' },
-      def: { title: 'WE LOST THE REAR TRANSPORTS', sub: 'PROTECT THE REST', goal: 'PROTECT THE LAST TRANSPORTS' }
+      atk: { title: 'ATTACK THE LAST TRANSPORTS', sub: 'BEFORE THEY JUMP', goal: 'DESTROY THE LAST TRANSPORTS' },
+      def: { title: 'PROTECT THE LAST TRANSPORTS', sub: 'UNTIL THEY JUMP', goal: 'PROTECT THE LAST TRANSPORTS' }
     }
   }
 };
@@ -380,6 +407,7 @@ export const deepStrikeMethods = {
       } else matchStation(u);
       u.health = u.maxHealth;
       this.markSystems(u);
+      u.sfCore = coreAt(u);
       const side = st.index === 0 ? -1 : 1,
         dir = -side;
       const course = station ? null : this.setupFlagshipCourse(u);
@@ -632,6 +660,28 @@ export const deepStrikeMethods = {
     return live(def.target) ? [def.target] : [];
   },
 
+  // Whether ship or building `u` of the defenders' is no target of the phase: it cannot be locked on and has no mark. A
+  // shot that hits it does what it always did. (The Flagship or Starbase is one from the second phase, for its key systems.)
+  closedTarget(u) {
+    if (this.kind !== 'deep_strike' || !u || u.isFighter) return false;
+    const def = this.deepStrikeSides().def;
+    return !!def && (u === def.target || !!u.sfGround || !!u.sfTransport) && u.player?.team === def.team && !this.deepStrikeShips().includes(u);
+  },
+
+  // Whether hardpoint `h` is no target now: on the raid's target only its key systems are, and only in their phase.
+  closedPart(h) {
+    if (this.kind !== 'deep_strike' || this.variant === 'convoy' || this.variant === 'ground') return false;
+    const t = this.deepStrikeSides().def?.target;
+    return !!t && h?.unit === t && !(this.dsPhase === 2 && t.sfSystems?.includes(h));
+  },
+
+  // The place of `u` that a pilot aims at when no part of it is locked, or null for its middle: a Flagship or Starbase
+  // under attack has a place on its hull (sfcore.js), for the middle of its box can be empty.
+  aimPlace(u, out) {
+    if (this.kind !== 'deep_strike' || this.variant === 'convoy' || this.variant === 'ground' || !u || u !== this.deepStrikeSides().def?.target) return null;
+    return coreOf(u, out);
+  },
+
   // Where this phase is fought: its objective ships, those near each other together, each area with its middle and how
   // far from it its squadrons fight (`x`, `y`, `z`, `r`).
   deepStrikeAreas() {
@@ -783,10 +833,17 @@ export const deepStrikeMethods = {
   // The target's key systems, phase two's objective: its shield generators, and its engines (a Flagship) or fighter
   // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns.
   markSystems(u) {
-    const parts = (u.hardpoints || []).filter(h => h.destroyable);
     const kind = h => String(h.kind || h.def?.name || '');
-    const want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
-    const list = parts.filter(h => want.test(kind(h)));
+    let parts = (u.hardpoints || []).filter(h => h.destroyable),
+      want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
+    // A living ship has neither, and its mod lets none of its parts be shot: here its dovin basal and its launch
+    // tendrils can be, as tough as another ship's systems.
+    const living = parts.length < 2 && sfLiving(u);
+    if (living) {
+      parts = (u.hardpoints || []).filter(h => h.maxHealth > 0);
+      want = /WEAPON_SPECIAL|FIGHTER_BAY/i;
+    }
+    const list = parts.filter(h => want.test(kind(h))).slice(0, living ? 4 : undefined);
     const guns = parts.filter(h => !list.includes(h) && /WEAPON/i.test(kind(h))).sort((a, b) => b.maxHealth - a.maxHealth);
     while (list.length < 2 && guns.length) list.push(guns.shift());
     // Bombers take them in one order whatever the hull's layout: a Starbase's fighter bays first, then shield
@@ -795,6 +852,9 @@ export const deepStrikeMethods = {
     for (const h of list) {
       h.sfObjective = true;
       h.sfObjectiveRank = rank(h);
+      // (each takes its own hits: two of a Miid Ro'ik's launch tendrils share one mesh, and sim.js finishHardpoints sends
+      // the second's hits to the first)
+      if (living) (h.destroyable = h.targetable = true), (h.route = h), (h.maxHealth = MATCH.hardpoint.flagship);
       if (this.variant !== 'station') h.maxHealth *= DS_SYSTEM_HEALTH;
       h.health = h.maxHealth;
     }
@@ -1016,19 +1076,42 @@ export const deepStrikeMethods = {
   // What this stage is counted in: how many of its cruisers, escorts, systems or transports there were, and how many
   // are lost. Null for a target's last stage, which goes by its hull.
   stageCount() {
+    const all = this.stageParts();
+    return all && { lost: all.filter(gone).length, total: all.length };
+  },
+
+  // What is counted: ships or buildings, or the hardpoints that are the target's key systems.
+  stageParts() {
     const def = this.deepStrikeSides().def,
       t = def?.target;
-    const of = all => ({ lost: all.filter(c => !live(c)).length, total: all.length });
     if (!t) return null;
-    if (this.variant === 'ground') return this.dsPhase < 3 ? of(def.ground[this.dsPhase]) : null;
-    if (this.dsPhase === 1) return of((this.dsCruisers ||= (this.variant === 'convoy' ? def.escorts : def.frigates).filter(c => c?.sfCruiser)));
+    if (this.variant === 'ground') return this.dsPhase < 3 ? def.ground[this.dsPhase] : null;
+    if (this.dsPhase === 1) return (this.dsCruisers ||= (this.variant === 'convoy' ? def.escorts : def.frigates).filter(c => c?.sfCruiser));
     if (this.variant === 'convoy') {
       const all = def.transports || [];
-      return of(this.dsPhase === 2 ? all.slice(-(all.length - DS_FRONT)) : all.slice(0, DS_FRONT));
+      return this.dsPhase === 2 ? all.slice(-(all.length - DS_FRONT)) : all.slice(0, DS_FRONT);
     }
-    if (this.dsPhase !== 2) return null;
-    const sys = t.sfSystems || [];
-    return { lost: sys.filter(h => !h.alive).length, total: sys.length };
+    return this.dsPhase === 2 ? t.sfSystems || [] : null;
+  },
+
+  // Tells both sides what the raiders have just destroyed of what this stage counts. Losses within DS_NEWS_JOIN of the
+  // first are told together, and a stage that ends meanwhile is told instead (its own banner says what is lost).
+  tellLosses(atk) {
+    const all = this.stageParts(),
+      N = this.dsNews;
+    if (N?.phase !== this.dsPhase) {
+      this.dsNews = { phase: this.dsPhase, told: new Set((all || []).filter(gone)), fresh: [], at: 0 };
+      return;
+    }
+    for (const p of all || [])
+      if (gone(p) && !N.told.has(p)) {
+        N.told.add(p);
+        if (!N.fresh.length) N.at = this.time + DS_NEWS_JOIN;
+        N.fresh.push(p);
+      }
+    if (!N.fresh.length || this.time < N.at) return;
+    this.world.onEvent('sfPhaseBanner', { kind: 'deep_strike_loss', attackerTeamId: atk.team.id, ...lossText(N.fresh, all.filter(p => !gone(p))) });
+    N.fresh = [];
   },
 
   // How far the current phase's objective is done, 0 to 1.
@@ -1056,6 +1139,7 @@ export const deepStrikeMethods = {
       this.advancePhase(atk, def);
       return;
     }
+    this.tellLosses(atk);
     this.phaseTimer = Math.max(0, this.phaseTimer - dt);
     if (this.dsPhase === 3 && !this.alerted && this.phaseTimer <= DS_ALERT) {
       this.alerted = true;

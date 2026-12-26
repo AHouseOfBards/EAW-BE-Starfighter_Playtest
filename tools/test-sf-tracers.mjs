@@ -35,4 +35,43 @@ for (let f = 0; f < 90; f++) {
 assert.equal(most, 4, 'the whole burst is seen');
 assert.ok(after > HIT && after < HIT + 360, 'the rest fly on to where it landed, and no further');
 assert.equal(S.bursts.length, 0, 'nothing kept');
+
+// A torpedo's scorch goes on the ship it struck, even where the mod's own shape for that ship stops shots short of its
+// hull; never on a ship that is only behind what was struck, nor through a shield.
+{
+  const at = new Float32Array([0, -400, -400, 0, 400, -400, 0, 0, 400]), // (a hull: one plate square to the shot's way)
+    geometry = { vertices: { pos: at }, nVerts: 3, indices: [0, 1, 2] },
+    ship = { x: 300, y: 0, z: 0, hitRadius: 400, coll: 1, shield: 0, rawModel: { bones: [], meshes: [{ name: 'hull', bone: 0, subs: [{ geometry }] }] } },
+    torpedo = { vx: 300, vy: 0, vz: 0, speed: 300, from: null },
+    turned = new Array(16).fill(0),
+    T = new ShotStyles(),
+    here = { units: [ship], hitPart: 'kept', meshStep: (u, x0, y0, z0, x1) => ((here.hitPart = null), x0 <= here.stops && x1 >= here.stops ? 0.5 : -1), stops: 0 };
+  turned[0] = turned[5] = turned[10] = turned[15] = 1;
+  turned[12] = ship.x;
+  ship.obj = { matrix: { elements: turned } };
+  T.world = here;
+  const hull = T.hullAt(torpedo, 0, 0, 0);
+  assert.equal(hull?.u, ship, 'a shot stopped 300 short of the hull scorches it');
+  assert.ok(Math.abs(hull.at[0]) < 1, 'on its plating');
+  assert.equal(here.hitPart, 'kept', "and the battle's own record of the part last struck is left alone");
+  here.stops = 250;
+  assert.equal(T.hullAt(torpedo, 0, 0, 0), null, 'a craft or a rock struck in front of a ship leaves no scorch on it');
+  here.stops = 0;
+  here.units = [{ isFighter: true, x: 5, y: 0, z: 0, hitRadius: 10 }, ship];
+  assert.equal(T.hullAt(torpedo, 0, 0, 0), null, 'nor a craft struck close to the ship');
+  here.units = [ship];
+  ship.shield = 100;
+  assert.equal(T.hullAt(torpedo, 0, 0, 0), null, 'nor a shot its shield took');
+}
+
+// A round light is drawn nearer the camera, before a hull that runs through it, and looks as large as it is.
+{
+  const T = new ShotStyles(),
+    seen = [];
+  T.cam = { x: 0, y: -1000, z: 0 };
+  T.light({ add: (...a) => seen.push(a) }, 0, 0, 0, 40, 1, 1, 1, 1);
+  const [, y, , size] = seen[0];
+  assert.ok(Math.abs(y + 40) < 1e-6, 'as much nearer as it is large');
+  assert.ok(Math.abs(size / (y + 1000) - 40 / 1000) < 1e-9, 'as large to the eye');
+}
 console.log('sf tracers: ok');

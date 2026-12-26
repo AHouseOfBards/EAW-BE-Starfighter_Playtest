@@ -2,30 +2,10 @@
 // for them (sfcockpitlink.js). node tools/test-sf-cabins.mjs
 import assert from 'node:assert/strict';
 
-// A canvas that takes every call and draws nothing, so the panels' own code runs; a number that is none is a mistake.
-const pen = () =>
-  new Proxy(
-    {},
-    {
-      get: (t, k) => (k in t ? t[k] : k === 'getImageData' ? undefined : k === 'measureText' ? () => ({ width: 10 }) : (...a) => {
-        for (const v of a) if (typeof v === 'number') assert(Number.isFinite(v), `not a number given to ${String(k)}`);
-        return { addColorStop() {} };
-      }),
-      set: (t, k, v) => ((t[k] = v), true)
-    }
-  );
-globalThis.OffscreenCanvas = class {
-  constructor(w, h) {
-    Object.assign(this, { width: w, height: h, pen: pen() });
-  }
-  getContext() {
-    return this.pen;
-  }
-};
-
-const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
+// (this first: it gives the panels a canvas to be drawn on)
+const { faultsOf } = await import('./sf-cabin-faults.mjs');
+const { CABINS, PAINTED, cabinFor } = await import('../public/js/game/sfcockpitcabins.js');
 const { makeCabin } = await import('../public/js/game/sfcockpitmake.js');
-const THREE = await import('../public/vendor/three/build/three.module.js');
 const { geometryOf } = await import('../public/js/game/sfcockpitkit.js');
 const { SCOPES } = await import('../public/js/game/sfcockpitscopes.js');
 
@@ -33,8 +13,6 @@ const { SCOPES } = await import('../public/js/game/sfcockpitscopes.js');
 const AWAITED = ['gen_mandalorian', 'vong_skipper', 'vong_chamber', 'sekotan'];
 const bad = [];
 const MOST = 150000; // triangles of one cabin: what the slowest card we test with still draws in under a millisecond
-const cabin = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })),
-  ray = new THREE.Raycaster();
 
 // How far off a shape is in every direction from the seat: six pictures of N by N, near first (0: nothing there).
 const N = 96,
@@ -83,7 +61,7 @@ function fill(to, a, b, c) {
 
 for (const id of Object.keys(CABINS)) {
   const def = CABINS[id];
-  assert(SCOPES[def.of || id] || AWAITED.includes(id), `${id}: its targeting computer has no picture`);
+  assert(SCOPES[def.of || id] || AWAITED.includes(def.of || id), `${id}: its targeting computer has no picture`);
   const { made } = makeCabin(id), // (throws when its panels do not fit on their sheet)
     shapes = [made.inside, made.outside, ...made.moving.map(m => m.shape)];
   let n = 0;
@@ -95,20 +73,7 @@ for (const id of Object.keys(CABINS)) {
   assert(n < MOST, `${id}: ${n} triangles`);
   assert.equal(made.screens.length, 3, `${id}: its three screens`);
   assert(made.scopes.length, `${id}: no targeting computer`);
-  // the pilot sees each screen, with nothing of the cabin in front of it
-  cabin.geometry = geometryOf(made.inside);
-  for (const s of [...made.screens, ...made.scopes]) {
-    const at = new THREE.Matrix4().fromArray(s.m.elements || s.m),
-      [w, h] = s.bay === undefined ? [s.size, s.size] : [0.15, 0.126];
-    let seen = 0;
-    for (const x of [-0.3, -0.1, 0.1, 0.3]) for (const y of [-0.3, -0.1, 0.1, 0.3]) {
-      const p = new THREE.Vector3(x * w, y * h, 0).applyMatrix4(at);
-      ray.far = p.length() - 0.0012;
-      ray.ray.direction.copy(p).normalize();
-      if (!ray.intersectObject(cabin).length) seen++;
-    }
-    assert(seen > 14, `${id}: ${s.bay === undefined ? 'its targeting computer' : `screen ${s.bay}`} is covered (${seen} of 16 places show)`);
-  }
+  for (const f of faultsOf(id)) bad.push(`${id} [${f.rule}] ${f.what}`);
   // and nothing of the craft outside comes in through the floor or a wall
   if (made.outside.index.length) {
     const wall = around(made.inside),
@@ -121,6 +86,20 @@ for (const id of Object.keys(CABINS)) {
   assert(made.mask.some(v => v > 0), `${id}: no light comes in`);
 }
 assert.deepEqual(bad, []);
+
+// --- a craft in other paint has the same cabin with other colors, and the paint does not get into the cabin made after it
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+for (const [id, [from]] of Object.entries(PAINTED)) {
+  const [was, now, then] = [from, id, from].map(c => makeCabin(c).made.inside);
+  assert(same(was.position, now.position), id + ': the shapes are those of ' + from);
+  assert(!same(was.tint, now.tint), id + ': painted like ' + from);
+  assert(same(was.tint, then.tint), from + ': still has the paint of ' + id);
+  assert(SCOPES[CABINS[id].of], id + ': no targeting computer');
+}
+assert.deepEqual(
+  [['ANAKIN_JEDI_ETA2', 'tie_interceptor'], ['OBI_WAN_JEDI_ETA2', 'tie_interceptor'], ['RAZOR_ONE', 'gen_republic'], ['ARC_170', 'gen_republic'], ['V19_FIGHTER', 'gen_republic'], ['TORRENT', 'gen_republic'], ['CLONE_Z95_FIGHTER', 'rebel_z95'], ['Z95_HEADHUNTER', 'rebel_z95']].map(c => cabinFor(...c)),
+  ['actis_yellow', 'actis', 'arc_blue', 'gen_republic', 'torrent_red', 'torrent', 'z95_red', 'rebel_z95']
+);
 
 // --- one at a time, the last asked for next; two kept; none after the battle
 const posts = [];

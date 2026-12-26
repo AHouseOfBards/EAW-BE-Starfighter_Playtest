@@ -2,7 +2,7 @@
 // reach behind the gun, the flash is gone in time, only badly hit craft near the view smoke, and the hull bars and hit
 // sound come up when they should.
 import assert from 'node:assert/strict';
-import { HurtCraft, drawDust, gunFlash, nearBolt } from '../public/js/game/sfflightfx.js';
+import { HurtCraft, clearOfEye, drawDust, gunFlash, nearBolt } from '../public/js/game/sfflightfx.js';
 import { HitSound, drawHealthTicks } from '../public/js/game/sfreticle.js';
 import { SF_PREFS } from '../public/js/game/sfprefs.js';
 
@@ -14,6 +14,11 @@ for (const [age, flown] of [[0, 0], [0.01, 8], [0.05, 40], [0.12, 96], [0.2, 160
   assert.ok(b.back + b.length / 2 <= flown + 3 + 1e-9, 'it does not reach behind the gun');
 }
 assert.deepEqual([nearBolt(6, 1, 2, 1600, b).length, b.width], [12, 1], 'far off: twice as long, no wider');
+
+// From the cockpit, a bolt from a gun beside the pilot's eye is drawn only where it is small; one from a wing is whole.
+const seen = (x, side) => clearOfEye({ x: 0, y: 0, z: 0 }, x, side, 0, 1, 0, 0, 1.4, 26);
+assert.deepEqual([seen(22, 0.6), seen(150, 0.6), seen(22, 5), seen(-3, 5)], [0, 26, 26, 26]);
+assert.ok(seen(40, 0.6) > 0 && 40 - seen(40, 0.6) > 1.4 * 16, 'its near end is sixteen half widths off or more');
 
 const batch = () => {
   const list = [];
@@ -31,6 +36,11 @@ gunFlash(shot(0.06), craft, 1 / 800, [1, 0, 0], s, l);
 assert.deepEqual([s.list.length, l.list.length], [2, 2], 'after the flash only its light');
 gunFlash(shot(0.1), craft, 1 / 800, [1, 0, 0], s, l);
 assert.equal(l.list.length, 2, 'then neither');
+for (const [side, n] of [[4, 0], [3.5, 0], [-3, 2]]) {
+  const f = batch();
+  gunFlash(shot(0.02), craft, 1 / 800, [1, 0, 0], f, null, { x: 2, y: side, z: 0 });
+  assert.equal(f.list.length, n, `in the cockpit no flash over the middle of the view (${side})`);
+}
 
 const smoke = (health, d, n = 1) => {
   const h = new HurtCraft(),
@@ -144,4 +154,18 @@ assert.equal(cues.passes(lead, [bolt(9, 20)], 3000), null, 'off is silent');
 // Torpedoes: the last one gone, a reload over, and more aboard. A new craft starts quietly.
 const says = (...a) => cues.ordnance(...a);
 assert.deepEqual([says(lead, 2, 0), says(lead, 1, 3), says(lead, 1, 1), says(lead, 1, 0), says(lead, 0, 3), says(lead, 0, 0), says(lead, 6, 0), says({}, 0, 0)], [null, null, null, 'ready', 'empty', null, 'ready', null]);
+// The glow of a pilot's own styled shot (sfshotstyles.js) stays off the crosshair in the cockpit: a point of light on the
+// line the craft points along, never past halfway to it beside it, and no wider than its share of the distance far off it.
+{
+  const { ShotStyles } = await import('../public/js/game/sfshotstyles.js');
+  const styles = new ShotStyles(),
+    lights = [],
+    style = { color: [1, 0, 0], len: 30, width: 1, glow: 100 },
+    widest = (y, own) => ((lights.length = 0), styles.streak(style, 100, y, 0, 1, 0, 0, 0, { add: (...l) => lights.push(l[3]) }, null, own && styles.ownGlow(own, 100, y, 0)), Math.max(...lights));
+  styles.cam = { x: 0, y: 0, z: 0 };
+  assert(widest(0, lead) < 2, 'on the crosshair, a point');
+  assert(widest(5, lead) < 5, 'beside it, clear of it');
+  assert(widest(60, lead) > widest(5, lead), 'further off, larger');
+  assert(widest(0) > 5 * widest(0, lead), "anyone else's as before");
+}
 console.log('ok');
