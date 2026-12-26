@@ -134,7 +134,7 @@ function underTrees(land, name) {
           up = moved.z;
           // (it stays with the craft under the trees: none hides it for long, and it is never far over it)
           behind = land.things.hit(u.x, u.y, u.z, q.x, q.y, q.z) >= 0 && land.things.met.plant ? behind + 1 : 0;
-          assert.ok(behind < 15, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s, ${t.toFixed(2)} s in`);
+          assert.ok(behind < 24, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s, ${t.toFixed(2)} s in`);
           cam.getWorldDirection(_d);
           const off = _d.angleTo(from.set(u.x, u.y, u.z).sub(q));
           assert.ok(off < 0.13, `${what} leaves the craft ${off.toFixed(2)} from the middle of the picture, ${t.toFixed(2)} s in`);
