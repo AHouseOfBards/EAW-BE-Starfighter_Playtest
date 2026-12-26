@@ -262,11 +262,23 @@ function drawPlaque(ctx, banner, cx, bw, by, u) {
   drawFit(ctx, banner.subtitle, cx, by + 43 * u, bw - 24 * u, 10.5 * u, FONT_MONO);
 }
 
+// Where an arrow at `x`, `y` goes so that it is not on another (`arrows`): beside it, away from the middle of the view, or
+// under it at the screen's sides.
+function besideArrows(arrows, x, y, w, u) {
+  const room = 30 * u;
+  for (const [ax, ay] of arrows)
+    if (Math.abs(x - ax) < room && Math.abs(y - ay) < room) {
+      if (Math.abs(ax - w / 2) > w * 0.35) y = ay + room;
+      else x = ax + (ax < w / 2 ? -room : room);
+    }
+  return [x, y];
+}
+
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
 // Returns where its words are.
-// `drawn`: the marks already at the edge this frame, which this one keeps clear of; and it goes under the banner (`plaque`).
-function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque) {
+// `drawn`: the marks already at the edge this frame, which this one keeps clear of, as of the other `arrows`; and it goes under the banner (`plaque`).
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque, arrows) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
   let dx = _v.x,
     dy = -_v.y;
@@ -288,6 +300,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     y = ey;
   // (beside the crosshair, not on it, where a cockpit's dash holds it as high as that)
   if (Math.abs(x - w / 2) < 36 * u && Math.abs(y - h / 2) < 36 * u) x = w / 2 + (dx < 0 ? -36 : 36) * u;
+  [x, y] = besideArrows(arrows, x, y, w, u);
   if (plaque && x > plaque.left - 70 * u && x < plaque.right + 70 * u && y < plaque.top + plaque.high + 20 * u) y = plaque.top + plaque.high + 20 * u;
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
@@ -1140,7 +1153,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.stroke();
     }
 
-    const markWords = []; // where the objectives' words are this frame
+    const markWords = [], // where the objectives' words are this frame
+      arrows = [], // and the arrows round the view
+      foes = []; // and the enemies' diamonds
+    if (ionNote?.w) markWords.push(ionNote);
     // The craft's own shields and hull under the reticle (not in Hardcore, sfhardcore.js; the cockpit has them on its dash)
     // (`ownBars`: where they are, while they are shown: no mark's words are drawn over them)
     const ownBars =
@@ -1263,7 +1279,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           this.tailMemo = {};
         }
         _proj.set(threatOnSix.x, threatOnSix.y, threatOnSix.z).applyMatrix4(camera.matrixWorldInverse);
-        drawTailMark(ctx, this.tailMemo, threatOnSix, _proj, { cx, cy, scale: uiScale, now: nowMs, font: FONT_UI, clear: !state.incomingMissile && !state.zEdge && !((state.oobTimer || 0) > 0) });
+        const tail = drawTailMark(ctx, this.tailMemo, threatOnSix, _proj, { cx, cy, scale: uiScale, now: nowMs, font: FONT_UI, clear: !state.incomingMissile && !state.zEdge && !((state.oobTimer || 0) > 0), pip: this.smoothLeadX == null ? null : { x: this.smoothLeadX, y: this.smoothLeadY } });
+        if (tail) arrows.push(tail);
       }
 
       // The top or bottom of the battle reached: a brief amber note where the out-of-bounds countdown would be.
@@ -1521,7 +1538,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
-              if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque));
+              if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque, arrows));
               nearest ||= one;
               continue;
             }
@@ -1571,6 +1588,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             }
           }
           markWords.push(...words);
+          arrows.push(...atEdge);
           ctx.globalAlpha = 1;
         }
 
@@ -1693,6 +1711,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.lineTo(p.x - r, p.y);
         ctx.closePath();
         const strong = 0.38 + nearK * 0.52;
+        foes.push({ x: p.x - r - 2, y: p.y - r - 2, w: 2 * r + 4, h: 2 * r + 4 });
         // (a Hero's has a second outline: whom to hunt, or keep away from)
         if (isHeroCraft(u)) {
           const o = r + 4 * uiScale;
@@ -1747,11 +1766,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           opened = true;
         }
         const k = 1 - Math.min(1, Math.sqrt(d2) / NAME_RANGE),
-          name = String(u.sfFlier).slice(0, NAME_MOST);
+          name = String(u.sfFlier).slice(0, NAME_MOST),
+          wide = ctx.measureText(name).width,
+          // (a line higher, or under the craft, where an enemy's diamond would be on it and make it read as theirs)
+          y = p.y + ([-14, -27, 24].find(d => !foes.some(o => meet(o, { x: p.x - wide / 2, y: p.y + (d - 9) * uiScale, w: wide, h: 11 * uiScale }))) ?? -14) * uiScale;
         ctx.fillStyle = `rgba(0, 0, 0, ${(0.35 + 0.35 * k).toFixed(2)})`;
-        ctx.fillText(name, p.x + 1, p.y - 14 * uiScale + 1);
+        ctx.fillText(name, p.x + 1, y + 1);
         ctx.fillStyle = `rgba(150, 214, 255, ${(0.55 + 0.4 * k).toFixed(2)})`;
-        ctx.fillText(name, p.x, p.y - 14 * uiScale);
+        ctx.fillText(name, p.x, y);
       }
       if (opened) ctx.restore();
     }
@@ -1826,8 +1848,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const onScreen = !!(tp && tp.x >= margin && tp.x <= width - margin && tp.y >= margin && tp.y <= height - margin && !overBar(tp.x, tp.y, 14 * uiScale) && !overPanel?.(tp.x, tp.y + 14 * uiScale));
 
       if (onScreen) {
-        // (behind the banner, not over its words)
+        // (behind the banner, an objective's words and the ion warning, not over them)
         ctx.save();
+        keepOut(ctx, width, height, markWords);
         if (plaque) keepOut(ctx, width, height, [{ x: plaque.left, y: plaque.top, w: plaque.right - plaque.left, h: plaque.high }]);
         const box = 22 * uiScale;
         const b = 7 * uiScale;
@@ -1940,7 +1963,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bar = state.sfMode && sy < 0 ? this.barLayer?.out : null;
         const ry = height * 0.5 - (bar ? bar.bottom + 20 * uiScale : 44 * uiScale);
         const scale = Math.min(Math.abs(rx / (sx || 1e-4)), Math.abs(ry / (sy || 1e-4)));
-        const [ax, ay] = clearOfPanel(underEdge, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
+        const [ax, ay] = besideArrows(arrows, ...clearOfPanel(underEdge, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale), width, uiScale);
         const ang = Math.atan2(sy, sx);
         ctx.save();
         ctx.translate(ax, ay);
