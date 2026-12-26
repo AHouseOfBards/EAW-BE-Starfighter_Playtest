@@ -37,7 +37,9 @@ export const SWAY = {
   // the way the wind blows, how hard, and the time
   wind: { value: new THREE.Vector4(1, 0, 0.3, 0) },
   // where something pushes: x, y, how hard (less than nothing: they swing back), how wide
-  push: { value: Array.from({ length: PUSHES }, () => new THREE.Vector4(0, 0, 0, 1)) }
+  push: { value: Array.from({ length: PUSHES }, () => new THREE.Vector4(0, 0, 0, 1)) },
+  // the craft that is watched from outside, and how far round it no leaf may hide it (0: none is watched)
+  watch: { value: new THREE.Vector4(0, 0, 0, 0) }
 };
 // (gpu/programs-sf.js has the same: change both together) How far something at `h` over its foot at `at` is moved; `loose`:
 // how easily it bends, `give`: how much it gives way to a push.
@@ -448,7 +450,7 @@ const VERT = `
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
 const FRAG = `
-  uniform sampler2D map; uniform vec4 look; uniform vec3 diffuse, emissive, hazeSun;
+  uniform sampler2D map; uniform vec4 look, watch; uniform vec3 diffuse, emissive, hazeSun;
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
   varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
@@ -468,7 +470,10 @@ const FRAG = `
     float turned = abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)), off = smoothstep(350.0, 800.0, far);
     // (from any way off one seen from its very edge is a row of dots in the air)
     float board = vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
-    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(vLeaf.z, board))) discard;
+    // (none hangs between the eye and the craft it follows: less and less of each leaf is left, the nearer it is to that line)
+    vec3 to0 = watch.xyz - cameraPosition; float along = clamp(dot(vWorld - cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0), wide = mix(16.0, watch.w, along);
+    float hides = watch.w * vLeaf.w > 0.0 ? 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(vWorld, cameraPosition + to0 * along)) : 0.0;
+    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board)))) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
     // (a crown's outer leaves on the sun's side are in it, whatever hangs before them)

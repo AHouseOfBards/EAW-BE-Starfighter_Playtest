@@ -336,7 +336,7 @@ ${own}  }
   if (hull) win = 1.0;
   vec3 L = cabin[0].xyz; float nd = dot(N, L), nl = max(nd, 0.0), through = max(clear, meat * 0.12), lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, kind > 4.5 ? 2.4 : 0.0); if (kind > 4.5) lit *= smoothstep(0.01, 0.13, win); }
   vec3 sun = cabin[1].rgb * (lit * cabin[0].w), sunD = sun * (nl * mix(0.3, 1.0, ao) + through * max(0.35 - nd, 0.0) * vec3(1.0, 0.45, 0.28));
-  vec3 amb = skyAt(N) * (0.035 + 1.25 * win) * ao;
+  vec3 amb = skyAt(N) * (0.035 + 1.25 * win) * ao; if (!hull) amb += cabin[12].rgb * (0.8 - 0.2 * dot(N, L)) * ao;
   vec3 R = reflect(-V, N), env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat)) * (kind > 4.5 ? smoothstep(0.0, 0.1, win) : 1.0)) + skyAt(-R) * 0.04;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.2 + 0.8 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }

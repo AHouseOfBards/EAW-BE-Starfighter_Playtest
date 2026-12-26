@@ -105,7 +105,7 @@ Use one word for each thing, everywhere.
 | --- | --- | --- |
 | FRIENDLY / ENEMY | allied, hostile | The two sides, when they are not named. `HOSTILE` is only for a craft with no name. |
 | OUR / THEIR, WE / THEY | friendly, enemy | The two sides in a banner about how the battle has changed, or its result: `WE LOST OUR SHIELDS` for one side, `THEIR SHIELDS ARE DOWN` for the other. Don't write `PHASE`. |
-| PROTECT | escort, guard, defend | Keeping a ship or craft alive. `DEFEND` is for a side's whole fleet, its target or a place. |
+| PROTECT | escort, guard, defend | Keeping a ship or craft alive. `DEFEND` is for a side's whole fleet, its target or a place, but a convoy is ships, so it is `PROTECT` in its titles too. |
 | ATTACK / DEFEND, then DESTROY / DEFEND | press on, push | A new phase's title is an order, one for each side: `ATTACK THE STARBASE SYSTEMS` and `DEFEND THE STARBASE SYSTEMS`. The last target is `DESTROY THE STARBASE`. What was lost goes in the subtitle. |
 | INTERCEPT | stop, hunt | Attacking an enemy bomber strike |
 | DESTROYED | eliminated, neutralised | Ships and hardpoints. Fighters in the feed are a `KILL`. |

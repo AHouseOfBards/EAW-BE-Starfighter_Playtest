@@ -24,6 +24,22 @@ const yes = (t, k, def) => {
 // lighter until it can be seen.
 const SEEN = 95;
 const LEAST = 0.022; // the smallest mark, as a share of the map's width: about the base game's
+// Over land every mark is the plain one, solid with a dark edge: a mod's own picture for a craft is only a blot there.
+const PLAIN = 'i_radar_default_blip.tga';
+const LEAST_LAND = 0.045; // over a land map, whose relief is behind them
+// How much of its picture the base game's mark fills. Some mods' marks are a few dots in the middle of theirs: over a land
+// map those are drawn larger by what is missing.
+const FILLED = 0.5;
+function spread(cv) {
+  if (cv.spread) return cv.spread;
+  const { width: w, height: h } = cv,
+    d = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  let far = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (d[(y * w + x) * 4 + 3] > 60) far = Math.max(far, Math.abs(2 * x + 1 - w) / w + 1 / w, Math.abs(2 * y + 1 - h) / h + 1 / h);
+  return (cv.spread = far ? Math.min(4, Math.max(1, FILLED / far)) : 1);
+}
 export function readable(c) {
   const light = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
   if (light >= SEEN) return c;
@@ -180,7 +196,7 @@ export class Radar {
         !yes(t, 'Is_Nebula', false),
       enemy: yes(t, 'Is_Visible_On_Enemy_Radar', true),
       fogged: yes(t, 'Visible_On_Radar_When_Fogged', false),
-      icon: t.raw('Radar_Icon_Name') ? t.str('Radar_Icon_Name').trim() : 'i_radar_default_blip.tga',
+      icon: t.raw('Radar_Icon_Name') ? t.str('Radar_Icon_Name').trim() : PLAIN,
       sx: size[0],
       sy: size[1] ?? size[0],
       facing: yes(t, 'Radar_Show_Facing', true),
@@ -473,8 +489,10 @@ export class Radar {
           isEnemy = !own && u.player.id >= 0;
         // without a radar source an enemy still shows while the side can see it (as the original in campaign battles,
         // where neither side has one): only enemies out of sight need the radar
-        if (isEnemy && (!t.enemy || u.cloaked || (!radar && !u.capture && w.fog && !(u.seenBy & bit)))) continue;
-        if (!own && w.fog && !this.seeAll && !(u.seenBy & bit) && !t.fogged) continue;
+        // (what a raid is after now is always shown: the HUD points at it as well)
+        const goal = this.over && u.sfGround && u.sfGround === w.starfighterMode.dsPhase;
+        if (isEnemy && !goal && (!t.enemy || u.cloaked || (!radar && !u.capture && w.fog && !(u.seenBy & bit)))) continue;
+        if (!own && !goal && w.fog && !this.seeAll && !(u.seenBy & bit) && !t.fogged) continue;
         // A built-on pad gives way to what stands on it, unless the viewer cannot see that: then the pad stays, in the
         // colour the viewer last saw.
         if (u.isPad && u.padChild) {
@@ -503,11 +521,13 @@ export class Radar {
           g.fillRect(Math.round(x - b / 2), Math.round(y - b / 2), b, b);
           continue;
         }
-        let img = c.icons.get(t.icon);
-        if (!img && (img = this.icon(t.icon, c.c))) c.icons.set(t.icon, img);
+        const pic = this.over ? PLAIN : t.icon;
+        let img = c.icons.get(pic);
+        if (!img && (img = this.icon(pic, c.c))) c.icons.set(pic, img);
         if (!img) continue;
-        const hw = (Math.max(t.sx, this.least) * W) / 2,
-          hh = (Math.max(t.sy, this.least) * H) / 2;
+        const k = this.over ? spread(img) / 2 : 0.5,
+          hw = Math.max(t.sx, this.least) * W * k,
+          hh = Math.max(t.sy, this.least) * H * k;
         const a = (t.facing ? -(u.heading - Math.PI / 2) : 0) + (t.turn ? Math.PI / 2 : 0);
         if (a) {
           g.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x, y);
@@ -552,11 +572,13 @@ export class Radar {
           g.fillRect(Math.round(x - b / 2), Math.round(y - b / 2), b, b);
           continue;
         }
-        let img = c.icons.get(t.icon);
-        if (!img && (img = this.icon(t.icon, c.c))) c.icons.set(t.icon, img);
+        const pic = this.over ? PLAIN : t.icon;
+        let img = c.icons.get(pic);
+        if (!img && (img = this.icon(pic, c.c))) c.icons.set(pic, img);
         if (!img) continue;
-        const hw = (Math.max(t.sx, this.least) * W) / 2,
-          hh = (Math.max(t.sy, this.least) * H) / 2,
+        const k = this.over ? spread(img) / 2 : 0.5,
+          hw = Math.max(t.sx, this.least) * W * k,
+          hh = Math.max(t.sy, this.least) * H * k,
           a = (t.facing ? -(lead.heading - Math.PI / 2) : 0) + (t.turn ? Math.PI / 2 : 0);
         if (a) {
           g.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x, y);
@@ -575,7 +597,8 @@ export class Radar {
     this.flown = !!w.starfighterMode;
     this.ours = player?.team;
     // (some mods' marks for craft are next to nothing on the small map)
-    this.least = this.flown ? LEAST : 0;
+    this.over = this.flown && !!w.sfLand; // a battle over land
+    this.least = !this.flown ? 0 : this.over ? LEAST_LAND : LEAST;
     const box = cv.getBoundingClientRect(),
       dpr = window.devicePixelRatio || 1;
     // Size the backing store from the content box (the rect includes the border), so drawing never grows the canvas.

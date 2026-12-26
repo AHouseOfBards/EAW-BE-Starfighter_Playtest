@@ -399,6 +399,7 @@ An entry in `crafts` can also have:
 | `tweak` | A small, visible difference: any fields of `STARFIGHTER_PROFILES` |
 | `missiles: n` | `n` concussion missiles for a craft its archetype gives none |
 | `torpedoes: n` | `n` proton torpedoes for a craft its archetype gives missiles |
+| `flownAs` | How AI pilots fly it (`fighter`, `interceptor` or `bomber`), where its name says otherwise. The AI goes by the name: "StarViper" and "Z-95" are interceptors to it. |
 | `profile` | Another profile to fly on, by its key in `STARFIGHTER_PROFILES` |
 | `as` | For `heroAce`: the class it flies as (`multirole`, `interceptor`, `heavy` or `bomber`, `HERO_ACE_CLASS`) |
 | `foils: false` | The mod gives the craft the S-foil ability (`SPOILER_LOCK`), but its model has no `_deploy_` animation: no S-foils in its cockpit, and no key for them |
@@ -1190,6 +1191,10 @@ mod's bases and maps have to be flown.
 - **Key systems.** `markSystems()` uses destroyable hardpoints: shield generators and engines on a flagship, shield
   generators and fighter bays on a Starbase. If there are fewer than two, it adds the toughest weapon hardpoints until
   there are two.
+- **A mod that lets nothing be shot away** (Humanity's Retaliation) has three or four of each target's own hardpoints
+  opened for the raid: `sfsystems.js`. It puts each on the visible hull.
+- **Their names.** `systemName()` says what each mark is, by the hardpoint's kind, its name and its shot. In a new mod look
+  for a gun that falls back to `GUN`, and for a name that is wrong for its faction.
 - **Every system must be reachable.** It needs health, a marker and a place on the visible hull. A missing bone can
   put it at the ship's centre. Check that bombers hit each one and that it can be destroyed.
   `node tools/test-sf-ds-systems.mjs <ID>` destroys each in turn on every Flagship and Starbase and checks that phase

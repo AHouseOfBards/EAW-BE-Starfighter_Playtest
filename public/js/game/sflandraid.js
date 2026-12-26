@@ -17,6 +17,7 @@ import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
+import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 import { layWeather } from './sfweather.js';
@@ -136,6 +137,9 @@ function buildingType(name, stage, faction, map) {
     Affiliation: faction,
     Shield_Points: 0,
     HardPoints: '',
+    // (its mark on the small map, as large as the base game's: some mods' satellites have next to none, or none)
+    Is_Visible_On_Radar: 'Yes',
+    Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
     ...(stage === 1
@@ -669,9 +673,16 @@ export const landRaidMethods = {
   // are let go of over a second (peelOff).
   keepPlaces(moved) {
     for (const u of moved) {
-      const p = u.fstate?.peel,
+      const st = u.fstate,
+        p = st?.peel,
         lead = u.squad?.fighters[0];
-      if (!p || u.dead || u.hyper || !lead || lead.dead || lead === u || lead.hyper) continue;
+      if (st?.lean && st.leanAt === this.world.time && !u.dead) {
+        u.roll = (u.roll || 0) + (st.leanOn = st.lean); // (a wingman in formation: sfflight.js)
+        u.syncObj?.();
+      }
+      // (out of hyperspace, some come in a moment after their pilot)
+      if (lead === u && lead.player?.human && u.world.time - (u.hyperEnd ?? -9) < 2) for (const f of u.squad.fighters) placeRider(f, u);
+      if (!p || u.dead || u.hyper || !lead || lead.dead || lead === u || (lead.hyper && this.world.sfLand)) continue;
       const t = clamp(this.world.time - p.at, 0, 1),
         k = 1 - t * t * (3 - 2 * t);
       if (k <= 0) continue;

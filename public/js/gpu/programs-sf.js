@@ -301,13 +301,14 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 const PUSHES = 12;
 const swaying = spec => {
   const at = (spec.textures || []).length * 2,
-    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}> }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
+    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}>, watch: vec4f }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
   fam.layout = [...fam.layout, { binding: at, visibility: 3, buffer: { type: 'uniform' } }];
   fam.block = {
-    size: (PUSHES + 1) * 16,
+    size: (PUSHES + 2) * 16,
     fill(m, f) {
       vec4(f, 0, m.uniforms.wind.value);
       for (let i = 0; i < PUSHES; i++) vec4(f, i * 4 + 4, m.uniforms.push.value[i]);
+      vec4(f, PUSHES * 4 + 4, m.uniforms.watch.value);
     }
   };
   return fam;
@@ -379,7 +380,9 @@ fn sunlit(wp: vec3f) -> f32 {
   let far = distance(P.cameraPosition, i.vWorld);
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
-  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(i.vLeaf.z, board))) { discard; }
+  let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
+  let hides = select(0.0, 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(i.vWorld, P.cameraPosition + to0 * along)), S.watch.w * i.vLeaf.w > 0.0);
+  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
   let up = n.z; let open = sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);
@@ -1021,7 +1024,7 @@ fn lit(x: f32) -> f32 { return max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x -
 });
 
 // game/sfcockpitlook.js: a whole cabin (sfPit), and its panes (sfPitGlass). Their light is a block of its own: `cabin`.
-const PIT_ROWS = 19;
+const PIT_ROWS = 20;
 function pit(spec) {
   const at = spec.textures.length * 2,
     f = simple({
@@ -1050,7 +1053,10 @@ fn round2(d: vec3f) -> vec2f { return vec2f(atan2(d.x, -d.z) / (2.0 * PI) + 0.5,
 fn outTo(p: vec3f, d: vec3f) -> vec3f { let o = p - vec3f(0.0, cabin[2].w, cabin[3].w); let b = dot(o, d); let r = max(cabin[1].w, length(o) * 1.15); return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
 fn openAt(p: vec3f, d: vec3f, lod: f32) -> f32 { return textureSampleLevel(maskT, maskS, round2(outTo(p, d)), lod).r; }
 fn skyAt(d: vec3f) -> vec3f { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
-fn seen(c0: vec3f, at: vec2f) -> vec3f { let c = 1.0 - exp(-c0 * 1.25); return pow(c, vec3f(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+fn held(c: vec3f) -> vec3f { let m = max(c.r, max(c.g, c.b)); let o = max(0.0, m - 0.6); return c * ((m - o + o / (1.0 + 1.1 * o)) / max(m, 0.001)); }
+fn pane(c: vec3f) -> vec3f { let m = max(c.r, max(c.g, c.b)); let o = max(0.0, m - 0.08); return c * ((m - o + o / (1.0 + 12.0 * o)) / max(m, 0.001)); }
+fn calm(c: vec3f) -> f32 { let m = max(c.r, max(c.g, c.b)); let o = max(0.0, m - 0.5); return (m - o + o / (1.0 + 2.0 * o)) / max(m, 0.001); }
+fn seen(c0: vec3f, at: vec2f) -> vec3f { let z = cabin[10].w; let c = 1.0 - exp(-c0 * (1.25 - 0.45 * select(-z, z - 1.0, z > 0.5))); return pow(c, vec3f(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
 ${spec.fragment}`
     });
   f.layout.push({ binding: at, visibility: 3, buffer: { type: 'uniform' } });
@@ -1103,7 +1109,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   if (kind > 0.5 && kind < 1.5) { N0 = normalize(mix(N0, N, 0.08)); } else { N0 = N; }
   let hull = v.vPart.x < -0.5; let nv = clamp(dot(N, V), 0.02, 1.0); let F0 = mix(vec3f(0.04), base, met); let a = rough * rough;
   let L = cabin[0].xyz; let nl = max(dot(N, L), 0.0); var lit = 1.0; if (!hull && nl > 0.0) { lit = openAt(vP, L, 0.0); } let sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
-  var open = 1.0; if (!hull) { open = openAt(vP, N0, 5.5); }; var amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  var open = 1.0; if (!hull) { open = openAt(vP, N0, 5.5); }; var amb = skyAt(N) * (0.12 + 0.88 * open) * ao; if (!hull) { amb += cabin[12].rgb * (0.8 - 0.2 * dot(N, L)) * ao; }
   let R = reflect(-V, N); var env = skyAt(R) * select(openAt(vP, reflect(-V, N0), 2.0 + rough * 6.0 + 1.6 * (1.0 - met)), 1.0, hull) + skyAt(-R) * 0.06;
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
@@ -1112,8 +1118,8 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   var Fe = F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   Fe *= mix((1.0 - 0.8 * rough) * mix(vec3f(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.9), vec3f(1.0), met);
-  var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
-  var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
+  var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao); if (hull && kind < 3.5) { col *= calm(v.vTint.rgb * (sun + amb)); } else if (v.vPart.x > 0.5) { col = pane(col); } else { col = held(col); }
+  var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[13 + n / 4][n % 4]; }
   if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
   if (v.vPart.x > 0.5) { let ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)); let on = smoothstep(0.16, 0.24, level / clamp(cabin[4].w / 0.55, 0.4, 1.0)); col = col * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * v.vPart.y * (1.0 - ink)); }
   else if (emit > 0.02 && emit < 0.12) { col += glow * emit * 7.0; } else { col += glow * emit * level * v.vPart.y; }
@@ -1156,7 +1162,7 @@ ${own}  }
   if (hull) { win = 1.0; }
   let L = cabin[0].xyz; let nd = dot(N, L); let nl = max(nd, 0.0); let through = max(clear, meat * 0.12); var lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, select(0.0, 2.4, kind > 4.5)); if (kind > 4.5) { lit *= smoothstep(0.01, 0.13, win); } }
   let sun = cabin[1].rgb * (lit * cabin[0].w); let sunD = sun * (nl * mix(0.3, 1.0, ao) + through * max(0.35 - nd, 0.0) * vec3f(1.0, 0.45, 0.28));
-  var amb = skyAt(N) * (0.035 + 1.25 * win) * ao;
+  var amb = skyAt(N) * (0.035 + 1.25 * win) * ao; if (!hull) { amb += cabin[12].rgb * (0.8 - 0.2 * dot(N, L)) * ao; }
   let R = reflect(-V, N); var see = 1.0; if (!hull) { see = openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat)); if (kind > 4.5) { see *= smoothstep(0.0, 0.1, win); } } var env = skyAt(R) * see + skyAt(-R) * 0.04;
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
     amb += c * (0.2 + 0.8 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
@@ -1165,8 +1171,8 @@ ${own}  }
   let H = normalize(L + V); let nh = max(dot(N, H), 0.0); let vh = max(dot(V, H), 0.0); let F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
   let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); var Fe = (F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough); if (kind > 4.5) { Fe *= smoothstep(-0.3, 0.04, turned); }
   var col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
-  if (kind > 4.5) { col += (own * cabin[12].x * (0.5 + 0.5 * nv) * select(smoothstep(0.8, 0.99, vUv.y), 0.0, kind > 5.5) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02)); }
-  let n = i32(vPart.x + 0.5) - 1; var level = cabin[4].w; let edge = vLook.w; let one = kind < 4.5 && vPart.x > 0.5; if (one) { level = cabin[12 + n / 4][n % 4]; }
+  if (kind > 4.5) { col += (own * cabin[13].x * (0.5 + 0.5 * nv) * select(smoothstep(0.8, 0.99, vUv.y), 0.0, kind > 5.5) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02)); }
+  let n = i32(vPart.x + 0.5) - 1; var level = cabin[4].w; let edge = vLook.w; let one = kind < 4.5 && vPart.x > 0.5; if (one) { level = cabin[13 + n / 4][n % 4]; }
   if (kind < 4.5 && edge > 0.0) { level = step(edge, level); }
   if (lamp > 0.5) { col = col * 0.3 + glow * (0.035 + min(level * vPart.y, 3.0) * 0.8); }
   else if (one) { let ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)); let on = smoothstep(0.16, 0.24, level / clamp(cabin[4].w / 0.55, 0.4, 1.0)); col = col * 0.25 * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
@@ -1213,13 +1219,17 @@ const sfPitGlass = pit({
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let V = normalize(-v.vP); var N = normalize(v.vN); if (dot(N, V) < 0.0) { N = -N; }
   let w = textureSample(wearT, wearS, v.vUv); let w2 = textureSample(wearT, wearS, v.vUv.yx * 0.43 + 0.2);
-  let smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.7, 0.78, w2.b);
+  var smear = smoothstep(0.34, 1.0, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.64, 0.98, w2.b);
   let into = max(dot(-V, cabin[0].xyz), 0.0); var s = into * into; s *= s; s *= s;
-  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.16 * s) + hair * 0.05 * s + 0.012 * s);
+  var near = s * s; near *= near; let dust = smoothstep(0.8, 0.86, textureSample(wearT, wearS, v.vUv * 7.3 + 0.11).r); var fine = 0.0;
+  smear *= 0.5 + 0.5 * smoothstep(0.25, 0.75, w2.g);
+  if (near > 0.004) { for (var i = 0; i < 2; i++) { let q = round2(-V) * vec2f(2.0 * PI, PI) / (0.021 + 0.016 * f32(i)) + 7.3 * f32(i); let id = floor(q); let f = q - id - 0.5; let h = fract(sin(dot(id, vec2f(12.9, 78.2))) * 437.5); let h2 = fract(h * 57.3); let a = h * PI; let l = vec2f(cos(a), sin(a)); let side = normalize(cross(V, vec3f(0.0, 1.0, 0.01))); let to = cabin[0].xyz - V * dot(cabin[0].xyz, V); let way = normalize(vec2f(-dot(to, side), dot(to, cross(side, V))) + 1e-5);
+    fine += smoothstep(0.94, 1.0, 1.0 - abs(dot(way, l))) * (1.0 - smoothstep(0.012, 0.05, abs(f.x * l.y - f.y * l.x + (h2 - 0.5) * 0.4))) * (1.0 - smoothstep(0.2, 0.42, abs(dot(f, l)))) * h2; } }
+  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.02 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   let fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); let R = reflect(-V, N);
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - v.vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
-  c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
-  return vec4f(c * v.vTint.rgb, 0.0);
+  c += skyAt(N) * smear * 0.012 * cabin[12].w + cabin[10].rgb * (smear * 0.03);
+  return vec4f(min(c * v.vTint.rgb, vec3f(1.0)), 0.0);
 }`
 });
 
@@ -1497,4 +1507,27 @@ for (const name of ['decals', 'coloredDecals']) {
         .replace('@vertex fn vs', 'fn im0Of(i: VIn) -> mat4x4f { return mat4x4f(i.im0, i.im1, i.im2, i.im3); }\n@vertex fn vs')
   });
 }
-families.push(sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+// game/sfsystems.js laySoot: the soot round a Deep Strike target's lost engines.
+const sfSoot = simple({
+  name: 'sfSoot',
+  match: m => m.isShaderMaterial && m.name === 'sfSoot',
+  vertex: () => [
+    ['position', 3, 0],
+    ['soot', 1, 1]
+  ],
+  params: [
+    ['black', 'c3'],
+    ['risen', 'f']
+  ],
+  code: () => `
+struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
+@vertex fn vs(@location(0) position: vec3f, @location(1) soot: f32) -> VOut {
+  var o: VOut;
+  let p = D.modelView * vec4f(position, 1.0);
+  o.pos = glDepth(P.proj * vec4f(p.xyz * 0.9992, 1.0)); o.vSoot = soot;
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
+});
+
+families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

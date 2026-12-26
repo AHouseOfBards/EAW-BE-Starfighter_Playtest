@@ -12,6 +12,7 @@ export const lightCheck = { steps: 0, used: 0 };
 import { isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
 import { flyStep } from './sflandraid.js';
+import { rideStep } from './sfwingin.js';
 import { crashAI } from './sfcrash.js';
 import { ALT_FIRE } from './sfaltfire.js';
 import { topUpSpaceCredits, battlePopulationLifted, liftSpacePopulationCaps } from './cheats.js';
@@ -4764,6 +4765,7 @@ export class World {
     if (this.starfighterMode) slipLevel(u, dt);
     const h = u.hyper;
     // A mission can bring one ship in while the arriving fleet waits for Resume_Hyperspace_In.
+    if (h.slot && !h.fly) return rideStep(this, u, dt); // (beside a Starfighter pilot: sfwingin.js)
     if ((this.holdHyperspace && !h.resumes) || (h.holdUntil && this.time < h.holdUntil)) return;
     // (over a land map a starfighter flies in and away: sflandraid.js)
     if (h.fly) return flyStep(this, u, dt);
@@ -5924,7 +5926,7 @@ export class World {
   seekTake(o, i) {
     const sk = _seek,
       p = sk.p;
-    if (o.dead || inJump(o) || !o.targetableUnit || o.player.id < 0 || o.player.team === p.team) return;
+    if (o.dead || inJump(o) || !o.targetableUnit || o.player.id < 0 || o.player.team === p.team || (this.starfighterMode && o.cloaked)) return;
     const d2 = (o.x - p.x) ** 2 + (o.y - p.y) ** 2 + (o.z - p.z) ** 2;
     if ((d2 < sk.bd || (d2 === sk.bd && sk.best && i < sk.bi)) && !this.jammed(o)) {
       sk.bd = d2;
@@ -6913,7 +6915,7 @@ export class World {
       return null;
     const set = setOf(u),
       rank = o => (set ? priorityOf(set, o.type) : 1);
-    const had = hp.target && !hp.target.dead && hp.target !== ord && this.canBear(u, hp, hp.target) ? hp.target : null;
+    const had = hp.target && !hp.target.dead && hp.target !== ord && !(this.starfighterMode && this.sfHidden(hp.target)) && this.canBear(u, hp, hp.target) ? hp.target : null;
     if (had && (rank(had) === 1 || this.time < (hp.lookAt || 0))) return had;
     if (this.time < (hp.lookAt || 0)) return null;
     hp.lookAt = this.time + 0.5;
@@ -7254,7 +7256,8 @@ export class World {
       damage: shotDamage(proj, opts && opts.damage) * mult,
       mult,
       blastRange: proj.num('Projectile_Blast_Area_Range', 0),
-      blastDamage: proj.num('Projectile_Blast_Area_Damage', 0),
+      blastDamage: opts?.harmless ? 0 : proj.num('Projectile_Blast_Area_Damage', 0),
+      harmless: !!opts?.harmless,
       ion: opts ? opts.ion || 0 : 0,
       ionSpeed: opts && opts.ionSpeed,
       ionDelay: opts && opts.ionDelay,
@@ -7754,7 +7757,7 @@ export class World {
         } else store.release(row);
         continue;
       }
-      if (p.homing && (!t || t.dead || inJump(t))) {
+      if (p.homing && (!t || t.dead || inJump(t) || (this.starfighterMode && t.cloaked && t.player !== p.owner))) { // (a Hero's stealth shakes off what is already flying at it)
         p.target = p.targetHp = null;
         if (p.scan > 0) {
           p.target = this.seekTarget(p);
@@ -7883,6 +7886,7 @@ export class World {
   // `shot`, when given, is the shot: one homing on a fighter must pass closer (sfordnance.js), and one from a pilot on
   // another page is tested against where they saw the fighters (sfhits.js).
   shotStrike(team, x0, y0, z0, x1, y1, z1, step, from = null, shot = null) {
+    if (shot?.harmless) return -1;
     let hit = -1,
       hitPart = null,
       ht = 2;
@@ -9743,7 +9747,7 @@ export class World {
       }
       this.sfFireWeapons(u, dt);
     }
-    if (this.sfLand) this.starfighterMode?.keepPlaces?.(moved);
+    this.starfighterMode?.keepPlaces?.(moved);
     // Keep every live squadron's RTS icon/position synced with its actual fighters (friendly & enemy alike), with flight
     // on (a plain RTS battle keeps its squadrons' centres as centerSquad sets them).
     if (this.squads && (this.starfighterMode || this.fotgAI)) {

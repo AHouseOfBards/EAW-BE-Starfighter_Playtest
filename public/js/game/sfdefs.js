@@ -688,7 +688,7 @@ export function starfighterProfileForType(type) {
   else if (/HOUNDSTOOTH/.test(n)) p = STARFIGHTER_PROFILES.houndstooth;
   else if (/STARVIPER/.test(n)) p = STARFIGHTER_PROFILES.starviper;
   else if (/SKIPRAY/.test(n)) p = STARFIGHTER_PROFILES.skipray;
-  else if (/PIRATE[-_ ]?FIGHTER/.test(n)) p = STARFIGHTER_PROFILES.pirate_fighter;
+  else if (/PIRATE[-_ ]?FIGHTER|RIHKXYRK/.test(n)) p = STARFIGHTER_PROFILES.pirate_fighter;
   else if (/LUKE|WEDGE|RED[-_ ]?LEADER|RED[-_ ]?SQUAD|ROGUE[-_ ]?SQUAD/.test(n)) p = STARFIGHTER_PROFILES.hero_xwing;
   else if (/B[-_ ]?WING/.test(n)) p = STARFIGHTER_PROFILES.bwing;
   else if (/Y[-_ ]?WING/.test(n)) p = STARFIGHTER_PROFILES.ywing;
@@ -798,7 +798,7 @@ const craftTorpedoes = n => {
 // Gives a craft type its archetype: the profile it flies with (and any tweak of it) and its squadron size.
 // `profile` flies it on another profile than its archetype's (a hero freighter that is not the Falcon), `as` is a hero
 // ace's class (HERO_ACE_CLASS).
-export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, torpedoes, profile, as, foils } = {}) {
+export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, torpedoes, profile, as, foils, flownAs } = {}) {
   const a = SF_ARCHETYPES[arch];
   if (!type || !a) return;
   const base = STARFIGHTER_PROFILES[profile] || STARFIGHTER_PROFILES[a.profile];
@@ -810,6 +810,7 @@ export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, to
   if (torpedoes) tweak = { ...tweak, ...craftTorpedoes(torpedoes) };
   type._sbfProfile = tweak ? { ...base, ...tweak, id: base.id } : base;
   type._sfArch = arch;
+  type._sfFlownAs = flownAs; // (how an AI pilot flies it, where its name would say otherwise: sfpilotadapter.js)
   type._sfNoFoils = foils === false; // (its game gives it the S-foil ability, but nothing on it moves)
   // (an interceptor without shields flies as many as the base game's TIE Interceptor: unshielded craft have the
   // bigger squadrons, their extra lives)
