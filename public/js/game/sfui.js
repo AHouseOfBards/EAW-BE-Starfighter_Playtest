@@ -522,6 +522,8 @@ export const uiMethods = ({ rideFrac }) => ({
       this.hangarPicker?.hide();
       if (this.direct) this.releaseDirect();
       this.togglePossession(d.squad);
+      // (how many flew out: a squadron that is all lost has none left to count)
+      this.sfFlewOut = d.squad.isSquad ? d.squad.fighters.length : 1;
       followPilot(this.game);
       // (the pilot speaks as their craft drops out of hyperspace, which is heard then too: updateFlightFeel)
       const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
@@ -535,7 +537,7 @@ export const uiMethods = ({ rideFrac }) => ({
       if (lostVoice) this.game.audio?.play?.(lostVoice);
       else this.playCall([], ['*_Unit_Destroyed', 'GUI_Button_Press_2_SFX']);
       const from = this.r?.camera?.position.clone(),
-        squadron = this.direct?.isSquad && this.direct.fighters.length > 1,
+        squadron = this.sfFlewOut > 1,
         // (the craft lost last, which is the one the pilot was in)
         own = this.world.units.find(u => u.id === this.possessedLeadId) || this.flownCraft || deadLead;
       if (this.direct) this.releaseDirect();
