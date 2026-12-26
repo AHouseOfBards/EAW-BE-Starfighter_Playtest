@@ -40,6 +40,8 @@ Some things are not messages:
 - **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`. Their words are always on a dark
   plate. Aim marks have a dark edge. Both must read over snow and a bright sky. An enemy Hero's mark
   has a second outline.
+  Names, ranges and feed lines have a dark outline instead. Bombers that fly close together share one mark, with the
+  distance of the nearest. The Flagship and the Starbase have a larger mark than craft do.
 
 Rules:
 
@@ -57,6 +59,7 @@ Rules:
 9. No mark is drawn behind the banner. One that would be has its words just under the banner, with a point up to it.
 10. What a phase is about can be found from anywhere: an arrow at the screen's edge points to a cruiser to protect, a key
     system or the last target while it is out of view. Of several key systems out of view, only the nearest has one.
+11. On the small map in a Ground Base raid, the phase's targets have a bright ring and every other building is faint.
 
 ## Loading screens
 
