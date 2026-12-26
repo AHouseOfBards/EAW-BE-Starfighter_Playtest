@@ -1,7 +1,9 @@
 // No camera of a ground raid is under the ground, in the water, in a hill or in a building, and no hill hides what it shows:
 // every style of the cutscenes' shots (sfcinema.js), of every building of the base from all round and of craft low over the
 // land, on every map of the game or mod with each side defending, in steps as they are drawn. And the base itself: each gun
-// and building stands on its ground where its mark is, in the battle and on a page that is told of it. One game a run:
+// and building stands on its ground where its mark is, in the battle and on a page that is told of it.
+// And a craft flown low under the trees has the chase and the cinematic views under them with it: none goes from
+// under a tree to over it, or back, from one frame to the next, and no tree is between them for long. One game a run:
 // `node tools/test-sf-land-camera.mjs [Workshop ID]`, the base game without one. Skipped where the mod isn't there.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -33,7 +35,9 @@ const { ownBase } = await import('../public/js/game/sflandbase.js');
 const { SF_SOURCES, sfFactionOffer, sfSource } = await import('../public/js/game/sffactions.js');
 const { frameShot, stylesFor } = await import('../public/js/game/sfcinema.js');
 const { clientMethods } = await import('../public/js/game/sfnetclient.js');
-const { ClearView } = await import('../public/js/game/sflandcam.js');
+const { ClearView, ownCraft } = await import('../public/js/game/sflandcam.js');
+globalThis.document ||= { addEventListener() {}, removeEventListener() {}, pointerLockElement: null };
+const { ChaseView } = await import('../public/js/game/chaseview.js');
 
 const maps = await findRaidMaps(),
   sidesOf = Object.keys(SF_SOURCES[sfSource()]?.factions || { REBEL: 1, EMPIRE: 1, UNDERWORLD: 1 }).filter(f => sfFactionOffer(f).ok);
@@ -46,7 +50,55 @@ const DT = 1 / 20,
   _d = new THREE.Vector3();
 let shots = 0,
   raised = 0,
-  most = 0;
+  most = 0,
+  woods = 0;
+
+// Flies a craft straight and low through gaps in the trees of `land`, and looks at it as the page does.
+function underTrees(land, name) {
+  const SPEED = 130,
+    LONG = 420,
+    size = 13;
+  let r = 5;
+  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647),
+    roofed = (x, y, z) => land.things.hit(x, y, z + 300, x + 0.01, y, z) >= 0;
+  for (let i = 0, n = 0; i < 6000 && n < 12; i++) {
+    const x = (rnd() * 1.6 - 0.8) * land.halfX,
+      y = (rnd() * 1.6 - 0.8) * land.halfY,
+      h = rnd() * 6.28,
+      c = Math.cos(h),
+      s = Math.sin(h),
+      z = Math.max(...[0, 0.25, 0.5, 0.75, 1].map(k => land.surfaceAt(x + c * LONG * k, y + s * LONG * k))) + 18;
+    // (room for its wings all the way, and trees over part of it)
+    if ([-10, 0, 10].some(o => [-4, 6].some(u => land.hit(x - s * o, y + c * o, z + u, x - s * o + c * LONG, y + c * o + s * LONG, z + u) >= 0))) continue;
+    if (![0.4, 0.5, 0.6, 0.7].some(k => roofed(x + c * LONG * k, y + s * LONG * k, z) && land.things.met.plant)) continue;
+    n++;
+    woods++;
+    for (const mode of ['chase', 'cine5', 'cine6', 'cine9']) {
+      const chase = new ChaseView({}),
+        view = new ClearView(land),
+        what = `${name}: ${mode} of a craft under the trees at ${x | 0}, ${y | 0}, heading ${h.toFixed(2)}`;
+      Object.assign(chase, { on: true, k: 1, showReticle() {} });
+      chase.fit(size);
+      chase.dist = size * 3.8;
+      let was = null,
+        behind = 0,
+        now = 1000;
+      for (let d = 60; d < LONG; d += SPEED / 60) {
+        const u = { x: x + c * d, y: y + s * d, z };
+        chase.setFlightPose(u.x, u.y, u.z, h, 0, 0, mode, 0.66, 0, 0, 0, 0, 'X-Wing', SPEED);
+        chase.frameAt = now += 1000 / 60;
+        chase.frame(cam, 0, 0, 0, null, null, { sfLand: land, starfighterMode: {}, units: [], meshStepNormal: () => -1 });
+        view.step(cam, 1 / 60, ownCraft(chase));
+        const p = cam.position,
+          at = [p.x - u.x, p.y - u.y, p.z - u.z];
+        if (was) assert.ok(Math.hypot(...at.map((v, k) => v - was[k])) < 9, `${what} jumps by ${at.map((v, k) => (v - was[k]).toFixed(0))} at ${d | 0}`);
+        was = at;
+        behind = land.things.hit(u.x, u.y, u.z, p.x, p.y, p.z) >= 0 && land.things.met.plant ? behind + 1 : 0;
+        assert.ok(behind < 24, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s at ${d | 0}`);
+      }
+    }
+  }
+}
 for (const file of maps)
   for (const def of sidesOf) {
     const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
@@ -54,6 +106,7 @@ for (const file of maps)
     const land = map.sfLand,
       name = `${file}, ${def} defending`,
       subjects = [];
+    if (def === sidesOf[0]) underTrees(land, name);
     assert.equal(land.standing.length, 7, `${name}: four guns, two generators and a command center`);
     for (const s of land.standing) {
       const shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
@@ -163,4 +216,4 @@ for (const file of maps)
           }
         }
   }
-console.log(`ground raid cameras OK (${id || 'base game'}: ${maps.length} maps, ${shots} shots, ${raised} frames raised, by ${most.toFixed(0)} at most)`);
+console.log(`ground raid cameras OK (${id || 'base game'}: ${maps.length} maps, ${shots} shots, ${woods} flights under trees, ${raised} frames raised, by ${most.toFixed(0)} at most)`);
