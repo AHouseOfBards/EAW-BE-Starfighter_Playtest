@@ -8,6 +8,7 @@
 //
 // The buildings are the base game's own models, named by their files, which every mod has too: a mod may have dropped the
 // props that use them.
+import { footOf } from './sflandseat.js';
 import { landSolidOf } from './collmesh.js';
 import { SRC_CELL, noise } from './sfland.js';
 import { bankAt, basinsOf, inBasin, levelBasin, settleBasins } from './sflandquay.js';
@@ -63,7 +64,9 @@ const KERB = /HalfWall_B$/i,
   // fronts all round it
   WAYS = /Urban_Tunnel/i,
   WAYS_DOWN = 77,
-  WAYS_OUT = 1.15;
+  WAYS_OUT = 1.27,
+  // what is built out over an edge, its foot in the bank on one side only: the walls along a canal, the paving on them
+  EDGE = /HalfWall|Urban_Square_A/i;
 // How far past the battle its buildings are solid, and how far out there are any.
 const SOLID = 3200,
   SEEN = 15000;
@@ -359,11 +362,12 @@ export function cityPlan(map, O, cx, cy) {
     base = sorted[sorted.length >> 1];
   const standing = (o, to, line) => {
     const place = O.places.find(([x, y, r]) => Math.hypot(o.pos[0] - x, o.pos[1] - y) < r);
-    if (!place) return { ...to, z: o.pos[2] - base - (line ? 5 : 0) + (KERB.test(o.type.name) && o.pos[1] > O.quays[1] ? KERB_UP : 0), long: line ? K : 1 };
+    const held = WAYS.test(o.type.name) ? 'span' : EDGE.test(o.type.name) ? 'edge' : null; // (for the tests: how it stands, if not flat)
+    if (!place) return { ...to, held, z: o.pos[2] - base - (line ? 5 : 0) + (KERB.test(o.type.name) && o.pos[1] > O.quays[1] ? KERB_UP : 0), long: line ? K : 1 };
     const ways = WAYS.test(o.type.name),
       k = ways ? WAYS_OUT : 1,
       out = ways ? { ...to, x: to.x + (o.pos[0] - place[0]) * K * (k - 1), y: to.y + (o.pos[1] - place[1]) * K * (k - 1) } : to;
-    return { ...out, z: o.pos[2] - base - (ways ? WAYS_DOWN : 0), size: [K * to.scale * k, K * to.scale, to.scale], scale: to.scale * K };
+    return { ...out, held, z: o.pos[2] - base - (ways ? WAYS_DOWN : 0), size: [K * to.scale * k, K * to.scale, to.scale], scale: to.scale * K };
   };
   return {
     terrain,
@@ -457,6 +461,16 @@ export function buildingsOf(land, modelOf) {
     if (!boxes.has(file)) boxes.set(file, landSolidOf(modelOf(file))?.box || null);
     return boxes.get(file);
   };
+  // (some have a pipe or a stem under them: how much of its height nearly all of the foot is over that, which goes down)
+  const stems = new Map();
+  const stemOf = file => {
+    if (!stems.has(file)) {
+      const shape = landSolidOf(modelOf(file)),
+        zs = footOf(shape).at.filter((_, i) => i % 3 === 2).sort((a, b) => a - b);
+      stems.set(file, zs.length ? (zs[zs.length >> 2] - shape.box[2]) / (shape.box[5] - shape.box[2]) : 0);
+    }
+    return stems.get(file);
+  };
   // `file` standing on height `z` in the middle of (x, y), `wide` across, `deep` along and `high`, a quarter turn or more
   // round (`turn`); how high it reaches.
   const put = (file, x, y, z, wide, deep, high, turn, tint, far) => {
@@ -486,7 +500,7 @@ export function buildingsOf(land, modelOf) {
     const w = wideAt(file, high, room),
       k = w / Math.max(b[3] - b[0], b[4] - b[1]),
       odd = turn % 2;
-    put(file, x, y, z, (odd ? b[3] - b[0] : b[4] - b[1]) * k, (odd ? b[4] - b[1] : b[3] - b[0]) * k, high, turn, tint, far);
+    put(file, x, y, z - stemOf(file) * high, (odd ? b[3] - b[0] : b[4] - b[1]) * k, (odd ? b[4] - b[1] : b[3] - b[0]) * k, high, turn, tint, far);
   };
   const open = (x0, y0, x1, y1) => {
     // whether a plot may be built on: level, and clear of what the map keeps and of the raid's own ground
@@ -653,4 +667,23 @@ export function buildingsOf(land, modelOf) {
       cut(x0 + E, y0 + E, x1 - E, y1 - E, size, far);
     }
   return out;
+}
+
+// Where the foot of a thing that stands by `m` meets the ground, [x, y, z] each. One laid on its side, as the kerbs round a
+// pool are, stands on the side it lies on: its lowest corners.
+export function footAt(shape, m) {
+  const put = (T, i) => [m[0] * T[i] + m[4] * T[i + 1] + m[8] * T[i + 2] + m[12], m[1] * T[i] + m[5] * T[i + 1] + m[9] * T[i + 2] + m[13], m[2] * T[i] + m[6] * T[i + 1] + m[10] * T[i + 2] + m[14]],
+    laid = Math.abs(m[10]) < 0.5 * Math.hypot(m[2], m[6], m[10]),
+    T = laid ? shape.T : footOf(shape).at,
+    out = [];
+  for (let i = 0; i < T.length; i += 3) out.push(put(T, i));
+  if (!laid) return out;
+  const low = out.reduce((a, p) => Math.min(a, p[2]), Infinity) + 0.5;
+  return out.filter(p => p[2] < low);
+}
+// How far a thing built out over an edge hangs over the ground where that is highest under it.
+export function overEdge(shape, m, ground) {
+  const foot = footAt(shape, m).map(([x, y, z]) => [ground(x, y), z]),
+    high = Math.max(...foot.map(f => f[0]));
+  return Math.max(...foot.filter(f => f[0] > high - 1).map(([g, z]) => z - g));
 }

@@ -6,7 +6,7 @@ import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
-import { buildingsOf, isLine, isTower, isWild } from './sflandcity.js';
+import { buildingsOf, isLine, isTower, isWild, overEdge } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 // (a street light is no tree, nor a spine a pine)
@@ -319,12 +319,18 @@ export async function isDrawn(o, flowers, snow) {
 }
 
 // What a city's own map has a little over the ground goes down onto it (`o`, moved). False: it is a grating that would lie deep
-// in the ground and stick out of a bank, and is left out.
+// in the ground or stick out of a bank, and is left out.
 function settled(land, o, shape) {
+  if (o.held === 'edge') {
+    const air = overEdge(shape, placed(o).m, land.groundAt || land.heightAt);
+    if (air > 0.8) o.z -= air + 0.2;
+    return true;
+  }
   if (!LOOSE.test(o.name)) return true;
   const { gap, sunk } = fitOf(land, shape, placed(o).m);
+  if (GRATING.test(o.name) && gap + sunk > 9) return false;
   if (gap < 0.8) return true;
-  if (sunk >= 0 && gap > 9) return !GRATING.test(o.name);
+  if (sunk >= 0 && gap > 9) return true;
   o.z -= gap - (sunk < 0 ? 0 : 0.6);
   return true;
 }
@@ -379,7 +385,7 @@ export function standThings(land, modelOf) {
       low = Math.min(low, h);
     }
     const g = land.heightAt(o.x, o.y),
-      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own };
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own, held: o.held };
     if (!wreck) list.push(t);
     if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);

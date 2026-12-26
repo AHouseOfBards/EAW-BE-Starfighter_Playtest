@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { withMade } from './sf-made.mjs';
+import { hangsBy, offEdge, offSpan, standsOn } from './sf-stands.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
@@ -20,6 +22,7 @@ if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
   process.exit(0);
 }
 installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+withMade();
 
 const { loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -60,10 +63,35 @@ for (const file of maps)
       base = new Set(land.base.map(b => b.x + ' ' + b.y)),
       name = `${file}, ${sides[1]} defending`,
       gun = baseTypes(sides[1], map.sfLand.source)[1],
+      // (what a map of our own holds over the ground: what lies from bank to bank, by its two ends, and what hangs)
+      held = new Map((land.made?.types || []).map(t => [t.name, t.held])),
+      // (in a city one building stands on another)
+      ground = land.groundAt || land.heightAt,
+      stands = land.city ? standsOn(land.things.list) : null,
       most = {};
     assert.ok(partsOf(gun), `${name}: its gun ${gun.name} has no turret to fire from`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
+      const over = t.held ?? held.get(t.type.name);
+      if (over === 'edge' || over === 'span') {
+        const wrong = (over === 'edge' ? offEdge(t, ground) : offSpan(t, ground, stands(t)));
+        assert.ok(!wrong, `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0} ${wrong}`);
+      }
+      if (over === 'ends') {
+        const { box } = t.shape,
+          e = box[3] - box[0] > box[4] - box[1] ? 0 : 1,
+          m = t.m,
+          long = box[3 + e] - box[e];
+        for (const end of [box[e], box[3 + e]]) {
+          let air = Infinity;
+          for (let i = 0; i < t.shape.T.length; i += 3) {
+            const [x, y, z] = t.shape.T.subarray(i, i + 3);
+            if (Math.abs((e ? y : x) - end) < 0.2 * long) air = Math.min(air, m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]));
+          }
+          assert.ok(air < 0, `${name}: an end of ${t.type.name} at ${t.x | 0}, ${t.y | 0} is ${air.toFixed(1)} over the ground`);
+        }
+      }
+      if (over) continue;
       const { gap, sunk } = fitOf(land, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
         { flat, tall } = footOf(t.shape),
         uneven = gap + sunk - flat * t.scale,
@@ -71,6 +99,11 @@ for (const file of maps)
       if (base.has(t.x + ' ' + t.y)) {
         assert.ok(gap < flat * t.scale + 0.6 && uneven < 1, `${at} is not level on the ground (${gap.toFixed(1)} over, ${uneven.toFixed(1)} uneven)`);
         continue;
+      }
+      if (stands && gap >= 1) {
+        const by = hangsBy(t, ground, stands(t));
+        assert.ok(by.gap < 1, `${at} hangs ${by.gap.toFixed(1)} over the ground and what is built there`);
+        if (by.held) continue;
       }
       assert.ok(gap < 1, `${at} hangs ${gap.toFixed(1)} over the ground`);
       // (and each stone of a heap by itself: the higher ones hung in the air)
