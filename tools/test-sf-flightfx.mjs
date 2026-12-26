@@ -154,4 +154,18 @@ assert.equal(cues.passes(lead, [bolt(9, 20)], 3000), null, 'off is silent');
 // Torpedoes: the last one gone, a reload over, and more aboard. A new craft starts quietly.
 const says = (...a) => cues.ordnance(...a);
 assert.deepEqual([says(lead, 2, 0), says(lead, 1, 3), says(lead, 1, 1), says(lead, 1, 0), says(lead, 0, 3), says(lead, 0, 0), says(lead, 6, 0), says({}, 0, 0)], [null, null, null, 'ready', 'empty', null, 'ready', null]);
+// The glow of a pilot's own styled shot (sfshotstyles.js) stays off the crosshair in the cockpit: a point of light on the
+// line the craft points along, never past halfway to it beside it, and no wider than its share of the distance far off it.
+{
+  const { ShotStyles } = await import('../public/js/game/sfshotstyles.js');
+  const styles = new ShotStyles(),
+    lights = [],
+    style = { color: [1, 0, 0], len: 30, width: 1, glow: 100 },
+    widest = (y, own) => ((lights.length = 0), styles.streak(style, 100, y, 0, 1, 0, 0, 0, { add: (...l) => lights.push(l[3]) }, null, own && styles.ownGlow(own, 100, y, 0)), Math.max(...lights));
+  styles.cam = { x: 0, y: 0, z: 0 };
+  assert(widest(0, lead) < 2, 'on the crosshair, a point');
+  assert(widest(5, lead) < 5, 'beside it, clear of it');
+  assert(widest(60, lead) > widest(5, lead), 'further off, larger');
+  assert(widest(0) > 5 * widest(0, lead), "anyone else's as before");
+}
 console.log('ok');

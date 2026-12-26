@@ -33,9 +33,10 @@ async function lookForRaidMaps() {
     more = sfOwn(MORE_MAPS) || [],
     have = new Set([...(found?.land || []), ...(found?.custom?.land || [])].map(m => m.toUpperCase()));
   // (a campaign's map is in no list of the game's)
-  const others = [...(own ? [] : Object.values(OWN_MAPS).flat()), ...Object.values(MORE_MAPS).flat().filter(m => !more.includes(m))];
+  const others = [...Object.values(OWN_MAPS), ...Object.values(MORE_MAPS)].flat(),
+    pool = own || LAND_MAPS.filter(m => more.includes(m) || !others.includes(m));
   for (const [m, name] of Object.entries(LAND_NAMES)) {
-    if (!(own || LAND_MAPS).includes(m) || others.includes(m)) continue;
+    if (!pool.includes(m)) continue;
     const head = await loadMapHeader(m);
     if (head?.kind !== 1) continue;
     const textId = landTextOf(name);
@@ -44,7 +45,7 @@ async function lookForRaidMaps() {
     listMap(m, have.has(m) ? { ...head, textId } : { ...head, planet: landPlanet(name, head.planet), textId, players: 8 });
     have.add(m);
   }
-  return (raidMaps = raidReady() ? (own || LAND_MAPS).filter(m => have.has(m) && !others.includes(m)) : []);
+  return (raidMaps = raidReady() ? pool.filter(m => have.has(m)) : []);
 }
 
 // The starfighter game modes: their keys, names and the maps they run on. Every mode key used anywhere in the game
