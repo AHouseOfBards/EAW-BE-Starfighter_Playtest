@@ -39,6 +39,7 @@ const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
+const { gunReach, landWind, lockRange, weatherHides, weatherTime } = await import('../public/js/game/sfweather.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
 const { forWork } = await import('../public/js/game/sflandtex.js');
@@ -137,9 +138,9 @@ const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
 for (const terrainType of ['TEMPERATE', 'SNOW', 'DESERT', 'URBAN', 'VOLCANIC', 'SWAMP', 'FOREST', ''])
   for (const t of db.types.values()) if (t.has?.('Land_Model_Name')) assert.equal(landModelOf(t, { terrainType }), landModelName(t, { terrainType }), t.name);
 
-async function lay(file, seed = 7, attackerTeam = 0) {
+async function lay(file, seed = 7, attackerTeam = 0, more = null) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
-    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file } };
+    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file, ...more } };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
 }
@@ -189,14 +190,16 @@ for (const file of MAPS)
     const { land } = await lay(file, 7, attackerTeam),
       { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
     if (!attackerTeam) {
-      const bare = makeLand(await loadMap(file)).grid.h,
+      const cliffs = land.opts.cliffs || 0,
+        bare = makeLand(await loadMap(file), { cliffs }).grid.h,
+        most = Math.max(1.5, cliffs + 0.05),
         W = land.water;
       let peaks = 0;
       for (let j = 3; j < ny - 3; j++)
         for (let i = 3; i < nx - 3; i++) {
           const k = j * nx + i;
           if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
-          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
+          assert.ok(Math.abs(bare[k + 1] - bare[k]) < most * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < most * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
           if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
           let round = -Infinity;
           for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
@@ -499,13 +502,15 @@ class Link {
     }
   }
 }
-async function join(id) {
+async function join(id, w = H, sent = setup) {
   const link = new Link(id),
-    host = new SfNet({ world: H, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: setup.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => H.time * 1000 });
+    host = new SfNet({ world: w, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: sent.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => w.time * 1000 });
   host.start();
-  const { map: own } = await lay('_MP_LAND_DANTOOINE.TED'),
-    C = world(own, setup.sfOptions),
-    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: setup.sfOptions }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => H.time * 1000 });
+  // (its set-up is the host's, as it comes over the network)
+  const { sfOptions: got } = JSON.parse(JSON.stringify(sent)),
+    { map: own } = await lay('_MP_LAND_DANTOOINE.TED', 7, 0, got),
+    C = world(own, got),
+    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: got }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => w.time * 1000 });
   host.peerOf(id, 'Joiner');
   link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
   link.client.send(0, { k: 'sf-side', team: 0 });
@@ -514,9 +519,9 @@ async function join(id) {
   link.pump();
   return { C, net, host, link, land: own.sfLand };
 }
-const run = (pages, secs) => {
+const run = (pages, secs, w = H) => {
   for (let k = 0; k < secs / STEP; k++) {
-    H.update(STEP);
+    w.update(STEP);
     for (const p of pages) {
       p.link.pump();
       p.link.pump();
@@ -549,6 +554,34 @@ assert.ok(!late.land.dome.up, 'a page that joins after that has no shield either
 centre.sfHullFloor = 0;
 assert.ok(hurt() > 0, 'and the command center can be hurt');
 assert.ok(!flyAt([D.x - 320, D.y, top - 25], [D.x + 320, D.y, top - 25]).dead, 'and craft fly through where it was');
+
+// ---- in the rain: one that joins early and one that joins late have the host's weather, wind and limits of sight
+{
+  const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED', 22, 0, { dsWeather: 'rain' }),
+    w = start(map, setup.sfOptions),
+    soon = await join(3, w, setup),
+    same = (p, name) => {
+      assert.equal(land.weather.kind, 'rain');
+      assert.deepEqual(p.land.weather, land.weather, `${name}: the weather and its limits`);
+      const off = weatherTime(p.C) - weatherTime(w);
+      assert.ok(Math.abs(off) < 0.5, `${name}: its weather is ${off.toFixed(2)} s off the host's`);
+      const [a, b] = [landWind(p.land, weatherTime(p.C)), landWind(land, weatherTime(w))];
+      assert.deepEqual([a.x, a.y], [b.x, b.y], `${name}: the wind's way`);
+      assert.ok(Math.abs(a.speed - b.speed) < 4, `${name}: how fast it blows, ${a.speed} for ${b.speed}`);
+      assert.deepEqual([lockRange(p.C, 1000), gunReach(p.C, 1000)], [lockRange(w, 1000), gunReach(w, 1000)], `${name}: torpedoes and guns`);
+      for (const x of [land.weather.sight - 5, land.weather.sight + 5]) {
+        const b = { isFighter: true, x, y: 0, z: 0 };
+        assert.equal(weatherHides(p.C, { x: 0, y: 0, z: 0 }, b), weatherHides(w, { x: 0, y: 0, z: 0 }, b), `${name}: how far one sees`);
+      }
+    };
+  run([soon], 3, w);
+  same(soon, 'an early page');
+  run([soon], 20, w);
+  const after = await join(4, w, setup);
+  run([soon, after], 3, w);
+  same(soon, 'the early page later on');
+  same(after, 'a late page');
+}
 
 console.log(`ground raid ok: ${MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
 process.exit(0);

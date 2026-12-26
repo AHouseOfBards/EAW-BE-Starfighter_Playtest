@@ -10,6 +10,7 @@ import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
 import { drawFit, drawRow } from './hudtext.js';
+import { weatherHides } from './sfweather.js';
 import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
@@ -598,7 +599,7 @@ export class CockpitView {
       for (const u of world.units) {
         if (u.dead || u === fighter || u.player?.id < 0) continue;
         const isEnemy = u.player?.team !== fighter.player?.team;
-        if (isEnemy && world.viewerSees && !world.viewerSees(u)) continue;
+        if (isEnemy && ((world.viewerSees && !world.viewerSees(u)) || weatherHides(world, fighter, u))) continue;
         const dx = u.x - fighter.x;
         const dy = u.y - fighter.y;
         const dist = Math.hypot(dx, dy);
@@ -676,7 +677,7 @@ export class CockpitView {
             : lockFrac > 0
               ? 'LOCKING...'
               : (state?.torpAmmo ?? 0) > 0
-                ? dist > 1850 + (target.hitRadius || 0)
+                ? dist > (state?.torpLockRange || 1850 + (target.hitRadius || 0))
                   ? 'OUT OF TORPEDO RANGE'
                   : 'TORPEDO STANDBY'
                 : '';
