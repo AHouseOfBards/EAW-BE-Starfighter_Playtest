@@ -3,8 +3,8 @@
 // then its command centre. Phases, tickets, clocks and bomber strikes are Deep Strike's (sfdeepstrike.js), which asks
 // here for what differs.
 //
-// Also how craft come and go over a planet: every squadron drops out of hyperspace high over its edge of the battle and
-// dives through the clouds to the height it fights at, sooner than a jump takes, and a strike that is done flies away again.
+// Also how craft come and go over a planet, where nothing jumps: every squadron comes in from above, over its edge of the
+// battle, down through the clouds to the height it fights at, and a strike that is done flies away again.
 import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
