@@ -19,6 +19,7 @@ const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2
   OUT = [0, 0.8, -0.8, 1.6, -1.6], // the last it thinks of, when something is close: straight on or hard to a side, level or up
   OUT_UP = [0.2, 1],
   CAUGHT = 0.3, // seconds: it is in among something when no way is clear for longer
+  CALM = 2, // where all is clear it looks again after so many times as long
   SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
 
 // The ways it may think of, and what each costs it this time.
@@ -29,8 +30,8 @@ const byCost = (a, b) => a.cost - b.cost || a.r - b.r || a.p - b.p;
 // Turns craft u's order `o` for this step where something stands in its way. `way`: it is on a low way.
 export function foresee(B, u, fg, o, T, way = false) {
   if (B.time >= fg.lookAt || !(fg.lookAt - B.time < 1)) {
-    fg.lookAt = B.time + u.skill.lookEvery;
     fg.veers = look(B, u, fg, o, T, way);
+    fg.lookAt = B.time + u.skill.lookEvery * (fg.veers || way ? 1 : CALM);
   }
   if (!fg.veers) return;
   const flat = Math.cos(fg.veerUp) * FAR;
