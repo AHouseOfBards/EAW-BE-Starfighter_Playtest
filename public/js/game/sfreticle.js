@@ -37,7 +37,7 @@ export function drawHealthTicks(ctx, memo, fighter, { cx, cy, scale, now }) {
   memo.hull = hull;
   memo.shields = shields ?? 0;
   const alpha = hull < HURT ? 0.9 : 0.9 * Math.max(0, Math.min(1, (memo.until - now) / FADE));
-  if (alpha < 0.02) return;
+  if (alpha < 0.02) return null;
   const w = 88 * scale,
     h = 4.6 * scale,
     x = cx - w / 2,
@@ -46,6 +46,7 @@ export function drawHealthTicks(ctx, memo, fighter, { cx, cy, scale, now }) {
   if (shields !== null) ticks(ctx, x, y, w, h, shields, '#4bc3f7', alpha);
   ticks(ctx, x, y + 7.5 * scale, w, h, hull, hull < 0.3 ? '#ff5a47' : '#6be888', alpha);
   ctx.restore();
+  return { x: x - 3 * scale, y: y - 3 * scale, w: w + 6 * scale, h: h + 13.5 * scale };
 }
 
 // An amber mark outside the reticle's ring on the side the enemy on the tail is, growing as it closes in. `threat` is
@@ -81,8 +82,10 @@ export function drawTailMark(ctx, memo, threat, at, { cx, cy, scale, now, font, 
   ctx.textAlign = 'center';
   ctx.font = `bold ${Math.round(11 * scale)}px ${font}`;
   ctx.globalAlpha = Math.min(1, (memo.words - now) / FADE);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-  ctx.fillText('ENEMY ON YOUR SIX', cx + 1, cy - 92 * scale + 1);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+  ctx.strokeText('ENEMY ON YOUR SIX', cx, cy - 92 * scale);
   ctx.fillStyle = '#ffd07a';
   ctx.fillText('ENEMY ON YOUR SIX', cx, cy - 92 * scale);
   ctx.restore();
