@@ -33,7 +33,26 @@ const lowest = t => {
   return all.sort((a, b) => a - b)[all.length >> 2];
 };
 
+// (one laid on its side, as a pool's kerbs are: the same hull as it lies, or itself if it stands upright)
+const ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+function lying(t) {
+  const m = t.m;
+  if (Math.abs(m[10]) > 0.9 * Math.hypot(m[2], m[6], m[10])) return t;
+  const T = t.shape.T,
+    W = new Float32Array(T.length),
+    box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < T.length; i += 3)
+    for (let e = 0; e < 3; e++) {
+      const v = (W[i + e] = m[e] * T[i] + m[4 + e] * T[i + 1] + m[8 + e] * T[i + 2] + m[12 + e]);
+      box[e] = Math.min(box[e], v);
+      box[3 + e] = Math.max(box[3 + e], v);
+    }
+  return { m: ONE, shape: { T: W, box } };
+}
+
 export function standsOn(list) {
+  const laid = new Map(),
+    as = t => laid.get(t) ?? (laid.set(t, lying(t)), laid.get(t));
   const cells = new Map(),
     lows = new Map(),
     low = t => lows.get(t) ?? (lows.set(t, lowest(t)), lows.get(t));
@@ -51,13 +70,12 @@ export function standsOn(list) {
     let top = -Infinity;
     for (const o of cells.get(Math.floor(x / CELL) * 65536 + Math.floor(y / CELL)) || []) {
       if (o === t || low(o) > low(t) - 0.5) continue;
-      // (they stand upright: turned about the vertical only)
-      const m = o.m,
+      const { m, shape } = as(o),
         d = m[0] * m[5] - m[1] * m[4],
         u = (m[5] * (x - m[12]) - m[4] * (y - m[13])) / d,
         v = (m[0] * (y - m[13]) - m[1] * (x - m[12])) / d,
-        { at, cell, box } = planOf(o.shape),
-        T = o.shape.T;
+        { at, cell, box } = planOf(shape),
+        T = shape.T;
       if (u < box[0] || u > box[3] || v < box[1] || v > box[4]) continue;
       for (const i of at[cell(1, v) * N + cell(0, u)] || []) {
         const [ax, ay, az, bx, by, bz, cx, cy, cz] = T.subarray(i, i + 9),
@@ -104,7 +122,12 @@ export function offEdge(t, ground) {
   return air < 1 ? null : `hangs ${air.toFixed(1)} over the ground on its high side`;
 }
 
+// (`held: 'flat'`, a bed whose rim is under a bank: no part of it over the ground, and it may lie deep on one side)
+
 // The same for one that goes across from roof to roof (`held: 'span'`): some of its foot is on another building or in one.
 export function offSpan(t, ground, on) {
-  return footAt(t.shape, t.m).some(([x, y, z]) => z - Math.max(ground(x, y), on(x, y, z)) < 1) ? null : 'is held by nothing';
+  const foot = footAt(t.shape, t.m),
+    held = (x, y, z) => z - Math.max(ground(x, y), on(x, y, z)) < 1;
+  // (between its corners too)
+  return foot.some(p => foot.some(q => [0, 0.1, 0.2, 0.3, 0.4, 0.5].some(k => held(...p.map((v, e) => v + (q[e] - v) * k))))) ? null : 'is held by nothing';
 }

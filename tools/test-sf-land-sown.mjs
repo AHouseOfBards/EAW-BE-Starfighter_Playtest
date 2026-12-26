@@ -41,6 +41,7 @@ let bad = 0;
 for (const file of maps) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
   await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: ['Rebel', 'Empire'], seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
+  if (map.sfLand.city || map.sfLand.opts.city) continue; // (nothing grows wild in a city)
   const land = map.sfLand,
     // (their pictures are of no matter here)
     leaves = { picture: m => m, of: m => m, look: m => m },
