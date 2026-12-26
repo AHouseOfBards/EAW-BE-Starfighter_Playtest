@@ -838,13 +838,13 @@ const sfPitGlass = pit({
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let V = normalize(-v.vP); var N = normalize(v.vN); if (dot(N, V) < 0.0) { N = -N; }
   let w = textureSample(wearT, wearS, v.vUv); let w2 = textureSample(wearT, wearS, v.vUv.yx * 0.43 + 0.2);
-  var smear = smoothstep(0.34, 1.0, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.7, 0.78, w2.b);
+  var smear = smoothstep(0.34, 1.0, w.a * 0.6 + w2.a * 0.4); let hair = smoothstep(0.64, 0.98, w2.b);
   let into = max(dot(-V, cabin[0].xyz), 0.0); var s = into * into; s *= s; s *= s;
   var near = s * s; near *= near; let dust = smoothstep(0.8, 0.86, textureSample(wearT, wearS, v.vUv * 7.3 + 0.11).r); var fine = 0.0;
   smear *= 0.5 + 0.5 * smoothstep(0.25, 0.75, w2.g);
   if (near > 0.004) { for (var i = 0; i < 2; i++) { let q = round2(-V) * vec2f(2.0 * PI, PI) / (0.021 + 0.016 * f32(i)) + 7.3 * f32(i); let id = floor(q); let f = q - id - 0.5; let h = fract(sin(dot(id, vec2f(12.9, 78.2))) * 437.5); let h2 = fract(h * 57.3); let a = h * PI; let l = vec2f(cos(a), sin(a)); let side = normalize(cross(V, vec3f(0.0, 1.0, 0.01))); let to = cabin[0].xyz - V * dot(cabin[0].xyz, V); let way = normalize(vec2f(-dot(to, side), dot(to, cross(side, V))) + 1e-5);
     fine += smoothstep(0.94, 1.0, 1.0 - abs(dot(way, l))) * (1.0 - smoothstep(0.012, 0.05, abs(f.x * l.y - f.y * l.x + (h2 - 0.5) * 0.4))) * (1.0 - smoothstep(0.2, 0.42, abs(dot(f, l)))) * h2; } }
-  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
+  var c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.02 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   let fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); let R = reflect(-V, N);
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - v.vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
   c += skyAt(N) * smear * 0.012 * cabin[12].w + cabin[10].rgb * (smear * 0.03);

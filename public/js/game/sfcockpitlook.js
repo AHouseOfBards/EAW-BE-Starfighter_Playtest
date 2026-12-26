@@ -525,7 +525,7 @@ ${LIGHT}
 void main() {
   vec3 V = normalize(-vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
   vec4 w = texture(wear, vUv); vec4 w2 = texture(wear, vUv.yx * 0.43 + 0.2);
-  float smear = smoothstep(0.34, 1.0, w.a * 0.6 + w2.a * 0.4); float hair = smoothstep(0.7, 0.78, w2.b);
+  float smear = smoothstep(0.34, 1.0, w.a * 0.6 + w2.a * 0.4); float hair = smoothstep(0.64, 0.98, w2.b);
   float into = max(dot(-V, cabin[0].xyz), 0.0); float s = into * into; s *= s; s *= s;
   // (round the sun the whole pane is misty and its dust stands out in points. Of its many fine scratches those shine that lie
   // across the way to the sun, so together they make rings round it)
@@ -533,7 +533,7 @@ void main() {
   smear *= 0.5 + 0.5 * smoothstep(0.25, 0.75, w2.g);
   if (near > 0.004) for (int i = 0; i < 2; i++) { vec2 q = round2(-V) * vec2(2.0 * PI, PI) / (0.021 + 0.016 * float(i)) + 7.3 * float(i), id = floor(q), f = q - id - 0.5; float h = fract(sin(dot(id, vec2(12.9, 78.2))) * 437.5), h2 = fract(h * 57.3), a = h * PI; vec2 l = vec2(cos(a), sin(a)); vec3 side = normalize(cross(V, vec3(0.0, 1.0, 0.01))), to = cabin[0].xyz - V * dot(cabin[0].xyz, V); vec2 way = normalize(vec2(-dot(to, side), dot(to, cross(side, V))) + 1e-5);
     fine += smoothstep(0.94, 1.0, 1.0 - abs(dot(way, l))) * (1.0 - smoothstep(0.012, 0.05, abs(f.x * l.y - f.y * l.x + (h2 - 0.5) * 0.4))) * (1.0 - smoothstep(0.2, 0.42, abs(dot(f, l)))) * h2; }
-  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.04 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
+  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.012 * s) + hair * 0.02 * s + fine * 0.5 * near + dust * (0.02 * s + 0.06 * near) + 0.016 * s + 0.06 * near + 0.1 * near * near);
   float fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N);
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
   c += skyAt(N) * smear * 0.012 * cabin[12].w + cabin[10].rgb * (smear * 0.03);
@@ -646,7 +646,7 @@ export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare
   }
   // (in space nothing else lights a wall that the sun itself misses, and it falls in hard: what it strikes lights up the rest)
   // (and the lamps and screens never leave it all black)
-  const bounce = seen && !land ? 1.5 * Math.sqrt(flood) * share : 0,
+  const bounce = seen && !land ? Math.min(0.8, 1.5 * Math.sqrt(flood)) * share : 0,
     own = seen && !land ? 0.05 : 0;
   rows[12].set(rows[1].x * bounce + own, rows[1].y * bounce + own, rows[1].z * bounce + own, open);
   _up.set(0, 0, 1).applyQuaternion(inv);
