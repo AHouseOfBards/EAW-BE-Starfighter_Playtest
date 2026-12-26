@@ -2,6 +2,7 @@
 // jump-in tiers, squadrons' launch points, and keeping every ship on station as the line advances.
 // Methods of StarfighterMode (mixed in by sfmode.js); `this` is the mode.
 
+import { rideTogether } from './sfwingin.js';
 import { db } from '../gamedata.js';
 import { buildModel, getModelData } from '../model.js';
 import { simRandom } from './simrandom.js';
@@ -652,6 +653,7 @@ export const fleetMethods = {
     if (e.isSquad) e.hyper += at;
     // (over a planet they fly in: sflandraid.js)
     if (w.sfLand) this.flyInstead(e, now);
+    else if (now) rideTogether(e, w.time);
   },
 
   // A point on the map, `pad` inside its edges.
