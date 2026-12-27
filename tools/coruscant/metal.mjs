@@ -20,7 +20,7 @@ export const ROWS = {};
   row('skin2', 14);
   row('rib', 4);
   row('comb', 8); // close ribs
-  row('slot', 3); // a deep groove, a lamp here and there
+  row('slot', 3); // a deep groove
   row('ladder0', 4.6); // pairs of small windows, one over the other: few, some, most of them lit
   row('ladder1', 4.6);
   row('ladder2', 4.6);
@@ -150,7 +150,6 @@ export function walls() {
     const rect = hand('slot');
     rect(0, 0, LONG, 3, steel(0.05), -0.9, 0, 0.3);
     for (let k = 0; k < 28; k++) rect(k * FLOOR, 0.3, 0.35, 2.4, steel(0.12), -0.6);
-    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR + 2.6, 1.1, 0.7, 0.8, LIT, -0.5, 0.9);
   }
   // ---- ladders of windows: three narrow ones to a floor, whole flats of a few floors lit or dark, no two equally bright
   [0.13, 0.27, 0.46].forEach((much, n) => {
@@ -222,7 +221,8 @@ export function walls() {
       }
       for (let q = 3; q < l; q += 11) rect(x + q, y - 0.1, 0.5, d + 0.2, steel(v * 0.85), 0.15 + d * 0.6);
     }
-    for (let k = 0; k < 7; k++) rect(any(0, LONG), any(1, 8), 0.5, 0.45, LIT, 0.4, 0.9);
+    // (no small lamps here: from afar the edge smoothing turns them into crosses)
+    for (let k = 0; k < 7; k++) rect(any(0, LONG), any(1, 8), 0.5, 0.45, steel(0.2), 0.4);
   }
   // ---- slats, light behind some of them
   {
