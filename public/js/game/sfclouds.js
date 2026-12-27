@@ -64,23 +64,28 @@ const MARCH = `
   // in its cloud it is, 0 to 1, and in free: how far off the nearest is at least.
   float high, free;
   float cloud(vec3 p, float fine) {
-    vec4 m = texture2D(cover, (p.xy + drift.xy) / ${TILE}.0); float d; vec3 q = p + vec3(drift.xy, drift.z); high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0;
+    vec3 q = p + vec3(drift.xy, drift.z);
+    // (its sides swell and draw in with the height, or a tall one would stand like a wall)
+    vec2 at = q.xy + 75.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0;
     float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y, tall = own.z + m.b * own.w;
     if (right.w < 0.5) {
-      if (c <= 0.0) { free = m.a * ${FREE}.0; return -1.0; }
-      high = foot / tall; d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, foot / 85.0);
+      if (c <= 0.0) { free = max(m.a * ${FREE}.0 - 110.0, 0.0); return -1.0; }
+      high = foot / tall; rough = clamp(480.0 / tall, 0.28, 1.0);
+      // (and it is made of round heaps from foot to top)
+      if (tall > 420.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + (n - 0.6) * min(tall - 420.0, 600.0) * 0.9) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
+      d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)
       float wide = texture2D(cover, (p.yx + drift.yx) / ${TILE * 2.7} + 0.31).a, k = clamp((m.a - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x - drift.w * wide) / (layer.y - layer.x - drift.w);
-      high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.22, 0.4, wide + 0.25 * (m.a - 0.5)));
+      high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.36, 0.6, wide + 0.25 * (m.a - 0.5)));
       if (c > 0.0) { float e = min(1.25 * pow(c, 0.65) - foot / tall - 0.35, foot / 60.0); if (e > d) { d = e; high = 0.35; } }
       if (d < -0.6) return d;
     } else {
       float k = clamp((m.a - layer.z) * layer.w, 0.0, 1.0), out1 = max(abs(p.x) / own.x, abs(p.y) / own.y), wall = smoothstep(0.8, 1.12, out1);
       d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) return d;
     }
-    vec2 n = block(q / eye.w); d += (n.x - 0.62) * 0.62;
-    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / sun.w).y - 0.6) * 0.26 * fine;
+    if (n.x < 0.0) n = block(q / eye.w); d += (n.x - 0.62) * 0.62 * rough;
+    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / sun.w).y - 0.6) * 0.26 * fine * rough;
     return d;
   }
   float odd(vec2 a) { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -166,7 +171,7 @@ const HIGH = `
     float s = a.r * kinds.x * (0.6 + 0.6 * b.b) + a.g * kinds.y * smoothstep(0.35, 0.75, b.a) * (0.35 + 0.65 * torn) + torn * kinds.z;
     float show = clamp(s, 0.0, 1.0) * some; show = max(show, deck * (0.72 + 0.28 * smoothstep(0.2, 0.7, a.b)));
     // (thin, it is as light as the sun makes it; a closed one is dark where it is thick)
-    float to = clamp(dot(ray / len, sun.xyz), 0.0, 1.0), l = mix(1.0 - 0.25 * show, 0.25 + 0.75 * (1.0 - smoothstep(0.2, 0.85, a.b * 0.7 + b.b * 0.3)), deck);
+    float to = clamp(dot(ray / len, sun.xyz), 0.0, 1.0), l = mix(1.0 - 0.25 * show, 0.25 + 0.75 * (1.0 - smoothstep(0.3, 0.7, a.b * 0.85 + b.b * 0.15)), deck);
     vec3 c = mix(dim, bright, l) + glare * pow(to, 8.0) * (1.0 - 0.6 * show);
     float near = smoothstep(0.03, 0.3, el); show *= smoothstep(0.015, 0.14, el);
     gl_FragColor = vec4(mix(fogTint, c, near) * show, show);
@@ -193,11 +198,11 @@ const picture = (data, w, h) => {
 };
 
 // What each kind has far above: how high (units over the highest ground), how much of the sky at least and at most has some,
-// how closed it is, how much it shows, and how fast it goes beside the wind.
+// how closed it is, how much it shows, how light its dark side is beside its light one, and how fast it goes beside the wind.
 const ABOVE = {
-  fair: { up: 5200, some: [0.12, 0.95], deck: 0, show: 0.8, drift: 1.2 },
-  rain: { up: 3300, some: [0.5, 0.5], deck: 0.92, show: 0, drift: 0.7 },
-  snow: { up: 4000, some: [1, 1], deck: 0.45, show: 0.35, drift: 0.4 }
+  fair: { up: 5200, some: [0.12, 0.95], deck: 0, show: 0.8, dim: 0.86, drift: 1.2 },
+  rain: { up: 3300, some: [0.5, 0.5], deck: 0.92, show: 0, dim: 0.76, drift: 0.7 },
+  snow: { up: 4000, some: [1, 1], deck: 0.45, show: 0.35, dim: 0.86, drift: 0.4 }
 };
 const SHEET = 27000; // (units to one picture of them)
 
@@ -326,8 +331,8 @@ export class LandClouds {
       // (thin ones are lighter than the sky they lie on, by day and by night; a deck is near the haze)
       const U = this.high.material.uniforms,
         k = this.kind === 'fair' ? 0.35 : 0;
-      U.bright.value.copy(bright.value).lerp(new THREE.Color(1, 1, 1), k * Math.min(1, light));
-      U.dim.value.copy(this.kind === 'fair' ? bright.value : dim.value).multiplyScalar(this.kind === 'fair' ? 0.86 : 1.35);
+      U.bright.value.copy(bright.value).lerp(new THREE.Color(1, 1, 1), k * Math.min(1, light)).multiplyScalar(this.kind === 'fair' ? 1 : 1.08);
+      U.dim.value.copy(bright.value).multiplyScalar(ABOVE[this.kind].dim);
       U.glare.value.copy(glare.value).multiplyScalar(1.3);
     }
   }

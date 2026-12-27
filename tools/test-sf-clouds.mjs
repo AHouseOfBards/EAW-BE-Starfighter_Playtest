@@ -8,12 +8,12 @@ const js = fileURLToPath(new URL('../public/js/', import.meta.url)),
   read = f => readFileSync(js + f, 'utf8').replace(/\r\n/g, '\n');
 const { cloudOf, SOLID } = await import('../public/js/game/sflandtexwork.js');
 
-const { mips } = cloudOf({ n: 128 }),
-  [solid, cover] = mips,
+const { mips } = cloudOf({ n: 128, single: true }),
+  [solid, cover, high] = mips,
   { n: M, across, wide } = SOLID,
   cell = wide / across;
 assert.equal(solid.data.length, wide * wide * 4);
-assert.equal(cover.data.length, 128 * 128);
+for (const p of [cover, high]) assert.equal(p.data.length, 128 * 128 * 4);
 // (each slice has a rim of its other side's dots, and the next slice with it)
 const dot = (z, x, y, c) => solid.data[((Math.floor(z / across) * cell + y) * wide + (z % across) * cell + x) * 4 + c];
 for (let z = 0; z < M; z += 7)
@@ -27,10 +27,53 @@ const step = f => {
   for (let i = 0; i < 128; i++) most = Math.max(most, f(i));
   return most;
 };
-const inside = step(i => Math.abs(cover.data[i * 128 + 63] - cover.data[i * 128 + 64])),
-  round = step(i => Math.abs(cover.data[i * 128] - cover.data[i * 128 + 127]));
-assert.ok(round <= inside * 2 + 24, `the cover has a seam: ${round} beside ${inside}`);
+for (const [name, p, c] of [['the cover', cover, 0], ['the streaks', high, 0], ['the ripples', high, 1], ['the veil', high, 2]]) {
+  const at = (x, y) => p.data[(y * 128 + x) * 4 + c],
+    inside = step(i => Math.max(...[20, 63, 100].map(x => Math.abs(at(x, i) - at(x + 1, i))))),
+    round = step(i => Math.abs(at(0, i) - at(127, i)));
+  assert.ok(round <= inside * 2 + 24, `${name}: a seam, ${round} beside ${inside}`);
+}
 console.log('ok: the shapes repeat without a seam');
+
+// (single clouds: small and large ones, feet at many heights, flat ones and tall ones, and open sky between)
+{
+  const n = 256,
+    d = cloudOf({ n, much: 0.4, single: true }).mips[1].data,
+    seen = new Uint8Array(n * n),
+    all = [];
+  for (let s = 0; s < n * n; s++) {
+    if (seen[s] || d[s * 4] < 20) continue;
+    const c = { size: 0, foot: 0, top: 0 },
+      todo = [s];
+    seen[s] = 1;
+    while (todo.length) {
+      const i = todo.pop(),
+        x = i % n,
+        y = (i / n) | 0;
+      c.size++;
+      c.foot += d[i * 4 + 1];
+      c.top = Math.max(c.top, d[i * 4 + 2]);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = ((y + b + n) % n) * n + ((x + a + n) % n);
+        if (!seen[k] && d[k * 4] >= 20) seen[(todo.push(k), k)] = 1;
+      }
+    }
+    if (c.size > 3) all.push({ size: Math.sqrt(c.size), foot: c.foot / c.size / 255, top: c.top / 255 });
+  }
+  const by = k => all.map(c => c[k]).sort((a, b) => a - b),
+    spread = k => [by(k)[Math.floor(all.length * 0.05)], by(k)[Math.floor(all.length * 0.95)]];
+  assert.ok(all.length > 25, `only ${all.length} clouds`);
+  const [little, large] = spread('size'),
+    [low, up] = spread('foot'),
+    [flat] = spread('top'),
+    tall = by('top').pop();
+  assert.ok(large / little >= 6, `clouds of one size: ${little} to ${large}`);
+  assert.ok(up - low > 0.5, `their feet lie on one level: ${low} to ${up}`);
+  assert.ok(tall - flat > 0.5, `all are as tall: ${flat} to ${tall}`);
+  const open = Array.from({ length: n * n }, (_, i) => d[i * 4]).filter(v => v < 8).length / (n * n);
+  assert.ok(open > 0.45 && open < 0.85, `open sky: ${open}`);
+  console.log('ok: clouds of many sizes, at many heights, with open sky between');
+}
 
 const A = read('game/sfclouds.js'),
   B = read('gpu/programs-sf.js'),
@@ -56,7 +99,7 @@ const kinds = [...part(A, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ fo
 assert.deepEqual(kinds, ['fair', 'rain', 'snow', 'sand']);
 const by = readdirSync(js + 'game').filter(f => /\.js$/.test(f) && /from '\.\/sfclouds\.js'/.test(read('game/' + f)));
 assert.deepEqual(by.sort(), ['sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of the clouds');
-const over = new Function(part(A, 'const COVER', '\nexport const TILE').replace('export ', '') + '; return coverOver;')();
+const over = new Function(part(A, 'const COVER', '\nconst FAR').replace('export ', '') + '; return coverOver;')();
 const shares = Array.from({ length: 200 }, (_, s) => over('FOREST', s * 7919) / over('FOREST', 0));
 // (seed 0 has the least there is: 0.7 of the kind's share, and the most is 1.3)
 assert.ok(Math.min(...shares) >= 1 && Math.max(...shares) <= 1.3 / 0.7 + 1e-9 && Math.max(...shares) > 1.7, 'a battle has more or less cloud than its land should');

@@ -1561,22 +1561,24 @@ fn block(q: vec3f) -> vec2f {
 }
 var<private> high: f32; var<private> free: f32;
 fn cloud(p: vec3f, fine: f32) -> f32 {
-  let m = textureSampleLevel(coverT, coverS, (p.xy + D.drift.xy) / ${CLOUD_TILE}.0, 0.0); var d: f32; let q = p + D.drift.xyz; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0;
-  let c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y; let tall = D.own.z + m.b * D.own.w;
+  let q = p + D.drift.xyz; let at = q.xy + 75.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0;
+  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y; let tall = D.own.z + m.b * D.own.w;
   if (D.right.w < 0.5) {
-    if (c <= 0.0) { free = m.a * ${CLOUD_FREE}.0; return -1.0; }
-    high = foot / tall; d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
+    if (c <= 0.0) { free = max(m.a * ${CLOUD_FREE}.0 - 110.0, 0.0); return -1.0; }
+    high = foot / tall; rough = clamp(480.0 / tall, 0.28, 1.0);
+    if (tall > 420.0) { n = block(q / D.eye.w); c = clamp((textureSampleLevel(coverT, coverS, (at + (n - 0.6) * min(tall - 420.0, 600.0) * 0.9) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
+    d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);
-    high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.22, 0.4, wide + 0.25 * (m.a - 0.5)));
+    high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.36, 0.6, wide + 0.25 * (m.a - 0.5)));
     if (c > 0.0) { let e = min(1.25 * pow(c, 0.65) - foot / tall - 0.35, foot / 60.0); if (e > d) { d = e; high = 0.35; } }
     if (d < -0.6) { return d; }
   } else {
     let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let out1 = max(abs(p.x) / D.own.x, abs(p.y) / D.own.y); let wall = smoothstep(0.8, 1.12, out1);
     d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) { return d; }
   }
-  let n = block(q / D.eye.w); d += (n.x - 0.62) * 0.62;
-  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / D.sun.w).y - 0.6) * 0.26 * fine; }
+  if (n.x < 0.0) { n = block(q / D.eye.w); } d += (n.x - 0.62) * 0.62 * rough;
+  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / D.sun.w).y - 0.6) * 0.26 * fine * rough; }
   return d;
 }
 fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -1685,7 +1687,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
   let some = smoothstep(1.0 - D.kinds.w, 1.45 - D.kinds.w, a.a); let torn = smoothstep(0.35, 0.95, a.b * 0.75 + b.b * 0.35);
   let s = a.r * D.kinds.x * (0.6 + 0.6 * b.b) + a.g * D.kinds.y * smoothstep(0.35, 0.75, b.a) * (0.35 + 0.65 * torn) + torn * D.kinds.z;
   var show = clamp(s, 0.0, 1.0) * some; show = max(show, D.deck * (0.72 + 0.28 * smoothstep(0.2, 0.7, a.b)));
-  let to = clamp(dot(ray / len, P.sunDir), 0.0, 1.0); let l = mix(1.0 - 0.25 * show, 0.25 + 0.75 * (1.0 - smoothstep(0.2, 0.85, a.b * 0.7 + b.b * 0.3)), D.deck);
+  let to = clamp(dot(ray / len, P.sunDir), 0.0, 1.0); let l = mix(1.0 - 0.25 * show, 0.25 + 0.75 * (1.0 - smoothstep(0.3, 0.7, a.b * 0.85 + b.b * 0.15)), D.deck);
   let c = mix(D.dim, D.bright, l) + D.glare * pow(max(to, 1e-4), 8.0) * (1.0 - 0.6 * show);
   let near = smoothstep(0.03, 0.3, el); show *= smoothstep(0.015, 0.14, el);
   return vec4f(mix(P.fogTint, c, near) * show, show);

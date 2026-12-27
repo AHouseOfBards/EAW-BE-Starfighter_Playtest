@@ -1482,7 +1482,7 @@ function highOf(n) {
         sv = v + 0.05 * bx + 0.006 * N.many(u, v, 11, 2),
         tuft = N.many(u + 0.12 * by + 0.03 * N.many(u, v, 22, 3), v + 0.12 * bx, 4, 5, 0.6),
         hair = 0.6 * N.thin(su, sv, 6, 56) + 0.45 * N.thin(su + 0.4, sv, 11, 130) + 0.3 * N.thin(su, sv + 0.3, 20, 290),
-        rows = 0.5 + 0.5 * Math.sin(6.2832 * (46 * v + 9 * u + 3.4 * bx + 2.6 * by + 1.1 * N.many(u, v, 14, 2))),
+        rows = 0.5 + 0.5 * Math.sin(6.2832 * (46 * v + 9 * u + 2 * bx + 1.4 * by + 0.5 * N.many(u, v, 14, 2))),
         dots = 0.5 + 0.9 * N.many(u + 0.02 * bx, v, 64, 3),
         veil = 0.5 + 0.9 * N.many(u + 0.1 * bx, v + 0.1 * by, 5, 6, 0.58);
       data[o] = 255 * ss(0.05, 1.35, hair + 2.6 * tuft);
