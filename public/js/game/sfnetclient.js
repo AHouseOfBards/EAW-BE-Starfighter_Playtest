@@ -18,7 +18,7 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
-import { openSystems } from './sfsystems.js';
+import { fitEngines, openSystems } from './sfsystems.js';
 import { holdBeside, placeBeside } from './sflandhand.js';
 import { flyAsTold } from './sflandraid.js';
 import { rideAsTold } from './sfwingin.js';
@@ -716,6 +716,7 @@ export const clientMethods = {
     for (const [id, f] of list) {
       const u = this.byId.get(id);
       if (!u) continue;
+      if (f.sfSystems) fitEngines(u);
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
       if (f.sfSystems) openSystems(u, u.sfSystems || []);
     }

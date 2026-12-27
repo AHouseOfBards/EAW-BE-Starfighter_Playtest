@@ -119,10 +119,10 @@ export class LandKick {
     const K = KINDS[G.kind];
     this.puffs.push({ G, x, y, z, vx, vy, vz, size, thick: K.thick * strength, grow: K.grow * (0.7 + 0.6 * Math.random()), life: K.life * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.9, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 0, shade: 0.9 + 0.2 * Math.random() });
   }
-  bit(G, x, y, z, vx, vy, vz, scale = 1, shade = 0.8 + 0.4 * Math.random()) {
+  bit(G, x, y, z, vx, vy, vz) {
     if (this.puffs.length >= PUFFS) return;
     const wet = G.kind === 'water';
-    this.puffs.push({ G, x, y, z, vx, vy, vz, size: scale * (wet ? 0.35 + 0.5 * Math.random() : 0.3 + 0.35 * Math.random()), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade });
+    this.puffs.push({ G, x, y, z, vx, vy, vz, size: wet ? 0.35 + 0.5 * Math.random() : 0.3 + 0.35 * Math.random(), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade: 0.8 + 0.4 * Math.random() });
   }
   // Something of `size` across meets the ground at (x, y): a shot, a crash, a blast.
   burst(x, y, size, strength = 1) {
@@ -195,8 +195,7 @@ export class LandKick {
         // (from its cockpit it is not drawn at all: the view is where it is)
         inside = own && !m && far < 60,
         ux = m ? m[12] : inside ? eye.x : u.x,
-        uy = m ? m[13] : inside ? eye.y : u.y,
-        uz = m ? m[14] : inside ? eye.z : u.z;
+        uy = m ? m[13] : inside ? eye.y : u.y;
       this.inside ||= inside;
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
       for (let i = 0; i < n; i++) {
@@ -214,18 +213,7 @@ export class LandKick {
           // the view before it shows)
           on = v - Math.min(v * 0.6, 95 + 55 * Math.random());
         this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1), (5 + 4 * s) * wide, s);
-        // (what the craft throws up is behind its own cockpit. The view from there has small bits standing in the air low to
-        // both sides ahead, that rush by)
-        if (inside && K.bits) {
-          if (Math.random() < K.bits * s * 3) {
-            const ahead = 45 + 70 * Math.random(),
-              off = side * (11 + 34 * Math.random()),
-              bx = ux + c * ahead - q * off,
-              by = uy + q * ahead + c * off,
-              bg = land.surfaceAt(bx, by);
-            this.bit(this.at(bx, by), bx, by, bg + Math.random() * Math.max(3, (uz - bg) * 1.15), rnd() * 8, rnd() * 8, 3 + 8 * Math.random(), 0.8, 0.45 + 1.1 * Math.random());
-          }
-        } else if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
+        if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
     }
