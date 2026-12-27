@@ -44,9 +44,9 @@ const FOAM = [0.98, 1.05, 1.09],
 // The most a bit is across from a cockpit, as a share of how far off it is.
 const FLECK = 0.009;
 // What the pilot sees of their own craft's from its cockpit: a few small bits a second (`many`, over water `wet`) that stream
-// past to both sides. They come into view `aside` units out and that times `ahead` before the eye, so never less than some 40
-// degrees off the nose.
-const PAST = { many: 13, wet: 20, aside: [13, 32], ahead: [0.75, 1.15] };
+// past to both sides. They come into view `aside` units out and that times `ahead` before the eye, so never less than some 34
+// degrees off the nose, and about as high as the eye: lower, the cockpit's own sill hides them.
+const PAST = { many: 18, wet: 26, aside: [12, 26], ahead: [0.95, 1.45], fleck: 0.015 };
 
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
@@ -237,9 +237,9 @@ export class LandKick {
         x = eye.x + c * ahead - q * aside * side,
         y = eye.y + q * ahead + c * aside * side,
         G = this.at(x, y),
-        on = (u.speed || 0) - 55 - 45 * Math.random(),
+        on = (u.speed || 0) - 40 - 35 * Math.random(),
         out = side * (6 + 8 * Math.random());
-      this.puffs.push({ G, x, y, z: g + Math.max(2, eye.z - g - 1) * (0.35 + 0.6 * Math.random()), vx: c * on - q * out, vy: q * on + c * out, vz: 8 + 10 * Math.random(), size: 0.16 + 0.16 * Math.random(), thick: 0.95, grow: 0, life: 0.7, age: 0, spin: 0, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 3, shade: 0.95 + 0.25 * Math.random(), way: [c, q] });
+      this.puffs.push({ G, x, y, z: Math.max(g + 1, eye.z - 4 + 5 * Math.random()), vx: c * on - q * out, vy: q * on + c * out, vz: 6 + 8 * Math.random(), size: 0.2 + 0.2 * Math.random(), thick: 0.95, grow: 0, life: 0.55, age: 0, spin: 0, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 3, shade: 0.95 + 0.25 * Math.random(), way: [c, q] });
     }
   }
   draw(world, fx, dt, eye) {
@@ -276,9 +276,9 @@ export class LandKick {
       }
       const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z),
         // (from a cockpit no bit is ever more than a fleck, whoever threw it up)
-        size = p.bit ? (this.inside ? Math.min(p.size, away * FLECK) : p.size) : p.size + p.grow * (1 - (1 - t) ** 3),
+        size = p.bit ? (this.inside ? Math.min(p.size, away * (p.bit === 3 ? PAST.fleck : FLECK)) : p.size) : p.size + p.grow * (1 - (1 - t) ** 3),
         // (none of it right against the view; the pilot's own view has all of it clear a little farther out)
-        near = clamp((away - size * 0.6 - (this.inside ? 7 : 3)) / (this.inside ? 34 : 14)),
+        near = p.bit === 3 ? clamp((away - 4) / 8) : clamp((away - size * 0.6 - (this.inside ? 7 : 3)) / (this.inside ? 34 : 14)),
         a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, p.age * 25) * (1 - t) ** 1.3) * (p.bit ? 1 : clearOf(this.own, eye, p, size));
       if (a < 0.008) continue;
       // (those that go by the pilot's own canopy are drawn out along its way)

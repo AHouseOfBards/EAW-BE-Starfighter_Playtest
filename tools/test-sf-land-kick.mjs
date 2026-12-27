@@ -27,7 +27,7 @@ for (const speed of [70, 200, 500])
             // (from its cockpit a few small bits go by the canopy's sides: none near the nose, none large, never many)
             const past = kick.puffs.filter(p => p.bit === 3);
             assert(lag === 2 || !past.length, 'only from the cockpit');
-            assert(past.length <= 16, `a few (${past.length})`);
+            assert(past.length <= 28, `a few (${past.length})`);
             kick.puffs = kick.puffs.filter(p => p.bit !== 3);
             const back = kick.puffs.map(p => (at[0] - p.x) * c + (at[1] - p.y) * s),
               lost = kick.puffs.map(p => speed - (p.vx * c + p.vy * s));
@@ -48,11 +48,11 @@ for (const speed of [70, 200, 500])
     for (const p of kick.puffs) {
       if (p.bit !== 3 || had.has(p)) continue;
       seen++;
-      assert(Math.abs(p.y) > 0.8 * p.x && Math.abs(p.y) >= 12, 'well off the nose');
-      assert(p.size < 0.4 && p.z < 13, 'small, and below the eye');
+      assert(Math.abs(p.y) > 0.65 * p.x && Math.abs(p.y) >= 11.5, 'well off the nose');
+      assert(p.size < 0.45 && p.z < 15, 'small, and no higher than the eye');
     }
   }
-  assert(seen > 40 && seen < 130, `some of it seen from the cockpit (${seen} in 5 s)`);
+  assert(seen > 50 && seen < 150, `some of it seen from the cockpit (${seen} in 5 s)`);
 }
 // The pilot's own craft is never hidden behind its spray: thin between the view and it, whole beside, below and past it.
 const own = { x: 50, y: 0, z: 0, r: 10 },
