@@ -72,7 +72,7 @@ const MARCH = `
       if (c <= 0.0) { free = max(m.a * ${FREE}.0 - 110.0, 0.0); return -1.0; }
       high = foot / tall; rough = clamp(480.0 / tall, 0.28, 1.0);
       // (and it is made of round heaps from foot to top)
-      if (tall > 420.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + (n - 0.6) * min(tall - 420.0, 600.0) * 0.9) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
+      if (tall > 420.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * min(tall - 420.0, 600.0) * 0.9) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
       d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)

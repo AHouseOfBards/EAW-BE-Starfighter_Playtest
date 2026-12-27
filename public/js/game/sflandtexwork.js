@@ -1454,11 +1454,19 @@ function coverOf(n, share, single) {
     foot[o] = clamp(foot[o] / w, 0, 1);
     top[o] = clamp(top[o] / w, 0, 1);
   }
-  const footAt = drawnOut(foot, small),
+  // (where a low cloud meets a high one its foot would be a steep slope, which hangs down like a curtain: there is a gap)
+  const steep = foot.map((f, o) => {
+      const x = o % small,
+        y = (o / small) | 0,
+        at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
+      return 1 - ss(0.2, 0.55, (320 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
+    }),
+    whole = drawnOut(steep, small),
+    footAt = drawnOut(foot, small),
     topAt = drawnOut(top, small);
   for (let y = 0, o = 0; y < n; y++)
     for (let x = 0; x < n; x++, o++) {
-      data[o * 4] = 255 * clamp(much[o], 0, 1);
+      data[o * 4] = 255 * clamp(much[o] * whole(x, y), 0, 1);
       data[o * 4 + 1] = 255 * footAt(x, y);
       data[o * 4 + 2] = 255 * topAt(x, y);
       data[o * 4 + 3] = (255 * (C[o] - lo)) / (hi - lo);

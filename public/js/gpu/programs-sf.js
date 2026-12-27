@@ -1568,7 +1568,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
   if (D.right.w < 0.5) {
     if (c <= 0.0) { free = max(m.a * ${CLOUD_FREE}.0 - 110.0, 0.0); return -1.0; }
     high = foot / tall; rough = clamp(480.0 / tall, 0.28, 1.0);
-    if (tall > 420.0) { n = block(q / D.eye.w); c = clamp((textureSampleLevel(coverT, coverS, (at + (n - 0.6) * min(tall - 420.0, 600.0) * 0.9) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
+    if (tall > 420.0) { n = block(q / D.eye.w); c = clamp((textureSampleLevel(coverT, coverS, (at + vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * min(tall - 420.0, 600.0) * 0.9) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);
