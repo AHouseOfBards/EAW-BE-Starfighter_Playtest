@@ -1,9 +1,9 @@
-// Packs the models of a map of our own into one list (public/js/game/madelist.js writes them from it again).
-// node tools/coruscant/pack.mjs <folder with the .ALO files> <list> [steps to a unit, 64]
+// Packs the files of a map of our own into one list (public/js/game/madelist.js writes them from it again).
+// node tools/coruscant/pack.mjs <folder with .ALO, .TED, .DDS and .JSON> <list> [steps to a unit, 64]
 // node tools/coruscant/pack.mjs --files <list> <folder>: writes the ordinary files from it, the ones every browser writes
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { faceLook, modelOf, tableOf } from '../../public/js/game/madelist.js';
+import { faceLook, fileOf, modelOf, tableOf } from '../../public/js/game/madelist.js';
 
 const F = 32,
   FINE = 16384;
@@ -112,9 +112,9 @@ export function packed(b, STEP = 64) {
   if (modelOf(out).length !== b.length) throw new Error('this model has parts the list cannot hold');
   return out;
 }
-export function listOf(models, step) {
-  const names = Object.keys(models).sort(),
-    blocks = names.map(n => deflateRawSync(packed(models[n], step), { level: 9 })),
+export function listOf(files, step) {
+  const names = Object.keys(files).sort(),
+    blocks = names.map(n => deflateRawSync(/\.ALO$/.test(n) ? packed(files[n], step) : files[n], { level: 9 })),
     head = new Writer();
   let at = 8 + names.reduce((s, n) => s + 12 + n.length, 0);
   head.u32(0x4c4d4653, names.length);
@@ -130,19 +130,19 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('coruscant/pack.mjs')) {
   if (args[0] === '--files') {
     const list = readFileSync(args[1]);
     for (const [name, [at, long]] of tableOf(list))
-      writeFileSync(args[2] + '/' + name, modelOf(inflateRawSync(list.subarray(at, at + long))));
-    console.log(tableOf(list).size, 'models written');
+      writeFileSync(args[2] + '/' + name, fileOf(name, inflateRawSync(list.subarray(at, at + long))));
+    console.log(tableOf(list).size, 'files written');
   } else {
     const [dir, to, step] = args,
-      models = {};
-    for (const f of readdirSync(dir)) if (/\.ALO$/i.test(f)) models[f.toUpperCase()] = readFileSync(dir + '/' + f);
-    const list = listOf(models, step ? Number(step) : 64);
+      files = {};
+    for (const f of readdirSync(dir)) if (/\.(ALO|TED|DDS|JSON)$/i.test(f)) files[f.toUpperCase()] = readFileSync(dir + '/' + f);
+    const list = listOf(files, step ? Number(step) : 64);
     writeFileSync(to, list);
     console.log(
-      Object.keys(models).length,
-      'models',
-      (Object.values(models).reduce((s, b) => s + b.length, 0) / 1e6).toFixed(1),
-      'MB of files; the list',
+      Object.keys(files).length,
+      'files,',
+      (Object.values(files).reduce((s, b) => s + b.length, 0) / 1e6).toFixed(1),
+      'MB; the list',
       (list.length / 1e6).toFixed(2),
       'MB'
     );

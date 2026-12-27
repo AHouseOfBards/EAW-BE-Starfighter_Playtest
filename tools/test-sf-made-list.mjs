@@ -5,7 +5,7 @@ import { inflateRawSync } from 'node:zlib';
 import { Shape, aloOf } from './coruscant/shape.mjs';
 import { figure } from './coruscant/folk.mjs';
 import { listOf } from './coruscant/pack.mjs';
-import { modelOf, tableOf, writeModel } from '../public/js/game/madelist.js';
+import { modelOf, tableOf, writeFile } from '../public/js/game/madelist.js';
 import { parseALO } from '../public/js/alo.js';
 
 const block = new Shape('block');
@@ -30,7 +30,7 @@ for (const [name, file] of Object.entries(models)) {
     made = Buffer.from(modelOf(inflateRawSync(list.subarray(at, at + long))));
   assert.equal(made.length, file.length, name + ': another length');
   assert.ok(
-    made.equals(Buffer.from(await writeModel(new Uint8Array(list), table, name))),
+    made.equals(Buffer.from(await writeFile(new Uint8Array(list), table, name))),
     name + ': the browser unpacks it to something else'
   );
   const [a, b] = [made, file].map(x => parseALO(new Uint8Array(x).buffer));
@@ -52,5 +52,8 @@ for (const [name, file] of Object.entries(models)) {
   );
 }
 assert.ok(listOf(models).equals(list), 'the same models packed twice make two lists');
-assert.equal(await writeModel(new Uint8Array(list), table, 'NONE.ALO'), null);
+assert.equal(await writeFile(new Uint8Array(list), table, 'NONE.ALO'), null);
+const words = Buffer.from('{"any":"file"}'),
+  mixed = new Uint8Array(listOf({ ...models, 'WORDS.JSON': words }));
+assert.ok(words.equals(await writeFile(mixed, tableOf(mixed), 'WORDS.JSON')), 'a file that is no model stays as it is');
 console.log('ok, a packed map is the map');

@@ -1,10 +1,10 @@
-// The models of a map of our own, written from its packed list (tools/coruscant/pack.mjs makes it): the same bytes the
+// The files of a map of our own, written from its packed list (tools/coruscant/pack.mjs makes it): the same bytes the
 // game's own model files have, so that everything that reads a model reads these. A place in the list is a whole number of
 // steps (a power of two of a unit), so a corner is exactly the same number in every browser: nothing here that a battle
 // meets is worked out. Only the way a face looks (its normal and how its picture lies) is, and that is for the eye alone.
 //
-// The list: 'SFML', how many models, then of each its name, where its block starts, how long it is; the blocks, each on its
-// own deflated. A block: how many meshes, then of each its name, its material as the model file has it, and its columns.
+// The list: 'SFML', how many files, then of each its name, where its block starts, how long it is; the blocks, each on its
+// own deflated. A block that is not a model's is the file itself. A model's: how many meshes, then of each its name, its material as the model file has it, and its columns.
 
 const END = true;
 export class Reader {
@@ -212,10 +212,26 @@ export function modelOf(bytes) {
     )
   ]);
 }
-// The same from the whole list `bytes`: opens the block of the model `name` with the browser's own unpacking.
-export async function writeModel(bytes, table, name) {
+// A file from its block, unpacked: a model is written from it; anything else (the map, a picture, a text) is the block.
+export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : block);
+// The same from the whole list `bytes`: opens the block of the file `name` with the browser's own unpacking.
+export async function writeFile(bytes, table, name) {
   const at = table.get(name);
   if (!at) return null;
   const open = new Blob([bytes.subarray(at[0], at[0] + at[1])]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return modelOf(new Uint8Array(await new Response(open).arrayBuffer()));
+  return fileOf(name, new Uint8Array(await new Response(open).arrayBuffer()));
+}
+// The file `name` of the list at `url`, as its bytes; null where there is none.
+const lists = new Map();
+const open = async url => {
+  const r = await fetch(url);
+  if (!r.ok || r.status === 204) return null;
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  return { bytes, table: tableOf(bytes) };
+};
+export async function listedHere(url, name) {
+  if (!lists.has(url)) lists.set(url, open(url));
+  const l = await lists.get(url).catch(e => (lists.delete(url), Promise.reject(e))),
+    out = l && (await writeFile(l.bytes, l.table, name));
+  return out ? out.buffer : null;
 }

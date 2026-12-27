@@ -2,7 +2,7 @@ import { openOverlay, openStep } from './mods.js';
 import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
-import { listedModel } from './game/madelistlink.js';
+import { listedFile } from './game/madelistlink.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
   console.warn('mods', e);
@@ -44,17 +44,23 @@ const base = () => globalThis.SWR_BASE || '';
 // The battle worker receives its edition after imports, before its first asset request.
 const pageEdition = typeof window !== 'undefined' ? expansion() : null;
 const gameQuery = (prefix = '') => (pageEdition ?? expansion()) ? '' : prefix + 'game=eaw';
-// Files of our own (tools/coruscant), which come with the game: never read from it, nor from a mod.
-const OURS = /(?:^|[\\/])(SF_CO_[^\\/]*)$/i;
+// Files of our own (tools/coruscant), which come with the game: never read from it, nor from a mod. Each map of ours
+// has its letters, its folder and, in that, one packed list of its files.
+const OURS = /(?:^|[\\/])((SF_CO_)[^\\/]*)$/i,
+  FOLDERS = { SF_CO_: 'coruscant/' },
+  folderOf = ours => base() + FOLDERS[ours[2].toUpperCase()];
 function url(path, language) {
   const ours = OURS.exec(path);
-  if (ours) return base() + 'coruscant/' + ours[1].toUpperCase();
+  if (ours) return folderOf(ours) + ours[1].toUpperCase();
   const q = [language === undefined ? '' : 'language=' + language, gameQuery()].filter(Boolean).join('&');
   return base() + 'asset/' + String(path).replace(/[\\/]+/g, '/').split('/').map(encodeURIComponent).join('/') + (q ? '?' + q : '');
 }
 
-// (their models come out of one packed list, where there is one)
-const ourModel = path => (/\.ALO$/i.test(path) ? listedModel(base() + 'coruscant/SF_CO_LIST.BIN', OURS.exec(path)[1].toUpperCase()) : Promise.resolve(null));
+// (null where there is no list, or no such file in it: then the file itself is read)
+const ourFile = path => {
+  const ours = OURS.exec(path);
+  return listedFile(folderOf(ours) + ours[2].toUpperCase() + 'LIST.BIN', ours[1].toUpperCase());
+};
 
 let worker = null,
   nextId = 0;
@@ -129,7 +135,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
     p = mine
       ? Promise.resolve(mine)
       : OURS.test(path)
-        ? ourModel(path).then(b => b || own())
+        ? ourFile(path).then(b => b || own())
       : overlay.then(o => (o ? o.read(keyOf(path), language) : undefined)).then(b => (b !== undefined ? b : own()));
     cache.set(key, p);
     open.add(path);
@@ -148,7 +154,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
 
 export async function fetchHead(path, bytes) {
   const o = await overlay;
-  const mine = o ? await o.read(keyOf(path), undefined, bytes) : undefined;
+  const mine = OURS.test(path) ? (await ourFile(path)) || undefined : o ? await o.read(keyOf(path), undefined, bytes) : undefined;
   if (mine !== undefined) return mine ? mine.slice(0, bytes) : null;
   const r = await fetch(url(path), { headers: { Range: 'bytes=0-' + (bytes - 1) } }).catch(() => null);
   if (!r || !there(r)) return null;
@@ -162,7 +168,9 @@ const totalOf = response => {
 };
 
 export async function fetchPart(path, from, length) {
-  const local = await overlay;
+  const local = await overlay,
+    ours = OURS.test(path) && (await ourFile(path));
+  if (ours) return { bytes: ours.slice(from, from + length), total: ours.byteLength };
   if (local) {
     const mine = local.readPart
       ? await local.readPart(keyOf(path), from, length)
