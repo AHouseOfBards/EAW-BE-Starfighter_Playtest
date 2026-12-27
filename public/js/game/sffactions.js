@@ -2572,6 +2572,11 @@ export const SF_SOURCES = {
     // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
     // (sfshipguns.js craftShotAtShip)
     ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
+    // raidGun: the gun that is one of a Deep Strike Flagship's key systems before a second hangar is, and raidEngines: a
+    // Flagship whose model has an engine block but whose data has no engine hardpoint, and the mod's own hardpoint for a
+    // block of that name (sfsystems.js)
+    raidGun: /(^|_)MAC(?=_|$)/i,
+    raidEngines: { UNSC_VALIANT: 'UNSC_VINDICATION_ENGINES' },
     // icons: an Icon_Name the mod has no picture for, or a picture of something else, and the mod's own picture of the craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
