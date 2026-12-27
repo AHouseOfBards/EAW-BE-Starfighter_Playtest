@@ -259,6 +259,7 @@ export class LandClouds {
       part = k => (((seed * k) % 1) + 1) % 1,
       [a, b, c] = [part(0.7548777), part(0.5698403), part(0.3819661)],
       all = Math.max(a, b, c);
+    this.from = [b, c];
     if (H) {
       this.high = new THREE.Mesh(
         quad(),
@@ -332,7 +333,9 @@ export class LandClouds {
       const U = this.high.material.uniforms,
         k = this.kind === 'fair' ? 0.35 : 0;
       U.bright.value.copy(bright.value).lerp(new THREE.Color(1, 1, 1), k * Math.min(1, light)).multiplyScalar(this.kind === 'fair' ? 1 : 1.08);
-      U.dim.value.copy(bright.value).multiplyScalar(ABOVE[this.kind].dim);
+      // (over a dark land they are faint)
+      U.bright.value.lerp(air, 0.55 * (1 - Math.min(1, light * 1.4)));
+      U.dim.value.copy(U.bright.value).multiplyScalar(ABOVE[this.kind].dim);
       U.glare.value.copy(glare.value).multiplyScalar(1.3);
     }
   }
@@ -398,13 +401,15 @@ export class LandClouds {
     const wind = landWind(this.land, 0),
       U = this.march.material.uniforms,
       go = weatherTime(this.world) * wind.speed * this.look.drift;
-    // (the cover goes with the wind and the heaps rise through it, so their shapes change on the way)
-    U.drift.value.set(-wind.x * go, -wind.y * go, -weatherTime(this.world) * 4, this.look.rise);
+    // (the cover goes with the wind and the heaps rise through it, so their shapes change on the way; each battle begins
+    // over another part of it)
+    const [ox, oy] = this.from;
+    U.drift.value.set(ox * TILE - wind.x * go, oy * TILE - wind.y * go, -weatherTime(this.world) * 4, this.look.rise);
     if (this.high) {
       const far = weatherTime(this.world) * wind.speed * ABOVE[this.kind].drift,
         P = this.high.material.uniforms.place.value;
-      P.z = -wind.x * far;
-      P.w = -wind.y * far;
+      P.z = ox * SHEET - wind.x * far;
+      P.w = oy * SHEET - wind.y * far;
     }
     const F = this.over.material.uniforms.flash.value;
     // (each flash somewhere else in the cloud)
