@@ -4366,7 +4366,7 @@ export class World {
         const sfx = ct.str('Spin_Away_On_Death_SFXEvent_Start_Die');
         if (sfx) this.audio.playFrom(u, sfx, u.x, u.y);
       } else {
-        if (!own) this.fx.explosion(u.x, u.y, u.z, size, big > 120, boom);
+        if (!own) this.fx.explosion(u.x, u.y, u.z, size, big > 120, boom, true);
         this.audio.play(
           u.type.str('Death_SFXEvent_Start_Die') ||
             (big > 120 ? 'Unit_Star_Destroyer_Death_SFX' : this.starfighterMode || this.fotgAI ? 'Unit_X_Wing_Death_SFX' : 'Unit_Fighter_Death_SFX'),

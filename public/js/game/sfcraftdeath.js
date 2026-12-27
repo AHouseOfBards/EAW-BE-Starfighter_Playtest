@@ -12,6 +12,7 @@ import { SF_PREFS } from './sfprefs.js';
 // speed the craft had (in SLOW.space, what is lost of it each second); in air the fire is soon left behind.
 export const DEATH = { flash: 0.12, fire: 0.6, smoke: 2.6, wreck: 6.5, most: 40, broken: 9, far: 1500, pieces: 3.4 };
 const SLOW = { space: 0.12, air: 2.2, ground: 9 };
+const STEAM = [0.62, 0.64, 0.66];
 const TAU = Math.PI * 2,
   { exp, sin, cos, min, max, sqrt } = Math,
   step = (a, b, v) => {
@@ -296,6 +297,8 @@ export class CraftDeaths {
       { fire, smoke } = fx,
       { air } = fx,
       near = wide > 9,
+      // (on water its fire is drowned at once, and what goes up from there is mostly steam)
+      wet = !!d.ground?.wet,
       many = hit ? 6 : near ? 26 : wide > 3 ? 10 : 5,
       // how far what burns has come along the craft's way, as the thin air (or none: it only spreads) takes its speed
       slow = d.ground ? SLOW.ground : air ? SLOW.air : SLOW.space,
@@ -308,11 +311,20 @@ export class CraftDeaths {
       cz = z + v[2] * went + up,
       // (what is right before the eye thins out: a pilot flies through one and sees out of it at once)
       seen = (px1, py1, pz1, s) => min(1, max(0, Math.hypot(px1 - eye.x, py1 - eye.y, pz1 - eye.z) / (s * 1.6) - 0.55));
-    if (age < DEATH.flash) {
-      const k = (1 - (age / DEATH.flash) ** 2) * d.dark * seen(x, y, z, size),
+    // (a kill far off is a spark of light among many: its flash is larger there and a little longer, so that it is seen)
+    const afar = min(1, max(0, (70 - wide) / 55)),
+      flash = DEATH.flash * (1 + 1.2 * afar),
+      large = 1 + 1.1 * afar;
+    if (age < flash) {
+      const k = (1 - (age / flash) ** 2) * d.dark * seen(x, y, z, size),
         [r, g, b] = look.flash;
-      fire.add(cx, cy, cz, size * (hit ? 0.8 : 1.5), r, g, b, k, CELL.ball + (seed & 3), seed);
-      fire.add(cx, cy, cz, size * (hit ? 0.42 : 0.7), r * 1.5, g * 1.5, b * 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
+      // (three pictures, each turned its own way and a little off the middle: one alone shows where it is straight)
+      for (let i = 0; i < 3; i++) {
+        const a = (i + grain(i, 21, seed)) * 2.1,
+          off = size * 0.16 * (hit ? 0.5 : 1);
+        fire.add(cx + cos(a) * off, cy + sin(a) * off, cz + (grain(i, 22, seed) - 0.5) * off * 2, large * size * (hit ? 0.7 : 1.3) * (0.8 + 0.3 * grain(i, 23, seed)), r, g, b, k * 0.6, CELL.ball + ((seed + i) & 3), seed + i * 2.3);
+      }
+      fire.add(cx, cy, cz, large * size * (hit ? 0.42 : 0.7), r * 1.5, g * 1.5, b * 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
     }
     // its torpedoes go a moment later, one after another
     for (let i = 0; i < load && !hit; i++) {
@@ -326,7 +338,7 @@ export class CraftDeaths {
         tz = cz + (grain(i, 63, seed) - 0.5) * size * 0.6;
       fire.add(tx, ty, tz, s, 1.3, 1.2, 1.15, k * seen(tx, ty, tz, s), CELL.ball + (i & 3), i * 2);
     }
-    const grown = 1 + 0.12 * load,
+    const grown = (1 + 0.12 * load) * (1 + 0.5 * afar),
       swell = 1 - exp(-age * 7);
     for (let i = 0; i < many; i++) {
       const a = grain(i, 1, seed) * TAU,
@@ -341,9 +353,9 @@ export class CraftDeaths {
         px1 = cx + v[0] * lead + cos(a) * w * far,
         py1 = cy + v[1] * lead + sin(a) * w * far,
         low = cz + v[2] * lead + u * far,
-        pz1 = d.ground ? max(low, z + Math.abs(u) * far * 0.9) : low,
+        pz1 = d.ground ? max(low, z + Math.abs(u) * far * 0.9) + (wet ? size * (0.5 + 0.9 * grain(i, 10, seed)) * age : 0) : low,
         own = (heart ? 0.95 : 0.6) + 0.6 * grain(i, 5, seed),
-        q = age / (DEATH.fire * own * (hit ? 0.7 : 1)),
+        q = age / (DEATH.fire * own * (hit ? 0.7 : wet ? 0.5 : 1)),
         t = min(1, age / (d.puffs * (0.55 + 0.45 * grain(i, 6, seed)))),
         s = size * grown * (heart ? 0.42 + 0.2 * grain(i, 7, seed) : (0.36 + 0.16 * grain(i, 7, seed)) * (1.15 - 0.6 * out)) * (0.35 + 0.65 * swell + 0.75 * t),
         spin = grain(i, 8, seed) * TAU + (grain(i, 9, seed) - 0.5) * 1.6 * age,
@@ -351,8 +363,8 @@ export class CraftDeaths {
       if (clear <= 0) continue;
       // smoke: in it from the start, seen as the fire in it dies; lit by it while it lasts
       const lit = exp(-age * 4.5),
-        [sr, sg, sb] = look.smoke,
-        thick = look.thick * 0.95 * step(0.08, 0.42, q) * (1 - step(0.3, 1, t)) * clear;
+        [sr, sg, sb] = wet ? look.smoke.map((c, k) => mix(c, STEAM[k], 0.35 + 0.6 * grain(i, 16, seed))) : look.smoke,
+        thick = look.thick * (wet ? 0.55 : 0.95) * step(0.08, 0.42, q) * (1 - step(0.3, 1, t)) * clear;
       if (thick > 0.01) smoke.add(px1, py1, pz1, s * 1.2, sr + 0.5 * lit * look.hot[0], sg + 0.34 * lit * look.hot[1], sb + 0.2 * lit * look.hot[2], thick, CELL.smoke + ((i + seed) & 3), spin, 1, 0.9);
       const burn = q < 1 ? (1 - step(0.3, 0.9, q)) * min(1, age * 30) * clear : 0;
       if (burn > 0.01) {

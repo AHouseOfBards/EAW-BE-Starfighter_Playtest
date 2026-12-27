@@ -1741,8 +1741,11 @@ export class Renderer {
       this.sfKick.burst(x, y, size * 1.6, 1.3);
       this.sfKick.burn?.(x, y, size * 1.6);
     }
+    const wet = low && this.sfKick.at(x, y).kind === 'water';
+    // (white water runs out from there on all sides)
+    if (wet) for (let i = 0; i < 9; i++) this.sfKick.foam(x + Math.cos(i * 0.7) * size * 0.4, y + Math.sin(i * 0.7) * size * 0.4, size * (0.35 + 0.3 * Math.random()), 1, Math.cos(i * 0.7) * size * 0.55, Math.sin(i * 0.7) * size * 0.55);
     this.sfFx.deaths.kick = this.sfKick;
-    this.sfFx.deaths.start(x, y, z, [vx, vy, vz], size, { ...remains, hit, ground: low ? { wet: this.sfKick.at(x, y).kind === 'water' } : null, eye: this.camera.position });
+    this.sfFx.deaths.start(x, y, z, [vx, vy, vz], size, { ...remains, hit, ground: low ? { wet } : null, eye: this.camera.position });
   }
 
   deathClone(u, name, spin = false, vx = 0, vy = 0, vz = 0, boom = '', size = 0) {
@@ -2076,8 +2079,11 @@ export class Renderer {
     if (list.length > 12) list.shift();
   }
 
-  explosion(x, y, z, size, big = false, file = '') {
+  explosion(x, y, z, size, big = false, file = '', whole = false) {
     if (x === undefined) return;
+    // (`whole`: all of something goes. A building of a Starfighter battle burns as its craft do: the game's own burst, all light added up, is a flat white
+    // blob before a bright land)
+    if (whole && this.sfFx?.on && this.sfKick && this.sfLandView?.air?.land) return this.craftBurst({ kind: 'fuel' }, x, y, z || 0, 0, 0, 0, Math.min(size, 110) * 0.8);
     this.blastLight(x, y, z, size);
     if (file && this.fxParticles.state(file) === 'ready') {
       const glow = this.sfGlow(x, y, size);
