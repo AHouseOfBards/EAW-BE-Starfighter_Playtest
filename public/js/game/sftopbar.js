@@ -37,7 +37,8 @@ function modelOf(sf) {
       attacking = ds.attackerIdx === sf.myTeamIdx,
       left = Math.max(0, Math.ceil(ds.clock || 0));
     return {
-      left: { text: `${ds.tickets} TICKETS`, color: attacking ? OURS : THEIRS },
+      // (gold while they have just had all of them back)
+      left: { text: `${ds.tickets} TICKETS`, color: ds.refilled ? GOLD : attacking ? OURS : THEIRS },
       right: { text: ds.targetText, color: attacking ? THEIRS : OURS },
       // (it flashes in its last half minute)
       clock: ds.clock == null ? null : { text: clockText(ds.clock), color: left <= 30 && left % 2 ? '#ff7b5c' : GOLD },

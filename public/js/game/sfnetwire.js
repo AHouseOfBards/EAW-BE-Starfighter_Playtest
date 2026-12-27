@@ -409,7 +409,8 @@ export const SENT = {
   side: new Set([
     'aiBombers', 'aiFighters', 'aiHeroCooldown', 'aiPilots', 'aiWaveSeq', 'anchor', 'attacking', 'base', 'capitals',
     'cmdNext', 'cmdStage', 'corvetteRespawnTimer', 'escorts', 'flagEscortRespawns', 'flagship', 'fleet', 'frigates',
-    'ground', 'hangarShip', 'heightSeq', 'heroActives', 'heroCooldown', 'index', 'launchSeq', 'midAnchor', 'owner', 'raider',
+    'ground', 'hangarShip', 'heightSeq', 'heroActives', 'heroCooldown', 'index', 'laneTypes', 'launchSeq', 'midAnchor', 'owner',
+    'raider',
     'roamerTimer', 'roamers', 'score', 'sectorSeq', 'stageAnchor', 'strikeHeld', 'target',
     'team', 'ticketDebt', 'tickets', 'tier', 'transports', 'waveZSeq'
   ]),
@@ -453,6 +454,8 @@ export function modeFlat(mode, share = 0, shares = 1) {
             if (types.length) out.set(k + '|' + mk + '|laneTypes', JSON.stringify(types));
           }
           if (MODE_SKIP.has(f)) continue;
+          // (a page that took over as the host still has the old host's laneTypes: its own lanes go before them)
+          if (f === 'laneTypes' && out.has(k + '|' + mk + '|laneTypes')) continue;
           if (!list.has(f)) {
             tell(`the ${k === 'teamState' ? 'side' : 'pilot'}'s field ${f} is on no list (sfnetwire.js SENT): not sent`);
             continue;

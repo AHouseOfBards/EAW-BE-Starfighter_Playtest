@@ -332,7 +332,7 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   base = [...mode.teamState.values()].find(s => s.ground),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
-assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
+assert.equal(mode.tickets, RAID.pools.base.REBELLION.EMPIRE, 'the attackers have the pool set for these two sides');
 assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
 // The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from
