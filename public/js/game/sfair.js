@@ -222,7 +222,7 @@ export class LandAir {
   // Craft `u` trails smoke from `at` this frame, `thick` 0 to 1 (sfflightfx.js HurtCraft).
   smoking(u, at, size, thick) {
     let w = this.hurt.get(u);
-    if (!w) this.hurt.set(u, (w = Object.assign(this.falling({ ...at }, size), { bare: true, life: 1.7, size: size * 1.5 })));
+    if (!w) this.hurt.set(u, (w = Object.assign(this.falling({ ...at }, size), { bare: true, life: 1.9, size: size * 2.1 })));
     Object.assign(w.h, at);
     w.seen = this.now;
     w.thick = thick;
