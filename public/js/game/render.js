@@ -1769,6 +1769,7 @@ export class Renderer {
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
     if (u.hyper) cutRemains(u, holder);
     this.scene.add(holder);
+    if (remains && spin) this.sfFx.deaths.follow(holder, size || u.visualRadius || 14, remains.kind);
     const proxies = inst.proxies.filter(p => !/engine/i.test(p.name)).map(p => ({ name: p.name, bone: p.bone, on: false }));
     const state = anim ? new AnimState(inst, anim, {}) : null;
     let path = null;
