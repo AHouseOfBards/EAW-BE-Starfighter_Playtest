@@ -291,7 +291,7 @@ export class CraftDeaths {
         fire.add(px1, py1, pz1, s * (1 - 0.25 * q), mix(look.hot[0], look.cool[0], k) + white, mix(look.hot[1], look.cool[1], k) + white, mix(look.hot[2], look.cool[2], k) + white, burn, CELL.ball + ((i + seed) & 3), spin, 1, 0.82);
       }
     }
-    if (d.ground && !d.ground.wet && wide > 3) this.smoulder(fx, cx, cy, z, size * 0.55, age, d.life, seed, look, eye);
+    if (d.ground && !d.ground.wet && wide > 3) this.smoulder(fx, x + v[0] * went, y + v[1] * went, z, size * 0.85, age, d.life, seed, look, eye);
     if (!near) return;
     const sparks = hit ? look.sparks >> 1 : look.sparks;
     for (let i = 0; i < sparks; i++) {
@@ -322,23 +322,25 @@ export class CraftDeaths {
     const { fire, smoke, air } = fx,
       clear = min(1, max(0, Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (size * 3) - 0.5)),
       kept = 1 - step(0.45, 0.8, age / life);
+    // (near the ground the wind is weaker, however hard it blows)
+    const blow = air ? min(air.wind.speed, 26) * 0.45 : 0;
     if (kept > 0)
       for (let i = 0; i < 6; i++) {
         const y1 = (age * (1.1 + 0.7 * grain(i, 81, seed)) + grain(i, 82, seed)) % 1,
           a = grain(i, 83, seed) * TAU,
           far = size * 0.55 * grain(i, 84, seed),
           s = size * (0.34 + 0.22 * grain(i, 85, seed)) * (1 - 0.55 * y1) * (0.5 + 0.5 * kept);
-        fire.add(x + cos(a) * far * (1 - 0.5 * y1), y + sin(a) * far * (1 - 0.5 * y1), z + s * 0.5 + size * 0.75 * y1, s, mix(look.hot[0], look.cool[0], y1), mix(look.hot[1], look.cool[1], y1), mix(look.hot[2], look.cool[2], y1), 0.95 * kept * sin(y1 * Math.PI) ** 0.6 * clear, CELL.ball + ((i + seed) & 3), a + y1, 1, 0.75);
+        fire.add(x + cos(a) * far * (1 - 0.5 * y1), y + sin(a) * far * (1 - 0.5 * y1), z + s * 0.25 + size * 0.75 * y1, s, mix(look.hot[0], look.cool[0], y1), mix(look.hot[1], look.cool[1], y1), mix(look.hot[2], look.cool[2], y1), 0.95 * kept * sin(y1 * Math.PI) ** 0.6 * clear, CELL.ball + ((i + seed) & 3), a + y1, 1, 0.75);
       }
-    for (let i = 0; i < 10; i++) {
-      const loop = age * 0.38 + i / 10,
+    for (let i = 0; i < 14; i++) {
+      const loop = age * 0.38 + i / 14,
         y1 = loop % 1,
         born = age - y1 / 0.38; // (none is there before the crash, none is born once the fire is out)
       if (born < 0 || born > life - 2.7) continue;
-      const key = i + 10 * Math.floor(loop),
+      const key = i + 14 * Math.floor(loop),
         t = y1 / 0.38,
         s = size * (0.5 + 1.5 * y1) * (0.8 + 0.4 * grain(key, 86, seed));
-      smoke.add(x + (air ? air.wind.x * air.wind.speed * t * 0.8 : 0) + (grain(key, 87, seed) - 0.5) * size * 0.5, y + (air ? air.wind.y * air.wind.speed * t * 0.8 : 0) + (grain(key, 88, seed) - 0.5) * size * 0.5, z + size * (0.5 + 4 * y1), s, look.smoke[0], look.smoke[1], look.smoke[2], 0.62 * look.thick * min(1, y1 * 6) * (1 - y1) * clear, CELL.smoke + (key & 3), key * 1.7 + y1, 1, 0.9);
+      smoke.add(x + (air ? air.wind.x * blow * t : 0) + (grain(key, 87, seed) - 0.5) * size * 0.5, y + (air ? air.wind.y * blow * t : 0) + (grain(key, 88, seed) - 0.5) * size * 0.5, z + size * (0.5 + 4 * y1), s, look.smoke[0], look.smoke[1], look.smoke[2], 0.9 * sqrt(look.thick) * min(1, y1 * 6) * (1 - y1) ** 0.8 * clear, CELL.smoke + (key & 3), key * 1.7 + y1, 1, 0.9);
     }
   }
 
@@ -368,7 +370,7 @@ export class CraftDeaths {
         const over = p.rest - p.lies;
         if (over > 1) (p.gone = 1), g.removeFromParent();
         else if (over > 0) g.position.z -= p.r * 1.3 * dt;
-        this.smoulder(fx, g.position.x, g.position.y, p.floor, p.r * 0.5, p.rest, p.lies + 1, seed + p.i, look, eye);
+        this.smoulder(fx, g.position.x, g.position.y, p.floor + p.r * 0.2, p.r * 0.8, p.rest, p.lies + 1, seed + p.i, look, eye);
         continue;
       }
       if (air) p.v[2] -= air.pull * dt;
