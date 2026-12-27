@@ -37,7 +37,6 @@ import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
-import { deathKind } from './sfcraftdeath.js';
 import { TractorBeams } from './tractorbeam.js';
 import { SuperLaserBeams } from './superlaserbeam.js';
 import { BoltFeed, boltTint, clearBolts, extraFxOn, useGrade } from './extrafx.js';
@@ -54,6 +53,7 @@ import { ENGINE_DROP, HIT_DROP, craftLook, effectPoints, effectScale, effectSecs
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
+import { deathBomber, deathKind } from './sfcraftdeath.js';
 import { enginePlaces } from './sfhyperstreaks.js';
 import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt, sputters } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
@@ -1712,7 +1712,7 @@ export class Renderer {
     const file = u.type.str('Space_Model_Name'),
       data = file && u.obj?.visible && getModelData(file),
       side = u.player?.id >= 0 ? u.player : null,
-      bomber = u.type._sfArch === 'bomber' || /^(ywing|bwing|tiebomber)$/.test(starfighterProfileForType(u.type).id),
+      bomber = deathBomber(u.type),
       color = side && unitTeamColor(u.world.colorize !== false, u.type, side.factionName, side.color);
     let holder = null;
     if (data) {

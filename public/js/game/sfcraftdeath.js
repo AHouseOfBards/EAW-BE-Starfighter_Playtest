@@ -7,6 +7,7 @@ import { breakModel } from './hullbreak.js';
 import { sootMaterial } from './sfsystems.js';
 import { CELL } from './sffxcells.js';
 import { SF_PREFS } from './sfprefs.js';
+import { starfighterProfileForType } from './sfdefs.js';
 
 // How long the fire and the smoke of one last (s), and the most deaths and broken craft at once. In space all of it keeps the
 // speed the craft had (in SLOW.space, what is lost of it each second); in air the fire is soon left behind.
@@ -46,6 +47,8 @@ const KINDS = [
   [/VULTURE|TRI_?-?(FIGHTER|DROID)|DROID|HYENA|SCARAB|NANTEX/i, 'droid'],
   [/(^|_)TIE|TIE_|INTERCEPTOR4/i, 'tie']
 ];
+// Whether a craft of `type` goes with torpedoes on board.
+export const deathBomber = type => type._sfArch === 'bomber' || /^(ywing|bwing|tiebomber)$/.test(starfighterProfileForType(type).id);
 export const deathKind = name => KINDS.find(([re]) => re.test(name || ''))?.[1] || 'fuel';
 
 // The hull of each kind of craft in pieces, broken once and kept: its wings off its body, and the body in two.
