@@ -92,6 +92,7 @@ export const SHIP_MARKS = {
   sfSkill: [HERE, "the AI skill a Flight Academy practice drone flies at, whatever its side's (sfdifficulty.js)"],
   sfDrone: [HERE, 'a Flight Academy practice drone: it takes no targets, so it only evades (sfpilotadapter.js)'],
   // Each page's own: not sent.
+  sfSputter: [HERE, 'until when its shots are drawn sputtering: Corrupt Systems is on it (set by sfherofx.js, read by render.js)'],
   sfJammedAt: [HERE, "when a Hero's jamming last covered it, which makes a craft hard to hit (the host's; a joined page works it out from sfHeroOn)"],
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],

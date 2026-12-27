@@ -15,6 +15,10 @@ export const ENGINE_DROP = {
   test: e => /RING/i.test(e.texture || '') || /^\s*(slip flash|lense flare)\s*$/i.test(e.name || '')
 };
 
+// What is left out of a hit's effect: a picture of light in a camera's lens, which some mods (Republic at War's and
+// Awakening's torpedoes) hang beside the blast for seconds. Seen from a craft it is a pale ring in the air.
+export const HIT_DROP = { source: 'lens', test: e => /^\s*lense?\d*\s*$/i.test(e.name || '') };
+
 // How large the effect on a ship or craft is drawn, of its own size. An entry's third part, if any, is the models it is
 // for: the same effect can fit one ship's engines and flood another's.
 const effectEntry = (name, type) => source()?.effectScale?.find(([re, , ship]) => re.test(name) && (!ship || ship.test(model(type))));

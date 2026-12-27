@@ -220,7 +220,8 @@ const TAU = Math.PI * 2,
   BURSTS = 60, // the most torpedo bursts,
   SCARS = 90, // and the most scorches they leave,
   SCAR_SECS = 45, // each for this long, fading over the last of it
-  SCAR_HOT = 5, // and glowing for this long at first
+  SCAR_HOT = 5, // and glowing for this long at first,
+  SCAR_RIM = 14, // its rim for this long
   GRAZES = 96, // and the most hits on the shields of craft
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
@@ -520,6 +521,11 @@ export class SfFx {
     ny /= l;
     nz /= l;
     this.smoke.add(x + nx * off, y + ny * off, z + nz * off, size * 0.34, 0.03, 0.028, 0.03, 0.92 * left, CELL.scorch, seed, 1, 1, 2, nx, ny, nz);
+    // (its torn rim glows on after the middle, so that it shows on a dark hull as well)
+    if (age < SCAR_RIM) {
+      const k = (1 - age / SCAR_RIM) ** 1.6;
+      this.fire.add(x + nx * off * 1.3, y + ny * off * 1.3, z + nz * off * 1.3, size * 0.27, 1, 0.2 + 0.35 * k, 0.05 + 0.15 * k * k, 0.85 * k, CELL.ring, seed, 1, -1, 2, nx, ny, nz);
+    }
     if (age < SCAR_HOT) {
       const k = (1 - age / SCAR_HOT) ** 2;
       this.fire.add(x + nx * off * 1.5, y + ny * off * 1.5, z + nz * off * 1.5, size * 0.13, mix(cool[0], look.color[0], k), mix(cool[1], look.color[1], k), mix(cool[2], look.color[2], k), 0.9 * k, CELL.ball + (seed & 3), seed, 1, -1, 2, nx, ny, nz);
