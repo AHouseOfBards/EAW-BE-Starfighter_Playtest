@@ -77,7 +77,7 @@ const MARCH = `
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)
       float wide = texture2D(cover, (p.yx + drift.yx) / ${TILE * 2.7} + 0.31).a, k = clamp((m.a - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x - drift.w * wide) / (layer.y - layer.x - drift.w);
-      high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.36, 0.6, wide + 0.25 * (m.a - 0.5)));
+      high = h; d = min((h - 0.55 * (1.0 - k)) * 2.2 - 0.1, (wide + 0.25 * (m.a - 0.5) - 0.44) * 5.0);
       if (c > 0.0) { float e = min(1.25 * pow(c, 0.65) - foot / tall - 0.35, foot / 60.0); if (e > d) { d = e; high = 0.35; } }
       if (d < -0.6) return d;
     } else {
@@ -100,11 +100,11 @@ const MARCH = `
     float n = up.w, jitter = odd(floor(gl_FragCoord.xy * 0.5)) * 0.25 + odd(floor(gl_FragCoord.xy)) + 0.03;
     float grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n), t = t0, left = 1.0, light = 0.0, all = 0.0, first = 0.0, second = 0.0;
     t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
-    // (never a step longer than 100 but where there is nothing: longer ones showed as lines in far clouds)
+    // (never a step longer than 100, or 140 in a storm, but where there is nothing: longer ones showed as lines in far clouds)
     float flat1 = max(length(ray.xy), 0.05);
     for (int i = 0; i < 220; i++) {
       if (left < 0.02 || t > t1) break;
-      vec3 p = eye.xyz + ray * t; float d = cloud(p, 1.0 - smoothstep(4000.0, 9000.0, t)), dt = max(min((t + 60.0) * (grow - 1.0), 100.0) * (d > -0.25 ? 0.4 : 1.0), free * 0.9 / flat1), h = clamp(high, 0.0, 1.0);
+      vec3 p = eye.xyz + ray * t; float d = cloud(p, 1.0 - smoothstep(4000.0, 9000.0, t)), dt = max(min((t + 60.0) * (grow - 1.0), right.w < 0.5 ? 100.0 : 140.0) * (d > -0.25 ? 0.4 : 1.0), free * 0.9 / flat1), h = clamp(high, 0.0, 1.0);
       if (d > 0.0) {
         float thick = smoothstep(0.0, 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
@@ -318,7 +318,7 @@ export class LandClouds {
       above = new THREE.Color(...(sky?.above || air.toArray()));
     if (this.kind === 'fair') {
       // (as white as the haze is light, warm by the sun; the dark side has the sky in it)
-      const k = Math.min(0.94, light * 1.12 + 0.03);
+      const k = Math.min(0.87, light * 1.12 + 0.03);
       bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (0.72 + (0.28 * sun[c]) / top)));
       dim.value.copy(air).multiplyScalar(K.dim).lerp(above.multiplyScalar(0.8), 0.25);
       glare.value.copy(sun).multiplyScalar((0.35 * Math.min(1, light + 0.1)) / top);

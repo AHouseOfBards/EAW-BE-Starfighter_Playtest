@@ -1570,7 +1570,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);
-    high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.36, 0.6, wide + 0.25 * (m.a - 0.5)));
+    high = h; d = min((h - 0.55 * (1.0 - k)) * 2.2 - 0.1, (wide + 0.25 * (m.a - 0.5) - 0.44) * 5.0);
     if (c > 0.0) { let e = min(1.25 * pow(c, 0.65) - foot / tall - 0.35, foot / 60.0); if (e > d) { d = e; high = 0.35; } }
     if (d < -0.6) { return d; }
   } else {
@@ -1593,7 +1593,7 @@ fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
   let flat1 = max(length(ray.xy), 0.05);
   for (var i = 0; i < 220; i++) {
     if (left < 0.02 || t > t1) { break; }
-    let p = eye + ray * t; let d = cloud(p, 1.0 - smoothstep(4000.0, 9000.0, t)); let dt = max(min((t + 60.0) * (grow - 1.0), 100.0) * select(1.0, 0.4, d > -0.25), free * 0.9 / flat1); let h = clamp(high, 0.0, 1.0);
+    let p = eye + ray * t; let d = cloud(p, 1.0 - smoothstep(4000.0, 9000.0, t)); let dt = max(min((t + 60.0) * (grow - 1.0), select(140.0, 100.0, D.right.w < 0.5)) * select(1.0, 0.4, d > -0.25), free * 0.9 / flat1); let h = clamp(high, 0.0, 1.0);
     if (d > 0.0) {
       let thick = smoothstep(0.0, 0.35, d) * D.ahead.w; let take = 1.0 - exp(-thick * dt * len); let w = left * take;
       let dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0;
