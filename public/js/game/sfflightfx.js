@@ -139,7 +139,7 @@ export class HurtCraft {
         speed = u.speed || 0;
       // (thin at first, so that whoever is behind it still sees it, and dark once it burns)
       const worse = Math.max(0, Math.min(1, (HURT.smoke - u.health / u.maxHealth) / 0.32));
-      air?.smoking(u, { x, y, z }, size, 0.38 + 0.67 * worse, 1.4 + 0.7 * worse);
+      air?.smoking(u, { x, y, z }, size, 0.38 + 0.44 * worse, 1.4 + 0.7 * worse);
       let owed = (was.get(u.id) || 0) + dt * HURT.rate;
       // (puffs spread along the way it came since the last frame, so a fast craft's trail has no gaps)
       const n = Math.min(4, Math.floor(owed));

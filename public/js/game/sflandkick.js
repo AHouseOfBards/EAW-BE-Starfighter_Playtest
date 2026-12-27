@@ -24,6 +24,9 @@ const KINDS = {
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
   water: { life: 1.3, grow: 14, thick: 1.3, up: 30, out: 22, pale: 0, bits: 0.6 }
 };
+// What rises off green ground is the earth between the blades: of the ground's own brightness, with this much of its green.
+const EARTH = [1.16, 0.98, 0.74],
+  GREEN = 0.14;
 // Which kind a ground texture is, by its name, then its bump map's; one that says nothing goes by its colour.
 const NAMES = [
   [/snow|ice/i, 'snow'],
@@ -101,7 +104,10 @@ export class LandKick {
         most = Math.max(...c),
         // (nothing known by name: green ground is grass, bright grey is snow, the rest dust)
         kind = kindOf(L) || (c[1] === most && c[1] > c[0] * 1.08 ? 'grass' : Math.min(...c) > 0.62 ? 'snow' : 'dust');
-      this.ground[i] = { kind, colour: c.map((v, k) => {
+      const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+        off = kind === 'grass' || c[1] > c[0] * 1.04 ? c.map((v, k) => EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN) : c;
+      // (`blade`: the bits of grass torn off, in its own colour)
+      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: off.map((v, k) => {
         const lit = Math.min(1, v * 1.7 * this.light[k]);
         // (powder in the air is white, whatever the sun makes of the snow it came off)
         if (kind === 'snow') return SNOW[k] * (0.37 + 0.63 * Math.min(1, Math.max(...this.light)));
@@ -252,7 +258,7 @@ export class LandKick {
       if (p.age >= p.life) continue;
       this.puffs[n++] = p;
       const t = p.age / p.life,
-        [r, g, b] = p.bit === 1 && p.G.kind === 'lava' ? EMBER : p.G.colour;
+        [r, g, b] = p.bit === 1 ? (p.G.kind === 'lava' ? EMBER : p.G.blade || p.G.colour) : p.G.colour;
       if (p.bit === 2) {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
