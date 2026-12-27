@@ -21,14 +21,15 @@ const FOTR = '1976399102',
   BFC = '2712013423',
   AOTR = '1397421866',
   HR = '1886416517',
-  AOL = '1463042552';
+  AOL = '1463042552',
+  RAW = '1129810972';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, AOL, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, AOL, RAW, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf deep strike systems: ok (${have.join(', ')})`);
   process.exit(0);
@@ -46,6 +47,7 @@ const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
+const { fitEngines, systemName } = await import('../public/js/game/sfsystems.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
@@ -89,6 +91,14 @@ for (const f of fleets)
       sf.advancePhase(atk, d);
       const all = t.sfSystems;
       if (all.length < 2) wrong.push(`${at} has ${all.length} key systems`);
+      // (each of Halo's UNSC Flagships has engines and a MAC to lose, and a joined page counts its parts as the host does)
+      const said = all.map(systemName);
+      if (f.identity === 'UNSC' && variant === 'capital') for (const part of ['ENGINES', 'MAC']) if (!said.includes(part)) wrong.push(`${at} has no ${part} to lose, only ${said.join(', ')}`);
+      if (F.SF_SOURCES[GAME]?.raidEngines?.[key]) {
+        const seen = w.spawn(db.type(key), w.players[1], 0, 0);
+        fitEngines(seen);
+        if (seen.hardpoints.map(h => h.def.name).join() !== t.hardpoints.map(h => h.def.name).join()) wrong.push(`${at}: a joined page has other parts than the host`);
+      }
       places.push(`${key}: ${all.map(h => ((p => `${h.def?.name} ${[p.x - t.x, p.y - t.y, p.z - t.z].map(Math.round).join(',')}`)(h.worldPos({ x: 0, y: 0, z: 0 })))).join(' | ')}`);
       all.forEach((h, i) => {
         const name = `${at}: system ${i + 1} of ${all.length}, ${h.def?.name || h.kind}`;

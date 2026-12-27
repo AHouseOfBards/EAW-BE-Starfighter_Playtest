@@ -25,7 +25,7 @@ import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
 import { sfOwn } from './sffactions.js';
-import { openSystems, pickSystems } from './sfsystems.js';
+import { fitEngines, openSystems, pickSystems } from './sfsystems.js';
 import { lossText } from './sfraidnews.js';
 import { coreAt, coreOf } from './sfcore.js';
 import { floorAt } from './sffloor.js';
@@ -274,7 +274,7 @@ const DS_MOD = {
     stationTickets: 40,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { tickets: 74, stationTickets: 95, convoyTickets: 56, flagshipGuns: 0.28 },
+      COVENANT: { tickets: 62, stationTickets: 95, convoyTickets: 56, flagshipGuns: 0.28 },
       UNSC: { convoyTickets: 111, intercept: 1, stationGuns: 0.085, strike: { station: 0.33 } }
     },
     gunsScale: 0.15,
@@ -868,15 +868,19 @@ export const deepStrikeMethods = {
   },
 
   // The target's key systems, phase two's objective: its shield generators, and its engines (a Flagship) or fighter
-  // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns. A mod may let none
+  // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns, or is
+  // two fighter bays where it has neither shield generators nor engines (Age of Legends' Kandosii). A mod may let none
   // of its hardpoints be destroyed: then some of them are opened for the raid (sfsystems.js).
   markSystems(u) {
+    fitEngines(u);
     let parts = (u.hardpoints || []).filter(h => h.destroyable);
     const opened = parts.length < 2 ? pickSystems(u) : [];
     if (opened.length) openSystems(u, (parts = opened));
     const kind = h => String(h.kind || h.def?.name || '');
     const want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
     const list = opened.length ? opened : parts.filter(h => want.test(kind(h)));
+    const bays = parts.filter(h => /FIGHTER_BAY|HANGAR/i.test(kind(h)));
+    if (!list.length && bays.length > 1) list.push(bays[0], bays[1]);
     const guns = parts.filter(h => !list.includes(h) && /WEAPON/i.test(kind(h))).sort((a, b) => b.maxHealth - a.maxHealth);
     while (list.length < 2 && guns.length) list.push(guns.shift());
     // Bombers take them in one order whatever the hull's layout: a Starbase's fighter bays first, then shield
