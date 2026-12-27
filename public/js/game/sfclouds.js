@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
-import { SOLID } from './sflandtexwork.js';
+import { COVER_TILE as TILE, FREE, SOLID } from './sflandtexwork.js';
 import { work } from './sflandtex.js';
 import { SF_PREFS } from './sfprefs.js';
 import { landWind, weatherTime } from './sfweather.js';
@@ -19,6 +19,9 @@ import { landWind, weatherTime } from './sfweather.js';
 // Each kind:
 //   form    0 clouds with a flat foot and a round top, 1 a ceiling, torn below, 2 banks that lie on the ground
 //   foot    where they begin and end, units over the highest ground of the battle (banks: over the lowest)
+//   span    single clouds (a ceiling's: the scraps below it): where the lowest foot is, how much higher the highest, how
+//           tall the flattest is and how much taller the tallest
+//   rise    how much a ceiling's foot rises and falls
 //   much    how much of the sky they cover
 //   thick   how much of the view one unit of cloud takes
 //   heap    how large their heaps are, and the finer ones on them (units to a tile)
@@ -27,16 +30,15 @@ import { landWind, weatherTime } from './sfweather.js';
 //   drift   how fast they go beside the wind
 //   haze    how much of the haze before them they have (a storm's would all be lost in it)
 const KINDS = {
-  fair: { form: 0, foot: [540, 1300], much: 0.34, thick: 0.013, heap: [900, 210], lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1 },
-  rain: { form: 1, foot: [330, 1150], much: 0.7, thick: 0.01, heap: [1300, 300], lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
-  snow: { form: 1, foot: [380, 1250], much: 0.7, thick: 0.0045, heap: [1700, 420], lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
-  sand: { form: 2, foot: [-60, 2100], much: 0.4, thick: 0.018, heap: [1100, 260], lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
+  fair: { form: 0, foot: [250, 2500], span: [260, 640, 130, 1650], rise: 0, much: 0.34, thick: 0.013, heap: [900, 210], lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1 },
+  rain: { form: 1, foot: [240, 1500], span: [250, 300, 90, 260], rise: 480, much: 0.7, thick: 0.01, heap: [1300, 300], lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
+  snow: { form: 1, foot: [270, 1600], span: [280, 340, 100, 300], rise: 520, much: 0.7, thick: 0.0045, heap: [1700, 420], lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
+  sand: { form: 2, foot: [-60, 2100], span: [0, 0, 1, 0], rise: 0, much: 0.4, thick: 0.018, heap: [1100, 260], lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
 };
 // How much of the sky fair clouds cover over each kind of land.
 const COVER = { DESERT: 0.2, VOLCANIC: 0.4, URBAN: 0.4, ARCTIC: 0.48, SWAMP: 0.56, FOREST: 0.52, TEMPERATE: 0.48 };
 // How much of it that is over land of this kind in the battle of this seed: from three tenths less to three more.
 export const coverOver = (kind, seed) => (COVER[String(kind || '').toUpperCase()] ?? 0.46) * (0.7 + 0.6 * ((((seed * 0.618034) % 1) + 1) % 1));
-export const TILE = 10500; // (units to one picture of the cover)
 const FAR = 15000;
 // By the setting for shaders: how many times smaller than the screen the picture is, and the steps gone (in cloud, or near it, they are less than half as long).
 const LEVELS = [null, [4, 18], [3, 26], [3, 26]];
@@ -48,8 +50,9 @@ const QUAD = `
   varying vec2 vAt;
   void main() { vAt = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 // Out: how light, how much, and how far off it begins and ends (as `far` below has it).
+// `own`: the kind's span, the lowest foot as it is over the map; for banks how far the map reaches from its middle.
 const MARCH = `
-  uniform sampler2D solid, cover; uniform vec4 eye, right, up, ahead, layer, drift, sun, land;
+  uniform sampler2D solid, cover; uniform vec4 eye, right, up, ahead, layer, drift, sun, own;
   varying vec2 vAt;
   // (one dot of the block of cloud: its slice's place in the picture, and the next slice's with it)
   vec2 block(vec3 p) {
@@ -57,15 +60,24 @@ const MARCH = `
     vec2 at = (vec2(mod(k, 8.0), floor(k / 8.0)) * 66.0 + 1.0 + p.xy * 64.0) / 528.0;
     vec4 t = texture2D(solid, at); return mix(t.rg, t.ba, f);
   }
-  // How much cloud there is at p (0 or less: none). fine: whether its small heaps are looked at.
+  // How much cloud there is at p (0 or less: none). fine: whether its small heaps are looked at. Left in high: how high
+  // in its cloud it is, 0 to 1, and in free: how far off the nearest is at least.
+  float high, free;
   float cloud(vec3 p, float fine) {
-    float c = clamp((texture2D(cover, (p.xy + drift.xy) / ${TILE}.0).r - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x) / (layer.y - layer.x), d;
-    vec3 q = p + vec3(drift.xy, drift.z);
-    if (right.w < 0.5) { d = 1.25 * pow(c, 0.65) - h - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, h * 9.0); }
-    else if (right.w < 1.5) { d = (h - 0.55 * (1.0 - c)) * 2.2 - 0.1; if (d < -0.6) return d; }
-    else {
-      float out1 = max(abs(p.x) / land.x, abs(p.y) / land.y), wall = smoothstep(0.8, 1.12, out1);
-      d = c * 0.17 + wall * (0.5 + 0.45 * c) - h - 0.03; if (d < -0.45) return d;
+    vec4 m = texture2D(cover, (p.xy + drift.xy) / ${TILE}.0); float d; vec3 q = p + vec3(drift.xy, drift.z); high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0;
+    float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y, tall = own.z + m.b * own.w;
+    if (right.w < 0.5) {
+      if (c <= 0.0) { free = m.a * ${FREE}.0; return -1.0; }
+      high = foot / tall; d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, foot / 85.0);
+    } else if (right.w < 1.5) {
+      // (its foot rises and falls, it has gaps, and torn scraps hang below it)
+      float wide = texture2D(cover, (p.yx + drift.yx) / ${TILE * 2.7} + 0.31).a, k = clamp((m.a - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x - drift.w * wide) / (layer.y - layer.x - drift.w);
+      high = h; d = (h - 0.55 * (1.0 - k)) * 2.2 - 0.1 - 3.0 * (1.0 - smoothstep(0.22, 0.4, wide + 0.25 * (m.a - 0.5)));
+      if (c > 0.0) { float e = min(1.25 * pow(c, 0.65) - foot / tall - 0.35, foot / 60.0); if (e > d) { d = e; high = 0.35; } }
+      if (d < -0.6) return d;
+    } else {
+      float k = clamp((m.a - layer.z) * layer.w, 0.0, 1.0), out1 = max(abs(p.x) / own.x, abs(p.y) / own.y), wall = smoothstep(0.8, 1.12, out1);
+      d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) return d;
     }
     vec2 n = block(q / eye.w); d += (n.x - 0.62) * 0.62;
     if (fine > 0.0 && d > -0.2) d += (block(q.yzx / sun.w).y - 0.6) * 0.26 * fine;
@@ -76,20 +88,22 @@ const MARCH = `
     vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray);
     // (from where to where the way out is in the layer: by how far ahead, not along the ray)
     float a = (layer.x - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z), b = (layer.y - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z);
-    float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), land.z / len);
+    float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), ${FAR}.0 / len);
     if (t1 <= t0) { gl_FragColor = vec4(0.5, 0.0, 1.0, 1.0); return; }
     // (steps that grow with the distance, begun a little further on from dot to dot so that no steps show: sixteen beginnings
     // to each four by four dots, which is what EVEN takes together, so nothing of them is left)
     float n = up.w, jitter = odd(floor(gl_FragCoord.xy * 0.5)) * 0.25 + odd(floor(gl_FragCoord.xy)) + 0.03;
     float grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n), t = t0, left = 1.0, light = 0.0, all = 0.0, first = 0.0, second = 0.0;
     t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
-    for (int i = 0; i < 64; i++) {
+    // (never a step longer than 100 but where there is nothing: longer ones showed as lines in far clouds)
+    float flat1 = max(length(ray.xy), 0.05);
+    for (int i = 0; i < 220; i++) {
       if (left < 0.02 || t > t1) break;
-      vec3 p = eye.xyz + ray * t; float d = cloud(p, 1.0 - smoothstep(4000.0, 9000.0, t)), dt = (t + 60.0) * (grow - 1.0) * (d > -0.25 ? 0.4 : 1.0);
+      vec3 p = eye.xyz + ray * t; float d = cloud(p, 1.0 - smoothstep(4000.0, 9000.0, t)), dt = max(min((t + 60.0) * (grow - 1.0), 100.0) * (d > -0.25 ? 0.4 : 1.0), free * 0.9 / flat1), h = clamp(high, 0.0, 1.0);
       if (d > 0.0) {
         float thick = smoothstep(0.0, 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
-        float dark = max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0, h = clamp((p.z - layer.x) / (layer.y - layer.x), 0.0, 1.0);
+        float dark = max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0;
         // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin; the foot of
         // a wall of sand is as light as the haze over the ground before it)
         float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.05 + 1.6 * h + 0.5 * (0.3 - d), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
@@ -134,6 +148,30 @@ const LAY = `
     vec4 z = projectionMatrix * vec4(0.0, 0.0, -at, 1.0); gl_FragDepth = clamp(z.z / z.w * 0.5 + 0.5, 0.0, 1.0);
   }`;
 
+// The thin clouds far above, that no craft reaches: one flat sheet of them, drawn where there is sky. `kinds`: how much of
+// it is streaks, ripples and veil, and in how much of the sky there is any; `deck`: how closed a veil lies over all of it;
+// `place`: how high they are, how wide the picture lies, and how far it has gone.
+const HIGH_VERT = `
+  varying vec2 vAt;
+  void main() { vAt = position.xy; vec4 z = projectionMatrix * vec4(0.0, 0.0, -${FAR * 4}.0, 1.0); gl_Position = vec4(position.xy, z.z / z.w, 1.0); }`;
+const HIGH = `
+  uniform sampler2D high; uniform vec4 right, up, ahead, sun, kinds, place; uniform vec3 eye, bright, dim, glare, fogTint; uniform float deck;
+  varying vec2 vAt;
+  void main() {
+    vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray), el = ray.z / len;
+    vec2 q = (eye.xy + ray.xy * ((place.x - eye.z) / max(ray.z, 0.0001)) + place.zw) / place.y;
+    vec4 a = texture2D(high, q), b = texture2D(high, q.yx * 2.7 + 0.37);
+    if (el < 0.015) discard;
+    float some = smoothstep(1.0 - kinds.w, 1.45 - kinds.w, a.a), torn = smoothstep(0.35, 0.95, a.b * 0.75 + b.b * 0.35);
+    float s = a.r * kinds.x * (0.6 + 0.6 * b.b) + a.g * kinds.y * smoothstep(0.35, 0.75, b.a) * (0.35 + 0.65 * torn) + torn * kinds.z;
+    float show = clamp(s, 0.0, 1.0) * some; show = max(show, deck * (0.72 + 0.28 * smoothstep(0.2, 0.7, a.b)));
+    // (thin, it is as light as the sun makes it; a closed one is dark where it is thick)
+    float to = clamp(dot(ray / len, sun.xyz), 0.0, 1.0), l = mix(1.0 - 0.25 * show, 0.25 + 0.75 * (1.0 - smoothstep(0.2, 0.85, a.b * 0.7 + b.b * 0.3)), deck);
+    vec3 c = mix(dim, bright, l) + glare * pow(to, 8.0) * (1.0 - 0.6 * show);
+    float near = smoothstep(0.03, 0.3, el); show *= smoothstep(0.015, 0.14, el);
+    gl_FragColor = vec4(mix(fogTint, c, near) * show, show);
+  }`;
+
 // What is left of the light in their shadow, for what stands on the ground: the picture the ground itself has it from.
 export const SHADE_GLSL = `
   uniform sampler2D cloudMap; uniform vec3 cloudAt;
@@ -154,8 +192,14 @@ const picture = (data, w, h) => {
   return t;
 };
 
-let shapes = null;
-const made = () => (shapes ||= work('cloud', {}));
+// What each kind has far above: how high (units over the highest ground), how much of the sky at least and at most has some,
+// how closed it is, how much it shows, and how fast it goes beside the wind.
+const ABOVE = {
+  fair: { up: 5200, some: [0.12, 0.95], deck: 0, show: 0.8, drift: 1.2 },
+  rain: { up: 3300, some: [0.5, 0.5], deck: 0.92, show: 0, drift: 0.7 },
+  snow: { up: 4000, some: [1, 1], deck: 0.45, show: 0.35, drift: 0.4 }
+};
+const SHEET = 27000; // (units to one picture of them)
 
 export class LandClouds {
   // `sky`: what the map's own sky is like ({ above: its colour overhead }).
@@ -167,7 +211,8 @@ export class LandClouds {
     const V = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }),
       C = () => ({ value: new THREE.Color() }),
       floor = K.form === 2 ? land.lo : land.hi,
-      { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, K.heap[1]) };
+      { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, K.heap[1]) },
+      own = K.form === 2 ? V(land.halfX, land.halfY) : V(floor + K.span[0], ...K.span.slice(1));
     this.uniforms = { right, up, ahead, sun };
     this.march = new THREE.Mesh(
       quad(),
@@ -178,7 +223,7 @@ export class LandClouds {
         depthTest: false,
         depthWrite: false,
         blending: THREE.NoBlending,
-        uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(0, 0, 0, K.heap[0]), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), drift: V(), land: V(land.halfX, land.halfY, FAR) }
+        uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(0, 0, 0, K.heap[0]), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), drift: V(0, 0, 0, K.rise), own }
       })
     );
     this.even = new THREE.Mesh(
@@ -203,7 +248,47 @@ export class LandClouds {
         uniforms: { ...this.uniforms, low: { value: null }, mode: V(1, 1), flash: V(0, 0, 1300, 0), eye: { value: new THREE.Vector3() }, bright: C(), dim: C(), glare: C(), fogTint: day, fogRange: lighting.fogRange }
       })
     );
-    for (const m of [this.march, this.even, this.over]) m.frustumCulled = false;
+    // (from battle to battle another mix of kinds, and a sky full of them, half full or nearly clear)
+    const H = ABOVE[this.kind],
+      seed = land.seed || 0,
+      part = k => (((seed * k) % 1) + 1) % 1,
+      [a, b, c] = [part(0.7548777), part(0.5698403), part(0.3819661)],
+      all = Math.max(a, b, c);
+    if (H) {
+      this.high = new THREE.Mesh(
+        quad(),
+        new THREE.ShaderMaterial({
+          name: 'sfCloudHigh',
+          vertexShader: HIGH_VERT,
+          fragmentShader: HIGH,
+          transparent: true,
+          premultipliedAlpha: true,
+          depthWrite: false,
+          blending: THREE.CustomBlending,
+          blendSrc: THREE.OneFactor,
+          blendDst: THREE.OneMinusSrcAlphaFactor,
+          blendSrcAlpha: THREE.ZeroFactor,
+          blendDstAlpha: THREE.OneFactor,
+          uniforms: {
+            ...this.uniforms,
+            high: { value: null },
+            kinds: V((H.show * a) / all, (0.75 * H.show * b) / all, (0.6 * H.show * c) / all, H.some[0] + (H.some[1] - H.some[0]) * part(0.8191725)),
+            place: V(floor + H.up, SHEET),
+            deck: { value: H.deck },
+            eye: this.over.material.uniforms.eye,
+            bright: C(),
+            dim: C(),
+            glare: C(),
+            fogTint: day
+          }
+        })
+      );
+      // (over the sky, under all else that is seen through)
+      this.high.renderOrder = -0.5;
+      this.high.visible = false;
+      renderer.scene.add(this.high);
+    }
+    for (const m of [this.march, this.even, this.over, this.high]) if (m) m.frustumCulled = false;
     // (over the water and what lies on the ground, under smoke, shots and all that glows)
     this.over.renderOrder = 4.4;
     this.over.visible = false;
@@ -214,7 +299,7 @@ export class LandClouds {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.colours(sky);
     renderer.scene.add(this.over);
-    this.ready = made().then(p => p && this.fill(p.mips));
+    this.ready = work('cloud', { much: this.kind === 'fair' ? K.much : 0.3, single: this.kind === 'fair' }).then(p => p && this.fill(p.mips));
   }
 
   // Their light and dark side: as light as the hour is, in the colours of its sun and its sky.
@@ -237,45 +322,66 @@ export class LandClouds {
       dim.value.copy(air).multiplyScalar(K.dim);
       glare.value.setRGB(0, 0, 0);
     }
+    if (this.high) {
+      // (thin ones are lighter than the sky they lie on, by day and by night; a deck is near the haze)
+      const U = this.high.material.uniforms,
+        k = this.kind === 'fair' ? 0.35 : 0;
+      U.bright.value.copy(bright.value).lerp(new THREE.Color(1, 1, 1), k * Math.min(1, light));
+      U.dim.value.copy(this.kind === 'fair' ? bright.value : dim.value).multiplyScalar(this.kind === 'fair' ? 0.86 : 1.35);
+      U.glare.value.copy(glare.value).multiplyScalar(1.3);
+    }
   }
 
-  fill([solid, cover]) {
+  fill([solid, cover, high]) {
     if (this.gone) return;
     const { data } = cover,
-      n = Math.round(Math.sqrt(data.length)),
+      n = Math.round(Math.sqrt(data.length / 4)),
       { layer } = this.march.material.uniforms,
-      { much, shade } = this.look,
-      sorted = data.slice().sort(),
-      from = sorted[Math.min(data.length - 1, Math.floor(data.length * (1 - much)))] / 255,
-      most = sorted[Math.floor(data.length * 0.995)] / 255;
-    layer.value.z = from;
-    layer.value.w = 1 / Math.max(0.05, most - from);
-    const rgba = new Uint8Array(data.length * 4),
-      dark = new Uint8Array(data.length * 4);
-    for (let i = 0; i < data.length; i++) {
-      rgba.fill(data[i], i * 4, i * 4 + 4);
-      const c = Math.max(0, Math.min(1, (data[i] / 255 - from) * layer.value.w)),
-        k = Math.max(0, Math.min(1, (c - 0.02) / 0.22)),
-        s = k * k * (3 - 2 * k) * shade;
-      dark.set([255 * (1 - s), 255 * (1 - s * 0.94), 255 * (1 - s * 0.85), 255], i * 4);
+      { much, shade } = this.look;
+    if (this.kind !== 'fair') {
+      const sorted = Uint8Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3]).sort(),
+        from = sorted[Math.floor(sorted.length * (1 - much))] / 255,
+        most = sorted[Math.floor(sorted.length * 0.995)] / 255;
+      layer.value.z = from;
+      layer.value.w = 1 / Math.max(0.05, most - from);
     }
-    const T = (this.pictures = [picture(solid.data, SOLID.wide, SOLID.wide), picture(rgba, n, n), picture(dark, n, n)]);
-    T[1].wrapS = T[1].wrapT = T[2].wrapS = T[2].wrapT = THREE.RepeatWrapping;
-    T[2].minFilter = THREE.LinearMipmapLinearFilter;
-    T[2].generateMipmaps = true;
+    const T = (this.pictures = [picture(solid.data, SOLID.wide, SOLID.wide), picture(data, n, n)]),
+      round = t => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        return t;
+      },
+      small = t => {
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        return round(t);
+      };
+    round(T[1]);
+    if (shade) {
+      const dark = new Uint8Array(data.length);
+      for (let i = 0; i < data.length; i += 4) {
+        const k = Math.max(0, Math.min(1, (data[i] / 255 - 0.08) / 0.4)),
+          s = k * k * (3 - 2 * k) * shade;
+        dark.set([255 * (1 - s), 255 * (1 - s * 0.94), 255 * (1 - s * 0.85), 255], i);
+      }
+      T.push((this.shades = small(picture(dark, n, n))));
+    }
     this.march.material.uniforms.solid.value = T[0];
     this.march.material.uniforms.cover.value = T[1];
+    if (this.high) {
+      T.push((this.high.material.uniforms.high.value = small(picture(high.data, n, n))));
+      T[T.length - 1].anisotropy = 4;
+    }
   }
 
   // The shadow they throw goes in place of the map's own picture of one, for the ground and all that stands or flies over it:
   // { map, at (as lighting.cloudAt has it) }, or null.
   get shadow() {
-    if (!this.pictures || !this.look.shade || !this.level) return null;
+    if (!this.shades || !this.level) return null;
     const s = lighting.sunDir.value,
       { drift, layer } = this.march.material.uniforms,
       // (their middle, seen from the ground along the sun)
-      k = (layer.value.x + 0.25 * (layer.value.y - layer.value.x) - (this.land.lo + this.land.hi) / 2) / Math.max(0.25, s.z);
-    return { map: this.pictures[2], at: (this.at ||= new THREE.Vector3()).set(drift.value.x + s.x * k, drift.value.y + s.y * k, TILE) };
+      k = (layer.value.x + 0.2 * (layer.value.y - layer.value.x) - (this.land.lo + this.land.hi) / 2) / Math.max(0.25, s.z);
+    return { map: this.shades, at: (this.at ||= new THREE.Vector3()).set(drift.value.x + s.x * k, drift.value.y + s.y * k, TILE) };
   }
 
   get level() {
@@ -288,7 +394,13 @@ export class LandClouds {
       U = this.march.material.uniforms,
       go = weatherTime(this.world) * wind.speed * this.look.drift;
     // (the cover goes with the wind and the heaps rise through it, so their shapes change on the way)
-    U.drift.value.set(-wind.x * go, -wind.y * go, -weatherTime(this.world) * 4, 0);
+    U.drift.value.set(-wind.x * go, -wind.y * go, -weatherTime(this.world) * 4, this.look.rise);
+    if (this.high) {
+      const far = weatherTime(this.world) * wind.speed * ABOVE[this.kind].drift,
+        P = this.high.material.uniforms.place.value;
+      P.z = -wind.x * far;
+      P.w = -wind.y * far;
+    }
     const F = this.over.material.uniforms.flash.value;
     // (each flash somewhere else in the cloud)
     if (flash > 0.02 && this.dark) {
@@ -307,6 +419,7 @@ export class LandClouds {
     const L = this.level,
       on = !!(L && this.pictures);
     this.over.visible = on;
+    if (this.high) this.high.visible = on;
     if (!on) return;
     const cam = this.renderer.camera,
       pr = r.getPixelRatio?.() || 1,
@@ -356,9 +469,11 @@ export class LandClouds {
   dispose() {
     this.gone = true;
     this.over.removeFromParent();
+    this.high?.removeFromParent();
     for (const t of this.targets || []) t.dispose();
     for (const t of this.pictures || []) t.dispose();
-    for (const m of [this.march, this.even, this.over]) {
+    for (const m of [this.march, this.even, this.over, this.high]) {
+      if (!m) continue;
       m.geometry.dispose();
       m.material.dispose();
     }
