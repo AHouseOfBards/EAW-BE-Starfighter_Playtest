@@ -114,14 +114,16 @@ const boneShown = (b, root) => {
 const NOZZLE_GLOW = /ENGINE|THRUST|EXHAUST|GLOW|LENS_?EFFECT|^PLANE\d/i;
 function hideGlow(u) {
   if (!u.model) return;
-  u.sfGlowOff = true;
+  u.sfGlowOff = [];
   for (const [name, mesh] of u.model.meshByName || []) {
     if (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name)) continue;
     let lit = false;
     mesh.traverse(o => {
       if (o.material?.userData?.additive) lit = true;
     });
-    if (lit) mesh.visible = false;
+    if (!lit) continue;
+    mesh.visible = false;
+    u.sfGlowOff.push(mesh);
   }
 }
 

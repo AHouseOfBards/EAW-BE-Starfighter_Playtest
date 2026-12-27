@@ -57,10 +57,13 @@ const NO_BLEND = 0.7;
 
 // ---- the shader (its WebGPU twin is sfEngine in gpu/programs-sf.js: change both together). `position` is a corner of a quad, -1 to 1,
 // and which part it is. engAt: the nozzle and half its width; engBack: the way its light goes and how far; engSide: across
-// it and half its height; engTint: its color and how bright; engLook: heat, a seed, the halo, and 0 a craft, 1 the viewer's own, 2 a ship.
+// it and half its height; engTint: its color and how bright; engLook: heat, a seed (below 0: no disc,
+// what glows there is drawn by itself), the halo, and 0 a craft, 1 the viewer's own, 2 a ship.
 export const ENGINE_VERT = `uniform float time; uniform float pix;
   attribute vec4 engAt; attribute vec4 engBack; attribute vec4 engSide; attribute vec4 engTint; attribute vec4 engLook;
   varying vec4 vP; varying vec4 vTint; varying vec4 vLook;
+  // (not abs: with it Direct3D's compiler puts out a program it then finds fault with)
+  float size_(float v) { return sqrt(v * v + 1e-12); }
   void main() {
     vec3 A = (viewMatrix * vec4(engAt.xyz, 1.0)).xyz, B = (viewMatrix * vec4(engBack.xyz, 0.0)).xyz, S = (viewMatrix * vec4(engSide.xyz, 0.0)).xyz, U = cross(S, B), p;
     float far = max(length(A), 1e-3), w = engAt.w, h = engSide.w, m = min(w, h), L = engBack.w, part = position.z, a;
@@ -68,12 +71,12 @@ export const ENGINE_VERT = `uniform float time; uniform float pix;
     float face = dot(E, B), own = step(0.5, engLook.w) * step(engLook.w, 1.5), slot = step(1.8, max(w / h, h / w)), broad = 0.0;
     if (part < 0.5) {
       p = A + S * q.x * w + U * q.y * h + B * m * 0.08;
-      a = smoothstep(0.02, 0.3, face);
+      a = smoothstep(0.02, 0.3, face) * step(0.0, engLook.y);
     } else if (part < 1.5) {
       vec3 X = S - E * dot(S, E); float l = length(X);
       if (l > 0.05) X /= l; else X = normalize(U - E * dot(U, E));
       vec3 Y = cross(E, X);
-      float ex = max(m, max(abs(dot(S, X)) * w, abs(dot(U, X)) * h)), ey = max(m, max(abs(dot(S, Y)) * w, abs(dot(U, Y)) * h)), k = max(0.3, 1.0 - m * 1.2 / far);
+      float ex = max(m, max(size_(dot(S, X)) * w, size_(dot(U, X)) * h)), ey = max(m, max(size_(dot(S, Y)) * w, size_(dot(U, Y)) * h)), k = max(0.3, 1.0 - m * 1.2 / far);
       p = (A + B * m * 0.5 + (X * q.x * ex + Y * q.y * ey) * engLook.z) * k;
       a = smoothstep(-0.35, 0.7, face);
     } else {
@@ -81,9 +84,9 @@ export const ENGINE_VERT = `uniform float time; uniform float pix;
       side /= max(l, 1e-4);
       float half_ = length(vec2(dot(S, side) * w, dot(U, side) * h));
       p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half_;
-      a = smoothstep(mix(0.04, 0.08, own), mix(0.32, 0.42, own), l) * smoothstep(0.05, 0.6, L / m);
+      a = smoothstep(mix(0.04, 0.05, own), mix(0.32, 0.24, own), l) * smoothstep(0.05, 0.6, L / m);
       // (a slot's is a flat sheet: seen along its engine or aslant, a card of it would stand at any angle)
-      float flat_ = abs(dot(S, side)), up = abs(dot(U, side));
+      float flat_ = size_(dot(S, side)), up = size_(dot(U, side));
       broad = slot * step(w > h ? up : flat_, w > h ? flat_ : up);
       a *= mix(1.0, smoothstep(0.35, 0.7, l) * smoothstep(0.8, 0.96, max(flat_, up)), slot);
     }
@@ -100,16 +103,16 @@ export const ENGINE_FRAG = `uniform float time;
     vec3 hot = mix(t, vec3(1.0), mix(0.25 + 0.7 * vLook.x, 0.1 + 0.4 * vLook.x, bar));
     if (vP.z < 0.5) {
       float d = mix(length(vP.xy), pow(x * x * x * x + y * y * y * y, 0.25), bar);
-      float across = bar > 0.5 ? (r > 1.0 ? y : x) : d, core = exp(-across * across * mix(9.0, 2.4, vLook.x));
+      float across = bar > 0.5 ? (r > 1.0 ? y : x) : d, core = exp(-across * across * mix(9.0, 3.4, vLook.x));
       float big = smoothstep(36.0, 130.0, vP.w);
       float rings = 0.5 + 0.5 * cos(d * 21.0 - time * 0.7 + vLook.w), petals = 0.5 + 0.5 * cos(atan(y, x) * 12.0 + vLook.w), ribs = 0.5 + 0.5 * cos((r > 1.0 ? x * r : y / r) * 7.0);
       float made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
       c = (t * mix(0.5 + 0.35 * core, 0.45, bar) + hot * core * mix(0.95, 0.5, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
     } else if (vP.z < 1.5) {
-      float d = length(vP.xy), g = max(0.0, 1.0 - d);
-      c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3) * mix(1.0, 0.5, bar);
+      float d = length(vP.xy), g = min(max(0.0, 1.0 - d), mix(0.3, 1.0, step(0.0, vLook.w)));
+      c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3 * step(0.0, vLook.w)) * mix(1.0, 0.5, bar);
     } else {
-      float k = clamp(y * 0.5 + 0.5, 0.0, 1.0), n = x / mix(1.0, 0.28, pow(k, 0.8)), edge = 1.0 - smoothstep(0.8, 1.0, abs(x)), g = mix(exp(-n * n * 4.0), 0.7, vP.w) * edge;
+      float k = clamp(y * 0.5 + 0.5, 0.0, 1.0), n = x / mix(1.0, 0.28, pow(k, 0.8)), edge = 1.0 - smoothstep(0.64, 1.0, x * x), g = mix(exp(-n * n * 4.0), 0.7, vP.w) * edge;
       float s = 1.0 - k;
       c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
     }
@@ -155,14 +158,15 @@ async function effectColor(name) {
   const parts = [];
   for (const e of def.emitters || def) {
     if (!e?.tracks || e.blend !== 1) continue;
-    const at = k => [0, 1, 2].map(i => Math.max(0, e.tracks[i][Math.floor((e.tracks[i].length - 1) * k)])),
-      c = at(0.3).map((v, i) => Math.max(v, at(0.6)[i])),
+    const at = k => [0, 1, 2, 3].map(i => Math.max(0, e.tracks[i]?.[Math.floor((e.tracks[i].length - 1) * k)] ?? 0)),
+      c = at(0.3).slice(0, 3).map((v, i) => Math.max(v, at(0.6)[i])),
       top = Math.max(...c) > 2 ? 255 : 1,
       own = /MASTER|PARTICLE|LENS/i.test(e.texture) ? null : await paintColor(e.texture),
-      q = c.map((v, i) => (v / top) * (own ? own[i] : 1));
-    parts.push([q, Math.max(...q)]);
+      q = c.map((v, i) => (v / top) * (own ? own[i] : 1)),
+      seen = e.tracks[3]?.length ? Math.max(at(0.3)[3] ?? 0, at(0.6)[3] ?? 0) / top : 1; // (its alpha: a part of 0 is never seen)
+    parts.push([q, Math.max(...q) * seen]);
   }
-  return colorOf(parts);
+  return colorOf(parts) || colorOf(parts.map(([q]) => [q, Math.max(...q)]));
 }
 
 const kits = new WeakMap(); // (by kind of craft)
@@ -222,6 +226,8 @@ function lay(u, k, { data, e, craft, scale, family, model, has, color }) {
     craft,
     moving,
     rest,
+    // (one long strip of glow round the hull, as the Falcon's: the model's own is lit, see `strip`)
+    strip: craft && N.every(n => n.piece && n.from === 'glow'),
     n: N.map((n, i) => {
       const p = moving && n.points.length ? n.points.map(j => rest[j]) : null,
         bar = n.slot && craft,
@@ -278,6 +284,8 @@ export class EngineLight {
     this.mesh.visible = false;
     this.count = 0;
     this.state = new WeakMap();
+    this.strips = new Map(); // (by craft: what draws its strip, and the last frame it was lit)
+    this.frame = 0;
     scene.add(this.mesh);
   }
   // Whether this draws the engines of `u`, so nothing else is to. (A craft of the Vong's has none.)
@@ -286,6 +294,7 @@ export class EngineLight {
   }
   begin(time, dt, cam, height) {
     this.count = 0;
+    this.frame++;
     this.dt = dt;
     this.eye = cam.position;
     this.time.value = time % 1000;
@@ -359,7 +368,8 @@ export class EngineLight {
       kind = own ? 1 : kit.craft ? 0 : 2,
       thr = Math.max(s.thrust, Math.min(1, flare)),
       b = s.boost;
-    let o = (REST + (1 - REST) * thr ** 1.25 + (own ? 1 : 0.7) * b + 0.5 * flare) * burn * (F.dim || 1) * (own ? 0.85 : 1);
+    let o = (REST + (1 - REST) * thr ** 1.25 + (own ? 1.7 : 0.7) * b + 0.5 * flare) * burn * (F.dim || 1) * (own ? 0.76 : 1);
+    const whole = o;
     if (u.cloaked) o *= 0.3;
     if (kit.craft) {
       // (a hurt craft's engines cough, and ion shuts them off and on)
@@ -368,10 +378,12 @@ export class EngineLight {
       if (hull < 0.35 && beat > 0.45) o *= 0.45;
       if (u.ionUntil > u.world.time) o *= beat > 0.1 ? 0.5 : 0.08;
     }
-    const heat = clamp(0.62 * thr + 0.38 * b + 0.2 * flare),
-      wide = 0.8 + 0.2 * thr + 0.06 * b,
+    // (the pilot's own is seen from right behind, where a flame is hardly longer: its halo and its heart tell the afterburner)
+    const heat = clamp((own ? 0.45 : 0.55) * thr + (own ? 0.55 : 0.45) * b + 0.2 * flare),
+      wide = 0.8 + 0.2 * thr + (own ? 0.16 : 0.06) * b,
+      strip = kit.strip && this.strip(u, kit, (0.5 + 0.5 * thr ** 1.2 + 0.5 * b) * burn * (o / whole), heat, burn),
       power = kit.craft ? clamp(((u.maxSpeed || FAST) / FAST) ** 1.3, 0.7, 1.3) : 1,
-      halo = F.halo * (1 + (own ? 0.9 : 0.4) * b),
+      halo = F.halo * (1 + (own ? 2.8 : 0.4) * b),
       len = thr ** 1.15 * (1 - b),
       px = (2 * kit.one.r * k) / Math.sqrt(kit.n.length) / perPixel,
       near = kit.n.length > 1 || kit.craft ? clamp((px - FAR) / (NEAR - FAR)) : 1;
@@ -393,14 +405,42 @@ export class EngineLight {
         x = A ? n.x + A[i * 3] : n.x,
         y = A ? n.y + A[i * 3 + 1] : n.y,
         z = A ? n.z + A[i * 3 + 2] : n.z,
-        L = (n.full * len + n.boost * b) * power * k,
+        L = (n.full * len + n.boost * b * (own ? 3.2 : 1)) * power * k,
         lean = n.lean,
         d = lean ? 1 / Math.sqrt(1 + lean * lean) : 1,
         tx = (sx + bx * lean) * d,
         ty = (sy + by * lean) * d,
         tz = (sz + bz * lean) * d;
-      this.put(ox + M[0] * y - M[4] * x + M[8] * z, oy + M[1] * y - M[5] * x + M[9] * z, oz + M[2] * y - M[6] * x + M[10] * z, n.w * k * wide, bx, by, bz, L, tx, ty, tz, n.h * k * wide, kit.color, o * near, heat, n.seed + (u.id % 50), halo, kind);
+      this.put(ox + M[0] * y - M[4] * x + M[8] * z, oy + M[1] * y - M[5] * x + M[9] * z, oz + M[2] * y - M[6] * x + M[10] * z, n.w * k * wide, bx, by, bz, L, tx, ty, tz, n.h * k * wide, kit.color, o * near, heat, strip ? -n.seed : n.seed + (u.id % 50), halo, kind);
     }
+  }
+  // Lights the model's own strip of glow (render.js hideGlow has found it) as bright as `lit`: one even bar over all of it, that
+  // is dull at rest. False where the model draws it in a way this cannot.
+  strip(u, kit, lit, heat, seen) {
+    let s = this.strips.get(u);
+    if (!s) {
+      if (!u.sfGlowOff) return false;
+      const paint = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      paint.userData.additive = true; // (a light: a wreck or a dead engine puts it out)
+      this.strips.set(u, (s = { paint, at: 0, groups: [] }));
+      for (const g of u.sfGlowOff) {
+        const own = [];
+        g.traverse(o => o.isMesh && o.material?.userData?.additive && own.push(o));
+        if (!own.length || own.some(o => o.isSkinnedMesh || o.material.defines?.SKINNED)) continue;
+        for (const o of own) o.material = paint;
+        g.visible = true;
+        s.groups.push(g);
+      }
+      u.instPlan = u.instKeep = null;
+    }
+    if (!s.groups.length) return false;
+    s.at = this.frame;
+    // (deep in its color at rest, paler as it works, all but white on the afterburner)
+    const white = 0.95 * heat ** 2,
+      deep = 2.4 - heat;
+    s.paint.color.setRGB(...kit.color.map(c => Math.min(1, (c ** deep * (1 - white) + white) * lit)));
+    s.paint.opacity = 0.96 * Math.min(1, seen) * (u.cloaked ? 0.3 : 1);
+    return true;
   }
   // How far each nozzle is from its place at rest as the S-foils stand now.
   pose(u, kit, s) {
@@ -431,6 +471,10 @@ export class EngineLight {
     });
   }
   end() {
+    for (const [u, s] of this.strips) {
+      if (s.at !== this.frame) s.paint.opacity = 0;
+      if (u.dead || this.frame - s.at > 900) this.strips.delete(u);
+    }
     this.mesh.geometry.instanceCount = this.count;
     this.mesh.visible = this.count > 0;
     if (!this.count) return;

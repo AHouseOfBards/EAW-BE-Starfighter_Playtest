@@ -696,6 +696,8 @@ function haloOver(view, g, size, across, craft = false) {
   if (hole && Math.hypot(hole.y - g.y, hole.z - g.z) < short * 0.25 && Math.min(hole.wide, hole.tall) > short * 0.8) return null;
   const under = mouths(view, size, g, craft).filter(h => h.wide < long * 0.8 && h.wide > short * 0.12);
   if (under.length) return under;
+  // (a craft's own strip of light, named as its engine: all of it burns)
+  if (craft && g.named && long / short > SLOT && long > across * 0.45) return [{ ...g, from: 'glow' }];
   if (long / short > SLOT) return long > across * 0.45 ? [{ ...g, wide: g.wide * 0.6, tall: g.tall * 0.6, from: 'halo' }] : null;
   return [{ x: g.x, y: g.y, z: g.z, wide: g.wide / 2, tall: g.tall / 2, from: 'halo' }];
 }
