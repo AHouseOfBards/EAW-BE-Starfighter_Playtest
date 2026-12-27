@@ -47,6 +47,8 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
     for (const c of ['IDC_CONTROLLING_FACTION_TEXT', 'IDC_CREDIT_PRODUCTION_TEXT', 'IDC_STATIC_FACTION', 'IDC_STATIC_CREDIT'])
       dlg.show(c, false);
 
+  if (elsewhere) for (const c of ['IDC_STATIC_MED1', 'IDC_STATIC_MED2', 'IDC_STATIC_MED3']) dlg.show(c, false);
+
   const picture = (cid, name) => {
     dlg.imageFrame(cid, false);
     textureUrl(name).then(url => {

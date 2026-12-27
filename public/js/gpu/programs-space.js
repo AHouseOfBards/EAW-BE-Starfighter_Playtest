@@ -350,7 +350,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
   let d = length(v.vUv - 0.5) * 2.0;
   let ride = clamp((1.0 - D.uHyper) / 0.28, 0.0, 1.0);
   let exitT = clamp((0.64 - D.uHyper) / 0.64, 0.0, 1.0);
-  let a = (1.0 - smoothstep(mix(0.92, 0.3, smoothstep(0.0, 0.1, exitT)), 1.0, d)) * (1.0 - smoothstep(0.0, 0.3, exitT));
+  let a = (1.0 - smoothstep(mix(0.92, 0.3, smoothstep(0.0, 0.1, exitT)), 1.0, d)) * (1.0 - smoothstep(0.0, 0.06, exitT));
   if (a < 0.01) { discard; }
   let core = mix(vec3f(0.72, 0.9, 1.0), vec3f(0.97, 0.99, 1.0), 1.0 - d);
   let s = smoothstep(0.8, 1.0, ride);

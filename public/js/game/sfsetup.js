@@ -104,7 +104,7 @@ const invite = host => {
     locals = (contentNow()?.mods || []).some(m => !/^\d{1,20}$/.test(String(m.workshop ?? '')));
   return `<div class="pl pad host"><div class="row"><h2>Invite friends</h2><span class="sp"></span><span class="dim say" aria-live="polite"></span></div>
     <div class="row"><div class="code">Join code: <b>${host.id}</b></div><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
-    <div class="fields">${box('name', 'Your name', host.name, 'maxlength="24"')}${box('title', 'Battle name', host.title, 'maxlength="48"')}${box('password', 'Password', '', 'type="password" maxlength="24" autocomplete="new-password" placeholder="None"')}</div>
+    <div class="fields">${box('name', 'Your name', host.name, 'maxlength="24"')}${box('title', 'Battle name', host.title, `maxlength="48" placeholder="${esc(`${host.name}'s battle`)}"`)}${box('password', 'Password', '', 'type="password" maxlength="24" autocomplete="new-password" placeholder="None"')}</div>
     ${locals ? `<button class="pl sfb${listLocalPref() ? ' on' : ''}" aria-pressed="${listLocalPref()}" data-do="locals"><span>Name my local mods on the game list</span></button>` : ''}</div>`;
 };
 
@@ -230,7 +230,13 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
 
   if (host) {
     host.say = text => screen.el.isConnected && (screen.$('.say').textContent = text);
-    for (const box of screen.el.querySelectorAll('[data-host]')) box.oninput = () => (host[box.dataset.host] = box.value);
+    for (const box of screen.el.querySelectorAll('[data-host]')) {
+      box.oninput = () => {
+        host[box.dataset.host] = box.value;
+        // (the name the game list uses when none is given: sfhostgame.js)
+        if (box.dataset.host === 'name') screen.el.querySelector('[data-host="title"]').placeholder = `${box.value}'s battle`;
+      };
+    }
     host.open();
   }
 
