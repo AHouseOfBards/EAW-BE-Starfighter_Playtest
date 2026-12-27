@@ -70,6 +70,7 @@ await preloadModels([...names].filter(Boolean));
 const {
   DS_STRIKE_FROM,
   DS_PHASE_BONUS,
+  DS_POOLS,
   DS_MISS,
   DS_RETRY_TIME,
   DS_PHASE_TIME,
@@ -89,6 +90,8 @@ const {
   DS_TRANSPORT_PILOT,
   DS_ESCORT_GUNS
 } = await import('../public/js/game/sfdeepstrike.js');
+const { sfBriefing } = await import('../public/js/game/sfbriefing.js');
+const { topBarModel } = await import('../public/js/game/sftopbar.js');
 const { DS_VARIANTS, isSceneMap, sfMapsFor, sfModeFitsMap } = await import('../public/js/game/sfmodes.js');
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 
@@ -288,9 +291,62 @@ for (const variant of ['capital', 'station']) {
   assert(r.def.target.dead && at > 6 && at < ec.duration - 2, `${variant}: the target blows up well into the scene (${at.toFixed(1)} s)`);
 }
 
+// A raid with a pool of its own: each phase won gives the attackers all of it back, whatever they had left, and a missed one
+// costs them as in any raid.
+for (const [atk, def, pool] of [['Rebel', 'Empire', DS_POOLS.capital.base.REBELLION.EMPIRE], ['Empire', 'Rebel', DS_POOLS.capital.base.EMPIRE.REBELLION]]) {
+  const r = raid(atk, def, { variant: 'capital' }),
+    { sf, w } = r,
+    hud = () => sf.getHudState(r.p0).deepStrike,
+    said = kind => r.events.filter(([k, d]) => k === 'sfPhaseBanner' && d.kind === kind).map(([, d]) => d),
+    near = () => r.events.filter(([k]) => k === 'sfVictoryNear').length;
+  assert.equal(sf.tickets, pool, `${atk}: the raid starts with the whole pool`);
+  assert.equal(hud().maxTickets, pool);
+  assert(!hud().refilled, 'and the bar does not call that a refill');
+  r.run(1);
+  sf.phaseTimer = 0.02;
+  w.update(1 / 30);
+  assert.equal(sf.dsPhase, 1);
+  assert.equal(sf.tickets, pool - DS_MISS, 'a missed phase costs tickets');
+  assert.equal(said('deep_strike_missed').length, 1);
+  assert(!hud().refilled, 'and gives none back');
+  sf.spendTickets(sf.tickets - 1);
+  sf.ticketDebt = 0.9;
+  assert.equal(near(), 1, 'the last tickets are warned of');
+  for (const c of r.def.frigates) kill(w, c);
+  w.update(1 / 30);
+  w.update(1 / 30);
+  assert.equal(sf.dsPhase, 2);
+  assert.equal(sf.tickets, pool, 'a phase won gives the whole pool back');
+  assert.equal(sf.ticketDebt, 0, 'with no part of a ticket owed');
+  assert(hud().refilled && hud().tickets === hud().maxTickets, 'the bar is full, and shows it');
+  assert(topBarModel({ ...sf.getHudState(r.p0) }).left.text === `${pool} TICKETS`);
+  const news = said('deep_strike_phase').at(-1);
+  assert(news.atkSubtitle.endsWith(` · BACK TO ${pool} TICKETS`) && news.defSubtitle.endsWith(` · THEY ARE BACK TO ${pool} TICKETS`), `both sides are told: ${news.atkSubtitle} / ${news.defSubtitle}`);
+  r.run(6);
+  assert(!hud().refilled, 'for a few seconds');
+  sf.spendTickets(sf.tickets - 1);
+  assert.equal(near(), 2, 'the last tickets of the new pool are warned of again');
+  for (const h of r.def.target.sfSystems) w.destroyHardpoint(r.def.target, h, null);
+  w.update(1 / 30);
+  w.update(1 / 30);
+  assert.equal(sf.dsPhase, 3);
+  assert.equal(sf.tickets, pool, 'and so does the next');
+  sf.spendTickets(pool);
+  assert.equal(w.winner, r.t1, 'an empty pool loses the raid');
+}
+// The loading screen says so to both sides, and only where it is so.
+{
+  const text = (a, b, variant, attackerTeam = 0) => sfBriefing({ starfighterMode: 'deep_strike', teamFactions: [a, b], players: [{ human: true, team: 0 }], sfOptions: { variant, attackerTeam } }, 'Kuat').text;
+  assert.match(text('Rebel', 'Empire', 'capital'), /gives us all our tickets back/);
+  assert.match(text('Rebel', 'Empire', 'capital', 1), /gives them all their tickets back/);
+  for (const v of ['station', 'convoy']) assert.doesNotMatch(text('Rebel', 'Empire', v), /tickets back/);
+  assert.doesNotMatch(text('Rebel', 'Underworld', 'capital'), /tickets back/);
+}
+
 // 5. The phases: the cruisers, then the target's key systems, then the target; each won gives tickets, each missed
 // costs them and starts its clock again; the last missed loses the raid. Until the last phase the hull holds.
 {
+  // (a raid with no pool of its own: a phase won gives DS_PHASE_BONUS)
   const r = raid('Rebel', 'Underworld', { variant: 'capital' });
   r.sf.beginLiveBattle();
   r.run(1);

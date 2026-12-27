@@ -41,6 +41,9 @@ const FOAM = [0.98, 1.05, 1.09],
   SNOW = [1.09, 1.14, 1.2],
   EMBER = [2, 0.7, 0.15];
 
+// The most a bit is across from a cockpit, as a share of how far off it is.
+const FLECK = 0.009;
+
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
   const d = (await smallsOf(name))?.high8;
@@ -163,6 +166,7 @@ export class LandKick {
     const land = this.land;
     land.under = null;
     this.own = null;
+    this.inside = false;
     for (const u of world.units) {
       if (!u.isFighter || u.dead || !((u.speed || 0) > KICK.slow) || (u.hyper && !u.hyper.shown)) continue;
       const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z);
@@ -192,6 +196,7 @@ export class LandKick {
         inside = own && !m && far < 60,
         ux = m ? m[12] : inside ? eye.x : u.x,
         uy = m ? m[13] : inside ? eye.y : u.y;
+      this.inside ||= inside;
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
@@ -245,9 +250,11 @@ export class LandKick {
         p.z = low;
         p.vz = 0;
       }
-      const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 3),
-        // (none of it right against the view)
-        near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size * 0.6 - 3) / 14),
+      const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z),
+        // (from a cockpit no bit is ever more than a fleck, whoever threw it up)
+        size = p.bit ? (this.inside ? Math.min(p.size, away * FLECK) : p.size) : p.size + p.grow * (1 - (1 - t) ** 3),
+        // (none of it right against the view; the pilot's own view has all of it clear a little farther out)
+        near = clamp((away - size * 0.6 - (this.inside ? 7 : 3)) / (this.inside ? 34 : 14)),
         a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, p.age * 25) * (1 - t) ** 1.3) * (p.bit ? 1 : clearOf(this.own, eye, p, size));
       if (a < 0.008) continue;
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);

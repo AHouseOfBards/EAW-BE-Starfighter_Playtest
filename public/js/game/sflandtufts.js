@@ -166,7 +166,10 @@ const VERT = `
     d = vec2(d.x * c - d.y * s, d.x * s + d.y * c);
     // (seen from above it leans away, so there is still a tuft to see)
     vec3 up = normalize(vec3(-d * steep * 1.2, 1.0 - 0.4 * steep));
-    vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * leaf.y) * size;
+    vec3 rise = up * leaf.y * size;
+    // (right before the eye it is pressed down, as a craft that low does: its tips filled a cockpit's view as large green flakes)
+    rise.z = mix(min(rise.z, max(0.5 * to.z, 0.0)), rise.z, smoothstep(40.0, 120.0, length(to)));
+    vWorld = at + vec3(-d.y, d.x, 0.0) * leaf.x * size + rise;
     vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv; vGround = ground;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
