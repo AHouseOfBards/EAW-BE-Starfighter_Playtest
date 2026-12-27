@@ -2,6 +2,7 @@
 // sky, light and haze, and the map's trees, rocks and other props. The ground is drawn with a
 // material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
 import * as THREE from 'three';
+import { folkView } from './sflandfolk.js';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -984,6 +985,8 @@ export async function layLandView(renderer, world) {
   };
   const traffic = land.traffic ? await trafficView(land.traffic) : null;
   if (traffic) root.add(traffic.root);
+  const folk = land.opts.folk ? await folkView() : null;
+  if (folk) root.add(folk.root);
   let ridden = 0,
     late = 0,
     way = null,
@@ -1108,6 +1111,7 @@ export async function layLandView(renderer, world) {
       }
       crowd?.frame(renderer.camera);
       traffic?.frame(world.time, dt, eye);
+      folk?.frame(world.time, dt, eye);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;

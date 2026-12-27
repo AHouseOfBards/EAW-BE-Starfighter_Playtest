@@ -78,6 +78,8 @@ export const MADE = {
     ],
     shafts: [{ x: 160, y: -2750, r: 380 }],
     others: { SPEEDER: 3 },
+    // (people at two of its places, sflandfolk.js: SF_CO_FOLK.JSON says where)
+    folk: true,
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach

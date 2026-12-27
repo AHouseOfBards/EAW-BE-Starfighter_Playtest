@@ -2,6 +2,7 @@ import { openOverlay, openStep } from './mods.js';
 import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
+import { listedModel } from './game/madelistlink.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
   console.warn('mods', e);
@@ -51,6 +52,9 @@ function url(path, language) {
   const q = [language === undefined ? '' : 'language=' + language, gameQuery()].filter(Boolean).join('&');
   return base() + 'asset/' + String(path).replace(/[\\/]+/g, '/').split('/').map(encodeURIComponent).join('/') + (q ? '?' + q : '');
 }
+
+// (their models come out of one packed list, where there is one)
+const ourModel = path => (/\.ALO$/i.test(path) ? listedModel(base() + 'coruscant/SF_CO_LIST.BIN', OURS.exec(path)[1].toUpperCase()) : Promise.resolve(null));
 
 let worker = null,
   nextId = 0;
@@ -125,7 +129,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
     p = mine
       ? Promise.resolve(mine)
       : OURS.test(path)
-        ? own()
+        ? ourModel(path).then(b => b || own())
       : overlay.then(o => (o ? o.read(keyOf(path), language) : undefined)).then(b => (b !== undefined ? b : own()));
     cache.set(key, p);
     open.add(path);
