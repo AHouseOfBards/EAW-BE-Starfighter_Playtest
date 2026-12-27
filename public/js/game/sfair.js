@@ -261,14 +261,14 @@ export class LandAir {
       if (w.size < far * 0.001) continue;
       const g = p.i / 5,
         f = smooth(0, 1, g % 1),
-        thick = 0.3 + 0.7 * (odd(Math.floor(g), 9) * (1 - f) + odd(Math.floor(g) + 1, 9) * f);
+        thick = (w.bare ? 0.3 : 0.55) + (w.bare ? 0.7 : 0.45) * (odd(Math.floor(g), 9) * (1 - f) + odd(Math.floor(g) + 1, 9) * f);
       for (let j = 0; j < SMOKE.per; j++) {
         const h = (j + odd(p.i, j)) / SMOKE.per,
           secs = now - p.t - (q.t - p.t) * h,
           own = SMOKE.first + (1 - SMOKE.first) * odd(p.i, j + 10),
           age = secs / life;
         if (secs < 0 || age >= own) continue;
-        const size = w.size * (SMOKE.size + SMOKE.grown * age ** 0.6) * (0.55 + 0.9 * odd(p.i, j + 20)),
+        const size = w.size * (w.bare ? 1 : 1.7) * (SMOKE.size + SMOKE.grown * age ** 0.6) * (0.55 + 0.9 * odd(p.i, j + 20)),
           off = w.size * (0.2 + 1.5 * age),
           at = (k, a, b) => a + (b - a) * h + (odd(p.i, j + k) - 0.5) * off,
           x = at(30, p.x, q.x) + wind.x * wind.speed * secs * 0.7,

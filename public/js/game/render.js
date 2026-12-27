@@ -54,6 +54,7 @@ import { ENGINE_DROP, HIT_DROP, craftLook, effectPoints, effectScale, effectSecs
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
+import { enginePlaces } from './sfhyperstreaks.js';
 import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt, sputters } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
@@ -1695,6 +1696,13 @@ export class Renderer {
   // A starfighter of a Starfighter battle goes (sfcraftdeath.js), or with `hit` is only sent spinning or falling. True if so.
   craftDeath(u, vx, vy, vz, size, hit = false) {
     if (!this.sfFx?.on) return false;
+    // (one that hits the ground ends there: to spin off from it, it would leap back into the air)
+    const land = hit && this.sfKick && this.sfLandView?.air?.land;
+    if (land && (u.z || 0) - land.surfaceAt(u.x, u.y) < size * 0.8) {
+      hit = false;
+      (this.downed ||= new WeakSet()).add(u);
+      u.world?.audio?.play(u.type.str('Death_SFXEvent_Start_Die') || 'Unit_X_Wing_Death_SFX', u.x, u.y, undefined, u.z);
+    }
     this.craftBurst(this.craftRemains(u), u.x, u.y, u.z || 0, vx, vy, vz, size, hit);
     return true;
   }
@@ -1738,6 +1746,7 @@ export class Renderer {
   }
 
   deathClone(u, name, spin = false, vx = 0, vy = 0, vz = 0, boom = '', size = 0) {
+    if (this.downed?.has(u)) return;
     const type = (name && db.type(name)) || u.type,
       file = type.str('Space_Model_Name'),
       data = file && getModelData(file),
@@ -1769,7 +1778,7 @@ export class Renderer {
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
     if (u.hyper) cutRemains(u, holder);
     this.scene.add(holder);
-    if (remains && spin) this.sfFx.deaths.follow(holder, size || u.visualRadius || 14, remains.kind);
+    if (remains && spin) this.sfFx.deaths.follow(holder, size || u.visualRadius || 14, remains.kind, this.fireSeat(u));
     const proxies = inst.proxies.filter(p => !/engine/i.test(p.name)).map(p => ({ name: p.name, bone: p.bone, on: false }));
     const state = anim ? new AnimState(inst, anim, {}) : null;
     let path = null;
@@ -1823,6 +1832,14 @@ export class Renderer {
     }
     this.clones.push({ holder, inst, state, proxies, age: 0, limit: path?.fall ? path.fall.most : limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
     if (this.gloryCamera && type.str('Glory_Cinematics')) this.gloryCamera.begin(type, holder);
+  }
+
+  // Where craft `u` burns as it spins off: at one of its engines, in its model's frame (nose at -y).
+  fireSeat(u) {
+    const r = u.visualRadius || 14,
+      E = enginePlaces(u, r, r).list,
+      e = E[Math.floor(Math.random() * E.length)];
+    return [e.y, -e.x - r * 0.15, e.z || 0];
   }
 
   particleOf(name) {

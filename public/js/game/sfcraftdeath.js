@@ -10,7 +10,7 @@ import { SF_PREFS } from './sfprefs.js';
 
 // How long the fire and the smoke of one last (s), and the most deaths and broken craft at once. In space all of it keeps the
 // speed the craft had (in SLOW.space, what is lost of it each second); in air the fire is soon left behind.
-export const DEATH = { flash: 0.09, fire: 0.6, smoke: 2.6, wreck: 6.5, most: 40, broken: 9, far: 1500, pieces: 3.4 };
+export const DEATH = { flash: 0.12, fire: 0.6, smoke: 2.6, wreck: 6.5, most: 40, broken: 9, far: 1500, pieces: 3.4 };
 const SLOW = { space: 0.12, air: 2.2, ground: 9 };
 const TAU = Math.PI * 2,
   { exp, sin, cos, min, max, sqrt } = Math,
@@ -135,6 +135,7 @@ function copyOf(group) {
 const _q = new THREE.Quaternion(),
   _turn = new THREE.Quaternion(),
   _at = new THREE.Vector3(),
+  _seat = new THREE.Vector3(),
   _axis = new THREE.Vector3();
 
 export class CraftDeaths {
@@ -225,17 +226,17 @@ export class CraftDeaths {
   }
 
   // A craft that spins off burns: `holder`, its model, leaves fire and smoke along its way for as long as it is in the scene.
-  // (Over a planet its smoke is sfair.js's.)
-  follow(holder, size, kind = 'fuel') {
+  // `seat` is where on it the fire sits, in its own frame. (Over a planet its smoke is sfair.js's.)
+  follow(holder, size, kind = 'fuel', seat = [0, 0, 0]) {
     if (this.burning.length >= 24) this.burning.shift();
-    this.burning.push({ holder, size, look: LOOKS[kind] || LOOKS.fuel, age: 0, next: 0, trail: [], was: null, seed: (Math.random() * 1e6) | 0 });
+    this.burning.push({ holder, seat, size, look: LOOKS[kind] || LOOKS.fuel, age: 0, next: 0, trail: [], was: null, seed: (Math.random() * 1e6) | 0 });
   }
   burn(fx, b, dt, eye) {
     if (fx.air) return false;
-    const { fire, smoke } = fx,
+    const { fire } = fx,
       { look, size, seed, trail } = b,
-      h = b.holder.position,
-      gone = !b.holder.parent;
+      gone = !b.holder.parent,
+      h = _seat.fromArray(b.seat).applyQuaternion(b.holder.quaternion).add(b.holder.position);
     b.age += dt;
     const clear = (x, y, z, s) => min(1, max(0, Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (s * 3) - 0.6));
     if (!gone) {
@@ -249,32 +250,37 @@ export class CraftDeaths {
         if (trail.length > 130) trail.shift();
       }
       b.was = to;
-      // the fire on it, that flares and dies back
+      // the fire on it, that flares and dies back, all of it at its seat and a little behind
       for (let i = 0; i < 4; i++) {
         const beat = Math.floor(b.age * 11 + i * 0.37),
-          at = _at.set(grain(i, 91, seed) - 0.5, grain(i, 92, seed) - 0.5, 0.3 * grain(i, 93, seed)).multiplyScalar(size * 0.45).applyQuaternion(b.holder.quaternion),
-          s = size * (0.16 + 0.16 * grain(beat, 94 + i, seed));
+          // (a model's nose is at -y)
+          at = _at.set(0.12 * (grain(i, 91, seed) - 0.5), 0.13 * i - 0.1, 0.1 * grain(i, 93, seed)).multiplyScalar(size).applyQuaternion(b.holder.quaternion),
+          s = size * (0.1 + 0.03 * i + 0.1 * grain(beat, 94 + i, seed));
         fire.add(h.x + at.x, h.y + at.y, h.z + at.z, s, look.hot[0], look.hot[1], look.hot[2], 0.9 * clear(h.x, h.y, h.z, s), CELL.ball + ((beat + i) & 3), beat * 1.3, 1, 0.6);
       }
     }
+    const left = this.torn(fx, look, trail, b.age, 1.3, size, eye, seed);
+    return !gone || left > 0;
+  }
+  // The fire and smoke behind what burns: puffs at `trail` ([x, y, z, when, its number]), gone `life` seconds after, as it is
+  // `now`, of something `size` across; `burns` 1 to 0 as its fire dies. Thick here and thin there, no two alike, the fire torn
+  // off soon and the smoke left behind: an even band is a rope, and even gaps are beads. Returns how many are left.
+  torn({ fire, smoke }, look, trail, now, life, size, eye, seed, burns = 1) {
     let left = 0;
     for (const [x, y, z, t, key] of trail) {
-      const age = b.age - t,
-        k = age / 1.3;
+      const k = (now - t) / life;
       if (k >= 1) continue;
       left++;
-      // (thick here and thin there, no two puffs alike, the fire torn off soon and the smoke left behind: an even band is a rope)
       const lump = Math.floor(key / 5),
-        part = (key % 5) / 5,
-        thick = mix(grain(lump, 98, seed), grain(lump + 1, 98, seed), part),
+        thick = mix(grain(lump, 98, seed), grain(lump + 1, 98, seed), (key % 5) / 5),
         own = grain(key, 95, seed),
-        s = size * (0.05 + 0.2 * thick * own + (0.12 + 0.34 * own) * k),
-        near = clear(x, y, z, s),
+        s = size * (0.07 + 0.2 * thick * own + (0.12 + 0.34 * own) * k),
+        near = min(1, max(0, Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (s * 3) - 0.6)),
         off = size * (0.12 + 0.55 * k),
         dx = (grain(key, 96, seed) - 0.5) * off,
         dy = (grain(key, 99, seed) - 0.5) * off,
         dz = (grain(key, 97, seed) - 0.5) * off,
-        hot = 0.05 + 0.24 * thick * own;
+        hot = (0.08 + 0.3 * thick * (0.35 + 0.65 * own)) * burns;
       if (k < hot) {
         const c = k / hot;
         fire.add(x + dx, y + dy, z + dz, s * 1.15, mix(look.hot[0], look.cool[0], c), mix(look.hot[1], look.cool[1], c), mix(look.hot[2], look.cool[2], c), 0.95 * (1 - c * c) * near, CELL.ball + (key & 3), key * 1.7, 1 + 0.5 * own, 0.55);
@@ -282,7 +288,7 @@ export class CraftDeaths {
       if (own < 0.3) continue;
       smoke.add(x + dx, y + dy, z + dz, s * 1.5, look.smoke[0] * 1.5, look.smoke[1] * 1.5, look.smoke[2] * 1.5, (0.25 + 0.55 * thick) * (1 - k) * min(1, k * 7) * near * look.thick, CELL.smoke + (key & 3), key * 1.7 + k * (own - 0.5) * 3, 1, 0.9);
     }
-    return !gone || left > 0;
+    return left;
   }
 
   burst(fx, d, wide, eye) {
@@ -303,7 +309,7 @@ export class CraftDeaths {
       // (what is right before the eye thins out: a pilot flies through one and sees out of it at once)
       seen = (px1, py1, pz1, s) => min(1, max(0, Math.hypot(px1 - eye.x, py1 - eye.y, pz1 - eye.z) / (s * 1.6) - 0.55));
     if (age < DEATH.flash) {
-      const k = (1 - age / DEATH.flash) * d.dark * seen(x, y, z, size),
+      const k = (1 - (age / DEATH.flash) ** 2) * d.dark * seen(x, y, z, size),
         [r, g, b] = look.flash;
       fire.add(cx, cy, cz, size * (hit ? 0.8 : 1.5), r, g, b, k, CELL.ball + (seed & 3), seed);
       fire.add(cx, cy, cz, size * (hit ? 0.42 : 0.7), r * 1.5, g * 1.5, b * 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
@@ -410,7 +416,7 @@ export class CraftDeaths {
 
   // The pieces of its hull: each on its own way, turning over, with fire at its broken side that dies to a thread of smoke.
   fly(fx, d, dt, eye) {
-    const { fire, smoke, air } = fx,
+    const { fire, air } = fx,
       { look, seed } = d;
     let left = 0;
     for (const p of d.parts) {
@@ -471,28 +477,20 @@ export class CraftDeaths {
         g.removeFromParent();
         continue;
       }
-      // (its trail is laid by the way it goes, so that at any speed it is whole)
+      // (its trail is laid by the way it goes, so that at any speed it is whole; the small pieces leave none)
       const go = Math.hypot(...p.v),
-        gap = max(p.r * 0.4, go * 0.02);
-      for (p.next += go * dt; p.next >= gap; p.next -= gap) {
-        const back = (p.next - gap) / max(go, 1);
-        p.trail.push([h.x - p.v[0] * back, h.y - p.v[1] * back, h.z - p.v[2] * back, d.age - back]);
-        if (p.trail.length > 40) p.trail.shift();
-      }
+        trails = p.r > d.size * 0.24,
+        gap = p.r * 0.26;
+      if (trails)
+        for (p.next += go * dt; p.next >= gap; p.next -= gap) {
+          const back = (p.next - gap) / max(go, 1);
+          p.trail.push([h.x - p.v[0] * back, h.y - p.v[1] * back, h.z - p.v[2] * back, d.age - back, (p.laid = (p.laid || 0) + 1)]);
+          if (p.trail.length > 70) p.trail.shift();
+        }
       const hot = exp(-d.age * 1.5),
         clear = min(1, max(0, Math.hypot(h.x - eye.x, h.y - eye.y, h.z - eye.z) / (p.r * 3) - 0.6));
       if (hot > 0.05) fire.add(h.x, h.y, h.z, p.r * (0.55 + 0.25 * grain(Math.floor(d.age * 20), p.i, seed)), look.hot[0], look.hot[1] * (0.4 + 0.6 * hot), look.hot[2] * hot, 0.75 * hot * clear, CELL.ball + ((p.i + Math.floor(d.age * 9)) & 3), p.i + d.age * 3, 1, 0.5);
-      p.trail.forEach(([x, y, z, t]) => {
-        const age = d.age - t,
-          k = age / 0.8;
-        if (k >= 1) return;
-        const key = Math.round(t * 997), // (each its own, whatever its place in the list)
-          s = p.r * (0.22 + 0.2 * grain(key, 71, seed) + 0.4 * k),
-          near = min(1, max(0, Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (s * 3) - 0.6)),
-          a = (1 - k) * near;
-        if (k < 0.3) fire.add(x, y, z, s, look.hot[0], look.hot[1] * 0.75, look.hot[2] * 0.6, 0.8 * (1 - k / 0.3) * hot * near, CELL.ball + (key & 3), key, 1, 0.4);
-        smoke.add(x, y, z, s * 1.15, look.smoke[0] * 1.15, look.smoke[1] * 1.15, look.smoke[2] * 1.15, 0.5 * a * look.thick, CELL.smoke + (key & 3), key * 1.7 + k, 1, 0.9);
-      });
+      if (trails) this.torn(fx, look, p.trail, d.age, min(0.9, (68 * gap) / max(go, 1)), p.r * 1.5, eye, seed + p.i, hot);
     }
     if (!left) this.end(d);
   }
