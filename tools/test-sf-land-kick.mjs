@@ -41,17 +41,26 @@ for (const speed of [70, 200, 500])
   const kick = new LandKick(land, [1, 1, 1]),
     u = { id: 7, isFighter: true, x: 0, y: 0, z: 12, heading: 0, roll: 0, speed: 200, visualRadius: 10, obj: { visible: false } };
   kick.water = { kind: 'water', colour: [1, 1, 1] };
-  let seen = 0;
+  // (in a hard turn, over land lower than it: a bit that flew on by itself would cross the nose)
+  const ids = new Set();
   for (let i = 0; i < 300; i++) {
-    const had = new Set(kick.puffs);
-    kick.fly({ units: [u], possessedEntityId: 7 }, 1 / 60, { x: 0, y: 0, z: 13 });
-    for (const p of kick.puffs) {
-      if (p.bit !== 3 || had.has(p)) continue;
-      seen++;
-      assert(Math.abs(p.y) > 0.65 * p.x && Math.abs(p.y) >= 11.5, 'well off the nose');
-      assert(p.size < 0.45 && p.z < 15, 'small, and no higher than the eye');
-    }
+    u.heading += 1.2 / 60;
+    const c = Math.cos(u.heading),
+      s = Math.sin(u.heading);
+    u.x += (c * u.speed) / 60;
+    u.y += (s * u.speed) / 60;
+    const eye = { x: u.x, y: u.y, z: 13 },
+      add = (x, y, z, size, r, g, b, a, cell, spin, tall, solid, how) => {
+        if (how !== 1 || tall !== 3.2) return;
+        const ahead = (x - eye.x) * c + (y - eye.y) * s,
+          aside = Math.abs((y - eye.y) * c - (x - eye.x) * s);
+        assert(aside > 0.43 * ahead && aside >= 11.5, `well off the nose (${ahead.toFixed(1)} ahead, ${aside.toFixed(1)} aside)`);
+        assert(size < 0.45 && z < 17, `small, and hardly higher than the eye (${size.toFixed(2)}, ${z.toFixed(1)})`);
+      };
+    kick.draw({ units: [u], possessedEntityId: 7 }, { smoke: { add } }, 1 / 60, eye);
+    for (const p of kick.puffs) if (p.bit === 3) ids.add(p);
   }
+  const seen = ids.size;
   assert(seen > 50 && seen < 150, `some of it seen from the cockpit (${seen} in 5 s)`);
 }
 // The pilot's own craft is never hidden behind its spray: thin between the view and it, whole beside, below and past it.
