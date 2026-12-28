@@ -624,9 +624,9 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
       if (abs(n.z) > 0.8) { U = vec3f(size, 0.0, 0.0); V = vec3f(0.0, -size, 0.0); } }
     if (share > 0.0) { lay(i, U, V, share); }
   }
-  if (G.strata.x > 0.0 && stone > 0.02 && n.z < 0.93) {
+  if (G.strata.x + G.strata.w > 0.0 && stone > 0.02 && n.z < 0.93) {
     let steep = stone * (1.0 - smoothstep(0.72, 0.93, n.z)); let aside = vec2f(-n.y, n.x) / max(length(n.xy), 0.001);
-    let beds = bedsOf(vWorld, dot(vWorld.xy, aside), max(length(dPx), length(dPy)), G.strata);
+    let beds = bedsOf(vWorld, aside, max(length(dPx), length(dPy)), G.strata);
     tint *= mix(1.0, beds.x, steep); bent += (vec3f(0.0, 0.0, 1.0) * beds.y + vec3f(aside, 0.0) * beds.z) * steep;
   }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);

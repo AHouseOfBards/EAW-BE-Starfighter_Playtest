@@ -24,13 +24,18 @@ export const sfCrown = swaying({
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) middle: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vOwn: vec3f, @location(4) vLit: vec3f }
+fn unlike(p: vec3f, one: f32, half_: f32) -> vec4f {
+  let q = p / half_ * 2.6 + one * vec3f(41.0, 67.0, 53.0); let s = sin(q.yzx + 0.7 * sin(q.zxy * 1.3));
+  return vec4f(s * vec3f(0.24, 0.24, 0.16) * half_, smoothstep(-0.82, -0.62, sin(q.x * 1.1 + 1.7) * sin(q.y * 1.2) + 0.5 * sin(q.z * 1.4 + 0.6)));
+}
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz; let size = length(i.im0.xyz);
   let k = select(1.0, 1.0 - smoothstep(0.82 * i.seen, i.seen, distance(P.cameraPosition.xy, foot.xy)), i.seen > 0.0);
   let keep = clamp(pow(D.look.y / max(distance(P.cameraPosition, foot), 1.0), 0.9), 0.1, 1.0); let rank = floor(i.middle.w) / 1024.0; let phase = fract(i.middle.w);
   let wide = min(2.4, inverseSqrt(keep)) * (1.0 - smoothstep(0.8 * keep, keep, rank * 0.999));
-  let at0 = (im * vec4f(i.middle.xyz + (i.position - i.middle.xyz) * wide, 1.0)).xyz; var at = mix(foot, at0, k);
+  let other = unlike(i.middle.xyz, i.own.x, D.look.w);
+  let at0 = (im * vec4f(i.middle.xyz + other.xyz + (i.position - i.middle.xyz) * wide * other.w, 1.0)).xyz; var at = mix(foot, at0, k);
   let h = max(0.0, at.z - foot.z); let out = min(1.0, length(i.middle.xy) / D.look.w);
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, 1.0, D.look.z * (0.2 + 0.8 * out));
   at.z += out * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.5 * sin(S.wind.w * (2.3 + phase) + (phase + i.own.x) * 6.283);

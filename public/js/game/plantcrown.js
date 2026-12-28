@@ -154,6 +154,7 @@ function joined(lobes) {
 }
 const last = list => list[list.length - 1];
 
+const INSIDE = 0.68; // how far of the way to the middle of its mass a limb goes: its end is hidden by the leaves
 // Limbs that carry the masses: from the nearest of its wood (`wood`: edges as [x, y, z, x, y, z] in a row) to the middle of each
 // that has none through it: [{ from, to, wide }].
 export function limbsOf(lobes, wood, wide) {
@@ -169,7 +170,7 @@ export function limbsOf(lobes, wood, wide) {
         d = Math.hypot(l.x - p[0], l.y - p[1], (l.z - p[2]) * (p[2] > l.z ? 3 : 0.8));
       if (d < best) [best, from] = [d, p];
     }
-    if (from && best > l.r * 0.5) out.push({ from, to: [l.x, l.y, l.z], wide: Math.min(wide, best * 0.07) });
+    if (from && best > l.r * 0.5) out.push({ from, to: [l.x, l.y, l.z].map((v, k) => from[k] + (v - from[k]) * INSIDE), wide: Math.min(wide * 0.6, best * 0.04) });
   }
   return out;
 }
