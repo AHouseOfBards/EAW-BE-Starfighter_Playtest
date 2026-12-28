@@ -2,7 +2,7 @@
 import { ACADEMY_PARTS, finishedParts } from './sfacademyparts.js';
 import { academyHas } from './sfacademy.js';
 import { sfSoon } from './sffactions.js';
-import { warmLoadLogo } from './sfloadlogo.js';
+import { nameTab, warmLoadLogo } from './sfloadlogo.js';
 import { openSettings } from './sfsettings.js';
 import { showPilotStats } from './sfstatsui.js';
 import { confirmBox } from './multiplayer.js';
@@ -18,6 +18,7 @@ export function academyItems(start, has = academyHas) {
 // and mod page too, and Back leaves. Returns { close }.
 export function openSfMenu(front, { host = false } = {}) {
   warmLoadLogo();
+  nameTab(true);
   const modes = front.starfighter,
     under = front.menus.stack.map(d => [d, d.veil.style.display]),
     art = document.getElementById('frontOverlay');
@@ -137,6 +138,7 @@ export function openSfMenu(front, { host = false } = {}) {
       }
     },
     onClose() {
+      nameTab(false);
       for (const [d, was] of under) d.veil.style.display = was;
       if (art) art.style.display = '';
     }

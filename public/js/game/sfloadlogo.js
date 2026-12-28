@@ -1,10 +1,17 @@
-// Starfighter Command's icon and name on a battle's loading screen: at the right end of the title's own row, which every
+// The browser tab's name, and Starfighter Command's icon and name on a battle's loading screen: at the right end of the title's own row, which every
 // game's loading screen leaves free. A long title in a narrow window takes the room: then only the name stays, or neither.
 const PICTURES = ['icons/starfighter/icon-192.png', 'icons/starfighter/name-edge.svg'];
 const kept = [];
 // Fetches its pictures ahead: once a battle loads, they would wait behind all of its files.
 export function warmLoadLogo() {
   if (!kept.length) for (const src of PICTURES) kept.push(Object.assign(new Image(), { src }));
+}
+
+// The browser tab's words: Starfighter Command's own while its menu or one of its battles is up, else the page's.
+let page = null;
+export function nameTab(ours) {
+  page ??= document.title;
+  document.title = ours ? 'Starfighter Command, Empire at War Browser Edition' : page;
 }
 
 export function loadLogo(dlg) {

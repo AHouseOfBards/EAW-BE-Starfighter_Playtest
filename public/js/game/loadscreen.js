@@ -3,7 +3,7 @@ import { iconUrl, iconCanvasRect } from '../icons.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { openDialog } from './dialogs.js';
 import { sfBriefing } from './sfbriefing.js';
-import { loadLogo } from './sfloadlogo.js';
+import { loadLogo, nameTab } from './sfloadlogo.js';
 import { ownSpaceName } from './sfmapnames.js';
 
 let active = null;
@@ -29,6 +29,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   // The parent runs the shared loading screen and owns the multiplayer session.
   // The embedded space simulation only receives player identity and spectators.
   if (setup.orbitalSpace && setup.orbitalRTS) return null;
+  nameTab(!!setup.starfighterMode);
   const skirmish = !setup.campaign;
   const id = skirmish ? 'IDD_SKIRMISH_BATTLE_LOAD_DIALOG' : land ? 'IDD_LAND_BATTLE_LOAD_DIALOG' : 'IDD_SPACE_BATTLE_LOAD_DIALOG';
   const dlg = await openDialog(id, { modal: true, nativeImages: true, nativeFonts: true, nativeLists: true }).catch(() => null);
