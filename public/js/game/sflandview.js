@@ -32,7 +32,7 @@ import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
 import { overcast, weatherEnv } from './sfweatherview.js';
 import { airNow, layAir } from './sfatmosphere.js';
-import { stepWeather } from './sflandstate.js';
+import { LAND, stepWeather } from './sflandstate.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -927,6 +927,7 @@ export async function layLandView(renderer, world) {
       fight?.frame(dt);
       // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
       airNow(dress.weather?.haze);
+      const hidden = LAND.haze.to;
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
