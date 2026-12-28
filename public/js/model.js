@@ -290,7 +290,7 @@ float haze(vec3 at) { return fogRange.y > 0.0 ? clamp((fogRange.y - distance(cam
 // (a map with a low haze has the haze far off light up toward its sun)
 uniform vec3 hazeWarm;
 // (far off all of it is one haze, that of the sky's foot, also down in a street)
-vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), haze(at)); }
+vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), 0.3 + 0.7 * haze(at)); }
 vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
   float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);

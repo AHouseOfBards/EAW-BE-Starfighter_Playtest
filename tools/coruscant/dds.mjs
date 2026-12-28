@@ -76,7 +76,8 @@ function fourth(px, out, o) {
 }
 
 // `data`: w x h dots of four numbers, 0 to 255. `alpha`: whether to keep the fourth. `unit`: they are directions, and each
-// smaller copy's are made as long as one again. `far`: by how much of what is missing each smaller copy's fourth number
+// smaller copy's are made as long as one again, and the fourth number is a lamp's (citysurface.js): never a mean of two, but
+// the higher one of two of the four dots, so that from afar single lights are left and no even gloom. `far`: by how much of what is missing each smaller copy's fourth number
 // goes up, so that a mesh still reads as a sheet from afar.
 export function dds(data, w, h, alpha = false, unit = false, far = null) {
   const size = alpha ? 16 : 8,
@@ -117,6 +118,11 @@ export function dds(data, w, h, alpha = false, unit = false, far = null) {
           const n = [0, 1, 2].map(c => next[o + c] / 127.5 - 1),
             l = Math.hypot(...n) || 1;
           for (let c = 0; c < 3; c++) next[o + c] = (n[c] / l + 1) * 127.5;
+          const by = (Math.imul(x * 73856093 + y * 19349663 + mips * 83492791, 2654435761) >>> 28) % 12,
+            one = by & 3,
+            two = (one + 1 + (by >> 2)) & 3,
+            of = k => px[(Math.min(b - 1, y * 2 + (k >> 1)) * a + Math.min(a - 1, x * 2 + (k & 1))) * 4 + 3];
+          next[o + 3] = Math.max(of(one), of(two));
         }
       }
     px = next;

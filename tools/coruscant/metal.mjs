@@ -366,7 +366,7 @@ export function walls({ stone = false } = {}) {
         const pane = gloss[q] > 0.8,
           open = 1 - Math.min(0.85, deep * 1.6),
           worn = (1 - 1.1 * Math.min(0.55, dirt)) * (0.92 + 1.1 * run + 0.22 * patch(a * 48 + 7, b * 48)),
-          look = pane ? [0.13, 0.97, 0] : stone ? [0.045 * open, 0.2 + 0.2 * gloss[q] * worn, 0] : [(0.16 + 0.42 * gloss[q]) * worn * open, 0.34 + 0.5 * gloss[q] * worn, 1];
+          look = pane ? [0.2, 0.97, 0] : stone ? [0.045 * open, 0.2 + 0.2 * gloss[q] * worn, 0] : [(0.16 + 0.42 * gloss[q]) * worn * open, 0.34 + 0.5 * gloss[q] * worn, 1];
         for (let c = 0; c < 3; c++) spec[o + c] = Math.max(0, Math.min(255, 255 * look[c]));
         spec[o + 3] = 255;
       }

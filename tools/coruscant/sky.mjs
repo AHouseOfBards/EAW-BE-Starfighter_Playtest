@@ -10,7 +10,7 @@ export const MOON = [-140, 38];
 const SKIES = {
   dusk: { horizon: [1, 0.74, 0.48], away: [0.5, 0.47, 0.49], middle: [0.56, 0.44, 0.42], top: [0.2, 0.26, 0.36], gold: [1, 0.78, 0.45], lit: [0.86, 0.5, 0.36], unlit: [0.2, 0.17, 0.2], side: 0.5, stars: 0, wide: 2048 },
   day: { horizon: [0.66, 0.73, 0.8], middle: [0.47, 0.6, 0.74], top: [0.2, 0.35, 0.56], gold: [0.5, 0.48, 0.42], lit: [0.5, 0.48, 0.46], unlit: [0.42, 0.43, 0.46], side: 0.9, stars: 0, wide: 1024 },
-  night: { horizon: [0.115, 0.115, 0.16], middle: [0.05, 0.065, 0.12], top: [0.014, 0.026, 0.07], gold: [0.1, 0.13, 0.18], lit: [0.07, 0.08, 0.11], unlit: [0.075, 0.06, 0.06], side: 0.8, stars: 1, wide: 1024 }
+  night: { horizon: [0.165, 0.155, 0.215], middle: [0.065, 0.088, 0.175], top: [0.018, 0.036, 0.1], gold: [0.1, 0.13, 0.18], lit: [0.07, 0.08, 0.11], unlit: [0.075, 0.06, 0.06], side: 0.8, stars: 1, wide: 1024 }
 };
 export const SKY = { dusk: 'SF_CO_SKY', day: 'SF_CO_SKYDAY', night: 'SF_CO_SKYNIGHT' };
 const LOW = -0.35; // how far down the picture goes (radians); its top is straight up

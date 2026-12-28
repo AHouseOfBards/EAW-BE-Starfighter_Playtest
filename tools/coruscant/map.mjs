@@ -38,9 +38,9 @@ function terrain() {
 // Its times of day, dusk first: the sun's or the moon's light and where it stands, the light from two other sides, the light
 // all round and the haze.
 const TIMES = [
-  { name: 'Sunset', sky: SKY.dusk, at: SUN, sun: [1.8, 1.2, 0.68], fills: [[0.2, 0.25, 0.36], [0.14, 0.17, 0.25]], ambient: [0.36, 0.43, 0.56], fog: [0.64, 0.545, 0.48], shine: [0.9, 0.62, 0.36] },
+  { name: 'Sunset', sky: SKY.dusk, at: SUN, sun: [1.8, 1.2, 0.68], fills: [[0.2, 0.25, 0.36], [0.14, 0.17, 0.25]], ambient: [0.31, 0.41, 0.62], fog: [0.62, 0.53, 0.49], shine: [0.9, 0.62, 0.36] },
   { name: 'Noon', sky: SKY.day, at: HIGH, sun: [1.55, 1.48, 1.32], fills: [[0.3, 0.36, 0.46], [0.22, 0.26, 0.33]], ambient: [0.62, 0.72, 0.86], fog: [0.6, 0.685, 0.77], shine: [0.7, 0.66, 0.58] },
-  { name: 'Night', sky: SKY.night, at: MOON, sun: [0.3, 0.42, 0.7], fills: [[0.13, 0.12, 0.15], [0.08, 0.1, 0.16]], ambient: [0.23, 0.28, 0.42], fog: [0.095, 0.1, 0.15], shine: [0.2, 0.26, 0.38] }
+  { name: 'Night', sky: SKY.night, at: MOON, sun: [0.2, 0.3, 0.54], fills: [[0.09, 0.07, 0.07], [0.04, 0.055, 0.1]], ambient: [0.12, 0.155, 0.26], fog: [0.14, 0.135, 0.19], shine: [0.2, 0.26, 0.38] }
 ];
 export const environments = () => TIMES.map(environment);
 function environment(C) {

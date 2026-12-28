@@ -245,7 +245,7 @@ fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 
 fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
 // (far off all of it is one haze, that of the sky's foot, also down in a street)
-fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), haze(at)); }
+fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), 0.3 + 0.7 * haze(at)); }
 // (a map with a low haze has the haze far off light up toward its sun)
 ${SUN_HAZE}
 // (a haze that lies low: lighting.lowFog)

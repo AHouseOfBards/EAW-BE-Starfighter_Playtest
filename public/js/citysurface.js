@@ -33,8 +33,8 @@ uniform vec4 lamps;
 vec3 cityLamps(vec3 tone, float number, float dist) {
   float from = 1.0 - lamps.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(lamps.x, 0.05), 0.0, 1.0);
   // (the brightest few are the coolest; and from far off one sees no single window, only how many there are)
-  vec3 near = mix(vec3(1.05, 0.86, 0.68), vec3(0.94, 1.02, 1.12), up * up) * on * (0.22 + 0.78 * up * up);
-  return tone * mix(near, vec3(number * lamps.x * 0.9), clamp(dist / 5200.0 - 0.15, 0.0, 0.8)) * lamps.y;
+  vec3 near = mix(vec3(1.0, 0.9, 0.76), vec3(0.95, 1.03, 1.16), up * up) * on * (0.4 + 0.6 * up);
+  return tone * mix(near, vec3(number * lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * lamps.y;
 }`;
 
 export const CITY_WGSL = `
@@ -56,8 +56,8 @@ fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: 
 }
 fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
   let from0 = 1.0 - P.lamps.x; let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
-  let near = mix(vec3f(1.05, 0.86, 0.68), vec3f(0.94, 1.02, 1.12), up * up) * on * (0.22 + 0.78 * up * up);
-  return tone * mix(near, vec3f(number * P.lamps.x * 0.9), clamp(dist / 5200.0 - 0.15, 0.0, 0.8)) * P.lamps.y;
+  let near = mix(vec3f(1.0, 0.9, 0.76), vec3f(0.95, 1.03, 1.16), up * up) * on * (0.4 + 0.6 * up);
+  return tone * mix(near, vec3f(number * P.lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * P.lamps.y;
 }`;
 
 // how much rougher a wall looks with the distance: the small shapes in it are lost, and what they mirrored would flicker

@@ -215,9 +215,9 @@ const MATERIALS = {
   skin: (_, tint) => sheet('SF_CO_METAL', COOL, tint),
   skinw: (_, tint) => sheet('SF_CO_METAL', WARM, [tint[0] * 1.1, tint[1], tint[2] * 0.9]),
   // dark iron, and pale stone; and stone for whole walls
-  iron: (_, tint) => sheet('SF_CO_METAL', [1.12, 0.66, 0.32], [tint[0] * 0.55, tint[1] * 0.55, tint[2] * 0.57]),
-  stone: (_, tint) => sheet('SF_CO_STONE', [1.12, 0.8, 0.5], tint),
-  towns: (_, tint) => sheet('SF_CO_TOWNS', [1.12, 0.8, 0.5], tint),
+  iron: (_, tint) => sheet('SF_CO_METAL', [1.1, 0.82, 0.54], [tint[0] * 0.72, tint[1] * 0.73, tint[2] * 0.76]),
+  stone: (_, tint) => sheet('SF_CO_STONE', [1.1, 0.88, 0.64], tint.map(v => v * 1.25)),
+  towns: (_, tint) => sheet('SF_CO_TOWNS', [1.1, 0.88, 0.64], tint.map(v => v * 1.25)),
   town: (_, tint) => sheet('SF_CO_TOWN', [1.02, 0.84, 0.6], tint),
   // the glow round a sign or a line of light, and what it lights beside it. (Named so, a part is never solid.)
   light: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_GLOW.dds')],
@@ -229,7 +229,7 @@ const MATERIALS = {
   // (a mesh one sees through)
   net: () => [chunk(0x10101, text('MeshAlpha.fx')), four('Emissive', [0.12, 0.12, 0.12, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_NET.dds')]
 };
-export const WARM = [1.12, 0.72, 0.38];
+export const WARM = [1.1, 0.83, 0.56];
 // The bytes of `shape` as a model; `glow`: the colour of its lit windows, `tint`: of its stone.
 export function aloOf(shape, glow = shape.glow || WARM, tint = shape.tint || [1, 1, 1]) {
   const meshes = [];
