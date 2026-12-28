@@ -44,6 +44,15 @@ export function colorsOf(px, cut = 0.35, mean = 88) {
   });
 }
 
+// `colors` as light as they are, and nearer to `to` ([color, how much of it (0 to 1)], or nothing) in hue: the woods of a land
+// are of one family, whatever picture each kind of its trees has.
+export const nearer = (colors, to) => {
+  if (!to) return colors;
+  const [color, share] = to,
+    l = lum(...color) || 1;
+  return colors.map(c => c.map((v, k) => clamp(v * (1 - share) + (color[k] / l) * lum(...c) * share, 0, 255)));
+};
+
 // The picture, `n` by `n` dots of RGBA.
 export function sprigsOf({ n = 1024, kind = 'broad', colors, wood = [92, 74, 54], seed = 7 }) {
   const L = LEAF[kind],

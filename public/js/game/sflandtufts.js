@@ -413,6 +413,8 @@ export async function groundUnder(land) {
   };
   // (of the map's cell `c`)
   at.lightOf = c => light[t.layerIndex[c]] ?? 0.4;
+  // (of each of the map's kinds of ground, as the game has it)
+  at.colors = plain;
   // (all of it in one colour)
   at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));
   return at;

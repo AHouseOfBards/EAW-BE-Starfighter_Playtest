@@ -34,6 +34,8 @@ import { overcast, weatherEnv } from './sfweatherview.js';
 import { airNow, layAir } from './sfatmosphere.js';
 import { LandHaze } from './sfhaze.js';
 import { LAND, stepWeather } from './sflandstate.js';
+import { landCarpet } from './sfcarpet.js';
+import { groundLookOf } from './sfgroundlooks.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -716,9 +718,10 @@ export async function layLandView(renderer, world) {
   skyLight(sky.above, under.mean);
   airs.shade();
   const t = land.source.terrain,
-    look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
+    grown = groundLookOf(land.map, land.source.terrainType),
+    look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }, grown),
     { material, slot } = look,
-    leaves = new Leaves();
+    leaves = new Leaves(grown.Leaves);
   ticks.push(look.tick);
   look.stand(footShade(land));
   const root = new THREE.Group();
@@ -748,6 +751,8 @@ export async function layLandView(renderer, world) {
   }
   const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
   soon(small);
+  const carpet = landCarpet(land, grown, under);
+  if (carpet) soon(carpet);
   const sway = new Sway(land);
   // (a city's towers, thousands of them, are plainer from a way off)
   const plain = land.city ? await propsOf(land, leaves, under, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
@@ -900,6 +905,7 @@ export async function layLandView(renderer, world) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
       glow?.userData.frame(renderer.camera.position);
+      carpet?.userData.frame(renderer.camera.position);
       shadows.root.visible = !gfx.shadows;
       if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,
@@ -980,6 +986,8 @@ export async function layLandView(renderer, world) {
           full = plants.map(o => o.geometry.drawRange.count);
         for (const o of plants) o.geometry.setDrawRange(0, o.userData.crown ? Math.ceil(o.userData.crown * 0.25) * 6 : o.userData.first);
         small.visible = false;
+        const near = carpet?.visible;
+        if (carpet) carpet.visible = false;
         // (nor what is far off: a few dots of a ripple)
         const far = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].filter(t => Math.hypot(t.x - eyeOf.position.x, t.y - eyeOf.position.y) > MIRRORED + t.wide).flatMap(t => t.meshes.filter(o => o.visible));
         for (const o of far) o.visible = false;
@@ -991,6 +999,7 @@ export async function layLandView(renderer, world) {
           for (const m of ground.children) m.material = material;
           plants.forEach((o, i) => o.geometry.setDrawRange(0, full[i]));
           small.visible = true;
+          if (carpet) carpet.visible = near;
           for (const o of far) o.visible = true;
         }
       });

@@ -832,6 +832,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   sow(src, file);
   // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
   const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, mist: air.mist, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
+  land.map = file;
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;

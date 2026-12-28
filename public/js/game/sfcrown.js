@@ -159,11 +159,11 @@ export function crownTint(x, y, z, tint = [1, 1, 1]) {
 }
 
 // The picture of the leaves of a crown in the colors of the picture `map` its model has, as a material's uniform; `made` gets
-// what is to be freed.
-export async function sprigPicture(map, u, made, sharp = 1024) {
+// what is to be freed; `to`: plantsprig.js nearer.
+export async function sprigPicture(map, u, made, sharp = 1024, to = null) {
   await map.userData?.ready;
   const job = map.name && !map.userData?.missing ? forWork(await loadDDS(map.name)) : null,
-    got = await work('sprigs', { mips: job?.mips.slice(0, 1), kind: job?.kind, n: sharp, cut: CUT });
+    got = await work('sprigs', { mips: job?.mips.slice(0, 1), kind: job?.kind, n: sharp, cut: CUT, to });
   if (!got) return;
   const tex = new THREE.CompressedTexture(got.mips, sharp, sharp, THREE.RGBA_S3TC_DXT5_Format);
   tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -194,7 +194,7 @@ const VERT = `
     // how much of the sun and of the sky the rest of its crown lets through to here
     vec3 sun = vec3(dot(instanceMatrix[0].xyz, sunDir), dot(instanceMatrix[1].xyz, sunDir), dot(instanceMatrix[2].xyz, sunDir)) / size;
     vLit = vec3(clamp(1.3 * (light.w + dot(light.xyz, sun)), 0.0, 1.0), clamp(light.w + 0.5 * light.z, 0.0, 1.0), size * look.w);
-    vUv = uv; vWorld = at; vOwn = own.yzw * (0.9 + 0.2 * phase); vNormal = mat3(instanceMatrix) * normal / size;
+    vUv = uv; vWorld = at; vOwn = own.yzw * (0.8 + 0.4 * phase); vNormal = mat3(instanceMatrix) * normal / size;
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
 const FRAG = `
