@@ -13,6 +13,7 @@ import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
 import { noise } from './sfland.js';
 import { WORK, DETAILS, SMALL } from './sflandtexwork.js';
+import { shiftOf } from './sfgroundlooks.js';
 import { BEDS_GLSL, strataOf } from './sfrock.js';
 
 // The size of every picture in the ground: as the largest of its files, within these. Bumps show less: at most half.
@@ -312,9 +313,9 @@ const FRAG = `
       if (share > 0.0) lay(i, U, V, share);
     }
     // (its cliffs lie in beds: sfrock.js)
-    if (strata.x > 0.0 && stone > 0.02 && n.z < 0.93) {
+    if (strata.x + strata.w > 0.0 && stone > 0.02 && n.z < 0.93) {
       float steep = stone * (1.0 - smoothstep(0.72, 0.93, n.z)); vec2 aside = vec2(-n.y, n.x) / max(length(n.xy), 0.001);
-      vec3 beds = bedsOf(vWorld, dot(vWorld.xy, aside), max(length(dPx), length(dPy)), strata);
+      vec3 beds = bedsOf(vWorld, aside, max(length(dPx), length(dPy)), strata);
       tint *= mix(1.0, beds.x, steep); bent += (vec3(0.0, 0.0, 1.0) * beds.y + vec3(aside, 0.0) * beds.z) * steep;
     }
     // (some pictures are one loud colour, which filled the screen from this near)
@@ -501,10 +502,10 @@ export function landGround(t, look = {}) {
     pictures(names[0], PICTURE, [128, 128, 128, 0], 'map', 8).then(({ files, made }) => {
       used.forEach((i, k) => {
         const p = planeU[k].w,
-          look = lookOf(t.layers[i], made[p]?.mean);
-        matDiffuse[k].w = look.broken ? 1 : 0;
+          kind = lookOf(t.layers[i], made[p]?.mean);
+        matDiffuse[k].w = kind.broken ? 1 : 0;
         // (a picture that is fine enough itself needs less put to it)
-        matSpecular[k].w = look.detail + Math.min(0.99, look.much * (512 / clamp(files[p]?.width || 0, 512, 2048)) ** 0.5);
+        matSpecular[k].w = kind.detail + Math.min(0.99, kind.much * (512 / clamp(files[p]?.width || 0, 512, 2048)) ** 0.5);
         const mips = files[p]?.mipmaps;
         if (made[p] && files[p].compressed && mips[mips.length - 1].width > 512) {
           const s = Math.min(1, BRIGHT / Math.max(...made[p].mean, 1));
@@ -512,7 +513,9 @@ export function landGround(t, look = {}) {
         }
         if (made[p]) {
           const D = matDiffuse[k],
-            { by, snow } = glareOf([D.x, D.y, D.z].map((v, c) => (v * made[p].mean[c]) / 255), names[0][p]);
+            shift = shiftOf(made[p].mean.map((v, c) => (v * D.getComponent(c)) / 255), DETAILS[kind.detail], look);
+          D.set(D.x * shift[0], D.y * shift[1], D.z * shift[2], D.w);
+          const { by, snow } = glareOf([D.x, D.y, D.z].map((v, c) => (v * made[p].mean[c]) / 255), names[0][p]);
           // (how far it is snow is what `w` has past the point)
           D.set(D.x * by[0], D.y * by[1], D.z * by[2], D.w + 0.4 * snow);
         }

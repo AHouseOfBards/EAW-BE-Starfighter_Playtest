@@ -148,6 +148,14 @@ function shadeShape(c, wood) {
   return g;
 }
 
+// How large the tree at (x, y) is beside the size its map gives it: [wide, high]. A row of one kind was a row of the same ball.
+export function crownSize(x, y) {
+  const one = noise(x * 0.173 + 5, y * 0.173),
+    other = noise(y * 0.211 + 17, x * 0.211),
+    size = 1 + 0.34 * Math.max(-0.8, Math.min(1, one * 1.5));
+  return [size * (1 - 0.12 * other), size * (1 + 0.2 * other)];
+}
+
 // What sets the tree at (x, y, z) apart from others: [0 to 1, its color as a share of its picture's]. Broad patches of the land
 // are lighter or deeper, warmer or cooler, as they are drier or wetter; one tree is only a little unlike the next.
 export function crownTint(x, y, z, tint = [1, 1, 1]) {
@@ -181,13 +189,19 @@ const VERT = `
   uniform vec4 look; uniform vec3 sunDir;
   varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vOwn; varying vec3 vLit;
   ${SWAY_GLSL}
+  // (no two trees of a kind are alike: its masses lie elsewhere in each, by up to a quarter of its width, and some are not there)
+  vec4 unlike(vec3 p, float one, float half_) {
+    vec3 q = p / half_ * 2.6 + one * vec3(41.0, 67.0, 53.0), s = sin(q.yzx + 0.7 * sin(q.zxy * 1.3));
+    return vec4(s * vec3(0.24, 0.24, 0.16) * half_, smoothstep(-0.82, -0.62, sin(q.x * 1.1 + 1.7) * sin(q.y * 1.2) + 0.5 * sin(q.z * 1.4 + 0.6)));
+  }
   void main() {
     vec3 foot = instanceMatrix[3].xyz; float size = length(instanceMatrix[0].xyz);
     float k = seen > 0.0 ? 1.0 - smoothstep(0.82 * seen, seen, distance(cameraPosition.xy, foot.xy)) : 1.0;
     // (fewer sprigs from further off, and each larger, so it hides as much; one that goes shrinks away)
     float keep = clamp(pow(look.y / max(distance(cameraPosition, foot), 1.0), 0.9), 0.1, 1.0), rank = floor(middle.w) / 1024.0, phase = fract(middle.w);
     float wide = min(2.4, inversesqrt(keep)) * (1.0 - smoothstep(0.8 * keep, keep, rank * 0.999));
-    vec3 at = mix(foot, (instanceMatrix * vec4(middle.xyz + (position - middle.xyz) * wide, 1.0)).xyz, k);
+    vec4 other = unlike(middle.xyz, own.x, look.w);
+    vec3 at = mix(foot, (instanceMatrix * vec4(middle.xyz + other.xyz + (position - middle.xyz) * wide * other.w, 1.0)).xyz, k);
     float h = max(0.0, at.z - foot.z), out_ = min(1.0, length(middle.xy) / look.w);
     at += swayed(mix(foot.xy, at.xy, look.z), h, own.x, 1.0, look.z * (0.2 + 0.8 * out_));
     at.z += out_ * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.5 * sin(wind.w * (2.3 + phase) + (phase + own.x) * 6.283);

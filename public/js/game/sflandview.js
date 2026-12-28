@@ -23,7 +23,7 @@ import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
-import { crownKind, crownPlant, crownTint, keepAt } from './sfcrown.js';
+import { crownKind, crownPlant, crownSize, crownTint, keepAt } from './sfcrown.js';
 import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
@@ -370,6 +370,11 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
     if (plant) {
       t.shade = [];
+      if (plant.shade)
+        for (const w of t.at) {
+          const [wide, high] = crownSize(w.elements[12], w.elements[13]);
+          w.scale(new THREE.Vector3(wide, wide, high));
+        }
       const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => plant.shade ? crownTint(w.elements[12], w.elements[13], w.elements[14]) : shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0, Math.max(...plant.map(p => p.gain))))), 4);
       for (const { geo, material, cut, gain, own: first, crown, half } of plant) {
         const g = new THREE.BufferGeometry();
@@ -708,7 +713,8 @@ export async function layLandView(renderer, world) {
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
   const sky = await landSky(renderer, land.source, ticks),
-    under = await groundUnder(land);
+    grown = groundLookOf(land.map, land.source.terrainType),
+    under = await groundUnder(land, grown);
   // (bad weather has its own cloud and haze, whatever sky the map has over it)
   if (land.weather) {
     lighting.fogTint.value.setRGB(...env.fog.color);
@@ -718,7 +724,6 @@ export async function layLandView(renderer, world) {
   skyLight(sky.above, under.mean);
   airs.shade();
   const t = land.source.terrain,
-    grown = groundLookOf(land.map, land.source.terrainType),
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }, grown),
     { material, slot } = look,
     leaves = new Leaves(grown.Leaves);

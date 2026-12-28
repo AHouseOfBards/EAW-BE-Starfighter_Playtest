@@ -8,7 +8,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
 // What a leaf is like: how long (a share of its sprig), how broad (of its length), how many of them, how far apart its two
 // sides are in light.
 export const LEAF = {
-  broad: { long: 0.078, wide: 0.27, twigs: 21, along: 13, fold: 0.14 },
+  broad: { long: 0.06, wide: 0.27, twigs: 25, along: 17, fold: 0.14 },
   small: { long: 0.075, wide: 0.24, twigs: 18, along: 15, fold: 0.12 },
   needle: { long: 0.12, wide: 0.05, twigs: 17, along: 26, fold: 0.05 }
 };
