@@ -167,7 +167,8 @@ fn ripple(h: vec4f, n: vec3f) -> vec2f {
   let thin = textureSample(warpT, warpS, q * 0.33 + vec2f(t * 0.05, -t * 0.035)).g + 0.16 * sin(t * 5.0 + n.x * 4.0);
   a *= mix(1.0, 0.22 + 0.78 * smoothstep(0.38, 0.62, thin), weak);
   a += weak * net * 0.75 * exp(-abs(thin - 0.5) * 16.0);
-  let air = select(1.0, mix(0.3, 1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vP)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0)), P.fogRange.y > 0.0);
+  let near = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vP)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  let air = mix(0.3, 1.0, near) * mix(smoothstep(0.03, 0.65, up), 1.0, smoothstep(0.1, 0.55, near));
   if (v.vF.y > 0.5) {
     let d = length(v.vN) - 1.0; var e = (0.85 * exp(-abs(d) * 45.0) + 0.3 * exp(-abs(d) * 8.0)) * lit;
     e = mix(e, 0.9 * bump((d - fall * 1.15) / 0.07) * (1.0 - fall) + e * (1.0 - fall), step(0.0001, fall)) * (1.0 - smoothstep(1.0, 1.2, d));
