@@ -3,6 +3,7 @@ import { iconUrl, iconCanvasRect } from '../icons.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { openDialog } from './dialogs.js';
 import { sfBriefing } from './sfbriefing.js';
+import { loadFacts } from './sfloadfacts.js';
 import { loadLogo, nameTab } from './sfloadlogo.js';
 import { ownSpaceName } from './sfmapnames.js';
 
@@ -36,10 +37,10 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (!dlg) return null;
   dlg.veil.style.background = '#000';
   active = { dlg, staged };
-  // (nor are a planet's facts told of a map that is not at that planet in the mod played: sfmapnames.js)
   const elsewhere = !land && setup.starfighterMode && ownSpaceName(setup.mapFile),
     planet = elsewhere ? null : db.type(setup.campaign?.planetType || map.planet) || (skirmish ? db.type('ALDERAAN') : null) || null,
-    str = k => (planet ? planet.str(k) : '');
+    // (a Starfighter battle has facts of its own in their place: sfloadfacts.js)
+    str = k => (planet && !setup.starfighterMode ? planet.str(k) : '');
   const text = k => {
     const key = str(k);
     return key ? db.t(key) || key : '';
@@ -48,8 +49,6 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (skirmish)
     for (const c of ['IDC_CONTROLLING_FACTION_TEXT', 'IDC_CREDIT_PRODUCTION_TEXT', 'IDC_STATIC_FACTION', 'IDC_STATIC_CREDIT'])
       dlg.show(c, false);
-
-  if (elsewhere) for (const c of ['IDC_STATIC_MED1', 'IDC_STATIC_MED2', 'IDC_STATIC_MED3']) dlg.show(c, false);
 
   const picture = (cid, name) => {
     dlg.imageFrame(cid, false);
@@ -105,6 +104,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (brief && skirmish) dlg.setText('IDC_STATIC', 'Briefing:');
   dlg.textList('IDC_LIST_REFERENCE', brief ? brief.text : text('Describe_History'));
 
+  if (setup.starfighterMode) loadFacts(dlg, setup);
   if (brief) loadLogo(dlg);
 
   active.rows = battleProgress(dlg, setup);
