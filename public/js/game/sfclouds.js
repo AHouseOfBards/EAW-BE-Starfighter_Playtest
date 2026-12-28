@@ -69,10 +69,12 @@ const MARCH = `
     vec2 at = q.xy + 22.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0; broad = 0.5;
     float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y, tall = own.z + m.b * own.w;
     if (right.w < 0.5) {
-      if (c <= 0.0) { free = max(m.a * ${FREE}.0 - 110.0, 0.0); return -1.0; }
+      // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall)
+      float push = clamp(tall * 0.65 - 60.0, 0.0, 540.0), out1 = m.a * ${FREE}.0 - 0.85 * push;
+      if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
       high = foot / tall; rough = clamp(720.0 / tall, 0.4, 1.3);
-      // (and it is made of round heaps from foot to top, drawn in a little at its foot)
-      if (tall > 160.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * min(tall * 0.65 - 60.0, 540.0)) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
+      // (and it is made of round heaps from foot to top, drawn in a little at its foot; its sides wind on the way up, or they hung in straight folds)
+      if (push > 40.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.16 * push * vec2(sin(p.z / 47.0 + at.y / 110.0), cos(p.z / 61.0 + at.x / 130.0))) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
       d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)
