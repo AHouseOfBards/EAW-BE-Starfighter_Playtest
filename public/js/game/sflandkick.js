@@ -1,6 +1,6 @@
 // What craft, shots and blasts throw up off the ground of a land map (sfland.js): dust, snow, grit, bits of leaf or
 // spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind and to both
-// sides, never in front. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
+// sides, never in front; from its own cockpit the pilot sees a few small bits go by on both sides. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
 import { smallsOf } from './sflandtex.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
@@ -40,6 +40,13 @@ const FOAM = [0.98, 1.05, 1.09],
   // (over 1: the folds of a puff darken what it is given by a quarter or so: sffx.js)
   SNOW = [1.09, 1.14, 1.2],
   EMBER = [2, 0.7, 0.15];
+
+// The most a bit is across from a cockpit, as a share of how far off it is.
+const FLECK = 0.009;
+// What the pilot sees of their own craft's from its cockpit: a few small bits a second (`many`, over water `wet`) that stream
+// past to both sides. They come into view `aside` units out and that times `ahead` before the eye, so never less than some 23
+// degrees off the nose (just outside a canopy's front struts), and about as high as the eye: lower, the cockpit's own sill hides them.
+const PAST = { many: 18, wet: 26, aside: [12, 26], ahead: [1.5, 2.3], fleck: 0.015 };
 
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
@@ -163,6 +170,7 @@ export class LandKick {
     const land = this.land;
     land.under = null;
     this.own = null;
+    this.inside = false;
     for (const u of world.units) {
       if (!u.isFighter || u.dead || !((u.speed || 0) > KICK.slow) || (u.hyper && !u.hyper.shown)) continue;
       const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z);
@@ -192,7 +200,9 @@ export class LandKick {
         inside = own && !m && far < 60,
         ux = m ? m[12] : inside ? eye.x : u.x,
         uy = m ? m[13] : inside ? eye.y : u.y;
+      this.inside ||= inside;
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
+      if (inside) this.past(u, s, dt, eye, g);
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
@@ -211,6 +221,24 @@ export class LandKick {
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
+    }
+  }
+  // The few bits of the pilot's own spray that go by its canopy, from `g` (the ground) up to a little under the eye.
+  past(u, s, dt, eye, g) {
+    const c = Math.cos(u.heading),
+      q = Math.sin(u.heading);
+    this.way = [c, q, Math.sin(u.pitch || 0)];
+    this.passing = (this.passing || 0) + dt * s * (this.at(u.x, u.y).kind === 'water' ? PAST.wet : PAST.many);
+    for (; this.passing >= 1; this.passing--) {
+      if (this.puffs.length >= PUFFS) return;
+      const side = Math.random() < 0.5 ? -1 : 1,
+        between = ([a, b]) => a + (b - a) * Math.random(),
+        aside = between(PAST.aside),
+        ahead = aside * between(PAST.ahead),
+        G = this.at(eye.x + c * ahead - q * aside * side, eye.y + q * ahead + c * aside * side);
+      // (it goes by with the canopy, `by`: ahead, aside and up from the eye. Left to fly on its own it would cross the nose
+      // whenever the craft turns)
+      this.puffs.push({ G, x: eye.x, y: eye.y, z: eye.z, by: [ahead, aside * side, Math.max(g + 1 - eye.z, 5 * Math.random() - 4)], vx: -(40 + 35 * Math.random()), vy: side * (6 + 8 * Math.random()), vz: 6 + 8 * Math.random(), size: 0.2 + 0.2 * Math.random(), thick: 0.95, grow: 0, life: 0.55, age: 0, spin: 0, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 3, shade: 0.95 + 0.25 * Math.random() });
     }
   }
   draw(world, fx, dt, eye) {
@@ -236,20 +264,36 @@ export class LandKick {
       p.vx *= slow;
       p.vy *= slow;
       p.vz = p.bit || wet ? p.vz - 34 * dt : p.vz * slow - 1.2 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
+      if (p.by) {
+        if (!this.inside) p.age = p.life;
+        const [c, q, up] = this.way,
+          [ahead, aside, high] = (p.by = [p.by[0] + p.vx * dt, p.by[1] + p.vy * dt, p.by[2] + p.vz * dt]);
+        p.x = eye.x + c * ahead - q * aside;
+        p.y = eye.y + q * ahead + c * aside;
+        p.z = eye.z + high + up * ahead;
+      } else {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+      }
       const low = land.surfaceAt(p.x, p.y) + (p.bit ? 0.2 : 0.6);
       if (p.z < low) {
         if (p.bit) p.age = p.life;
         p.z = low;
         p.vz = 0;
       }
-      const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 3),
-        // (none of it right against the view)
-        near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size * 0.6 - 3) / 14),
+      const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z),
+        // (from a cockpit no bit is ever more than a fleck, whoever threw it up)
+        size = p.bit ? (this.inside ? Math.min(p.size, away * (p.bit === 3 ? PAST.fleck : FLECK)) : p.size) : p.size + p.grow * (1 - (1 - t) ** 3),
+        // (none of it right against the view; the pilot's own view has all of it clear a little farther out)
+        near = p.bit === 3 ? clamp((away - 4) / 8) : clamp((away - size * 0.6 - (this.inside ? 7 : 3)) / (this.inside ? 34 : 14)),
         a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, p.age * 25) * (1 - t) ** 1.3) * (p.bit ? 1 : clearOf(this.own, eye, p, size));
       if (a < 0.008) continue;
+      // (those that go by the pilot's own canopy are drawn out along its way)
+      if (p.bit === 3) {
+        smoke.add(p.x, p.y, p.z, size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, 0, 3.2, 0.92, 1, this.way[0], this.way[1], 0);
+        continue;
+      }
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);
     }
     this.puffs.length = n;

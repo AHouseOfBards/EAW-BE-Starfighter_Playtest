@@ -73,7 +73,7 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | More maps for Ground Base, from the mod's own planets | `MORE_MAPS` in `sfland.js`, and a planet's name in `LAND_NAMES` | Should, if the mod has good ones |
 | Light and sky for a land map with none | `AIR` in `sfland.js` | If the ground or sky is black |
 | Rocks, plants and wrecks for a bare land map | `SOWN` in `sflandsown.js` | If the map is empty |
-| Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
+| Ground Base's balance | `RAID.attackers` or `RAID.pools`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
 | Each Hero's abilities | The mod's list in `sfherokits.js` | Must |
 | A cockpit for every craft | `CRAFT` in `sfcockpitvariants.js` | Must |
 | Music | `SF_THEMES`, `SF_OPENING` and `SF_HERO_THEMES` in `sfmusic.js` | Must for a new row |
@@ -1044,6 +1044,8 @@ raided instead.
   for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
   units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
 - The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
+- A raid with a row in `DS_POOLS` (a Flagship) or `RAID.pools` (a Ground Base) gives the attackers that many tickets at
+  the start and again with each phase they win. A raid with none starts with its `tickets` and gets 10 more a phase.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
@@ -1132,7 +1134,8 @@ offers those it has.
   drawn smaller to fit), and uses the textures of the mod's own base
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
 - **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
-  tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
+  tickets: `RAID.attackers` (or `RAID.pools`, given again with each phase won) can give each pair of factions its own, so each attacker
+  wins about half its raids. Its keys
   are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number. Give every measured raid its own seed: a
   seed that favours one side does so on every map. Count from the tickets a raid starts with, not the 20 it earns.
 - **If an attacker's fair number of tickets is far from the others', change its buildings.** `RAID.tough` makes them
