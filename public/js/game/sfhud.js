@@ -60,7 +60,8 @@ function padControls(state) {
       ...row('FLIGHT_HARDPOINT'),
       ...(state.heroAbility?.length ? row('FLIGHT_HERO_ABILITY') : []),
       ...row('FLIGHT_CAMERA'),
-      ...row('FLIGHT_LOOK_BEHIND')
+      ...row('FLIGHT_LOOK_BEHIND'),
+      ...(state.sfMode?.kind === 'free_flight' ? row('FLIGHT_HANGAR') : [])
     ],
     view: [
       ...row(PAD_MODIFIER),
@@ -826,7 +827,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
       // the plaque under it, while there is one, and whether a mark would be behind that
       bannerWide = Math.min(470 * uiScale, width - 24),
-      plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
+      plaque = state.sfBanner ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, (modeBar?.bottom ?? 0) + 10 * uiScale), high: 56 * uiScale } : null,
       behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room,
       // the warning of a missile coming in, which nothing is drawn over (starfighter-hud.md)
       missileText = state.incomingMissile ? `${state.incomingMissile.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${state.incomingMissile.dist}m` : '',
@@ -1515,12 +1516,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           L = (this.barLayer ||= new HudLayer()),
           [lx, ly, lw, lh] = pixelRect(0, 0, width, 130 * uiScale, dpr, pw, ph),
           lc = L.begin(`${topBarKey(sf, under)}|${width}|${uiScale}|${this.fontGen}`, lx, ly, lw, lh, dpr);
-        if (lc) L.out = drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
+        // (Free Flight has no sides, clock or orders to show there)
+        if (lc) L.out = sf.kind === 'free_flight' ? null : drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
         L.paint(ctx);
-        const bar = L.out;
-        topBar = bar;
+        topBar = L.out;
         // (the page's messages, chat among them, go just under it)
-        const below = Math.round(bar.bottom + 6 * uiScale);
+        const below = Math.round((topBar?.bottom ?? 8 * uiScale) + 6 * uiScale);
         if (below !== this.messagesTop && typeof document !== 'undefined') document.body.style.setProperty('--sf-messages-top', (this.messagesTop = below) + 'px');
 
         // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
@@ -1545,7 +1546,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             boxes = near.filter(o => o.p && !o.obj.big).map(o => boxOf(o.p)),
             told = [];
           for (const { obj, d, p } of near) {
-            const top = bar.bottom + 24 * uiScale;
+            const top = (topBar?.bottom ?? 0) + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
               if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque, arrows));
@@ -1614,7 +1615,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, bar.bottom + 10 * uiScale), uiScale);
+          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, (topBar?.bottom ?? 0) + 10 * uiScale), uiScale);
         }
         ctx.restore();
       }
@@ -2406,7 +2407,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ...(state.sfMode ? [[keysText('FLIGHT_CINEMA') + ' + 0-9', 'Cinematic Cameras']] : []),
             [keysText('FLIGHT_LOOK_BEHIND') + ' (Hold)', 'Look Behind'],
             ['Mid Mouse', '360° Free Look'],
-            [keysText('FLIGHT_HUD'), 'Toggle HUD']
+            [keysText('FLIGHT_HUD'), 'Toggle HUD'],
+            ...(state.sfMode?.kind === 'free_flight' ? [[keysText('FLIGHT_HANGAR') + ' (Hold)', 'Return to Hangar']] : [])
           ]
         },
         {

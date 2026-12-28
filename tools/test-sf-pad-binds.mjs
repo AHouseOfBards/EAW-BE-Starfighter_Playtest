@@ -1,4 +1,4 @@
-// The controller's buttons and stick layout in the Starfighter modes (sfpadbinds.js, sfpadpage.js).
+// The controller's buttons and stick layout in the Starfighter modes (sfpadbinds.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -6,7 +6,6 @@ const store = new Map();
 globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
 const P = await import('../public/js/game/sfpadbinds.js');
 const { PlayerFlightInput } = await import('../public/js/game/sfplayerflight.js');
-const { padListener } = await import('../public/js/game/sfpadpage.js');
 const { controlName, LESSONS, lessonTextFor } = await import('../public/js/game/sfacademylessons.js');
 const { ACTIONS } = await import('../public/js/game/keybinds.js');
 
@@ -126,13 +125,13 @@ assert(look.on.includes('freeLook') && look.fi.padYaw > 0 && look.fi.padPitch ==
 P.setPadBindings(base);
 
 // Listening for a button: what opened the question does not count, and the modifier counts by itself once let go.
-const hear = padListener('LB'),
+const hear = P.padListener('LB'),
   now = (...b) => P.PAD_BUTTONS.map(x => b.includes(x));
 assert.equal(hear(now('A')), null);
 assert.equal(hear(now()), null);
 assert.equal(hear(now('LB')), null);
 assert.equal(hear(now('LB', 'Y')), 'MOD+Y');
-const alone = padListener('LB');
+const alone = P.padListener('LB');
 alone(now());
 alone(now('LB'));
 assert.equal(alone(now()), 'LB');
