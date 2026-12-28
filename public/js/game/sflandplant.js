@@ -154,8 +154,9 @@ function gainOf(dots) {
 export const cutOf = material => (material.transparent ? Math.max(material.uniforms.alphaRef?.value ?? 0, 0) || CUT : 0);
 const CUT = 0.35;
 
+// (`points`: with where its leaves are, [x, y, z, how much] in a row, for sfcrown.js)
 // The model's parts, `meshes`, as they stand in it: { P, N, U, idx, cut, picture, material, leaf (is it leaves) }.
-async function piecesOf(meshes) {
+export async function piecesOf(meshes, points = false) {
   const out = [],
     v = new THREE.Vector3(),
     seen = new Set();
@@ -207,7 +208,34 @@ async function piecesOf(meshes) {
         }
       return c / all;
     };
-    out.push({ P, N, U: U || new Float32Array(n * 2), cut, gain: gainOf(dots)[0], light: gainOf(dots)[1], material: o.material, lots: lotsOf(idx, n).map(lot => ({ lot, clear: clear(lot) })).map(l => ({ ...l, leaf: l.clear > 0.1 })) });
+    const lots = lotsOf(idx, n)
+      .map(lot => ({ lot, clear: clear(lot) }))
+      .map(l => ({ ...l, leaf: l.clear > 0.1 }));
+    out.push({ P, N, points: points && dots && U ? leafPoints(lots, P, U, dots) : [], U: U || new Float32Array(n * 2), cut, gain: gainOf(dots)[0], light: gainOf(dots)[1], material: o.material, lots });
+  }
+  return out;
+}
+
+// Where the leaves of `lots` are by what is not clear in their picture: [x, y, z, how much leaf] in a row.
+function leafPoints(lots, P, U, dots) {
+  const out = [],
+    N = 10;
+  for (const { lot, leaf } of lots) {
+    if (!leaf) continue;
+    for (let i = 0; i < lot.length; i += 3) {
+      const [a, b, c] = [lot[i], lot[i + 1], lot[i + 2]],
+        e = [0, 1, 2].map(k => P[b * 3 + k] - P[a * 3 + k]),
+        f = [0, 1, 2].map(k => P[c * 3 + k] - P[a * 3 + k]),
+        size = Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2 / 55;
+      for (let q = 0; q < N; q++)
+        for (let r = 0; r < N - q; r++) {
+          const s = (q + 0.33) / N,
+            t = (r + 0.33) / N,
+            [x, y] = [0, 1].map(k => U[a * 2 + k] * (1 - s - t) + U[b * 2 + k] * s + U[c * 2 + k] * t).map(v => v - Math.floor(v));
+          if (dots.px[(Math.min(dots.h - 1, Math.floor(y * dots.h)) * dots.w + Math.min(dots.w - 1, Math.floor(x * dots.w))) * 4 + 3] < 90) continue;
+          out.push(P[a * 3] + e[0] * s + f[0] * t, P[a * 3 + 1] + e[1] * s + f[1] * t, P[a * 3 + 2] + e[2] * s + f[2] * t, size);
+        }
+    }
   }
   return out;
 }

@@ -131,14 +131,16 @@ raid only (`sfsystems.js`).
 | lead marker | Where to aim so a shot meets a moving target | lead pip |
 | cinematic cameras | The views on hold N and a digit | `sfcinecams.js` |
 
-## Land maps
+## Land and space maps
 
-There are two kinds of work on them.
+A remaster and a remake are two different things. Never use one word for the other.
 
 | Name | What it is | Which maps |
 | --- | --- | --- |
-| automatic upgrades | Sharper ground, better trees and plants, clouds, weather, shadows, water: done by the code as a map loads | every land map the modes offer, modded or not |
-| remake, or remaster | A map built anew by hand. It replaces the old one for good | base game maps only |
+| remaster | The map as it was, upgraded by the code as it loads. On land: sharper ground, better trees and plants, clouds, weather, shadows, water. In space: planets, nebulas, ion storms, asteroids. The layout stays the same | every land map the modes offer, in the base game and in mods; in the end every space map too |
+| remake | A map modeled and laid out anew: Endor, Hoth, Coruscant. It replaces the old one for good | base game maps only |
+
+`Remake` with a capital letter is the mod Empire at War Remake (see below). Say "the remake of Endor" for a map and "Remake 4.0" for the mod.
 
 | Name | What it is | In the code |
 | --- | --- | --- |

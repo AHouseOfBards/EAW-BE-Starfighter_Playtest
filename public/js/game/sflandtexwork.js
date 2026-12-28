@@ -3,6 +3,7 @@
 // three.js or the page: a worker of its own runs it, or the page itself where there are none.
 import { decodeDXT } from '../ddsdecode.js';
 import { blocksOf } from './sflandblocks.js';
+import { colorsOf, nearer, sprigsOf } from './plantsprig.js';
 import { aboutPicture, floorPicture, footPicture } from './sflandfloorwork.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
@@ -1080,7 +1081,13 @@ export const SMALL = [
   ['low', 128]
 ];
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
+// The leaves of a crown (plantsprig.js) in the colours of the picture `mips` its plant has in the game, brought nearer to `to`.
+export function sprigPictureOf({ mips, kind, n, cut, to }) {
+  const colors = nearer(colorsOf(mips?.length ? rgbaOf(mips[0], kind) : new Uint8Array(0)), to);
+  return leafOf({ mips: [{ data: sprigsOf({ n, colors }), width: n, height: n }], kind: 0, cut, most: n });
+}
+
+export const WORK = { sprigs: sprigPictureOf, picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {

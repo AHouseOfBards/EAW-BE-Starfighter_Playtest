@@ -1,6 +1,12 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { sfHaze } from './programs-sfhaze.js';
+import { swaying } from './swaying.js';
+import { DETAILS } from '../game/sflandtexwork.js';
+import { BEDS_WGSL } from '../game/sfrock.js';
+import { sfCarpet } from './programs-carpet.js';
+import { sfCrown } from './programs-crown.js';
 
 // game/sffx.js FxBatch: flames, smoke, scorches, sparks and wreckage, cut from one sheet of shapes.
 const sfFx = simple({
@@ -167,7 +173,8 @@ fn ripple(h: vec4f, n: vec3f) -> vec2f {
   let thin = textureSample(warpT, warpS, q * 0.33 + vec2f(t * 0.05, -t * 0.035)).g + 0.16 * sin(t * 5.0 + n.x * 4.0);
   a *= mix(1.0, 0.22 + 0.78 * smoothstep(0.38, 0.62, thin), weak);
   a += weak * net * 0.75 * exp(-abs(thin - 0.5) * 16.0);
-  let air = select(1.0, mix(0.3, 1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vP)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0)), P.fogRange.y > 0.0);
+  let near = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vP)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  let air = mix(0.3, 1.0, near) * mix(smoothstep(0.03, 0.65, up), 1.0, smoothstep(0.1, 0.55, near));
   if (v.vF.y > 0.5) {
     let d = length(v.vN) - 1.0; var e = (0.85 * exp(-abs(d) * 45.0) + 0.3 * exp(-abs(d) * 8.0)) * lit;
     e = mix(e, 0.9 * bump((d - fall * 1.15) / 0.07) * (1.0 - fall) + e * (1.0 - fall), step(0.0001, fall)) * (1.0 - smoothstep(1.0, 1.2, d));
@@ -310,40 +317,6 @@ fn wetOf(n: vec3f, v: vec3f, sky: vec3f) -> vec3f {
   let edge = 1.0 - max(dot(n, -v), 0.0); let f = 0.03 + 0.97 * edge * edge * edge * edge * edge; var top = max(dot(n, normalize(vec3f(0.0, 0.0, 1.0) - v)), 0.0);
   top *= top; top *= top; top *= top; top *= top;
   return sky * (0.6 * f * smoothstep(-0.25, 0.5, r.z) + 0.2 * top);
-}
-`;
-
-// Wind and pushes, for all that sways (game/sflandplant.js SWAY): a family made by `simple`, with a block of its own for them.
-const PUSHES = 12;
-const swaying = spec => {
-  const at = (spec.textures || []).length * 2,
-    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}>, watch: vec4f }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
-  fam.layout = [...fam.layout, { binding: at, visibility: 3, buffer: { type: 'uniform' } }];
-  fam.block = {
-    size: (PUSHES + 2) * 16,
-    fill(m, f) {
-      vec4(f, 0, m.uniforms.wind.value);
-      for (let i = 0; i < PUSHES; i++) vec4(f, i * 4 + 4, m.uniforms.push.value[i]);
-      vec4(f, PUSHES * 4 + 4, m.uniforms.watch.value);
-    }
-  };
-  return fam;
-};
-const SWAY_WGSL = `
-fn swayed(at: vec2f, h: f32, phase: f32, loose: f32, give: f32) -> vec3f {
-  let w = S.wind.xy; let a = dot(at, w); let t = S.wind.w;
-  let gust = 0.6 + 0.4 * sin(a * 0.011 - t * 1.25) + 0.22 * sin(a * 0.036 - t * 2.7 + at.x * 0.013);
-  let far = (0.035 * h + 0.00042 * h * h) * S.wind.z * loose;
-  var to = w * gust * far + vec2f(-w.y, w.x) * far * 0.3 * sin(t * 1.9 + phase * 6.3 + a * 0.02);
-  let low = min(h, 13.0); var down = 0.0;
-  for (var i = 0; i < ${PUSHES}; i++) {
-    let p = S.push[i]; let d = at - p.xy; let r = length(d);
-    let f = p.z * give * max(0.0, 1.0 - r / p.w) * (0.75 + 0.35 * sin(t * 21.0 + phase * 9.0));
-    to += d / max(r, 1.0) * f * low; down += abs(f) * low;
-  }
-  let l = length(to); let most = max(h * 0.85, 0.001);
-  to *= most / (most + l);
-  return vec3f(to, -min(h * 0.75, down * 0.45 + dot(to, to) / (2.0 * max(h, 1.0))));
 }
 `;
 
@@ -645,7 +618,7 @@ const sfGround = {
   ],
   textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE, 'foot', 'roof'].map(k => m.uniforms[k].value),
   block: {
-    size: (GROUND_SLOTS * 4 + 4) * 16,
+    size: (GROUND_SLOTS * 4 + 5) * 16,
     fill(m, f) {
       const U = m.uniforms;
       GROUND_LISTS.forEach((name, q) => {
@@ -664,6 +637,7 @@ const sfGround = {
       f[o + 7] = U.wet.value;
       vec4(f, o + 8, U.footAt.value);
       vec4(f, o + 12, U.deep.value);
+      vec4(f, o + 16, U.strata.value);
     }
   },
   params() {},
@@ -671,7 +645,7 @@ const sfGround = {
     PASS_WGSL +
     `
 struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f, deep: vec4f }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f, deep: vec4f, strata: vec4f }
 @group(1) @binding(0) var mapT: texture_2d_array<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var bumpT: texture_2d_array<f32>;
@@ -716,6 +690,7 @@ var<private> tint: vec3f;
 var<private> gloss: vec3f;
 var<private> bent: vec3f;
 var<private> white: f32;
+var<private> stone: f32;
 var<private> day: f32;
 var<private> calm: f32;
 var<private> more: f32;
@@ -735,6 +710,7 @@ fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
   if (kind == 2) { return textureSampleGrad(fineCT, fineCS, at, gx, gy); }
   return textureSampleGrad(fineDT, fineDS, at, gx, gy);
 }
+${BEDS_WGSL}
 fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let at = vec2f(dot(U, vWorld), dot(V, vWorld)); let gx = vec2f(dot(U, dPx), dot(V, dPx)); let gy = vec2f(dot(U, dPy), dot(V, dPy));
   let pic = i32(G.planeU[i].w + 0.5); let bum = i32(G.planeV[i].w + 0.5);
@@ -779,7 +755,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   b = vec3f(b.xy * calm * more, b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
-  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
+  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w; if (kind == ${DETAILS.indexOf('rock')} && own) { stone += w; }
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
@@ -806,6 +782,11 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
       if (abs(n.z) > 0.8) { U = vec3f(size, 0.0, 0.0); V = vec3f(0.0, -size, 0.0); } }
     if (share > 0.0) { lay(i, U, V, share); }
   }
+  if (G.strata.x + G.strata.w > 0.0 && stone > 0.02 && n.z < 0.93) {
+    let steep = stone * (1.0 - smoothstep(0.72, 0.93, n.z)); let aside = vec2f(-n.y, n.x) / max(length(n.xy), 0.001);
+    let beds = bedsOf(vWorld, aside, max(length(dPx), length(dPy)), G.strata);
+    tint *= mix(1.0, beds.x, steep); bent += (vec3f(0.0, 0.0, 1.0) * beds.y + vec3f(aside, 0.0) * beds.z) * steep;
+  }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
   if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much); }
   let damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * thick * thick, vWorld.z - G.wet)) * (0.25 + 0.75 * thick); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
@@ -823,7 +804,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
   let over = max(c - 0.85, vec3f(0.0)); c = min(c, vec3f(0.85)) + 0.15 * over / (over + 0.15);
-  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear * (1.0 - mist)), 1.0);
+  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear * (1.0 - mist)) + (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
 }`
 };
 
@@ -841,6 +822,7 @@ const sfSky = simple({
     ['range', 'v4'],
     ['over', 'v4'],
     ['bright', 'c3'],
+    ['dye', 'c3'],
     ['hazeSun', 'c3']
   ],
   code: () => `
@@ -877,12 +859,52 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     }
     col = made;
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }
+  col *= D.dye;
   let low = select(0.0, D.look.w, D.look.x < 0.5);
   col = mix(col, select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8)), 1.0 - low);
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
   }
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
+}`
+});
+
+// game/sflandglow.js: the light in the air about glowing plants, and the mist in the hollows of their land.
+const sfHalo = simple({
+  name: 'sfHalo',
+  match: m => m.isShaderMaterial && m.name === 'sfHalo',
+  soft: true,
+  vertex: () => [['position', 3, 0]],
+  perInstance: [
+    ['haloAt', 4, 1],
+    ['haloTint', 4, 2]
+  ],
+  params: [
+    ['time', 'f'],
+    ['mist', 'f']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) tint: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec2f, @location(1) vTint: vec4f, @location(2) vView: vec2f, @location(3) vQ: vec2f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let to = P.cameraPosition - i.at.xyz; let far = length(to); let r = i.at.w;
+  let side = normalize(vec3f(-to.y, to.x, 0.0001)); let up = mix(normalize(cross(to, side)), vec3f(0.0, 0.0, 1.0), D.mist);
+  let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  let show = clear * smoothstep(r * mix(0.5, 0.7, D.mist), r * mix(1.5, 2.4, D.mist), far);
+  let p = i.at.xyz + (side * i.position.x + up * i.position.y * mix(1.0, 0.26, D.mist)) * r;
+  let mv = P.view * vec4f(p, 1.0);
+  o.vP = i.position.xy; o.vTint = vec4f(i.tint.rgb * show, i.tint.a); o.vView = vec2f(-mv.z, r); o.vQ = vec2f(dot(p, side) / 130.0 + D.time * 0.05, p.z / 34.0 + i.tint.a * 40.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * mv), show > 0.004);
+  return o;
+}
+fn dot4(c: vec2f) -> f32 { var q = fract(vec3f(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn rise(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); return mix(mix(dot4(i), dot4(i + vec2f(1.0, 0.0)), u.x), mix(dot4(i + vec2f(0.0, 1.0)), dot4(i + vec2f(1.0, 1.0)), u.x), u.y); }
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let k = max(0.0, 1.0 - dot(v.vP, v.vP)); var a = mix(k * k * k, k * k, D.mist);
+  let wisp = 0.6 * rise(v.vQ) + 0.4 * rise(v.vQ * 2.7 + D.time * 0.09); a *= mix(1.0, smoothstep(0.2, 0.8, wisp), D.mist);
+  a *= softFade(v.pos, v.vView);
+  return vec4f(v.vTint.rgb * a, 1.0);
 }`
 });
 
@@ -1695,4 +1717,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfBrook, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfHaze, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfBrook, sfCrown, sfCarpet, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

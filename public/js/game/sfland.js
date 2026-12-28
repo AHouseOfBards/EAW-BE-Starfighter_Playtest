@@ -736,8 +736,10 @@ const AIR = {
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Blue_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] },
   // Republic at War's have skies of their own, which stay, as does where their sun is. Umbara is dark, but a pilot must
   // tell what is near from what is far, and its spikes stand well off the base (`apart`). `glow`: how bright its glowing
-  // plants light the ground about them (sflandglow.js).
-  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330, tile: 3200, sunk: /tentacle/i } },
+  // plants light the ground about them and the air (sflandglow.js), `mist`: the colour of what lies in its hollows, `dye`: what its
+  // sky's own colours are multiplied by. As the show has it: land nearly black, violet haze low down and a darker sky over it,
+  // so that all that stands is a shape against it, and what glows is the only strong colour.
+  '_LAND_PLANET_UMBARA_02.TED': { light: [0.3, 0.27, 0.56], fill: [0.12, 0.06, 0.2], ambient: [0.06, 0.05, 0.13], haze: [0.25, 0.14, 0.38], dye: [0.8, 0.3, 0.62], glow: 0.34, mist: [0.17, 0.08, 0.27], ground: { apart: 330, tile: 3200, sunk: /tentacle/i } },
   // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
   // `floor`, what lies under what is built, `paler`: its paving, near black in this light)
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, paler: [/christoph.*tile/i, 1.7], ground: { floor: /christoph.*(tile|road)/i, unlit: /streetlight/i } },
@@ -764,10 +766,11 @@ function lit(terrain, mute = 0, paler = null) {
     shade: shade.map(s => Math.max(s, 150))
   };
 }
-function airOf(env, { sky, sun, light, fill, ambient, haze }) {
+function airOf(env, { sky, sun, light, fill, ambient, haze, dye }) {
   if (!sky)
     return {
       ...env,
+      dye,
       lights: env.lights.map((l, k) => ({ ...l, color: (k ? fill : light) || l.color })),
       ambient: ambient || env.ambient,
       fog: haze ? { ...env.fog, on: true, color: haze } : env.fog
@@ -842,7 +845,8 @@ export async function layLand(map, file, load, startEnvironment, ready = null, o
   if (air?.woods) src.objects = src.objects.map(o => ({ ...o, type: db.type(air.woods[o.type?.name.toUpperCase()]) || o.type }));
   if (!src.made) sow(src, file);
   // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
-  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
+  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, mist: air.mist, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
+  land.map = file;
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;
