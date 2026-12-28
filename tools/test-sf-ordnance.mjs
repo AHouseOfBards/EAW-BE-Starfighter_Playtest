@@ -545,5 +545,23 @@ for (const key of corvettes) {
   assert(!shoot(outside), `one ${outside} off it never sees`);
   assert(!shoot(inside, true), 'one that breaks hard across its path it loses');
 }
+// A strike's torpedo takes at most a middling hardpoint's worth of hull from a ship with no hardpoints to lose, whatever
+// side it is on. A ship that has them, or one of a Fleet Battle's, takes all of it.
+{
+  const { strikeHitLimit, pilotArmor } = await import('../public/js/game/sfshipguns.js');
+  const type = TORP.str('Damage_Type'),
+    ship = new S.Unit(w, db.type(corvettes[0]), B, 0, 0, 0),
+    lands = amount => amount * (pilotArmor(ship, from, TORP, type, false) ?? db.damageMod(type, ship.armor)),
+    limit = amount => strikeHitLimit(ship, from, TORP, type, amount),
+    big = 1000 / lands(1);
+  ship.hpDriven = false;
+  assert(Math.abs(limit(big) * lands(big) - 330) < 0.01, 'a strong torpedo does 330 to a ship with no hardpoints');
+  assert.equal(limit(big / 10), 1, 'a weak one does all of its own damage');
+  ship.sfNoHp = true;
+  assert.equal(limit(big), 1, "a Fleet Battle's ship has no such limit");
+  ship.sfNoHp = undefined;
+  ship.hpDriven = true;
+  assert.equal(limit(big), 1, 'nor has a ship with hardpoints');
+}
 console.log(`sf ordnance, ${GAME}: ok (${corvettes.length} corvettes)`);
 process.exit(0);

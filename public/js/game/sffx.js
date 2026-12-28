@@ -10,7 +10,8 @@ import { cos, exp, len, sin } from './sfquickmath.js';
 import { SF_PREFS } from './sfprefs.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
-  SHEET = SIDE * 4;
+  SHEET = SIDE * 4,
+  ROWS = 5;
 
 // A number from 0 to 1, always the same for the same three whole numbers.
 const grain = (x, y, s) => {
@@ -80,6 +81,27 @@ export function paint(c, x, y, out = [0, 0]) {
   } else if (c === CELL.scorch) {
     out[1] = step(0, 0.6, 1 - r - 0.55 * cloud(x * 3 + 3, y * 3 + 3, s)) * step(1, 0.8, r);
     out[0] = 0.15;
+  } else if (c === CELL.spray || c === CELL.spray + 1) {
+    // water thrown up from the foot of the cell: threads of it that fan out, and break into drops toward their tips
+    const up = (y + 1) / 2,
+      fan = Math.atan2(x, y + 2.6) * 3.1,
+      far = len(x, y + 2.6) / 3.6,
+      thread = cloud(fan * 9 + 30, far * 1.7 + 4, s, 3),
+      drops = noise(fan * 44 + 60, far * 40, s + 5) * noise(fan * 17 + 20, far * 12, s + 8),
+      reach = 0.45 + 0.5 * cloud(fan * 3 + 12, 2, s + 2),
+      in1 = step(1, 0.2, Math.abs(fan) / 1.05) * step(0, 0.3, up + 0.25 * (thread - 0.5)) * step(1.05, 0.55, up / (reach + 0.1));
+    const sheet = step(0.42, 0.75, thread) * step(0.95, 0.2, up),
+      fleck = step(0.3, 0.55, drops) * step(0.05, 0.4, up);
+    out[1] = in1 * Math.max(sheet * 0.85, fleck);
+    out[0] = unit(0.5 + 0.5 * thread + 0.3 * fleck);
+  } else if (c >= CELL.mist && c < CELL.mist + 2) {
+    // its mist: torn wisps with light between them
+    const bx = x + (cloud(x * 1.8 + 9, y * 1.8, s) - 0.5) * 0.6,
+      by = y + (cloud(x * 1.8, y * 1.8 + 9, s) - 0.5) * 0.6,
+      wisp = cloud(bx * 2.6 + 30, by * 2.6 + 30, s + 7),
+      fine = cloud(x * 11 + 50, y * 11 + 50, s + 3, 3);
+    out[1] = step(0.3, 0.75, wisp) * (0.35 + 0.65 * step(0.3, 0.7, fine)) * step(0, 0.75, 1 - r - 0.35 * cloud(x * 3 + 40, y * 3, s + 2)) * step(1, 0.75, r);
+    out[0] = unit(0.55 + 0.45 * wisp + 0.15 * y);
   } else {
     // a blast's thin front
     // (torn, and not quite round: a perfect circle looks like a mark on the lens)
@@ -97,9 +119,9 @@ let sheetMade = null;
 // (one picture for every batch)
 const sheet = () => (sheetMade ||= paintSheet());
 function paintSheet() {
-  const data = new Uint8Array(SHEET * SHEET * 4),
+  const data = new Uint8Array(SHEET * SIDE * ROWS * 4),
     p = [0, 0];
-  for (let c = 0; c < 16; c++)
+  for (let c = 0; c < 4 * ROWS; c++)
     for (let j = 0; j < SIDE; j++)
       for (let i = 0; i < SIDE; i++) {
         paint(c, ((i + 0.5) / SIDE) * 2 - 1, ((j + 0.5) / SIDE) * 2 - 1, p);
@@ -108,7 +130,7 @@ function paintSheet() {
         data[o + 1] = p[1] * 255;
         data[o + 3] = 255;
       }
-  const t = new THREE.DataTexture(data, SHEET, SHEET, THREE.RGBAFormat);
+  const t = new THREE.DataTexture(data, SHEET, SIDE * ROWS, THREE.RGBAFormat);
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
@@ -120,7 +142,7 @@ function paintSheet() {
 const VERT = `attribute vec4 fxAt; attribute vec4 fxTint; attribute vec4 fxShape; attribute vec4 fxAxis;
   varying vec2 vUv; varying vec4 vTint; varying float vSolid;
   void main() {
-    vUv = (vec2(mod(fxShape.y, 4.0), floor(fxShape.y / 4.0)) + position.xy * 0.49 + 0.5) * 0.25;
+    vUv = (vec2(mod(fxShape.y, 4.0), floor(fxShape.y / 4.0)) + position.xy * 0.49 + 0.5) * vec2(0.25, 0.2);
     vTint = fxTint; vSolid = fxShape.w;
     vec2 q = position.xy * fxAt.w * vec2(1.0, fxShape.z);
     float c = cos(fxShape.x), s = sin(fxShape.x);
