@@ -15,12 +15,13 @@ const AT = '../../../../SFMAPS/';
 export const REMAKES = { '_MP_LAND_ENDOR.TED': 'ENDOR', '_MP_LAND_HOTH.TED': 'HOTH', '_MP_LAND_HOTH_ECHO_BASE.TED': 'HOTH' };
 
 // The things of a map of our own that stand as one of the game's animations leaves them (a type's `pose`: a shuttle that has
-// landed): made.posed, each such type's model with its bones that way. `modelOf` gives a model file's data, loaded before.
+// landed), or whose colours are changed (`tint`: what they are multiplied by): made.posed, each such type's model that way. `modelOf` gives a model file's data, loaded before.
 export async function poseThings(made, modelOf) {
   made.posed = new Map();
   for (const t of made.types) {
-    const model = t.pose && modelOf(t.model),
-      anim = model && (await loadALA(t.pose));
+    const model = tinted((t.pose || t.tint) && modelOf(t.model), t.tint),
+      anim = model && t.pose && (await loadALA(t.pose));
+    if (model && !t.pose) made.posed.set(t.name, model);
     if (!anim) continue;
     const m = new THREE.Matrix4(),
       bones = model.bones.map(b => {
@@ -37,6 +38,12 @@ export async function poseThings(made, modelOf) {
       })
     });
   }
+}
+
+function tinted(model, tint) {
+  if (!model || !tint) return model;
+  const paint = m => ({ ...m, params: { ...m.params, Diffuse: (m.params?.Diffuse || [1, 1, 1, 1]).map((v, c) => v * (tint[c] ?? 1)) } });
+  return { ...model, meshes: model.meshes.map(m => ({ ...m, subs: m.subs?.map(q => (q.material ? { ...q, material: paint(q.material) } : q)) })) };
 }
 
 // Turns `map` half round about its middle, sun, sky and all.

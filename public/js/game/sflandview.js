@@ -544,7 +544,7 @@ function greens(x, y) {
     one = h - Math.floor(h),
     k = Math.max(0, Math.min(1, 0.5 + 0.55 * noise(x / 230 + 3, y / 230) + 0.75 * (one - 0.5))),
     light = 0.78 + 0.36 * ((one * 7.13) % 1);
-  return [0.85 + 0.27 * k, 0.98 + 0.04 * k, 1.02 - 0.2 * k].map(v => v * light);
+  return [0.88 + 0.24 * k, 0.98 + 0.04 * k, 0.93 - 0.13 * k].map(v => v * light);
 }
 
 // What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low
