@@ -1064,7 +1064,9 @@ offers those it has.
   model, not the type's name. Where a side has no gun of its own that turns, use the nearest thing it has.
 - **Mods with their own land maps need some added to `LAND_MAPS`.** Pick maps about 5,000 units or more from the middle
   to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
-  units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
+  units tall. AI pilots look ahead and fly round, over or between what stands there. They also find low ways through a
+  map by themselves, from its ground and buildings, so a new map needs no work for that. Play each map you add and watch
+  for craft that hit something.
 
 - **Check every faction as the defender.** Look at which gun, generator and command center it has. A mod that keeps the
   base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel base.
