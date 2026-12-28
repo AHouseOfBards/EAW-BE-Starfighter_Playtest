@@ -300,7 +300,10 @@ export class Audio {
       this.ctx = this.waitingContext || new (window.AudioContext || window.webkitAudioContext)();
       this.waitingContext = null;
       this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
+      // everything the game plays leaves through `output`, so that a mode can treat the whole mix (sfpeaks.js)
+      this.output = this.ctx.createGain();
+      this.output.connect(this.ctx.destination);
+      this.master.connect(this.output);
       this.master.gain.value = this.masterVolume;
     }
     if (this.ctx.state === 'suspended' && !this.musicHeld) this.ctx.resume();
@@ -311,7 +314,7 @@ export class Audio {
   resumeMusic() {
     const el = this.music;
     if (el?.webAudio) {
-      if (this.ctx) el.attach(this.ctx);
+      if (this.ctx) el.attach(this.ctx, this.output);
     } else if (el && el.paused && el.blobUrl && !el.ended) el.play().catch(() => {});
   }
 
@@ -968,7 +971,7 @@ export class Audio {
             this.nextTrack();
             return;
           }
-          track.load(bytes, this.ctx);
+          track.load(bytes, this.ctx, this.output);
           this.startMusicWhenAllowed();
         },
         () => skipFailed(track)
@@ -988,7 +991,7 @@ export class Audio {
     if (this.ctx) {
       try {
         el.node = this.ctx.createMediaElementSource(el);
-        el.node.connect(this.ctx.destination);
+        el.node.connect(this.output || this.ctx.destination);
       } catch {
         el.node = null;
       }
