@@ -264,12 +264,16 @@ function halved(g) {
   return new THREE.BufferAttribute(new Uint32Array(out), 1);
 }
 
-// The parts of model `inst` that are drawn (not the scaffold a building goes up in, which some mods leave in the ground).
+// The parts of model `inst` that are drawn (not those its file hides, such as the box round each of Remake 5.0's trees, nor
+// the scaffold a building goes up in, which some mods leave in the ground).
 function partsOf(inst) {
   const out = [];
-  inst.root.traverse(o => {
+  const walk = o => {
+    if (o.userData.hiddenByDefault) return;
     if (o.isMesh && !Array.isArray(o.material) && o.visible !== false && !/COLLISION|SHADOW|STEALTH|GIRDER/i.test(o.name || o.parent?.name || '')) out.push(o);
-  });
+    o.children.forEach(walk);
+  };
+  walk(inst.root);
   return out;
 }
 

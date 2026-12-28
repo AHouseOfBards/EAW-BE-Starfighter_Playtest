@@ -64,7 +64,9 @@ export const MORE_MAPS = {
     '_LAND_PLANET_BOZ_PITY_02.TED'
   ],
   // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
-  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED'],
+  // Remake 5.0: Remake 4.0's three, which have other file names there
+  3689306867: ['_MP_LAND_BATTLE_AUTUMN_FIELDS.TED', '_MP_LAND_BATTLE MOS ALAMOS.TED', '_MP_LAND_BATTLE WINTERSCAPE.TED']
 };
 
 // Mods whose raids are fought on maps of their own only (by sffactions.js source): Humanity's Retaliation has the base
@@ -115,10 +117,13 @@ export const LAND_NAMES = {
   // (named in their files, but not in the mod's text; on planets of their own)
   'L FRONTLINE AUTUMN FIELDS.TED': 'Autumn Fields',
   'L FRONTLINE MOS ALAMOS.TED': 'Mos Alamos',
-  'L FRONTLINE WINTERSCAPE.TED': 'Winterscape'
+  'L FRONTLINE WINTERSCAPE.TED': 'Winterscape',
+  '_MP_LAND_BATTLE_AUTUMN_FIELDS.TED': 'Autumn Fields',
+  '_MP_LAND_BATTLE MOS ALAMOS.TED': 'Mos Alamos',
+  '_MP_LAND_BATTLE WINTERSCAPE.TED': 'Winterscape'
 };
 // Those of them that are named after a place on a planet: a base is at it, not on it.
-export const isLandSite = file => /^L FRONTLINE/i.test(file);
+export const isLandSite = file => /^(L FRONTLINE|_MP_LAND_BATTLE)/i.test(file);
 // (its type's name, and its text's; a map that has a planet of the game's keeps it)
 const planetOf = name => name.replace(/ /g, '_');
 export const landPlanet = (name, planet) => (db.type(planetOf(name)) || !db.type(planet) ? planetOf(name) : planet);
