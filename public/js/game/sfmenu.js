@@ -2,6 +2,7 @@
 import { ACADEMY_PARTS, finishedParts } from './sfacademyparts.js';
 import { academyHas } from './sfacademy.js';
 import { sfSoon } from './sffactions.js';
+import { warmLoadLogo } from './sfloadlogo.js';
 import { openSettings } from './sfsettings.js';
 import { showPilotStats } from './sfstatsui.js';
 import { confirmBox } from './multiplayer.js';
@@ -16,6 +17,7 @@ export function academyItems(start, has = academyHas) {
 // Opens it over `front` (frontend.js FrontEnd). In a mod folder (`host`) it is the first screen: it has Options and the game
 // and mod page too, and Back leaves. Returns { close }.
 export function openSfMenu(front, { host = false } = {}) {
+  warmLoadLogo();
   const modes = front.starfighter,
     under = front.menus.stack.map(d => [d, d.veil.style.display]),
     art = document.getElementById('frontOverlay');
@@ -61,6 +63,7 @@ export function openSfMenu(front, { host = false } = {}) {
 
   const main = () => ({
     title: 'Starfighter Command',
+    logo: 'icons/starfighter/name.svg',
     items: [
       { label: 'Free Flight', go: ask(run(modes.free)) },
       { label: 'Single Player', go: ask(run(modes.setup)) },
@@ -109,9 +112,9 @@ export function openSfMenu(front, { host = false } = {}) {
   let items = [];
   const focus = () => screen.$(`[data-i="${trail.at(-1).at}"]`)?.focus();
   function draw() {
-    const { title, items: list } = trail.at(-1).page();
+    const { title, logo, items: list } = trail.at(-1).page();
     items = list;
-    screen.$('.name').textContent = title;
+    screen.$('.name').innerHTML = logo ? `<img src="${logo}" alt="${esc(title)}" draggable="false">` : esc(title);
     screen.$('.list').innerHTML =
       list.map((item, i) => `<button class="pl sfb mi" data-do="item" data-i="${i}"><span>${esc(item.label)}</span>${item.done ? '<span class="sp"></span><span class="done" aria-label="Finished">✓</span>' : ''}</button>`).join('') +
       '<button class="pl sfb mi" data-do="back"><span>Back</span></button>';
