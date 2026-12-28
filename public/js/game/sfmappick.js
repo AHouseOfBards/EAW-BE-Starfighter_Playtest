@@ -13,7 +13,9 @@ import { esc } from './sfscreen.js';
 const SIZES = [
   [11000 ** 2, 'Small'],
   [12500 ** 2, 'Medium'],
-  [Infinity, 'Large']
+  [18500 ** 2, 'Large'],
+  [30000 ** 2, 'Huge'],
+  [Infinity, 'Massive']
 ];
 // The game's kinds of land, as players would call them.
 const LANDS = { ARCTIC: 'Snow', DESERT: 'Desert', VOLCANIC: 'Volcanic', TEMPERATE: 'Plains', FOREST: 'Forest', SWAMP: 'Swamp', URBAN: 'City' };
