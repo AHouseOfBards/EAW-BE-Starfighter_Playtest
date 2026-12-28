@@ -37,8 +37,8 @@ export class LandHaze {
   }
   // Each frame, `cam` as it is drawn from.
   frame(cam) {
-    const r = this.renderer.gpu || this.renderer.renderer;
-    this.mesh.visible = !!r?.isWebGPURenderer && gfx.soft !== false && r.softOn !== false;
+    const gpu = this.renderer.gpu;
+    this.mesh.visible = !!gpu && gfx.soft !== false && gpu.softOn !== false;
     if (!this.mesh.visible) return;
     const e = cam.matrixWorld.elements,
       P = cam.projectionMatrix.elements,

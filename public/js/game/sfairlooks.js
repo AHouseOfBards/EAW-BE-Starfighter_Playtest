@@ -12,7 +12,7 @@
 //   Exposure    all of the light, times this
 export const DIMMEST = 0.36;
 export const KINDS = {
-  TEMPERATE: { Sun: 1.3, Sun_Color: [1, 0.91, 0.75], Sun_Height: 42, Shade: [0.52, 0.6, 0.72], Air_Color: [0.55, 0.69, 0.84], Air_Height: 700, Air_Reach: 3400, Air_Most: 0.75 }
+  TEMPERATE: { Sun: 1.15, Sun_Color: [1, 0.91, 0.75], Sun_Height: 42, Shade: [0.46, 0.53, 0.64], Air_Color: [0.55, 0.69, 0.84], Air_Height: 600, Air_Reach: 4200, Air_Most: 0.75 }
 };
 export const MAPS = {};
 
