@@ -123,6 +123,7 @@ Use one word for each thing, everywhere.
 | OFFENSE / DEFENSE | assault phase, push | The two sides' roles in Flash Action |
 | BP | credits, points | Battle Points: write them in full once in the Hangar, then use `BP` |
 | LEFT | remaining | Time and counts |
+| BACK TO n TICKETS | refilled, restored, reset | The attackers of a raid have all their tickets again. The defenders read `THEY ARE BACK TO n TICKETS`. |
 | K/D | kills per loss, kill ratio | A pilot's kills for each death, in Pilot Stats: `2.40`. With no deaths it is the kills. Say `deaths`, not craft lost. |
 | accuracy | hit rate, aim | The share of a pilot's blaster shots that hit. An auto-turret's kills are the pilot's, but its shots and hits are not in this: it aims itself. |
 | Elite, Hero | ace, special | The two kinds of craft that cost BP |

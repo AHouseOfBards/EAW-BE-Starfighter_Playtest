@@ -36,11 +36,6 @@ export const RAID = {
   // for some sides another number, by game (sffactions.js sfSource), then attacker and defender (their `identity` there),
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
-    base: {
-      REBELLION: { EMPIRE: 43, ZANN: 46 },
-      EMPIRE: { REBELLION: 55, ZANN: 32 },
-      ZANN: { REBELLION: 60, EMPIRE: 32 }
-    },
     // Thrawn's Revenge
     1125571106: { any: 60, NEWREPUBLIC: { EMPIRE: 66 }, EMPIRE: { NEWREPUBLIC: 52 } },
     // Fall of the Republic
@@ -55,6 +50,15 @@ export const RAID = {
     1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
     // Humanity's Retaliation
     1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 60 } }
+  },
+  // The raids whose attackers have their whole pool again with each phase they win: the pool, in place of a row above
+  // (sfdeepstrike.js dsPool)
+  pools: {
+    base: {
+      REBELLION: { EMPIRE: 37, ZANN: 21 },
+      EMPIRE: { REBELLION: 28, ZANN: 24 },
+      ZANN: { REBELLION: 23, EMPIRE: 42 }
+    }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
