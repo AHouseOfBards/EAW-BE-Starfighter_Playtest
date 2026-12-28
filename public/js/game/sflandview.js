@@ -20,7 +20,7 @@ import { drawOnce } from './sfwarm.js';
 import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
-import { landGlow, lightOf } from './sflandglow.js';
+import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
 import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
@@ -472,7 +472,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
   if (land.opts.glow)
     group.userData.lights = list.flatMap(t => {
       const color = lightOf(t.inst.model);
-      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], color, strength: 1 })) : [];
+      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], z: w.elements[14] + lightTop(t.inst.model) * w.elements[10], color, strength: 1 })) : [];
     });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
@@ -760,7 +760,10 @@ export async function layLandView(renderer, world) {
     props = await propsOf(land, leaves, under, land.things.list, land.opts.tile || 1600);
   soon(props);
   const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
-  if (glow) root.add(glow);
+  if (glow) {
+    root.add(glow);
+    ticks.push(glow.userData.tick);
+  }
   const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
   soon(small);
   const sway = new Sway(land);
