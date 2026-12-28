@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -195,7 +195,7 @@ const sheet = (name, glow, tint) => [
   picture('NormalTexture', name + '_B.dds'),
   picture('SpecularTexture', name + '_S.dds')
 ];
-const COOL = [0.92, 1.02, 1.12];
+const COOL = [0.52, 0.74, 0.84];
 const MATERIALS = {
   city: (glow, tint) => [
     chunk(0x10101, text('MeshBumpSpecGlowColorize.fx')),
@@ -211,7 +211,13 @@ const MATERIALS = {
   // the metal of the walls, its windows cool or warm; the decks; the signs
   skin: (_, tint) => sheet('SF_CO_METAL', COOL, tint),
   skinw: (_, tint) => sheet('SF_CO_METAL', WARM, [tint[0] * 1.1, tint[1], tint[2] * 0.9]),
-  town: (_, tint) => sheet('SF_CO_TOWN', [1.1, 0.98, 0.82], tint),
+  // dark iron, and pale stone; and stone for whole walls
+  iron: (_, tint) => sheet('SF_CO_METAL', [1.12, 0.66, 0.32], [tint[0] * 0.6, tint[1] * 0.54, tint[2] * 0.5]),
+  stone: (_, tint) => sheet('SF_CO_STONE', [1.12, 0.8, 0.5], tint),
+  towns: (_, tint) => sheet('SF_CO_TOWNS', [1.12, 0.8, 0.5], tint),
+  town: (_, tint) => sheet('SF_CO_TOWN', [1.02, 0.84, 0.6], tint),
+  // the glow round a sign or a line of light, and what it lights beside it. (Named so, a part is never solid.)
+  light: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_GLOW.dds')],
   paint: (_, tint) => sheet('SF_CO_PAINT', COOL, tint),
   deck: (_, tint) => sheet('SF_CO_DECK', COOL, tint),
   signs: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGNS.dds')],
@@ -219,7 +225,7 @@ const MATERIALS = {
   // (a mesh one sees through)
   net: () => [chunk(0x10101, text('MeshAlpha.fx')), four('Emissive', [0.12, 0.12, 0.12, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_NET.dds')]
 };
-export const WARM = [1.25, 0.86, 0.47];
+export const WARM = [1.12, 0.72, 0.38];
 // The bytes of `shape` as a model; `glow`: the colour of its lit windows, `tint`: of its stone.
 export function aloOf(shape, glow = shape.glow || WARM, tint = shape.tint || [1, 1, 1]) {
   const meshes = [];

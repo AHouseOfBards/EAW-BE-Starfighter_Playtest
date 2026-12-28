@@ -550,7 +550,7 @@ fn sunlit(wp: vec3f) -> f32 {
   return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }
 // (the haze at w: warmer toward the sun, as game/sflandsky.js has it)
-fn hazeAt(w: vec3f, more: vec3f) -> vec3f {
+fn sunnyHaze(w: vec3f, more: vec3f) -> vec3f {
   let to = w.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
   return P.fogTint + more * side * side * side;
 }
@@ -664,7 +664,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
   let over = max(c - 0.85, vec3f(0.0)); c = min(c, vec3f(0.85)) + 0.15 * over / (over + 0.15);
-  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear), 1.0);
+  return vec4f(mix(sunnyHaze(vWorld, G.hazeSun), c, clear), 1.0);
 }`
 };
 

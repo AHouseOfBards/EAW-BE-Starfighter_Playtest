@@ -4,7 +4,8 @@ import { db, ObjType } from '../gamedata.js';
 
 // `deepest`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
-// 1/e, its colour, and from what height that counts (`foot`). `ceiling`: over the highest ground. `near`: how far off its
+// 1/e, its colour, and from what height that counts (`foot`). `depths`: another haze and shade further down
+// (grounddepths.js). `ceiling`: over the highest ground. `near`: how far off its
 // pieces are drawn whole, then plainer, then as plain as they get, where they come in three (_F, _G: far off, further).
 // `kinds`: its pieces.
 export const MADE = {
@@ -21,7 +22,9 @@ export const MADE = {
     deepest: -1122,
     ceiling: 1900,
     haze: [1500, 9000],
-    low: [0.0003, 1000, [0.42, 0.24, 0.14]],
+    low: [0.0003, 1000, [0.4, 0.27, 0.19]],
+    // (from the plates down the haze and the shade go over into a cold, dark blue-green)
+    depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
     foot: -1120,
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],

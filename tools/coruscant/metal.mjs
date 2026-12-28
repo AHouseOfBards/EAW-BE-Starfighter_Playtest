@@ -61,7 +61,8 @@ function noise(seed, px, py) {
   };
 }
 
-export function walls() {
+// `stone`: the same rows as pale weathered stone in blocks, not metal.
+export function walls({ stone = false } = {}) {
   const W = S,
     H = S,
     col = new Float32Array(W * H * 3),
@@ -95,9 +96,17 @@ export function walls() {
       }
     };
   };
-  const steel = (v, warm = 0) => [v * (0.96 + warm), v, v * (1.07 - warm)],
+  // (joints and deep places stay dark, what stands out is lighter)
+  const steel = (v, warm = 0) => {
+      const s = v < 0.12 ? v : stone ? 0.09 + v * 1.45 : v * 1.32;
+      return stone ? [s * (1 + warm / 2), s * 0.955, s * (0.87 - warm / 2)] : [s * (0.95 + warm), s, s * (1.07 - warm)];
+    },
+    q4 = rand(88),
+    // how bright a room is: most of them dim, few of them bright
+    lit = () => [0.13, 0.27, 0.48, 0.8][[0.36, 0.7, 0.92, 1].findIndex(e => e >= q4.last)] * (0.88 + 0.24 * q4()),
+    any4 = () => ((q4.last = q4()), lit()),
     DARK = [0.022, 0.026, 0.034],
-    LIT = [0.34, 0.36, 0.36];
+    LIT = [0.3, 0.27, 0.22];
 
   // ---- long panels: a joint every few floors, never in line with the next panel's
   for (const [k, cuts] of [['skin', [0, 5, 9]], ['skin2', [0]]]) {
@@ -111,6 +120,11 @@ export function walls() {
           v = any(0.2, 0.235);
         rect(z, a, l, b - a, steel(v), 0, 0, any(0.5, 0.68));
         rect(z, a, 0.16, b - a, steel(0.09), -0.12);
+        if (stone)
+          for (let q = 2.8, n = 1; q < l - 0.5; q += 2.8, n++) {
+            rect(z + q, a, 0.13, b - a, steel(v * 0.62), -0.07);
+            for (let e = n & 1 ? 1.7 : 3.4; e < b - a - 0.6; e += 3.4) rect(z + q - 2.8, a + e, 2.8, 0.11, steel(v * 0.66), -0.06);
+          }
         const u = r();
         // (a hatch, a set-in field, a row of slats: seldom)
         if (u < 0.16 && l > 20) {
@@ -164,7 +178,7 @@ export function walls() {
       for (const q of [0, 1, 2]) {
         if (run[q]-- <= 0) {
           run[q] = Math.floor(any(0, 4));
-          on[q] = r() < much ? any(0.35, 1) : 0;
+          on[q] = r() < much ? any4() : 0;
         }
         const b = on[q] * any(0.8, 1),
           x = k * FLOOR + 1.9,
@@ -186,7 +200,7 @@ export function walls() {
           run = Math.floor(any(0, 4));
           on = r() < much;
         }
-        const b = on && r() < 0.9 ? any(0.45, 1) : 0;
+        const b = on && r() < 0.9 ? any4() : 0;
         rect(f * FLOOR + 1.6, 0.85 + c * 1.8, 2.8, 0.85, b ? LIT : DARK, -0.55, b, 0.85);
       }
       rect(0, c * 1.8 + 0.1, LONG, 0.4, steel(0.17), 0.05);
@@ -229,7 +243,7 @@ export function walls() {
     const rect = hand('fins');
     rect(0, 0, LONG, 6, steel(0.05), -0.6, 0, 0.3);
     for (let k = 0; k < 56; k++) {
-      if (k % 28 > 22) rect(k * 2.8 + 1.4, 1.2, 0.8, 3.6, LIT, -0.6, 0.55);
+      if (k % 28 > 22) rect(k * 2.8 + 1.4, 1.2, 0.8, 3.6, LIT, -0.6, 0.3);
       rect(k * 2.8, 0.3, 1.2, 5.4, steel(0.21), 0.15, 0, 0.7);
     }
     rect(0, 0, LONG, 0.6, steel(0.2), 0.2, 0);
@@ -237,7 +251,7 @@ export function walls() {
   }
   {
     const rect = hand('beam');
-    rect(0, 0, LONG, 1.2, LIT, 0, 0.95);
+    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR, 0, 4 * FLOOR, 1.2, LIT, 0, [0.46, 0.4, 0.5, 0.3, 0.44, 0.48, 0.36][k]);
     for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR, 0, 0.8, 1.2, steel(0.12), 0.1, 0);
   }
   // ---- along a floor
@@ -260,7 +274,7 @@ export function walls() {
         run = Math.floor(any(1, 7));
         on = r() < 0.42;
       }
-      const b = on ? any(0.35, 0.9) : 0;
+      const b = on ? any4() * 0.9 : 0;
       rect(k * 3.2 + 0.15, 0.7, 2.9, 2.6, b ? LIT : DARK, -0.5, b * 0.7, 0.9);
       if (b) rect(k * 3.2 + 0.15, 0.7, 2.9, 0.5, LIT, -0.5, b);
     }
@@ -269,7 +283,7 @@ export function walls() {
     const rect = hand('under');
     rect(0, 0, LONG, 4, steel(0.07), -0.2, 0, 0.35);
     for (let k = 0; k < 28; k++) rect(k * FLOOR + 0.2, 0.3, FLOOR - 0.4, 3.4, steel(0.105), 0);
-    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR + 2.2, 1.7, 1.2, 0.6, LIT, 0, 0.9);
+    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR + 2.2, 1.7, 1.2, 0.6, LIT, 0, 0.5);
   }
   // (arches a storey and a half high, lit from inside at their foot)
   {
@@ -318,6 +332,8 @@ export function walls() {
   const streak = noise(4, 10, 512),
     patch = noise(1, 48, 48),
     fine = noise(3, 512, 512),
+    rain = noise(8, 6, 300),
+    grime = noise(9, 5, 40),
     long = noise(6, 24, 1024),
     soft = blurred(up, W, H, 10),
     base = new Uint8Array(W * H * 4),
@@ -334,8 +350,10 @@ export function walls() {
           b = from / H,
           at = (dx, dy) => up[Math.max(y0 + PAD, Math.min(y0 + high - PAD - 1, from + dy)) * W + ((x + dx + W) % W)],
           deep = Math.max(0, soft[q] - up[q]),
-          run = tall ? 0.13 * streak(a * 10, b * 512) + 0.07 * long(a * 24, b * 1024) : 0.05 * long(a * 24, b * 1024),
-          m = (1 + 0.1 * patch(a * 48, b * 48) + run + 0.035 * fine(a * 512, b * 512)) * (1 - Math.min(0.6, deep * 1.3));
+          run = tall ? 0.09 * streak(a * 10, b * 512) + 0.07 * long(a * 24, b * 1024) : 0.05 * long(a * 24, b * 1024),
+          // (rain that ran down the wall, and dirt over several floors)
+          dirt = tall ? 0.5 * Math.max(0, rain(a * 6, b * 300) - 0.1) + 0.4 * Math.max(0, grime(a * 5, b * 40)) : 0.25 * Math.max(0, grime(a * 5, b * 40)),
+          m = (1 - Math.min(0.55, dirt)) * (1 + 0.1 * patch(a * 48, b * 48) + run + 0.035 * fine(a * 512, b * 512)) * (1 - Math.min(0.6, deep * 1.3));
         for (let c = 0; c < 3; c++) base[o + c] = Math.max(0, Math.min(255, 255 * col[q * 3 + c] * (glow[q] > 0.05 ? 1 : m)));
         base[o + 3] = 255;
         const nx = ((at(-1, 0) - at(1, 0)) * PER) / 2 / 1.7,
@@ -345,7 +363,7 @@ export function walls() {
         bump[o + 1] = 127.5 + (127.5 * ny) / l;
         bump[o + 2] = 127.5 + 127.5 / l;
         bump[o + 3] = Math.min(255, 255 * glow[q]);
-        const g = gloss[q] * (0.8 + 0.6 * run + 0.25 * patch(a * 48 + 7, b * 48));
+        const g = gloss[q] * (stone ? 0.28 : 1 - 0.6 * Math.min(0.55, dirt)) * (0.8 + 0.6 * run + 0.25 * patch(a * 48 + 7, b * 48));
         spec[o] = spec[o + 1] = spec[o + 2] = Math.max(0, Math.min(255, 255 * g * 0.8));
         spec[o + 3] = 255 * Math.min(1, 0.12 + 0.6 * gloss[q]);
       }

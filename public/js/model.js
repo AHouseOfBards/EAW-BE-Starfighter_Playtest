@@ -9,6 +9,7 @@ import { fetchBinary } from './vfs.js';
 import { planetEnvironment } from './planetlighting.js';
 import { env as gpuEnv } from './gpu/env.js';
 import { skyAtlas } from './skyreflect.js';
+import { DEPTHS_GLSL } from './game/grounddepths.js';
 import { loadModEffect, modEffectNow, effectUniforms } from './d3d9/material.js';
 
 const noShadow = new THREE.DepthTexture(1, 1);
@@ -35,6 +36,11 @@ export const lighting = {
   fogRange: { value: new THREE.Vector2(0, 0) },
   // a haze that lies low over the map: how thick at height 0 (a unit), and how many units up it is thinner by 1/e; its colour
   lowFog: { value: new THREE.Vector2(0, 1) },
+  // a second haze and shade further down (game/grounddepths.js): where it begins and one over how far below that it is
+  // full, then its colours with 1 for one that is used
+  depths: { value: new THREE.Vector2(0, 0) },
+  deepHaze: { value: new THREE.Vector4(0, 0, 0, 0) },
+  deepShade: { value: new THREE.Vector4(0, 0, 0, 0) },
   lowTint: { value: new THREE.Color(1, 1, 1) },
   fowMap: {
     value: (() => {
@@ -253,6 +259,7 @@ float sunlit(vec3 wp, vec3 n) {
 }
 #endif
 uniform vec3 fogTint, lowTint; uniform vec2 fogRange, lowFog;
+${DEPTHS_GLSL}
 #ifdef FOW_DIM
 uniform sampler2D fowMap; uniform float fowSide;
 #endif
@@ -281,7 +288,7 @@ vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
   float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);
   float t = lowFog.x * distance(cameraPosition, at) * (abs(dz) > 0.5 ? lowFog.y * (e - exp(-at.z / lowFog.y)) / dz : e);
-  return mix(c, mix(fogTint, lowTint, haze(at)), 1.0 - exp(-t)) + sunHaze * (1.0 - haze(at)) * pow(max(dot(normalize(at - cameraPosition), normalize(sunDir)), 0.0), 6.0);
+  return mix(c, mix(hazeAt(at), mix(lowTint, deepHaze.rgb, deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze * (1.0 - haze(at)) * (1.0 - deepHaze.a * deepAt(at)) * pow(max(dot(normalize(at - cameraPosition), normalize(sunDir)), 0.0), 6.0);
 }
 uniform vec4 colorization;
 uniform vec3 emissive, diffuse, specular;
@@ -365,7 +372,7 @@ void main() {
   #elif defined(ADDITIVE)
   gl_FragColor = vec4(col * a * opacity * glow * haze(vWorldPos), 1.0);
   #else
-  gl_FragColor = vec4(lowHaze(mix(fogTint, col, haze(vWorldPos)), vWorldPos), a * opacity);
+  gl_FragColor = vec4(lowHaze(mix(hazeAt(vWorldPos), col, haze(vWorldPos)), vWorldPos), a * opacity);
   #endif
 #else
   vec3 n = normalize(vNormal);
@@ -411,7 +418,8 @@ void main() {
   #else
   float sunTerm = fillTerm(gn, sunDir);
   #endif
-  vec3 light = ambient + fillColor * fillTerm(gn, fillDir) + fillColor2 * fillTerm(gn, fillDir2) + sunColor * sunTerm * sun;
+  float deepShare = shadeShare(vWorldPos);
+  vec3 light = mix(ambient, deepShade.rgb, deepShare) + (fillColor * fillTerm(gn, fillDir) + fillColor2 * fillTerm(gn, fillDir2)) * (1.0 - deepShare) + sunColor * sunTerm * sun;
   vec3 boltSum = vec3(0.0);
   for (int i = 0; i < 16; i++) {
     if (float(i) >= boltN) break;
@@ -442,7 +450,7 @@ void main() {
   #ifdef FOW_DIM
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
   #endif
-  col = lowHaze(mix(fogTint, col, haze(vWorldPos)), vWorldPos);
+  col = lowHaze(mix(hazeAt(vWorldPos), col, haze(vWorldPos)), vWorldPos);
   if (mapShadow) col *= mix(shadowTint, vec3(1.0), shadowLit);
   #ifdef ALPHA
   if (base.a * opacity <= alphaRef) discard;

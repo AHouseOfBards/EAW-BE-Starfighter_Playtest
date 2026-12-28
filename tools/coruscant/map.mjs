@@ -36,7 +36,7 @@ function terrain() {
   return chunk(0x101, [chunk(0, mini(0, u32(N)), mini(1, u32(N)), mini(15, one(500)), mini(22, u32(0))), chunk(2, [layer]), chunk(5, cells)]);
 }
 // Its one time of day.
-export const LIGHT = { sun: [1.5, 1, 0.55], fills: [[0.42, 0.27, 0.2], [0.12, 0.13, 0.18]], ambient: [0.42, 0.42, 0.52], fog: [0.79, 0.57, 0.42] };
+export const LIGHT = { sun: [1.75, 1.12, 0.6], fills: [[0.2, 0.25, 0.38], [0.14, 0.17, 0.26]], ambient: [0.4, 0.46, 0.62], fog: [0.79, 0.57, 0.42] };
 function environment() {
   const [round, up] = SUN.map(v => (v * Math.PI) / 180),
     C = LIGHT;
