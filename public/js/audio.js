@@ -49,6 +49,7 @@ export class Audio {
     this.boostNext = 0;
     this.followNext = null;
     this.noFile = new Set();
+    this.crowd = null; // which sounds are of one kind, and how many of a kind play at once (sfvoice.js SF_CROWD)
     this.standIn = null; // (name) => the event to play for it, in a Starfighter battle (sfvoice.js sfSound)
     this.following = new Set();
     this.sfxVolume = 0.7;
@@ -269,6 +270,7 @@ export class Audio {
     this.flying = false;
     this.sealed = false;
     this.standIn = null;
+    this.crowd = null;
     this.ear.placed = false;
   }
 
@@ -469,6 +471,7 @@ export class Audio {
       counted = positional && !spoken,
       distance = positional ? this.listenerDistance(x, y, zAt) : 0,
       instances = this.instances.get(key) || this.instances.set(key, new Set()).get(key);
+    const kind = (counted && this.crowd && (placement?.kind || this.crowd.kindOf(ev))) || '';
     let replaced = null,
       displaced = null;
     if (!force) {
@@ -478,6 +481,15 @@ export class Audio {
         replaced = positional ? this.leastImportantOf(instances) : null;
         if (!replaced || priority > replaced.priority) return true;
         if (priority === replaced.priority && distance > this.listenerDistance(replaced.x, replaced.y, replaced.z)) return true;
+      }
+      // (of a kind that has its number, the farthest makes room, or the new one stays out)
+      if (kind && !replaced) {
+        const alike = [...this.positional].filter(i => i.kind === kind);
+        if (alike.length >= this.crowd.most[kind]) {
+          const farthest = alike.reduce((a, b) => (this.listenerDistance(b.x, b.y, b.z) > this.listenerDistance(a.x, a.y, a.z) ? b : a));
+          if (distance >= this.listenerDistance(farthest.x, farthest.y, farthest.z)) return true;
+          replaced = farthest;
+        }
       }
       if (counted && this.positional.size - (replaced ? 1 : 0) + this.loops.size >= POSITIONAL_VOICES) {
         displaced = this.leastImportantOf(this.positional, replaced);
@@ -518,6 +530,7 @@ export class Audio {
       y,
       z: zAt,
       priority,
+      kind,
       source: null,
       gain: null,
       stopped: false,
@@ -832,8 +845,8 @@ export class Audio {
     return this.musicVolume * this.masterVolume * this.musicGain * (this.musicDuck ?? 1) * (this.musicSwell ?? 1) * (this.musicDrain ?? 1);
   }
 
-  // Lowers the music to DUCK_MUSIC until `end` (the audio clock), then brings it back, in a few steps.
-  duckMusic(end) {
+  // Lowers the music to DUCK_MUSIC, or less far, until `end` (the audio clock), then brings it back, in a few steps.
+  duckMusic(end, low = DUCK_MUSIC) {
     this.duckEnd = Math.max(this.duckEnd || 0, end);
     const to = target => {
       const from = this.musicDuck ?? 1;
@@ -844,7 +857,7 @@ export class Audio {
           if (this.music) this.music.volume = this.musicLevel();
         }, i * 60);
     };
-    if ((this.musicDuck ?? 1) > DUCK_MUSIC) to(DUCK_MUSIC);
+    if ((this.musicDuck ?? 1) > low) to(low);
     clearTimeout(this.duckTimer);
     this.duckTimer = setTimeout(() => to(1), Math.max(0, (this.duckEnd - this.ctx.currentTime) * 1000 + 150));
   }

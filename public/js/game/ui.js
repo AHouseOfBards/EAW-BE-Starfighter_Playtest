@@ -55,6 +55,7 @@ import { slipLook, slipRide } from './sfslip.js';
 // (one through a slipspace portal has its own timing, and over land there is none: they fly in)
 const rideFrac = (h, u) => h.fly ? 0 : slipRide(u) ?? 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 import { BattlefrontHUD } from './sfhud.js';
+import { alarmRoom } from './sfcues.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
 import { playerSpecial, specialTargets } from './superweapon.js';
@@ -1706,6 +1707,7 @@ export class UI {
                 gain.connect(audio.master || ctx.destination);
                 osc.start(t0);
                 osc.stop(t0 + 0.12);
+                alarmRoom(audio, 0.3);
               } catch {}
             }
           }
@@ -1719,6 +1721,7 @@ export class UI {
           this.lastOobAlarmAt = nowMs;
           audio.boostNext = 0.6;
           audio.play('SFX_UMP_EmpireKesselAlarm');
+          alarmRoom(audio, 1.2);
         }
       }
       const units = this.world.units,

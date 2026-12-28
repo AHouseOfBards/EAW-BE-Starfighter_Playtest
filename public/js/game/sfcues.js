@@ -13,6 +13,11 @@ export const CUES = {
   ready: { sound: 'tubesReady', level: 0.4, room: 3 }
 };
 
+// The music makes room, by 3 dB for `secs`, for an alarm the pilot has to hear.
+export function alarmRoom(audio, secs) {
+  if (audio?.sfMix && audio.ctx) audio.duckMusic?.(audio.ctx.currentTime + secs, 0.71);
+}
+
 const PASS = { bolt: 45, heavy: 95 }; // how close (units) a shot must go by to be heard
 const HITS = 7; // nearer than this it is as good as a hit, which has a sound of its own
 const NEAR = 260; // shots further off than this are not looked at
