@@ -34,7 +34,7 @@ export function foresee(B, u, fg, o, T, way = false) {
   if (B.time >= fg.lookAt || !(fg.lookAt - B.time < 1)) {
     const to = Math.atan2(o.gy - u.y, o.gx - u.x),
       up = Math.atan2(o.gz - u.z, Math.hypot(o.gx - u.x, o.gy - u.y));
-    if (fg.veers || B.time >= fg.clearTill || Math.abs(wrapAngle(to - fg.clearTo)) > HOLDS || Math.abs(up - fg.clearUp) > HOLDS) {
+    if (fg.veers || !(B.time < fg.clearTill) || Math.abs(wrapAngle(to - fg.clearTo)) > HOLDS || Math.abs(up - fg.clearUp) > HOLDS) {
       fg.veers = look(B, u, fg, o, T, way);
       fg.clearTill = fg.veers ? 0 : B.time + TRUSTS * secondsAhead(u, fg, o, way);
       fg.clearTo = to;
