@@ -11,7 +11,7 @@ import { starfighterProfileForType } from './sfdefs.js';
 
 // How long the fire and the smoke of one last (s), and the most deaths and broken craft at once. In space all of it keeps the
 // speed the craft had (in SLOW.space, what is lost of it each second); in air the fire is soon left behind.
-export const DEATH = { flash: 0.12, fire: 0.6, smoke: 2.6, wreck: 6.5, most: 40, broken: 9, far: 1500, pieces: 3.4 };
+export const DEATH = { flash: 0.15, fire: 0.6, smoke: 2.6, wreck: 6.5, most: 40, broken: 9, far: 1500, pieces: 3.4 };
 const SLOW = { space: 0.12, air: 2.2, ground: 9 };
 const STEAM = [0.62, 0.64, 0.66];
 const TAU = Math.PI * 2,
