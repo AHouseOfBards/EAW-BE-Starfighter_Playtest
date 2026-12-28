@@ -3,6 +3,7 @@
 import { openDialog } from './dialogs.js';
 import { DS_VARIANTS, SF_MODES, findRaidMaps, raidMapsKnown, sfSquadsPerSide } from './sfmodes.js';
 import { SF_MAP_DEFAULTS } from './sfscenery.js';
+import { timeWish } from './sftimeofday.js';
 import { WEATHER_NOTE, WEATHER_WISHES, weatherWish } from './sfweather.js';
 
 // The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
@@ -46,7 +47,7 @@ export function setTitle(dlg, text) {
 // group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window. A
 // `note` is written small under its ticks.
 export function sfOptionGroups(kind, { multiplayer = false } = {}) {
-  if (kind === 'flight_academy') return [];
+  if (SF_MODES[kind]?.solo) return [];
   if (kind !== 'bf2_fleet_battle' && kind !== 'deep_strike') return [mapGroup(false)];
   if (kind === 'bf2_fleet_battle')
     return [
@@ -150,6 +151,7 @@ export const SF_OPTION_DEFAULTS = {
   dsVariant: '',
   dsAttacker: 0,
   dsWeather: '',
+  dsTime: '',
   ...Object.fromEntries(MAP_TICKS.map(([kind, key]) => [key, SF_MAP_DEFAULTS[kind]]))
 };
 // Those of them in `from` (a lobby's settings, or the ones saved from the last).
@@ -164,7 +166,7 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
   // (the Map ticks, where they differ from SF_MAP_DEFAULTS)
   const changed = MAP_TICKS.filter(([kind, key]) => typeof st?.[key] === 'boolean' && st[key] !== SF_MAP_DEFAULTS[kind]),
     map = changed.length && kind !== 'flight_academy' ? { map: Object.fromEntries(changed.map(([kind, key]) => [kind, st[key]])) } : {};
-  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}), ...(weatherWish(st.dsWeather) ? { dsWeather: st.dsWeather } : {}), ...map };
+  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}), ...(weatherWish(st.dsWeather) ? { dsWeather: st.dsWeather } : {}), ...(st.dsVariant === 'ground' && timeWish(st.dsTime) ? { timeOfDay: st.dsTime } : {}), ...map };
   if (kind !== 'bf2_fleet_battle') return map.map ? map : undefined;
   return {
     ...map,

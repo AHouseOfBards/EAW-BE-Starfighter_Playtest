@@ -19,7 +19,7 @@ const SF_OOB_ALARM_EVERY = 2000;
 
 // Space pauses a flying pilot as well as the pause key, unless they have bound Space to a flight control.
 const spacePauses = e => e.code === 'Space' && !ACTIONS.some(a => a.id.startsWith('FLIGHT_') && keysOf(a.id).includes('Space'));
-const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
+const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND', 'FLIGHT_HANGAR'];
 
 // The RTS camera's keys in a Starfighter battle: none held.
 const NO_KEYS = new Set();
@@ -1464,6 +1464,8 @@ export class UI {
           sbfLog('HUD', this.hideBattlefrontHud ? 'HUD hidden (Gamepad)' : 'HUD visible (Gamepad)');
         }
       }
+      this.holdToReturn(held(k, 'FLIGHT_HANGAR') || !!pad?.hangarHeld, dt);
+      if (!this.direct) return;
       const rollAxis = (held(k, 'FLIGHT_ROLL_LEFT') ? 1 : 0) - (held(k, 'FLIGHT_ROLL_RIGHT') ? 1 : 0);
       const throtDelta = ((held(k, 'FLIGHT_THROTTLE_UP') ? 1 : 0) - (held(k, 'FLIGHT_THROTTLE_DOWN') ? 1 : 0)) * dt * 1.1;
       if (throtDelta) fi.stepThrottle(throtDelta);
@@ -1803,7 +1805,7 @@ export class UI {
         oobTimer: lead && !lead.hyper ? lead.oobTimer || 0 : 0,
         zEdge: this.zEdgeWarn(lead, nowMs),
         sfRepairing: !!lead?.sfRepairing,
-        spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
+        spawnProtectLeft: this.world?.starfighterMode?.kind === 'free_flight' ? 0 : Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
         hyperExitFrac: 0,
         sfMode: sfHud,
         sfBanner: this.sfNotices.live('banner')[0] || null,

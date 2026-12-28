@@ -13,7 +13,7 @@ const K = await import('../public/js/game/keybinds.js');
 const { academyMethods, academyAccuracy } = await import('../public/js/game/sfacademy.js');
 const { difficultyOf } = await import('../public/js/game/sfdifficulty.js');
 const { sfBriefing } = await import('../public/js/game/sfbriefing.js');
-const { FrontEnd } = await import('../public/js/game/frontend.js');
+const { academyItems } = await import('../public/js/game/sfmenu.js');
 
 // The parts, and what follows each.
 const ids = P.ACADEMY_PARTS.map(p => p.id);
@@ -46,28 +46,14 @@ localStorage.setItem('swr.sfacademy', '{"broken');
 assert.equal(P.finishedParts().size, 0, 'a spoilt mark is no mark');
 P.finishPart('basic');
 
-// The menu: a button for each part, which starts it.
+// The menu: an entry for each part this game has, which starts it.
 {
-  globalThis.document ??= { createElement: () => ({ style: {} }) };
-  let made = null;
-  const started = [];
-  const front = Object.assign(Object.create(FrontEnd.prototype), {
-    starfighter: { academy: id => started.push(id) },
-    starfighterList(title, entries) {
-      made = { title, entries, buttons: entries.map(() => ({ added: [], classList: { add() {} }, appendChild(c) { this.added.push(c); } })) };
-      return made.buttons;
-    }
-  });
-  await front.starfighterAcademy();
-  assert.equal(made.title, 'Flight Academy');
-  assert.equal(made.entries.length, 4);
-  assert.deepEqual(made.buttons.map(b => b.added.length), [1, 0, 0, 0], 'a finished part has its tick');
-  for (const [i, e] of made.entries.entries())
-    if (!/\(None\)/.test(e.label)) {
-      assert.equal(await e.open(), true);
-      assert.equal(started.at(-1), ids[i]);
-    }
-  delete globalThis.document;
+  const started = [],
+    items = academyItems(id => started.push(id), all);
+  assert.deepEqual(items.map(i => i.done), [true, false, false, false], 'a finished part has its tick');
+  for (const item of items) item.go();
+  assert.deepEqual(started, ids);
+  assert.equal(academyItems(() => {}, id => id !== 'heroes').length, 3, 'a part this game has nothing for is left out');
 }
 
 // The loading screen names the part.

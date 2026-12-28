@@ -20,7 +20,7 @@ struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) 
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec4f, @location(2) vLook: vec2f, @location(3) vView: vec2f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vUv = (vec2f(i.shape.y % 4.0, floor(i.shape.y / 4.0)) + i.position.xy * 0.49 + 0.5) * 0.25;
+  o.vUv = (vec2f(i.shape.y % 4.0, floor(i.shape.y / 4.0)) + i.position.xy * 0.49 + 0.5) * vec2f(0.25, 0.2);
   o.vTint = i.tint; o.vLook = vec2f(i.shape.w, i.axis.w);
   let q = i.position.xy * i.at.w * vec2f(1.0, i.shape.z);
   let c = cos(i.shape.x); let s = sin(i.shape.x);
@@ -167,7 +167,8 @@ fn ripple(h: vec4f, n: vec3f) -> vec2f {
   let thin = textureSample(warpT, warpS, q * 0.33 + vec2f(t * 0.05, -t * 0.035)).g + 0.16 * sin(t * 5.0 + n.x * 4.0);
   a *= mix(1.0, 0.22 + 0.78 * smoothstep(0.38, 0.62, thin), weak);
   a += weak * net * 0.75 * exp(-abs(thin - 0.5) * 16.0);
-  let air = select(1.0, mix(0.3, 1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vP)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0)), P.fogRange.y > 0.0);
+  let near = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, v.vP)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  let air = mix(0.3, 1.0, near) * mix(smoothstep(0.03, 0.65, up), 1.0, smoothstep(0.1, 0.55, near));
   if (v.vF.y > 0.5) {
     let d = length(v.vN) - 1.0; var e = (0.85 * exp(-abs(d) * 45.0) + 0.3 * exp(-abs(d) * 8.0)) * lit;
     e = mix(e, 0.9 * bump((d - fall * 1.15) / 0.07) * (1.0 - fall) + e * (1.0 - fall), step(0.0001, fall)) * (1.0 - smoothstep(1.0, 1.2, d));
@@ -687,6 +688,7 @@ const sfSky = simple({
     ['range', 'v4'],
     ['over', 'v4'],
     ['bright', 'c3'],
+    ['dye', 'c3'],
     ['hazeSun', 'c3']
   ],
   code: () => `
@@ -723,12 +725,52 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     }
     col = made;
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }
+  col *= D.dye;
   let low = select(0.0, D.look.w, D.look.x < 0.5);
   col = mix(col, select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8)), 1.0 - low);
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
   }
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
+}`
+});
+
+// game/sflandglow.js: the light in the air about glowing plants, and the mist in the hollows of their land.
+const sfHalo = simple({
+  name: 'sfHalo',
+  match: m => m.isShaderMaterial && m.name === 'sfHalo',
+  soft: true,
+  vertex: () => [['position', 3, 0]],
+  perInstance: [
+    ['haloAt', 4, 1],
+    ['haloTint', 4, 2]
+  ],
+  params: [
+    ['time', 'f'],
+    ['mist', 'f']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) tint: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec2f, @location(1) vTint: vec4f, @location(2) vView: vec2f, @location(3) vQ: vec2f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let to = P.cameraPosition - i.at.xyz; let far = length(to); let r = i.at.w;
+  let side = normalize(vec3f(-to.y, to.x, 0.0001)); let up = mix(normalize(cross(to, side)), vec3f(0.0, 0.0, 1.0), D.mist);
+  let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  let show = clear * smoothstep(r * mix(0.5, 0.7, D.mist), r * mix(1.5, 2.4, D.mist), far);
+  let p = i.at.xyz + (side * i.position.x + up * i.position.y * mix(1.0, 0.26, D.mist)) * r;
+  let mv = P.view * vec4f(p, 1.0);
+  o.vP = i.position.xy; o.vTint = vec4f(i.tint.rgb * show, i.tint.a); o.vView = vec2f(-mv.z, r); o.vQ = vec2f(dot(p, side) / 130.0 + D.time * 0.05, p.z / 34.0 + i.tint.a * 40.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * mv), show > 0.004);
+  return o;
+}
+fn dot4(c: vec2f) -> f32 { var q = fract(vec3f(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn rise(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); return mix(mix(dot4(i), dot4(i + vec2f(1.0, 0.0)), u.x), mix(dot4(i + vec2f(0.0, 1.0)), dot4(i + vec2f(1.0, 1.0)), u.x), u.y); }
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let k = max(0.0, 1.0 - dot(v.vP, v.vP)); var a = mix(k * k * k, k * k, D.mist);
+  let wisp = 0.6 * rise(v.vQ) + 0.4 * rise(v.vQ * 2.7 + D.time * 0.09); a *= mix(1.0, smoothstep(0.2, 0.8, wisp), D.mist);
+  a *= softFade(v.pos, v.vView);
+  return vec4f(v.vTint.rgb * a, 1.0);
 }`
 });
 
@@ -1698,4 +1740,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
 }`
 });
 
-families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

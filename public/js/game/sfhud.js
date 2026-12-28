@@ -60,7 +60,8 @@ function padControls(state) {
       ...row('FLIGHT_HARDPOINT'),
       ...(state.heroAbility?.length ? row('FLIGHT_HERO_ABILITY') : []),
       ...row('FLIGHT_CAMERA'),
-      ...row('FLIGHT_LOOK_BEHIND')
+      ...row('FLIGHT_LOOK_BEHIND'),
+      ...(state.sfMode?.kind === 'free_flight' ? row('FLIGHT_HANGAR') : [])
     ],
     view: [
       ...row(PAD_MODIFIER),
@@ -134,10 +135,11 @@ function edged(ctx, color, wide, dark = 0.6) {
   ctx.stroke();
 }
 
-// Words in the colour already set, with a dark outline (`dark`: how strong), to be read over a white hull, snow or a blast.
-function outlined(ctx, text, x, y, dark = 0.75) {
+// Words in the colour already set, with a dark outline (`dark`: how strong, `u`: the HUD's size), to be read over a white
+// hull, snow or a blast.
+function outlined(ctx, text, x, y, u, dark = 0.75) {
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = Math.max(2, 3 * u);
   ctx.strokeStyle = `rgba(0, 0, 0, ${dark.toFixed(2)})`;
   ctx.strokeText(text, x, y);
   ctx.fillText(text, x, y);
@@ -338,7 +340,9 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     // (beside the arrow where they would be across the crosshair: over a cockpit's dash, which holds the arrow high)
     across = Math.abs(x - dx * away - w / 2) < half + 45 * u && Math.abs(y - dy * away - h / 2) < 60 * u,
     ty = across ? y : y - dy * away,
-    tx = across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away;
+    // (and all of it on the screen, where it is over or under an arrow at the side)
+    rim = half + 9 * u,
+    tx = Math.max(rim, Math.min(w - rim, across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away));
   const plate = { x: tx - half - 5 * u, y: ty - 19 * u, w: half * 2 + 10 * u, h: 32 * u };
   darkPlate(ctx, plate.x, plate.y, plate.w, plate.h);
   ctx.fillText(obj.label, tx, ty - 7 * u);
@@ -826,7 +830,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
       // the plaque under it, while there is one, and whether a mark would be behind that
       bannerWide = Math.min(470 * uiScale, width - 24),
-      plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
+      plaque = state.sfBanner ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, (modeBar?.bottom ?? 0) + 10 * uiScale), high: 56 * uiScale } : null,
       behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room,
       // the warning of a missile coming in, which nothing is drawn over (starfighter-hud.md)
       missileText = state.incomingMissile ? `${state.incomingMissile.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${state.incomingMissile.dist}m` : '',
@@ -1273,7 +1277,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           const x = cx + 54 * uiScale,
             y = cy + (30 + i * 13) * uiScale;
           ctx.fillStyle = n.assist ? `rgba(160, 190, 205, ${(0.8 * a).toFixed(2)})` : `rgba(236, 248, 255, ${a.toFixed(2)})`;
-          outlined(ctx, n.text, x, y, 0.8 * a);
+          outlined(ctx, n.text, x, y, uiScale, 0.8 * a);
         });
         ctx.restore();
       }
@@ -1515,12 +1519,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           L = (this.barLayer ||= new HudLayer()),
           [lx, ly, lw, lh] = pixelRect(0, 0, width, 130 * uiScale, dpr, pw, ph),
           lc = L.begin(`${topBarKey(sf, under)}|${width}|${uiScale}|${this.fontGen}`, lx, ly, lw, lh, dpr);
-        if (lc) L.out = drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
+        // (Free Flight has no sides, clock or orders to show there)
+        if (lc) L.out = sf.kind === 'free_flight' ? null : drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
         L.paint(ctx);
-        const bar = L.out;
-        topBar = bar;
+        topBar = L.out;
         // (the page's messages, chat among them, go just under it)
-        const below = Math.round(bar.bottom + 6 * uiScale);
+        const below = Math.round((topBar?.bottom ?? 8 * uiScale) + 6 * uiScale);
         if (below !== this.messagesTop && typeof document !== 'undefined') document.body.style.setProperty('--sf-messages-top', (this.messagesTop = below) + 'px');
 
         // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
@@ -1545,7 +1549,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             boxes = near.filter(o => o.p && !o.obj.big).map(o => boxOf(o.p)),
             told = [];
           for (const { obj, d, p } of near) {
-            const top = bar.bottom + 24 * uiScale;
+            const top = (topBar?.bottom ?? 0) + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
               if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque, arrows));
@@ -1614,7 +1618,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, bar.bottom + 10 * uiScale), uiScale);
+          drawPlaque(ctx, state.sfBanner, cx, bannerWide, Math.max(height * 0.2, (topBar?.bottom ?? 0) + 10 * uiScale), uiScale);
         }
         ctx.restore();
       }
@@ -1678,6 +1682,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
     // The word LOCKED on a dark plate: over its ring, or under it where it would be on the pilot's own bars, a missile's
     // warning or an objective's words. Where neither is clear, the ring alone says it.
+    let lockedAt = null;
     const sayLocked = (x, above, under) => {
       const wide = ctx.measureText('LOCKED').width + 8 * uiScale,
         clear = y => {
@@ -1688,7 +1693,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (y === null) return;
       ctx.textAlign = 'center';
       ctx.fillStyle = sideColour('#ff4b3e');
-      darkPlate(ctx, x - wide / 2, y - 10 * uiScale, wide, 13 * uiScale);
+      lockedAt = { x: x - wide / 2, y: y - 10 * uiScale, w: wide, h: 13 * uiScale };
+      darkPlate(ctx, lockedAt.x, lockedAt.y, lockedAt.w, lockedAt.h);
       ctx.fillText('LOCKED', x, y);
       ctx.textAlign = 'left';
     };
@@ -1752,7 +1758,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           at = { x: x - 2, y: y - 9 * uiScale, w: ctx.measureText(text).width + 4, h: 11 * uiScale };
         if (said.some(o => meet(o, at))) continue;
         said.push(at);
-        outlined(ctx, text, x, y);
+        outlined(ctx, text, x, y, uiScale);
       }
       ctx.restore();
     }
@@ -1787,7 +1793,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           // (a line higher, or under the craft, where an enemy's diamond would be on it and make it read as theirs)
           y = p.y + ([-14, -27, 24].find(d => !foes.some(o => meet(o, { x: p.x - wide / 2, y: p.y + (d - 9) * uiScale, w: wide, h: 11 * uiScale }))) ?? -14) * uiScale;
         ctx.fillStyle = `rgba(150, 214, 255, ${(0.7 + 0.28 * k).toFixed(2)})`;
-        outlined(ctx, name, p.x, y, 0.65 + 0.2 * k);
+        outlined(ctx, name, p.x, y, uiScale, 0.65 + 0.2 * k);
       }
       if (opened) ctx.restore();
     }
@@ -1890,21 +1896,25 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const label = `${who}${displayName(target.type)}  ${dist}m`;
         ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_MONO}`;
         const lw = ctx.measureText(label).width,
+          pad = 5 * uiScale,
+          high = 17 * uiScale,
+          full = lw + 2 * pad,
+          top = tp.y - 14 * uiScale,
           // (beside a ground target, not over it, and clear of the ring that closes round any other while a lock is made)
-          side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box + 9 * uiScale,
+          side = Math.max(target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : 0, box + 10.5 * uiScale),
           // (on the left where it would run into the mode's bar or the banner; beside the cockpit's sight, not across it)
-          left = tp.x - side - 16 - lw,
-          right = tp.x + side + 6,
-          underPlaque = x => !!plaque && x < plaque.right && x + lw + 10 > plaque.left && tp.y + 3 > plaque.top && tp.y - 14 < plaque.top + plaque.high,
-          lx = labelBeside(overPanel, overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, tp.y - 14, lw + 10, 17);
+          left = tp.x - side - 6 * uiScale - full,
+          right = tp.x + side + 6 * uiScale,
+          underPlaque = x => !!plaque && x < plaque.right && x + full > plaque.left && top + high > plaque.top && top < plaque.top + plaque.high,
+          lx = labelBeside(overPanel, overBar(right + full, top, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, top, full, high);
         if (lx !== null) {
           // (under a missile's warning, the ion warning or the pilot's own bars, never across them)
-          let ly = tp.y - 14;
-          for (const o of [missileBox, ionNote?.w ? ionNote : null, ownBars]) if (o && meet(o, { x: lx, y: ly, w: lw + 10, h: 17 })) ly = o.y + o.h + 2;
+          let ly = top;
+          for (const o of [missileBox, ionNote?.w ? ionNote : null, ownBars]) if (o && meet(o, { x: lx, y: ly, w: full, h: high })) ly = o.y + o.h + 2;
           ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
-          ctx.fillRect(lx, ly, lw + 10, 17);
+          ctx.fillRect(lx, ly, full, high);
           ctx.fillStyle = sideColour('#ffbfa8');
-          ctx.fillText(label, lx + 5, ly + 12);
+          ctx.fillText(label, lx + pad, ly + 12.5 * uiScale);
         }
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
@@ -1918,12 +1928,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const shw = ctx.measureText(subHint).width,
-            sx = labelBeside(overPanel, tp.x + box + 6, tp.x - box - 16 - shw, tp.y + 5, shw + 10, 14);
+            wide = shw + 2 * pad,
+            sy = tp.y + 5 * uiScale,
+            sx = labelBeside(overPanel, tp.x + box + 6 * uiScale, tp.x - box - 6 * uiScale - wide, sy, wide, 14 * uiScale);
           if (sx !== null) {
             ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
-            ctx.fillRect(sx, tp.y + 5, shw + 10, 14);
+            ctx.fillRect(sx, sy, wide, 14 * uiScale);
             ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
-            ctx.fillText(subHint, sx + 5, tp.y + 15);
+            ctx.fillText(subHint, sx + pad, sy + 10.5 * uiScale);
           }
         }
 
@@ -2055,9 +2067,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const hw = ctx.measureText(hpName).width;
           ctx.fillStyle = 'rgba(10, 18, 28, 0.84)';
-          ctx.fillRect(hpP.x + hb + 5, hpP.y - 10, hw + 8, 14);
+          ctx.fillRect(hpP.x + hb + 5 * uiScale, hpP.y - 10 * uiScale, hw + 8 * uiScale, 14 * uiScale);
           ctx.fillStyle = '#5cf2ff';
-          ctx.fillText(hpName, hpP.x + hb + 9, hpP.y);
+          ctx.fillText(hpName, hpP.x + hb + 9 * uiScale, hpP.y);
           const hpFracSub = targetHp.maxHealth > 0 ? Math.max(0, Math.min(1, (targetHp.health || 0) / targetHp.maxHealth)) : 1;
           ctx.fillStyle = 'rgba(0,0,0,0.68)';
           ctx.fillRect(hpP.x - hb, hpP.y + hb + 3, hb * 2, 3.5);
@@ -2095,6 +2107,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.save();
           // (it stops at the top bar)
           if (modeBar) keepOut(ctx, width, height, [{ x: modeBar.left - 4, y: 0, w: modeBar.right - modeBar.left + 8, h: modeBar.bottom + 2 }]);
+          // (nor through the word LOCKED)
+          if (lockedAt) keepOut(ctx, width, height, [lockedAt]);
           ctx.setLineDash([4, 4]);
           ctx.beginPath();
           ctx.moveTo(tp.x, tp.y);
@@ -2406,7 +2420,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ...(state.sfMode ? [[keysText('FLIGHT_CINEMA') + ' + 0-9', 'Cinematic Cameras']] : []),
             [keysText('FLIGHT_LOOK_BEHIND') + ' (Hold)', 'Look Behind'],
             ['Mid Mouse', '360° Free Look'],
-            [keysText('FLIGHT_HUD'), 'Toggle HUD']
+            [keysText('FLIGHT_HUD'), 'Toggle HUD'],
+            ...(state.sfMode?.kind === 'free_flight' ? [[keysText('FLIGHT_HANGAR') + ' (Hold)', 'Return to Hangar']] : [])
           ]
         },
         {
