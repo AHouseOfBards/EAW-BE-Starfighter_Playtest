@@ -7,6 +7,7 @@ const MOST = { craft: 10, pieces: 4400 };
 const LIFE = { spray: 1.15, foam: 3.4 }; // seconds
 const EVERY = { own: 4, other: 8, foam: 3 }; // units of its way between two points of a strip; the foam takes one in three of them
 const BREAK = 90; // a jump of so many units begins a new strip
+const COMES = 30; // units of the way in which a strip grows to its full thickness
 const DRAG = 1.9; // how soon the wind of the craft lets go of the spray, a second
 // The sheets on each side: how far beside the middle and behind the craft they begin (in its sizes), how fast they go aside and up, how thick they are.
 const SHEETS = [
@@ -45,7 +46,7 @@ const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow
     vec2 off = thrown.xy * thrown.z * c;
     if (look.z < 0.5) {
       z = thrown.z * y * t - 31.0 * t * t;
-      wet = smoothstep(-0.9, 0.3, z) * smoothstep(0.0, 0.14, t);
+      wet = smoothstep(-0.9, 0.3, z) * smoothstep(0.0, 0.3, t);
       z = max(z, 0.2);
       off = thrown.xy * (pow(y, 1.6) + 0.1) * (1.0 - exp(-1.5 * t)) / 1.5;
     }
@@ -60,7 +61,7 @@ const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow
     if (own.w > 0.0) {
       vec3 line = own.xyz - cameraPosition;
       float k = dot(away, line) / max(dot(line, line), 1e-3);
-      if (k > 0.0 && k < 1.05) wet *= mix(0.12, 1.0, smoothstep(0.0, 5.0, length(away - line * k) - own.w * k * 0.55));
+      wet *= 1.0 - 0.88 * smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.85, 1.3, k)) * (1.0 - smoothstep(0.0, 9.0, length(away - line * k) - own.w * k * 0.5));
     }
     vPlace = vec4(mix(look.x, look.y, x), y, t, thrown.w * wet);
     vLook = vec4(look.z, look.w, sun.w * pow(max(dot(away / max(far, 1e-3), sun.xyz), 0.0), 5.0), 1.0 - smoothstep(120.0, 700.0, far));
@@ -130,16 +131,19 @@ export class WaterWake {
     let strip = this.strips.get(unit);
     if (!strip) {
       if (this.strips.size >= MOST.craft) return;
-      this.strips.set(unit, (strip = { points: [], number: 0, way: 0, seed: (unit.id || 0) % 97 }));
+      this.strips.set(unit, (strip = { points: [], number: 0, way: 0, begins: 0, seed: (unit.id || 0) % 97 }));
     }
     const last = strip.last;
     if (last) {
       const moved = Math.hypot(at.x - last.x, at.y - last.y);
-      if (moved > BREAK) strip.points.push({ ...last, isEnd: true });
+      if (moved > BREAK) {
+        strip.points.push({ ...last, isEnd: true });
+        strip.begins = strip.way + moved;
+      }
       strip.way += moved;
     }
-    const { way, seed } = strip,
-      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share, size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed) };
+    const { way, begins, seed } = strip,
+      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share: share * clamp((way - begins) / COMES), size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed) };
     strip.last = point;
     strip.seen = this.now;
     const before = strip.points.at(-1);

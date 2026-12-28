@@ -1331,7 +1331,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vPlace: vec4f, @locati
   let t = at.w; var z = 0.45; let c = y * 2.0 - 1.0; var wet = 1.0; var off = thrown.xy * thrown.z * c;
   if (i.look.z < 0.5) {
     z = thrown.z * y * t - 31.0 * t * t;
-    wet = smoothstep(-0.9, 0.3, z) * smoothstep(0.0, 0.14, t);
+    wet = smoothstep(-0.9, 0.3, z) * smoothstep(0.0, 0.3, t);
     z = max(z, 0.2);
     off = thrown.xy * (pow(y, 1.6) + 0.1) * (1.0 - exp(-1.5 * t)) / 1.5;
   }
@@ -1343,7 +1343,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vPlace: vec4f, @locati
   }
   if (D.own.w > 0.0) {
     let line = D.own.xyz - P.cameraPosition; let k = dot(away, line) / max(dot(line, line), 1e-3);
-    if (k > 0.0 && k < 1.05) { wet *= mix(0.12, 1.0, smoothstep(0.0, 5.0, length(away - line * k) - D.own.w * k * 0.55)); }
+    wet *= 1.0 - 0.88 * smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.85, 1.3, k)) * (1.0 - smoothstep(0.0, 9.0, length(away - line * k) - D.own.w * k * 0.5));
   }
   o.vPlace = vec4f(mix(i.look.x, i.look.y, x), y, t, thrown.w * wet);
   o.vLook = vec4f(i.look.z, i.look.w, D.sun.w * pow(max(dot(away / max(far, 1e-3), D.sun.xyz), 0.0), 5.0), 1.0 - smoothstep(120.0, 700.0, far));
