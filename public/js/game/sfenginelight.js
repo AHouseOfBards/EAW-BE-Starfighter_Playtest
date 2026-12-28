@@ -6,7 +6,7 @@
 //
 // Drawn in one batch, one entry a nozzle. The mod's own engine sprites are not drawn on what this lights (render.js).
 import * as THREE from 'three';
-import { craftEngines, glowPaint, nozzlesFor, onHull, shipNozzles } from './sfengines.js';
+import { craftEngines, glowPaint, paintedBar, nozzlesFor, onHull, shipNozzles } from './sfengines.js';
 import { engineNozzlesForUnit } from './sfdefs.js';
 import { craftLook } from './sfcraftlook.js';
 import { loadParticles } from '../particles.js';
@@ -116,7 +116,9 @@ export const ENGINE_FRAG = `uniform float time;
       float s = 1.0 - k;
       c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
     }
-    gl_FragColor = vec4(c * vTint.a, 1.0); }`;
+    c *= vTint.a;
+    float m = min(1.0, max(c.r, max(c.g, c.b)));
+    gl_FragColor = vec4(c, 0.65 * m * m); }`;
 
 const NAMES = ['engAt', 'engBack', 'engSide', 'engTint', 'engLook'];
 const MOST = 3000;
@@ -228,6 +230,8 @@ function lay(u, k, { data, e, craft, scale, family, model, has, color }) {
     rest,
     // (one long strip of glow round the hull, as the Falcon's: the model's own is lit, see `strip`)
     strip: craft && N.every(n => n.piece && n.from === 'glow'),
+    // (and one that is only painted on the hull: lit by a bar of our own over it)
+    bar: craft && family.own && N.every(n => n.slot) && !N.some(n => n.from === 'glow') ? paintedBar(data, N) : null,
     n: N.map((n, i) => {
       const p = moving && n.points.length ? n.points.map(j => rest[j]) : null,
         bar = n.slot && craft,
@@ -274,7 +278,8 @@ export class EngineLight {
         side: THREE.DoubleSide,
         blending: THREE.CustomBlending,
         blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneFactor,
+        // (light, but it covers some of what is behind it: only added, it would be lost on a sunlit white hull)
+        blendDst: THREE.OneMinusSrcAlphaFactor,
         blendSrcAlpha: THREE.ZeroFactor,
         blendDstAlpha: THREE.OneFactor
       })
@@ -379,11 +384,11 @@ export class EngineLight {
       if (u.ionUntil > u.world.time) o *= beat > 0.1 ? 0.5 : 0.08;
     }
     // (the pilot's own is seen from right behind, where a flame is hardly longer: its halo and its heart tell the afterburner)
-    const heat = clamp((own ? 0.45 : 0.55) * thr + (own ? 0.55 : 0.45) * b + 0.2 * flare),
-      wide = 0.8 + 0.2 * thr + (own ? 0.16 : 0.06) * b,
-      strip = kit.strip && this.strip(u, kit, (0.5 + 0.5 * thr ** 1.2 + 0.5 * b) * burn * (o / whole), heat, burn),
+    const heat = clamp((own ? 0.5 * thr ** 1.8 : 0.55 * thr) + (own ? 0.5 : 0.45) * b + 0.2 * flare),
+      wide = (own ? 0.68 + 0.32 * thr ** 1.5 : 0.8 + 0.2 * thr) + (own ? 0.16 : 0.06) * b,
+      strip = (kit.strip || kit.bar) && this.strip(u, kit, (0.5 + 0.5 * thr ** 1.2 + 0.5 * b) * burn * (o / whole), heat, burn),
       power = kit.craft ? clamp(((u.maxSpeed || FAST) / FAST) ** 1.3, 0.7, 1.3) : 1,
-      halo = F.halo * (1 + (own ? 2.8 : 0.4) * b),
+      halo = F.halo * (own ? 0.75 + 0.4 * thr ** 2 + 2.65 * b : 1 + 0.4 * b),
       len = thr ** 1.15 * (1 - b),
       px = (2 * kit.one.r * k) / Math.sqrt(kit.n.length) / perPixel,
       near = kit.n.length > 1 || kit.craft ? clamp((px - FAR) / (NEAR - FAR)) : 1;
@@ -430,6 +435,14 @@ export class EngineLight {
         for (const o of own) o.material = paint;
         g.visible = true;
         s.groups.push(g);
+      }
+      const hull = kit.bar && u.model?.meshByName?.get(kit.bar.mesh);
+      if (hull) {
+        if (!kit.bar.geo) (kit.bar.geo = new THREE.BufferGeometry()).setAttribute('position', new THREE.BufferAttribute(new Float32Array(kit.bar.pos), 3));
+        const bar = new THREE.Mesh(kit.bar.geo, paint);
+        bar.renderOrder = 3;
+        hull.add(bar);
+        s.groups.push(bar);
       }
       u.instPlan = u.instKeep = null;
     }

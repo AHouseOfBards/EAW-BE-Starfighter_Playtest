@@ -1600,7 +1600,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
     let s = 1.0 - k;
     c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, v.vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
   }
-  return vec4f(c * v.vTint.a, 1.0);
+  c *= v.vTint.a;
+  let m = min(1.0, max(c.r, max(c.g, c.b)));
+  return vec4f(c, 0.65 * m * m);
 }`
 });
 families.push(sfEngine, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

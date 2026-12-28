@@ -851,3 +851,40 @@ function sameAgain(view, n, known, size) {
     }
   return out;
 }
+
+// The bar of light at the back of a hull that has it painted on (no glow of its own that could be dimmed): the large faces
+// there that look back, where all of nozzles `N` lie. { mesh, pos, index } in the frame of the mesh named, or null.
+export function paintedBar(data, N) {
+  const W = boneMatrices(data),
+    size = craftEngines(data)?.hull?.size || 1,
+    y0 = Math.min(...N.map(n => n.y - n.wide / 2)) - size * 0.03,
+    y1 = Math.max(...N.map(n => n.y + n.wide / 2)) + size * 0.03,
+    tall = Math.max(...N.map(n => n.tall)) / 2 + size * 0.015,
+    high = N.reduce((t, n) => t + n.z, 0) / N.length;
+  let best = null;
+  for (const mesh of data.meshes) {
+    if (mesh.hidden || unseen(data, mesh) || additive(mesh)) continue;
+    const pos = [];
+    let wide = 0;
+    for (const { geometry: g } of mesh.subs) {
+      if (!g?.indices || !g.nVerts || g.vertices.skinIndex) continue;
+      const P = g.vertices.pos;
+      for (let t = 0; t + 2 < g.indices.length; t += 3) {
+        const at = [0, 1, 2].map(i => g.indices[t + i] * 3),
+          c = at.map(i => toCraft(W[mesh.bone] || IDENTITY, P[i], P[i + 1], P[i + 2]));
+        if (!c.every(p => p.y > y0 && p.y < y1 && Math.abs(p.z - high) < tall && p.x < 0)) continue;
+        const [a, b, d] = c,
+          nx = (b.y - a.y) * (d.z - a.z) - (b.z - a.z) * (d.y - a.y),
+          ny = (b.z - a.z) * (d.x - a.x) - (b.x - a.x) * (d.z - a.z),
+          nz = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x),
+          area = Math.hypot(nx, ny, nz) / 2;
+        // (at the very back, and none of the small parts round it)
+        if (area < (size * 0.025) ** 2 || Math.abs(nx) < area || !N.some(n => Math.abs(n.y - (a.y + b.y + d.y) / 3) < n.wide / 2 + size * 0.03 && Math.abs(n.x - (a.x + b.x + d.x) / 3) < size * 0.08)) continue;
+        for (const i of at) pos.push(P[i], P[i + 1], P[i + 2]);
+        wide += area;
+      }
+    }
+    if (pos.length && (!best || wide > best.wide)) best = { mesh: mesh.name.toUpperCase(), pos, wide };
+  }
+  return best;
+}
