@@ -24,16 +24,17 @@ import { landWind, weatherTime } from './sfweather.js';
 //   rise    how much a ceiling's foot rises and falls
 //   much    how much of the sky they cover
 //   thick   how much of the view one unit of cloud takes
-//   heap    how large their heaps are, and the finer ones on them (units to a tile)
+//   heap    how large their heaps are (units to a tile): the finer ones on them go by it
 //   lit, dim    their light and their dark side, beside the light there is
 //   shade   how much of the sun their shadow takes
 //   drift   how fast they go beside the wind
-//   haze    how much of the haze before them they have (a storm's would all be lost in it)
+//   haze    how much of the haze before them they have: a clear day's more than the ground, so that each row stands paler
+//           than the one before it; a storm's would all be lost in it
 const KINDS = {
-  fair: { form: 0, foot: [250, 2500], span: [260, 1000, 130, 1650], rise: 0, much: 0.34, thick: 0.013, heap: [900, 210], lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1 },
-  rain: { form: 1, foot: [240, 1500], span: [250, 300, 90, 260], rise: 480, much: 0.7, thick: 0.01, heap: [1300, 300], lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
-  snow: { form: 1, foot: [270, 1600], span: [280, 340, 100, 300], rise: 520, much: 0.7, thick: 0.0045, heap: [1700, 420], lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
-  sand: { form: 2, foot: [-60, 2100], span: [0, 0, 1, 0], rise: 0, much: 0.4, thick: 0.018, heap: [1100, 260], lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
+  fair: { form: 0, foot: [200, 3300], span: [270, 1450, 130, 2250], rise: 0, much: 0.34, thick: 0.013, heap: 900, lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1.35 },
+  rain: { form: 1, foot: [240, 1500], span: [250, 300, 90, 260], rise: 480, much: 0.7, thick: 0.01, heap: 1300, lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
+  snow: { form: 1, foot: [270, 1600], span: [280, 340, 100, 300], rise: 520, much: 0.7, thick: 0.0045, heap: 1700, lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
+  sand: { form: 2, foot: [-60, 2100], span: [0, 0, 1, 0], rise: 0, much: 0.4, thick: 0.018, heap: 1100, lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
 };
 // How much of the sky fair clouds cover over each kind of land.
 const COVER = { DESERT: 0.2, VOLCANIC: 0.4, URBAN: 0.4, ARCTIC: 0.48, SWAMP: 0.56, FOREST: 0.52, TEMPERATE: 0.48 };
@@ -50,7 +51,7 @@ const QUAD = `
   varying vec2 vAt;
   void main() { vAt = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 // Out: how light, how much, and how far off it begins and ends (as `far` below has it).
-// `own`: the kind's span, the lowest foot as it is over the map; for banks how far the map reaches from its middle.
+// `sun`: the way to it, and how far off one looks for clouds. `own`: the kind's span, the lowest foot as it is over the map; for banks how far the map reaches from its middle.
 const MARCH = `
   uniform sampler2D solid, cover; uniform vec4 eye, right, up, ahead, layer, drift, sun, own;
   varying vec2 vAt;
@@ -67,7 +68,7 @@ const MARCH = `
     vec3 q = p + vec3(drift.xy, drift.z);
     // (its sides swell and draw in with the height, or a tall one would stand like a wall)
     vec2 at = q.xy + 22.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0; broad = 0.5;
-    float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y, tall = own.z + m.b * own.w;
+    float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)), tall = own.z + m.b * own.w;
     if (right.w < 0.5) {
       // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall)
       float push = clamp(tall * 0.65 - 60.0, 0.0, 540.0), out1 = m.a * ${FREE}.0 - 0.85 * push;
@@ -87,9 +88,9 @@ const MARCH = `
       d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) return d;
     }
     if (n.x < 0.0) n = block(q / eye.w); d += (n.x - 0.62) * 0.62 * rough;
-    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / sun.w).y - 0.6) * 0.26 * min(fine, 1.0) * rough;
+    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / (eye.w * 0.236)).y - 0.6) * 0.26 * min(fine, 1.0) * rough;
     // (close by the smallest ones are to be seen too)
-    if (fine > 1.0 && d > -0.1 && right.w < 0.5) d += (block(q.zxy / (sun.w * 0.37)).y - 0.6) * 0.2 * (fine - 1.0) * rough;
+    if (fine > 1.0 && d > -0.1 && right.w < 0.5) d += (block(q.zxy / (eye.w * 0.087)).y - 0.6) * 0.2 * (fine - 1.0) * rough;
     return d;
   }
   float odd(vec2 a) { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -97,7 +98,7 @@ const MARCH = `
     vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray);
     // (from where to where the way out is in the layer: by how far ahead, not along the ray)
     float a = (layer.x - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z), b = (layer.y - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z);
-    float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), ${FAR}.0 / len);
+    float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), sun.w / len);
     if (t1 <= t0) { gl_FragColor = vec4(0.5, 0.0, 1.0, 1.0); return; }
     // (steps that grow with the distance, begun a little further on from dot to dot so that no steps show: sixteen beginnings
     // to each four by four dots, which is what EVEN takes together, so nothing of them is left)
@@ -230,7 +231,7 @@ export class LandClouds {
     const V = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }),
       C = () => ({ value: new THREE.Color() }),
       floor = K.form === 2 ? land.lo : land.hi,
-      { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, K.heap[1]) },
+      { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, FAR) },
       own = K.form === 2 ? V(land.halfX, land.halfY) : V(floor + K.span[0], ...K.span.slice(1));
     this.uniforms = { right, up, ahead, sun };
     this.march = new THREE.Mesh(
@@ -242,7 +243,7 @@ export class LandClouds {
         depthTest: false,
         depthWrite: false,
         blending: THREE.NoBlending,
-        uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(0, 0, 0, K.heap[0]), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), drift: V(0, 0, 0, K.rise), own }
+        uniforms: { ...this.uniforms, solid: { value: null }, cover: { value: null }, eye: V(0, 0, 0, K.heap), layer: V(floor + K.foot[0], floor + K.foot[1], 0.5, 2), drift: V(0, 0, 0, K.rise), own }
       })
     );
     this.even = new THREE.Mesh(
@@ -489,6 +490,9 @@ export class LandClouds {
     _v.setFromMatrixPosition(cam.matrixWorld);
     set(this.march.material.uniforms.eye, ..._v.toArray());
     this.over.material.uniforms.eye.value.copy(_v);
+    // (past where the haze has them whole there is nothing to look for)
+    const end = lighting.fogRange.value.y;
+    sun.value.w = end > 0 ? Math.min(FAR, end / this.look.haze) : FAR;
     // (WebGPU knows how far off what is behind it is, unless that is switched off)
     const soft = !!r.isWebGPURenderer || r === this.renderer.gpu,
       known = soft && gfx.soft !== false && r.softOn !== false,

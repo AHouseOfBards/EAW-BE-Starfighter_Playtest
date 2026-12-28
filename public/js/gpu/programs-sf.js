@@ -1585,8 +1585,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 
 // game/sfclouds.js: the clouds over a land map, worked out in a picture smaller than the screen (march), and laid over it.
 // (its tile: TILE there)
-const CLOUD_FAR = 15000,
-  CLOUD_TILE = 21000,
+const CLOUD_TILE = 21000,
   CLOUD_FREE = 2000;
 const sfCloudMarch = simple({
   name: 'sfCloudMarch',
@@ -1606,7 +1605,7 @@ fn block(q: vec3f) -> vec2f {
 var<private> high: f32; var<private> free: f32; var<private> broad: f32;
 fn cloud(p: vec3f, fine: f32) -> f32 {
   let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5;
-  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y; let tall = D.own.z + m.b * D.own.w;
+  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); let tall = D.own.z + m.b * D.own.w;
   if (D.right.w < 0.5) {
     let push = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let out1 = m.a * ${CLOUD_FREE}.0 - 0.85 * push;
     if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
@@ -1623,15 +1622,15 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
     d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) { return d; }
   }
   if (n.x < 0.0) { n = block(q / D.eye.w); } d += (n.x - 0.62) * 0.62 * rough;
-  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / D.sun.w).y - 0.6) * 0.26 * min(fine, 1.0) * rough; }
-  if (fine > 1.0 && d > -0.1 && D.right.w < 0.5) { d += (block(q.zxy / (D.sun.w * 0.37)).y - 0.6) * 0.2 * (fine - 1.0) * rough; }
+  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / (D.eye.w * 0.236)).y - 0.6) * 0.26 * min(fine, 1.0) * rough; }
+  if (fine > 1.0 && d > -0.1 && D.right.w < 0.5) { d += (block(q.zxy / (D.eye.w * 0.087)).y - 0.6) * 0.2 * (fine - 1.0) * rough; }
   return d;
 }
 fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let ray = D.ahead.xyz + D.right.xyz * v.vAt.x + D.up.xyz * v.vAt.y; let len = length(ray); let eye = D.eye.xyz;
   let rz = select(ray.z, 1e-5, abs(ray.z) < 1e-5); let a = (D.layer.x - eye.z) / rz; let b = (D.layer.y - eye.z) / rz;
-  let t0 = max(min(a, b), 8.0); let t1 = min(max(a, b), ${CLOUD_FAR}.0 / len);
+  let t0 = max(min(a, b), 8.0); let t1 = min(max(a, b), D.sun.w / len);
   if (t1 <= t0) { return vec4f(0.5, 0.0, 1.0, 1.0); }
   let n = D.up.w; let jitter = odd(floor(v.pos.xy * 0.5)) * 0.25 + odd(floor(v.pos.xy)) + 0.03;
   let grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n); var left = 1.0; var light = 0.0; var all = 0.0; var first = 0.0; var second = 0.0;

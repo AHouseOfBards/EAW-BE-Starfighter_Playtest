@@ -1353,8 +1353,8 @@ function coverOf(n, share, single) {
     },
     // a cloud of several lumps
     cloud = (x, y, size, kind, high) => {
-      // (the larger ones keep to the lower half: up there float small ones and flat ones)
-      const f = high * (kind === 'tower' ? 0.42 : kind === 'heap' ? 0.62 : 1);
+      // (a tower's foot is no higher than there is room for it over it)
+      const f = high * (kind === 'tower' ? 0.55 : 1);
       if (kind === 'scrap') return lump(x, y, size, size * between(0.35, 0.8), rnd() * 3.14, between(0.45, 0.7), f, between(0, 0.05));
       if (kind === 'bank') {
         const way = between(-0.2, 1.2),
@@ -1365,7 +1365,7 @@ function coverOf(n, share, single) {
         }
         return;
       }
-      const t = kind === 'tower' ? between(0.6, 1) : between(0.1, 0.34);
+      const t = kind === 'tower' ? between(0.5, 1) : between(0.08, 0.42);
       lump(x, y, size, size * between(0.7, 0.95), rnd() * 3.14, between(0.85, 1), f, t);
       // (lower heaps that lean on it, more of them on one side)
       const lean = rnd() * 6.283;
@@ -1387,8 +1387,8 @@ function coverOf(n, share, single) {
   groups.forEach(([x, y], i) => {
     const wide = between(700, 2300),
       kind = ['tower', 'bank', 'heap', 'heap', 'bank', 'scrap', 'heap'][i % 7],
-      // (each group has a height of its own, some clearly low, some clearly high)
-      f = clamp(0.5 + 0.75 * rise((x / unit) | 0, (y / unit) | 0) + between(-0.42, 0.42), 0, 1);
+      // (each group has a height of its own, as many low as high, and the one after it another: left to chance most were alike)
+      f = clamp(((i * 0.618034 + 0.3) % 1) + between(-0.08, 0.08), 0, 1);
     if (kind !== 'scrap') cloud(x, y, { tower: between(480, 820), bank: between(900, 2000), heap: between(380, 860) }[kind], kind, f);
     for (let k = Math.round(between(5, 15)); k > 0; k--) {
       const a = rnd() * 6.283,
@@ -1464,7 +1464,7 @@ function coverOf(n, share, single) {
       const x = o % small,
         y = (o / small) | 0,
         at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
-      return 1 - ss(0.18, 0.45, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
+      return 1 - ss(0.13, 0.33, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
     }),
     whole = drawnOut(steep, small),
     footAt = drawnOut(foot, small),
