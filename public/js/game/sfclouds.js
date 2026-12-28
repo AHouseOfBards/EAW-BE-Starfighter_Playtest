@@ -154,7 +154,9 @@ const LAY = `
     vec3 c = mix(dim, bright, s.r) + glare * pow(to, 10.0) * (1.0 - 0.75 * s.g) * s.r;
     vec2 away = (eye + ray * mid).xy - flash.xy; c += flash.w * exp(-dot(away, away) / (flash.z * flash.z)) * (0.4 + 0.6 * (1.0 - s.r));
     show *= smoothstep(0.0, 0.25, clear);
-    gl_FragColor = vec4(mix(fogTint, c, clear) * show, show);
+    // (each layer is rounded to a step of the screen's colours, and a thin one ended at a hard edge: noise of one step spreads that)
+    float noise = mode.y < 1.0 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + vLayer * 97.0, vec2(0.06711056, 0.00583715)))) - 0.5 : 0.0;
+    gl_FragColor = vec4(mix(fogTint, c, clear) * show + noise / 255.0, show);
     vec4 z = projectionMatrix * vec4(0.0, 0.0, -at, 1.0); gl_FragDepth = clamp(z.z / z.w * 0.5 + 0.5, 0.0, 1.0);
   }`;
 
