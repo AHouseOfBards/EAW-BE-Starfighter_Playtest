@@ -745,11 +745,19 @@ export const landRaidMethods = {
       s = Math.sin(heading);
     let z = -Infinity;
     for (let d = -600; d <= 1500; d += 100) z = Math.max(z, land.floorAt(x + c * d, y + s * d));
-    const open = h => [-110, -55, 0, 55, 110].every(o => land.hit(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h) < 0);
+    // (from a to b nothing is met, and no treetop comes within a craft's wing of it either)
+    const free = (ax, ay, az, bx, by, bz) => {
+      if (land.hit(ax, ay, az, bx, by, bz) >= 0) return false;
+      const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 120),
+        at = (a, b, k) => a + ((b - a) * k) / n;
+      for (let k = 0; k < n && land.things; k++) if (land.things.crowds(at(ax, bx, k), at(ay, by, k), at(az, bz, k), at(ax, bx, k + 1), at(ay, by, k + 1), at(az, bz, k + 1), 30, 16)) return false;
+      return true;
+    };
+    const open = h => [-110, -55, 0, 55, 110].every(o => free(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h));
     // (some maps have spires far higher than their hills)
     // (and the dive to there, at a craft's usual pace: a map's plants and arches hang out over open ground)
     const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.out].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
-      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || land.hit(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up) < 0));
+      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || free(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up)));
     for (let k = 0; k < 40 && ![-15, 0, 15].every(o => open(z + o) && drops(z + o)); k++) z += 45;
     return z;
   },

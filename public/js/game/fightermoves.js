@@ -67,6 +67,17 @@ export class FighterMoves {
     this.unpack(store, [unit]);
   }
 
+  // Fighter `unit` as it is now, put in `row` as the step's flight has it (sfforesee.js, which flies it ahead).
+  packOne(unit, row) {
+    unit.fstate.move ||= { goalX: 0, goalY: 0, goalZ: 0, goalZDefault: 0, want: 0, wantIfHit: 0, turnFactor: 1, loopAllowed: 1, leader: 0 };
+    this.one ||= [];
+    this.one[0] = unit;
+    this.oneStore ||= { fighters: null };
+    this.oneStore.fighters = row;
+    this.packFighters(this.oneStore, this.one);
+    this.one[0] = null;
+  }
+
   // Moves every fighter that asked this step and returns them, in the order they asked.
   run(dt) {
     const list = this.fighters;

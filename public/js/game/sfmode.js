@@ -21,6 +21,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
 import { FLY_IN, RAID, landRaidMethods, tendBase } from './sflandraid.js';
+import { lowWaysOf } from './sflowways.js';
 import { barrageMethods } from './sfbarrage.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
@@ -582,6 +583,8 @@ export class StarfighterMode {
     }
 
     this.rules.setup(this);
+    // (the land's low ways are looked for now, while the battle loads: a good part of a second, sflowways.js)
+    if (w.sfLand) lowWaysOf(w.sfLand);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet
