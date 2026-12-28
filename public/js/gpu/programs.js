@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { env } from './env.js';
 import { MAX_TEXTURES } from '../d3d9/limits.js';
+import { CITY_FAR, CITY_WGSL } from '../citysurface.js';
 
 export const PASS_WGSL = `
 struct Pass {
@@ -19,7 +20,7 @@ struct Pass {
   boltAt: array<vec4f, 16>,
   boltTint: array<vec4f, 16>,
   shadowTint: vec3f, revNear: f32,
-  depths: vec4f, deepHaze: vec4f, deepShade: vec4f,
+  depths: vec4f, deepHaze: vec4f, deepShade: vec4f, hazeWarm: vec4f, lamps: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: Pass;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -69,6 +70,7 @@ const MODEL_DEFINES = [
   'BUMP',
   'GLOSSMAP',
   'SPECGLOW',
+  'CITY',
   'GLOSS',
   'USE_VCOLOR',
   'FOW_DIM',
@@ -80,7 +82,7 @@ const MODEL_DEFINES = [
   'SKYDOME',
   'SIZED'
 ];
-const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { return select(vec3f(0.0), vec3f(0.34, 0.2, 0.05) * k * pow(max(dot(normalize(d), normalize(P.sunDir)), 0.0), 6.0), P.lowFog.x > 0.0); }`;
+const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { return select(vec3f(0.0), P.hazeWarm.rgb * k * pow(clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0), 3.0), P.lowFog.x > 0.0); }`;
 const LIGHTING_KEYS = [
   'sunDir',
   'sunColor',
@@ -102,6 +104,8 @@ const LIGHTING_KEYS = [
   'depths',
   'deepHaze',
   'deepShade',
+  'hazeWarm',
+  'lamps',
   'fowMap',
   'fowSide'
 ];
@@ -240,6 +244,8 @@ fn tinted(c: vec3f, t: vec4f) -> vec3f { return select(mix(c, t.rgb, t.a), c, t.
 fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0 && t.a > -4.0); }
 fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
+// (far off all of it is one haze, that of the sky's foot, also down in a street)
+fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), haze(at)); }
 // (a map with a low haze has the haze far off light up toward its sun)
 ${SUN_HAZE}
 // (a haze that lies low: lighting.lowFog)
@@ -248,7 +254,7 @@ fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
   let dz = at.z - P.cameraPosition.z;
   let e = exp(-P.cameraPosition.z / P.lowFog.y);
   let t = P.lowFog.x * distance(P.cameraPosition, at) * select(e, P.lowFog.y * (e - exp(-at.z / P.lowFog.y)) / dz, abs(dz) > 0.5);
-  return mix(c, mix(hazeAt(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - P.deepHaze.a * deepAt(at)));
+  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, 1.0 - haze(at));
 }
 `);
   if (depth) {
@@ -281,6 +287,7 @@ fn sunlit(wp: vec3f, n: vec3f) -> f32 {
   let e = min(p.xy, 1.0 - p.xy);
   return mix(1.0, s, smoothstep(0.0, 0.06, min(e.x, e.y)));
 }`);
+  if (on('CITY')) L.push(CITY_WGSL);
   if (on('SKYDOME')) L.push(SKYDOME_WGSL);
   if (on('DETAIL'))
     L.push(`
@@ -334,7 +341,7 @@ fn rock(p: vec3f) -> f32 {
         ? 'return vec4f(col * oc.a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
         : on('ADDITIVE')
           ? 'return vec4f(col * a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
-          : 'return vec4f(lowHaze(mix(hazeAt(v.vWorldPos), col, haze(v.vWorldPos)), v.vWorldPos), a * D.opacity);'
+          : 'return vec4f(lowHaze(mix(hazeOff(v.vWorldPos), col, haze(v.vWorldPos)), v.vWorldPos), a * D.opacity);'
   }
 }`);
     return L.join('');
@@ -393,8 +400,12 @@ fn rock(p: vec3f) -> f32 {
       ? 'var col = albedo * D.emissive * 2.0;'
       : on('SPECGLOW')
         ? `let st = textureSample(glossT, glossS, v.vUv);
-  let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun;
+  ${
+          on('CITY')
+            ? `var col = citySurface(albedo * D.diffuse * ls.rgb, light, st.rgb, n, vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(D.emissive, nt.a, distance(v.vWorldPos, P.cameraPosition));`
+            : `let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun;
   var col = albedo * D.diffuse * light * ls.rgb + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`
+        }`
         : 'var col = albedo * (2.0 * D.emissive + D.diffuse * light * ls.rgb) + D.specular * P.sunSpecular * sp * gloss;'
   }
   ${on('REFLECT') ? 'col += skyAt(reflect(-vv, n)) * D.specular * nt.a;' : ''}
@@ -403,7 +414,7 @@ fn rock(p: vec3f) -> f32 {
   if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
   if (D.dissolve > 0.0 && bayer4(fc) < D.dissolve) { discard; }
   ${on('FOW_DIM') ? 'if (P.fowSide > 0.0) { col *= mix(0.3, 1.0, textureSample(fowMap, fowS, v.vWorldPos.xy / P.fowSide).r); }' : ''}
-  col = lowHaze(mix(hazeAt(v.vWorldPos), col, haze(v.vWorldPos)), v.vWorldPos);
+  col = lowHaze(mix(hazeOff(v.vWorldPos), col, haze(v.vWorldPos)), v.vWorldPos);
   if (mapShadow) { col *= mix(P.shadowTint, vec3f(1.0), shadowLit); }
   ${on('ALPHA') ? 'if (base.a * D.opacity <= D.alphaRef) { discard; }\n  return vec4f(col, base.a * D.opacity * ls.a);' : 'return vec4f(col, D.opacity * ls.a);'}
 }`);

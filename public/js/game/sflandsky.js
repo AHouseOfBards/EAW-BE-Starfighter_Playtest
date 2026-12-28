@@ -160,12 +160,14 @@ function puffs() {
 
 // Puts the sky of `map` behind the renderer's scene and gives the haze its colour. `ticks` takes what moves in it.
 // Returns { ready (once its clouds are there), above (its colour overhead), free }.
-export async function landSky(renderer, map, ticks) {
+// `own`: { haze, warm }, for a map that says itself what its haze is and what more of it there is toward the sun.
+export async function landSky(renderer, map, ticks, own = null) {
   const env = map.environment,
     mine = [];
   let ready = null,
     above = lighting.fogTint.value.toArray();
   hazeSun.value.setRGB(0, 0, 0);
+  lighting.hazeWarm.value.setRGB(0, 0, 0);
   for (const type of env?.landSkies || []) {
     const file = landModelOf(type, map),
       inst = await loadModel(file).catch(() => null);
@@ -211,6 +213,11 @@ export async function landSky(renderer, map, ticks) {
         const b = o.geometry.boundingSphere;
         renderer.skyFar = Math.max(renderer.skyFar || 0, (b.center.clone().applyMatrix4(o.matrixWorld).length() + b.radius * o.matrixWorld.getMaxScaleOnAxis()) * 1.05);
       }
+    }
+    if (own) {
+      lighting.fogTint.value.setRGB(...own.haze);
+      hazeSun.value.setRGB(...own.warm);
+      lighting.hazeWarm.value.setRGB(...own.warm);
     }
     renderer.bgScene.add(inst.root);
     renderer.skydomes.push(inst);

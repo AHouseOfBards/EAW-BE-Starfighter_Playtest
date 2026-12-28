@@ -1,0 +1,64 @@
+// The surface of a city's walls and roofs: metal, stone and glass told apart by what they give back of the sky. The third
+// picture of such a material (SpecularTexture) says for every dot how much it gives back seen straight on (red), how smooth
+// it is (green) and how far it is metal (blue). What it gives back is no picture of the city, only the sky as a blurred
+// surface shows it, worked out from the light there is: the haze low down, warm on the sun's side and cool on the other, the
+// light all round higher up, the city's own dark below, and the sun, small on glass and a long soft band on rough metal.
+// A model asks for it with the shader MeshBumpSpecGlowCity.fx. It reads no picture more than any other wall does.
+//
+// Its lamps: the fourth channel of the second picture (NormalTexture) is no brightness but a number from 0 to 1 for every
+// window: the city lights those with the highest first, as many as the time of day asks for (lighting.lamps: how many of
+// them, how strong; game/citylamps.js). So the same walls are nearly dark by day and full of light at night.
+//
+// Both are the same sum, for WebGL and for WebGPU (`P.` there: what is the same for the whole frame, gpu/programs.js).
+export const CITY_SHADER = /^(mesh|rskin)bumpspecglowcity\.fx$/;
+
+export const CITY_GLSL = `
+vec3 cityMirror(vec3 r, float rough, float lit, float deep) {
+  vec2 way = sunDir.xy / max(length(sunDir.xy), 0.001);
+  float side = 0.5 + 0.5 * dot(r.xy, way), soft = 0.08 + 0.5 * rough;
+  vec3 low = mix(ambient * 1.05, fogTint * 1.1, mix(0.18, 1.0, side * side)), high = ambient * 1.15;
+  vec3 c = mix(low, high, smoothstep(0.0, 0.55 + soft, r.z));
+  c = mix(c * 0.2, c, smoothstep(-soft, 0.06 + soft * 0.4, r.z));
+  c = mix(c, deepHaze.rgb * 1.6 + deepShade.rgb * 0.25, deep);
+  float s = max(dot(r, normalize(sunDir)), 0.0);
+  return c + sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
+}
+vec3 citySurface(vec3 albedo, vec3 light, vec3 st, vec3 n, vec3 v, float lit, float deep, float far) {
+  float rough = clamp(1.0 - st.g + far, 0.03, 1.0), nv = clamp(dot(n, v), 0.0, 1.0);
+  float f = st.r + max(0.0, max(st.g, st.r) * 0.92 - st.r) * pow(1.0 - nv, 5.0);
+  vec3 own = mix(vec3(1.0), min(albedo * 3.2, vec3(1.25)), st.b);
+  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
+}
+uniform vec4 lamps;
+vec3 cityLamps(vec3 tone, float number, float dist) {
+  float from = 1.0 - lamps.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(lamps.x, 0.05), 0.0, 1.0);
+  // (the brightest few are the coolest; and from far off one sees no single window, only how many there are)
+  vec3 near = mix(vec3(1.05, 0.86, 0.68), vec3(0.94, 1.02, 1.12), up * up) * on * (0.22 + 0.78 * up * up);
+  return tone * mix(near, vec3(number * lamps.x * 0.9), clamp(dist / 5200.0 - 0.15, 0.0, 0.8)) * lamps.y;
+}`;
+
+export const CITY_WGSL = `
+fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
+  let way = P.sunDir.xy / max(length(P.sunDir.xy), 0.001);
+  let side = 0.5 + 0.5 * dot(r.xy, way); let soft = 0.08 + 0.5 * rough;
+  let low = mix(P.ambient * 1.05, P.fogTint * 1.1, mix(0.18, 1.0, side * side)); let high = P.ambient * 1.15;
+  var c = mix(low, high, smoothstep(0.0, 0.55 + soft, r.z));
+  c = mix(c * 0.2, c, smoothstep(-soft, 0.06 + soft * 0.4, r.z));
+  c = mix(c, P.deepHaze.rgb * 1.6 + P.deepShade.rgb * 0.25, deep);
+  let s = max(dot(r, normalize(P.sunDir)), 0.0);
+  return c + P.sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
+}
+fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: f32, deep: f32, far: f32) -> vec3f {
+  let rough = clamp(1.0 - st.g + far, 0.03, 1.0); let nv = clamp(dot(n, v), 0.0, 1.0);
+  let f = st.r + max(0.0, max(st.g, st.r) * 0.92 - st.r) * pow(1.0 - nv, 5.0);
+  let own = mix(vec3f(1.0), min(albedo * 3.2, vec3f(1.25)), st.b);
+  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
+}
+fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
+  let from0 = 1.0 - P.lamps.x; let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
+  let near = mix(vec3f(1.05, 0.86, 0.68), vec3f(0.94, 1.02, 1.12), up * up) * on * (0.22 + 0.78 * up * up);
+  return tone * mix(near, vec3f(number * P.lamps.x * 0.9), clamp(dist / 5200.0 - 0.15, 0.0, 0.8)) * P.lamps.y;
+}`;
+
+// how much rougher a wall looks with the distance: the small shapes in it are lost, and what they mirrored would flicker
+export const CITY_FAR = 'min(0.35, distance(at, eye) / 9000.0)';

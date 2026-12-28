@@ -8,6 +8,7 @@ import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
 import { noise } from './sfland.js';
 import { deepSeen } from './sflandmade.js';
+import { lightLamps } from './citylamps.js';
 import { setDepths } from './grounddepths.js';
 import { arrivalSight, drawnTo } from './sflandraid.js';
 import { handOf, lengthOf } from './sflandhand.js';
@@ -804,26 +805,36 @@ function diveCloud(scene) {
   };
 }
 
+// The dark at the foot of the base's buildings, as far as the haze before it lets one see it.
+function fadeShade(root, camera) {
+  const list = [];
+  root.traverse(o => o.material?.userData?.shade && list.push(o));
+  return () => {
+    const { x: near, y: far } = lighting.fogRange.value;
+    for (const o of list) o.material.color.setScalar(far > 0 ? Math.min(1, Math.max(0, (far - camera.position.distanceTo(o.geometry.boundingSphere.center)) / Math.max(1, far - near))) ** 2 : 1);
+  };
+}
+
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
     env = land.source.environment,
     ticks = [];
   light(env);
   const own = land.opts.made ? land.opts : null,
+    looks = own?.times?.[env?.name?.toUpperCase()] || own,
     haze = own?.haze || HAZE;
   if (own) {
-    const air = own.times?.[env?.name?.toUpperCase()] || own,
-      [thick, high, tint] = air.low;
+    const [thick, high, tint] = looks.low;
     lighting.lowFog.value.set(thick * Math.exp((own.foot ?? own.floor) / high), high);
     lighting.lowTint.value.setRGB(...tint);
-    setDepths(lighting, air.depths);
+    setDepths(lighting, looks.depths);
   }
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
-  const sky = await landSky(renderer, land.source, ticks),
+  const sky = await landSky(renderer, land.source, ticks, looks?.sky),
     under = await groundUnder(land);
   skyLight(sky.above, under.mean);
   const t = land.source.terrain,
@@ -895,6 +906,8 @@ export async function layLandView(renderer, world) {
     skyline = !far.length ? null : land.city ? await propsOf(land, leaves, under, far, 5000, 17000) : await propsOf(land, leaves, under, far, 2400);
   if (skyline) soon(skyline);
   for (const o of await floors) soon(o);
+  if (own) ticks.push(fadeShade(root, renderer.camera));
+  if (looks?.lamps) lightLamps(root, looks.lamps);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);

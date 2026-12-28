@@ -8,9 +8,9 @@ export const MOON = [-140, 38];
 // Its sky by the time of day: low down, over that and straight up, what is about the sun or the moon, the clouds where that
 // light falls on them and where not, how much darker the side away from it is, stars, and how wide the picture is.
 const SKIES = {
-  dusk: { horizon: [0.98, 0.7, 0.45], middle: [0.56, 0.44, 0.42], top: [0.2, 0.26, 0.36], gold: [1, 0.78, 0.45], lit: [0.86, 0.5, 0.36], unlit: [0.2, 0.17, 0.2], side: 0.5, stars: 0, wide: 2048 },
-  day: { horizon: [0.74, 0.72, 0.68], middle: [0.52, 0.6, 0.68], top: [0.24, 0.36, 0.5], gold: [0.5, 0.48, 0.42], lit: [0.5, 0.48, 0.46], unlit: [0.42, 0.43, 0.46], side: 0.9, stars: 0, wide: 1024 },
-  night: { horizon: [0.2, 0.15, 0.13], middle: [0.12, 0.1, 0.115], top: [0.022, 0.03, 0.055], gold: [0.1, 0.13, 0.18], lit: [0.07, 0.08, 0.11], unlit: [0.075, 0.06, 0.06], side: 0.8, stars: 1, wide: 1024 }
+  dusk: { horizon: [1, 0.74, 0.48], away: [0.5, 0.47, 0.49], middle: [0.56, 0.44, 0.42], top: [0.2, 0.26, 0.36], gold: [1, 0.78, 0.45], lit: [0.86, 0.5, 0.36], unlit: [0.2, 0.17, 0.2], side: 0.5, stars: 0, wide: 2048 },
+  day: { horizon: [0.66, 0.73, 0.8], middle: [0.47, 0.6, 0.74], top: [0.2, 0.35, 0.56], gold: [0.5, 0.48, 0.42], lit: [0.5, 0.48, 0.46], unlit: [0.42, 0.43, 0.46], side: 0.9, stars: 0, wide: 1024 },
+  night: { horizon: [0.115, 0.115, 0.16], middle: [0.05, 0.065, 0.12], top: [0.014, 0.026, 0.07], gold: [0.1, 0.13, 0.18], lit: [0.07, 0.08, 0.11], unlit: [0.075, 0.06, 0.06], side: 0.8, stars: 1, wide: 1024 }
 };
 export const SKY = { dusk: 'SF_CO_SKY', day: 'SF_CO_SKYDAY', night: 'SF_CO_SKYNIGHT' };
 const LOW = -0.35; // how far down the picture goes (radians); its top is straight up
@@ -43,7 +43,7 @@ function cloudNoise() {
 export function skyPicture(time = 'dusk') {
   const n = cloudNoise(),
     r = rand(9),
-    { horizon, middle, top, gold, lit, unlit, side: far, stars, wide: W } = SKIES[time],
+    { horizon, away = horizon, middle, top, gold, lit, unlit, side: far, stars, wide: W } = SKIES[time],
     H = W / 2,
     [a0, e0] = { dusk: SUN, day: HIGH, night: MOON }[time].map(v => v * DEG),
     sun = [Math.cos(a0) * Math.cos(e0), Math.sin(a0) * Math.cos(e0), Math.sin(e0)],
@@ -58,7 +58,8 @@ export function skyPicture(time = 'dusk') {
         k = Math.min(1, z / 0.16),
         m = smooth(0.08, 0.7, z),
         side = far + (1 - far) * smooth(-0.8, 1, d[0] * sun[0] + d[1] * sun[1]);
-      let c = [0, 1, 2].map(q => (horizon[q] * (1 - k) + middle[q] * k) * (1 - m) + top[q] * m).map(v => v * side);
+      const low = smooth(-0.3, 1, d[0] * sun[0] + d[1] * sun[1]) ** 1.5;
+      let c = [0, 1, 2].map(q => ((horizon[q] * low + away[q] * (1 - low)) * (1 - k) + middle[q] * k) * (1 - m) + top[q] * m).map(v => v * side);
       // long thin clouds, lit from below on the sun's side
       const u = i / W,
         v = Math.sqrt(z),

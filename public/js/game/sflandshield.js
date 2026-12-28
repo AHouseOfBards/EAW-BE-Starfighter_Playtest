@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { db } from '../gamedata.js';
 import { loadTexture } from '../dds.js';
 import { ownBase } from './sflandbase.js';
-import { getModelData, preloadModels } from '../model.js';
+import { getModelData, lighting, preloadModels } from '../model.js';
 
 const HITS = 6, // ripples at once
   RIPPLE = 0.8, // how long the least of them lasts (s)
@@ -19,7 +19,7 @@ const VERT = `
   varying vec3 vN, vP; varying vec2 vF;
   void main() { vN = position; vF = uv; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FRAG = `
-  uniform vec3 tint; uniform vec4 look; uniform vec4 h0, h1, h2, h3, h4, h5;
+  uniform vec2 fogRange; uniform vec3 tint; uniform vec4 look; uniform vec4 h0, h1, h2, h3, h4, h5;
   uniform sampler2D web, warp;
   varying vec3 vN, vP; varying vec2 vF;
   float hash(float p) { return fract(sin(p * 127.1) * 43758.5453); }
@@ -32,6 +32,7 @@ const FRAG = `
     return vec2((bump((d - s * e) / w) + 0.6 * bump((d - s * e * 0.62) / w)) * k + 0.8 * bump(d / (s * 0.2)) * k * k * k, bump(d / (s * 0.9)) * k);
   }
   void main() {
+    float clear = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, vP)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     float t = look.x, weak = look.z, fall = look.w, lit = look.y * mix(1.0, 0.5 + 0.5 * unsteady(t * 9.0), weak);
     vec3 n = normalize(vN);
     float s = dot(n, normalize(cameraPosition - vP)), f = 1.0 - abs(s);
@@ -51,14 +52,14 @@ const FRAG = `
     if (vF.y > 0.5) {
       float d = length(vN) - 1.0, e = (0.85 * exp(-abs(d) * 45.0) + 0.3 * exp(-abs(d) * 8.0)) * lit;
       e = mix(e, 0.9 * bump((d - fall * 1.15) / 0.07) * (1.0 - fall) + e * (1.0 - fall), step(0.0001, fall)) * (1.0 - smoothstep(1.0, 1.2, d));
-      gl_FragColor = vec4(mix(tint, vec3(0.8, 0.94, 1.0), clamp(e * 0.8, 0.0, 1.0)) * e, e * 0.8);
+      gl_FragColor = vec4(mix(tint, vec3(0.8, 0.94, 1.0), clamp(e * 0.8, 0.0, 1.0)) * e, e * 0.8) * clear;
       return;
     }
     float burn = fall * 1.55 - 0.5 * (1.0 - n.z) - 0.9 * a1 * a1 - 0.08, edge = fall > 0.0 ? 1.6 * exp(-abs(burn) * 9.0) + 1.1 * exp(-fall * 8.0) : 0.0;
     a = (fall > 0.0 && burn > 0.0 ? 0.0 : a) + edge * (0.35 + net * 0.6);
     a = clamp(a * lit * (s < 0.0 ? 0.5 : 1.0) + min(hit.x, 1.0) * 0.6, 0.0, 0.94);
     vec3 c = mix(tint, vec3(0.82, 0.95, 1.0), clamp(net * (0.2 + 0.35 * f) + rim * f * 0.55 + foot * 0.45 + hit.x + edge * 0.7, 0.0, 1.0));
-    gl_FragColor = vec4(c * a, a);
+    gl_FragColor = vec4(c * a, a) * clear;
   }`;
 
 // What the base shields of `faction` are made of: their textures and colour, as its own shield generator's model has them.
@@ -101,6 +102,7 @@ export class BaseShield {
       uniforms: {
         tint: { value: look.tint },
         look: { value: new THREE.Vector4(0, 1, 0, 0) },
+        fogRange: lighting.fogRange,
         web: { value: look.web },
         warp: { value: look.warp },
         ...Object.fromEntries(this.hits.map((h, i) => ['h' + i, { value: h.at }]))

@@ -98,13 +98,13 @@ export function walls({ stone = false } = {}) {
   };
   // (joints and deep places stay dark, what stands out is lighter)
   const steel = (v, warm = 0) => {
-      const s = v < 0.12 ? v : stone ? 0.09 + v * 1.45 : v * 1.32;
-      return stone ? [s * (1 + warm / 2), s * 0.955, s * (0.87 - warm / 2)] : [s * (0.95 + warm), s, s * (1.07 - warm)];
+      const s = v < 0.12 ? v : stone ? 0.1 + v * 1.55 : v * 1.5;
+      // (no brown in either: what is warm on them is the sun's)
+      return stone ? [s * (1 + warm / 2), s * 0.99, s * (0.955 - warm / 2)] : [s * (0.95 + warm / 2), s, s * (1.06 - warm / 2)];
     },
     q4 = rand(88),
-    // how bright a room is: most of them dim, few of them bright
-    lit = () => [0.13, 0.27, 0.48, 0.8][[0.36, 0.7, 0.92, 1].findIndex(e => e >= q4.last)] * (0.88 + 0.24 * q4()),
-    any4 = () => ((q4.last = q4()), lit()),
+// the number of a room (citysurface.js): the city lights the highest first. A flat of a few floors has about one
+    any4 = (much = 0) => 0.06 + 0.86 * q4() ** (much ? 1 - much : 1),
     DARK = [0.022, 0.026, 0.034],
     LIT = [0.3, 0.27, 0.22];
 
@@ -178,13 +178,12 @@ export function walls({ stone = false } = {}) {
       for (const q of [0, 1, 2]) {
         if (run[q]-- <= 0) {
           run[q] = Math.floor(any(0, 4));
-          on[q] = r() < much ? any4() : 0;
+          on[q] = any4(much);
         }
-        const b = on[q] * any(0.8, 1),
+        const b = on[q] * any(0.9, 1),
           x = k * FLOOR + 1.9,
           y = 0.8 + q * 1.1;
-        rect(x, y, 2.3, 0.8, b ? LIT : DARK, -0.5, b, 0.85);
-        if (b) rect(x, y, 0.7, 0.8, null, null, b * 0.5);
+        rect(x, y, 2.3, 0.8, DARK, -0.5, b, 0.85);
       }
     }
   });
@@ -194,14 +193,14 @@ export function walls({ stone = false } = {}) {
     rect(0, 0, LONG, 10, steel(0.12), -0.25, 0, 0.5);
     for (let c = 0; c < 5; c++) {
       let run = 0,
-        on = false;
+        on = 0;
       for (let f = 0; f < 28; f++) {
         if (run-- <= 0) {
           run = Math.floor(any(0, 4));
-          on = r() < much;
+          on = any4(much);
         }
-        const b = on && r() < 0.9 ? any4() : 0;
-        rect(f * FLOOR + 1.6, 0.85 + c * 1.8, 2.8, 0.85, b ? LIT : DARK, -0.55, b, 0.85);
+        const b = on * any(0.86, 1);
+        rect(f * FLOOR + 1.6, 0.85 + c * 1.8, 2.8, 0.85, DARK, -0.55, b, 0.85);
       }
       rect(0, c * 1.8 + 0.1, LONG, 0.4, steel(0.17), 0.05);
     }
@@ -243,7 +242,7 @@ export function walls({ stone = false } = {}) {
     const rect = hand('fins');
     rect(0, 0, LONG, 6, steel(0.05), -0.6, 0, 0.3);
     for (let k = 0; k < 56; k++) {
-      if (k % 28 > 22) rect(k * 2.8 + 1.4, 1.2, 0.8, 3.6, LIT, -0.6, 0.3);
+      if (k % 28 > 22) rect(k * 2.8 + 1.4, 1.2, 0.8, 3.6, DARK, -0.6, 0.72);
       rect(k * 2.8, 0.3, 1.2, 5.4, steel(0.21), 0.15, 0, 0.7);
     }
     rect(0, 0, LONG, 0.6, steel(0.2), 0.2, 0);
@@ -251,7 +250,9 @@ export function walls({ stone = false } = {}) {
   }
   {
     const rect = hand('beam');
-    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR, 0, 4 * FLOOR, 1.2, LIT, 0, [0.46, 0.4, 0.5, 0.3, 0.44, 0.48, 0.36][k]);
+    // (a row of small lamps behind dim glass, no solid bar of light)
+    rect(0, 0, LONG, 1.2, steel(0.1), 0, 0.02, 0.5);
+    for (let k = 0; k < 56; k++) rect(k * 2.8 + 0.6, 0.35, 0.95, 0.5, LIT, 0, [0.9, 0.7, 0.96, 0, 0.8, 0.94, 0.6][(k * 5 + (k >> 3)) % 7]);
     for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR, 0, 0.8, 1.2, steel(0.12), 0.1, 0);
   }
   // ---- along a floor
@@ -267,23 +268,21 @@ export function walls({ stone = false } = {}) {
   {
     const rect = hand('deep');
     rect(0, 0, LONG, 4, steel(0.08), -0.4, 0, 0.4);
-    let on = false,
+    let on = 0,
       run = 0;
     for (let k = 0; k < 49; k++) {
       if (run-- <= 0) {
         run = Math.floor(any(1, 7));
-        on = r() < 0.42;
+        on = any4(0.35);
       }
-      const b = on ? any4() * 0.9 : 0;
-      rect(k * 3.2 + 0.15, 0.7, 2.9, 2.6, b ? LIT : DARK, -0.5, b * 0.7, 0.9);
-      if (b) rect(k * 3.2 + 0.15, 0.7, 2.9, 0.5, LIT, -0.5, b);
+      rect(k * 3.2 + 0.15, 0.7, 2.9, 2.6, DARK, -0.5, on * any(0.9, 1), 0.9);
     }
   }
   {
     const rect = hand('under');
     rect(0, 0, LONG, 4, steel(0.07), -0.2, 0, 0.35);
     for (let k = 0; k < 28; k++) rect(k * FLOOR + 0.2, 0.3, FLOOR - 0.4, 3.4, steel(0.105), 0);
-    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR + 2.2, 1.7, 1.2, 0.6, LIT, 0, 0.5);
+    for (let k = 0; k < 7; k++) rect(k * 4 * FLOOR + 2.2, 1.7, 1.2, 0.6, LIT, 0, 0.88);
   }
   // (arches a storey and a half high, lit from inside at their foot)
   {
@@ -293,7 +292,7 @@ export function walls({ stone = false } = {}) {
     for (let k = 0; k < 7; k++) {
       const m = k * 22.4 + 11.2;
       for (let q = 0; q < 48; q++) rect(m - half(q) - 0.7, 1.2 + q * 0.2, 2 * half(q) + 1.4, 0.22, steel(0.24), 0.35);
-      for (let q = 0; q < 48; q++) rect(m - half(q), 1.6 + q * 0.2, 2 * half(q), 0.22, [0.3, 0.27, 0.22], -0.8, 0.12 + 0.8 * (q / 48) ** 2, 0.4);
+      for (let q = 0; q < 48; q++) rect(m - half(q), 1.6 + q * 0.2, 2 * half(q), 0.22, [0.16, 0.15, 0.14], -0.8, 0.3 + 0.62 * (q / 48) ** 2, 0.4);
       for (const q of [-3.8, 0, 3.8]) rect(m + q - 0.25, 1.6, 0.5, 10.4, steel(0.1), -0.3, 0.02);
     }
     rect(0, 11.3, LONG, 0.7, steel(0.2), 0.2, 0);
@@ -363,9 +362,13 @@ export function walls({ stone = false } = {}) {
         bump[o + 1] = 127.5 + (127.5 * ny) / l;
         bump[o + 2] = 127.5 + 127.5 / l;
         bump[o + 3] = Math.min(255, 255 * glow[q]);
-        const g = gloss[q] * (stone ? 0.28 : 1 - 0.6 * Math.min(0.55, dirt)) * (0.8 + 0.6 * run + 0.25 * patch(a * 48 + 7, b * 48));
-        spec[o] = spec[o + 1] = spec[o + 2] = Math.max(0, Math.min(255, 255 * g * 0.8));
-        spec[o + 3] = 255 * Math.min(1, 0.12 + 0.6 * gloss[q]);
+        // how much of the sky it gives back, how smooth it is, and whether it is metal (citysurface.js): windows are glass
+        const pane = gloss[q] > 0.8,
+          open = 1 - Math.min(0.85, deep * 1.6),
+          worn = (1 - 1.1 * Math.min(0.55, dirt)) * (0.92 + 1.1 * run + 0.22 * patch(a * 48 + 7, b * 48)),
+          look = pane ? [0.13, 0.97, 0] : stone ? [0.045 * open, 0.2 + 0.2 * gloss[q] * worn, 0] : [(0.16 + 0.42 * gloss[q]) * worn * open, 0.34 + 0.5 * gloss[q] * worn, 1];
+        for (let c = 0; c < 3; c++) spec[o + c] = Math.max(0, Math.min(255, 255 * look[c]));
+        spec[o + 3] = 255;
       }
     }
   }

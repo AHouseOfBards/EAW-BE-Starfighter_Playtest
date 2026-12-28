@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -187,7 +187,7 @@ const four = (k, x) => chunk(0x10106, mini(1, text(k)), mini(2, f32(...x))),
   picture = (k, n) => chunk(0x10105, mini(1, text(k)), mini(2, text(n)));
 // one of the sheets with its relief and its lights
 const sheet = (name, glow, tint) => [
-  chunk(0x10101, text('MeshBumpSpecGlowColorize.fx')),
+  chunk(0x10101, text('MeshBumpSpecGlowCity.fx')),
   four('Emissive', [...glow, 1]),
   four('Diffuse', [...tint, 1]),
   four('Specular', [1, 1, 1, 1]),
@@ -215,7 +215,7 @@ const MATERIALS = {
   skin: (_, tint) => sheet('SF_CO_METAL', COOL, tint),
   skinw: (_, tint) => sheet('SF_CO_METAL', WARM, [tint[0] * 1.1, tint[1], tint[2] * 0.9]),
   // dark iron, and pale stone; and stone for whole walls
-  iron: (_, tint) => sheet('SF_CO_METAL', [1.12, 0.66, 0.32], [tint[0] * 0.6, tint[1] * 0.54, tint[2] * 0.5]),
+  iron: (_, tint) => sheet('SF_CO_METAL', [1.12, 0.66, 0.32], [tint[0] * 0.55, tint[1] * 0.55, tint[2] * 0.57]),
   stone: (_, tint) => sheet('SF_CO_STONE', [1.12, 0.8, 0.5], tint),
   towns: (_, tint) => sheet('SF_CO_TOWNS', [1.12, 0.8, 0.5], tint),
   town: (_, tint) => sheet('SF_CO_TOWN', [1.02, 0.84, 0.6], tint),
@@ -223,6 +223,7 @@ const MATERIALS = {
   light: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_GLOW.dds')],
   paint: (_, tint) => sheet('SF_CO_PAINT', COOL, tint),
   deck: (_, tint) => sheet('SF_CO_DECK', COOL, tint),
+  roof: (_, tint) => sheet('SF_CO_ROOF', [1.1, 0.82, 0.52], tint),
   signs: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGNS.dds')],
   sign2: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGN2.dds')],
   // (a mesh one sees through)

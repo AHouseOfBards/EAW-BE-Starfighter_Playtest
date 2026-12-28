@@ -22,13 +22,27 @@ export const MADE = {
     deepest: -1122,
     ceiling: 1900,
     haze: [1500, 9000],
-    low: [0.0003, 1000, [0.4, 0.27, 0.19]],
+    low: [0.00026, 1000, [0.31, 0.26, 0.24]],
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
+    // (the haze far off and at the foot of its sky, and what more of it there is toward the sun)
+    sky: { haze: [0.56, 0.485, 0.45], warm: [0.38, 0.2, 0.02] },
+    lamps: { windows: 0.36, strength: 1, signs: 0.95, glow: 1 },
     depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
     // (the same by its other times of day, by the name of the map's light)
     times: {
-      NOON: { low: [0.00026, 1000, [0.4, 0.4, 0.38]], depths: { from: -40, to: -640, haze: [0.075, 0.13, 0.15], shade: [0.23, 0.33, 0.4] } },
-      NIGHT: { low: [0.0003, 1000, [0.11, 0.095, 0.1]], depths: { from: -40, to: -640, haze: [0.022, 0.05, 0.066], shade: [0.12, 0.18, 0.24] } }
+      NOON: {
+        sky: { haze: [0.6, 0.685, 0.77], warm: [0.09, 0.07, 0.03] },
+        low: [0.0002, 1000, [0.42, 0.49, 0.55]],
+        lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35 },
+        depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
+      },
+      NIGHT: {
+        // (the city lights the haze that lies over it)
+        sky: { haze: [0.095, 0.1, 0.15], warm: [0.01, 0.015, 0.03] },
+        low: [0.00032, 700, [0.17, 0.115, 0.09]],
+        lamps: { windows: 0.7, strength: 1.2, signs: 1.1, glow: 1.5 },
+        depths: { from: -40, to: -640, haze: [0.03, 0.06, 0.08], shade: [0.15, 0.2, 0.27] }
+      }
     },
     foot: -1120,
     // the raid's base: the command center, two generators, four guns, and what stands about them
@@ -74,7 +88,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 800, ROOFS: 12, TOWER: 13, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 800, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).
@@ -141,7 +155,7 @@ export function rounded(p, r) {
 // from under the decks, from over one of its own streets, and from beside that as far down as the far wall lets one look.
 export function deepSeen(land, t, eye) {
   const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7;
-  if (d > 5200) return false;
+  if (d > 5200 + Math.max(0, eye.z) * 2.5) return false;
   const lines = (land.deckLines ||= (land.opts.decks || []).map(q => ({ ...q, line: rounded(q.p, q.r || 0) })));
   // (into the levels that open into a great shaft, from over it or in it)
   for (const s of land.opts.shafts || []) if (Math.hypot(eye.x - s.x, eye.y - s.y) < s.r + Math.max(0, eye.z + 450) * 1.6 && Math.hypot(t.x - s.x, t.y - s.y) < 3600) return true;

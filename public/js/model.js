@@ -9,6 +9,7 @@ import { fetchBinary } from './vfs.js';
 import { planetEnvironment } from './planetlighting.js';
 import { env as gpuEnv } from './gpu/env.js';
 import { skyAtlas } from './skyreflect.js';
+import { CITY_FAR, CITY_GLSL, CITY_SHADER } from './citysurface.js';
 import { DEPTHS_GLSL } from './game/grounddepths.js';
 import { loadModEffect, modEffectNow, effectUniforms } from './d3d9/material.js';
 
@@ -41,6 +42,10 @@ export const lighting = {
   depths: { value: new THREE.Vector2(0, 0) },
   deepHaze: { value: new THREE.Vector4(0, 0, 0, 0) },
   deepShade: { value: new THREE.Vector4(0, 0, 0, 0) },
+  // what the haze far off has more of toward the sun, on a map with a low haze
+  hazeWarm: { value: new THREE.Color(0, 0, 0) },
+  // the lamps of a city (citysurface.js): how many of its windows are lit, and how strongly
+  lamps: { value: new THREE.Vector4(0.36, 1, 0, 0) },
   lowTint: { value: new THREE.Color(1, 1, 1) },
   fowMap: {
     value: (() => {
@@ -92,7 +97,7 @@ export function setPlanetEnvironment(env) {
 
 const SKIP = /collision|shadowvolume|lightvisualize|meshheat/;
 const ADDITIVE = /additive|nebula|meshshield/;
-const SPEC_GLOW = /^(mesh|rskin)bumpspecglowcolorize\.fx$/;
+const SPEC_GLOW = /^(mesh|rskin)bumpspecglow(colorize|city)\.fx$/;
 const FOW_DIMMED =/^(terrainmeshgloss|terrainmeshbump|batchmeshgloss|batchmeshalpha|grass)\.fx$/;
 const ALPHA = /alpha|tree\.fx|grass/;
 const UNLIT = /skydome|nebula/;
@@ -283,13 +288,21 @@ vec3 skyAt(vec3 r) {
 #endif
 float haze(vec3 at) { return fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, at)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0; }
 // (a map with a low haze has the haze far off light up toward its sun)
-const vec3 sunHaze = vec3(0.34, 0.2, 0.05);
+uniform vec3 hazeWarm;
+// (far off all of it is one haze, that of the sky's foot, also down in a street)
+vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), haze(at)); }
 vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
   float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);
   float t = lowFog.x * distance(cameraPosition, at) * (abs(dz) > 0.5 ? lowFog.y * (e - exp(-at.z / lowFog.y)) / dz : e);
-  return mix(c, mix(hazeAt(at), mix(lowTint, deepHaze.rgb, deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze * (1.0 - haze(at)) * (1.0 - deepHaze.a * deepAt(at)) * pow(max(dot(normalize(at - cameraPosition), normalize(sunDir)), 0.0), 6.0);
+  // (as the sky's foot has it, sflandsky.js: what is far off is never lighter than the sky behind it)
+  vec2 way = at.xy - cameraPosition.xy;
+  float side = clamp(dot(way, sunDir.xy) / max(length(way) * length(sunDir.xy), 0.0001), 0.0, 1.0);
+  return mix(c, mix(hazeOff(at), mix(lowTint, deepHaze.rgb, deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + hazeWarm * (1.0 - haze(at)) * side * side * side;
 }
+#ifdef CITY
+${CITY_GLSL}
+#endif
 uniform vec4 colorization;
 uniform vec3 emissive, diffuse, specular;
 uniform float shininess, opacity, glow;
@@ -372,7 +385,7 @@ void main() {
   #elif defined(ADDITIVE)
   gl_FragColor = vec4(col * a * opacity * glow * haze(vWorldPos), 1.0);
   #else
-  gl_FragColor = vec4(lowHaze(mix(hazeAt(vWorldPos), col, haze(vWorldPos)), vWorldPos), a * opacity);
+  gl_FragColor = vec4(lowHaze(mix(hazeOff(vWorldPos), col, haze(vWorldPos)), vWorldPos), a * opacity);
   #endif
 #else
   vec3 n = normalize(vNormal);
@@ -435,8 +448,13 @@ void main() {
   vec3 col = albedo * emissive * 2.0;
   #elif defined(SPECGLOW)
   vec4 st = texture2D(glossMap, vUv);
+  #ifdef CITY
+  // (in shade the sun is not mirrored either)
+  vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(emissive, nt.a, distance(vWorldPos, cameraPosition));
+  #else
   float sh = pow(max(dot(n, normalize(sunDir + v)), 1e-4), st.a * 32.0) * sun;
   vec3 col = albedo * diffuse * light * ls.rgb + sunSpecular * st.rgb * sh + emissive * nt.a;
+  #endif
   #else
   vec3 col = albedo * (2.0 * emissive + diffuse * light * ls.rgb) + specular * sunSpecular * sp * gloss;
   #endif
@@ -450,7 +468,7 @@ void main() {
   #ifdef FOW_DIM
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
   #endif
-  col = lowHaze(mix(hazeAt(vWorldPos), col, haze(vWorldPos)), vWorldPos);
+  col = lowHaze(mix(hazeOff(vWorldPos), col, haze(vWorldPos)), vWorldPos);
   if (mapShadow) col *= mix(shadowTint, vec3(1.0), shadowLit);
   #ifdef ALPHA
   if (base.a * opacity <= alphaRef) discard;
@@ -809,8 +827,10 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   if (shader.includes('reflect') && detail >= 1) defines.REFLECT = 1;
   const specGlow = SPEC_GLOW.test(shader) && !unlit;
   if (detail < 1) {
-  } else if (specGlow) defines.SPECGLOW = 1;
-  else if (p.GlossTexture && !unlit) defines.GLOSSMAP = 1;
+  } else if (specGlow) {
+    defines.SPECGLOW = 1;
+    if (CITY_SHADER.test(shader)) defines.CITY = 1;
+  } else if (p.GlossTexture && !unlit) defines.GLOSSMAP = 1;
   else if (shader.includes('gloss')) defines.GLOSS = 1;
   if (format.endsWith('C')) defines.USE_VCOLOR = 1;
   const skydome = shader === 'skydome.fx';

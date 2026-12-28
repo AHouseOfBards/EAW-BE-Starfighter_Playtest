@@ -239,6 +239,7 @@ function sheetOf(parts, name) {
   g.setIndex(idx);
   g.computeBoundingSphere();
   const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H)));
+  m.material.userData.shade = true;
   m.matrixAutoUpdate = false;
   m.renderOrder = 1;
   root.add(m);

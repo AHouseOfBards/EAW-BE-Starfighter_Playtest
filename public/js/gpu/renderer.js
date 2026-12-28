@@ -1206,11 +1206,13 @@ export class GPURenderer {
     if (L.shadowTint) v3(220, L.shadowTint.value);
     else f[o + 220] = f[o + 221] = f[o + 222] = -1;
     f[o + 223] = this.rev ? camera.near : 0;
-    f.fill(0, o + 224, o + 236);
+    f.fill(0, o + 224, o + 244);
     if (L.depths) {
       L.depths.value.toArray(f, o + 224);
       L.deepHaze.value.toArray(f, o + 228);
       L.deepShade.value.toArray(f, o + 232);
+      if (L.hazeWarm) v3(236, L.hazeWarm.value);
+      if (L.lamps) L.lamps.value.toArray(f, o + 240);
     }
     const B = env.bolts,
       bn = B && L === this.lighting ? B.boltN.value : 0;
