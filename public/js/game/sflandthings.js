@@ -562,12 +562,14 @@ export function standThings(land, modelOf) {
             if (comesNear(t, ax, ay, az, bx, by, bz, room, tall)) return true;
             continue;
           }
-          // (something very large: by lines, down its middle, along both sides and under it)
+          // (something very large: by lines, down its middle, along both sides, over and under it, and across it where it
+          // ends: a rail on pillars is so thin that a craft flying along just under it is met by none of the others)
           const l = Math.hypot(bx - ax, by - ay) || 1,
             sx = ((ay - by) / l) * room,
             sy = ((bx - ax) / l) * room;
           for (const k of LINES) if (hitThing(t, ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz, null) >= 0) return true;
-          if (hitThing(t, ax, ay, az - tall, bx, by, bz - tall, null) >= 0) return true;
+          for (const k of [-tall, tall]) if (hitThing(t, ax, ay, az + k, bx, by, bz + k, null) >= 0) return true;
+          if (hitThing(t, bx, by, bz - tall, bx, by, bz + tall, null) >= 0 || hitThing(t, bx - sx, by - sy, bz, bx + sx, by + sy, bz, null) >= 0) return true;
         }
       }
     return false;
