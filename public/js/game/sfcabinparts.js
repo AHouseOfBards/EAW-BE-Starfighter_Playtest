@@ -781,7 +781,7 @@ const KINDS = {
         b = y + h * (above ? 0.4 : h < 3.8 ? 0.62 : 0.52),
         low = h < 3.8 && y < 1 ? 0.25 : 0; // (on a board's lowest row there is room to stand clear of the cover)
       say(s, p, n, a, above ? b + 1.85 : Math.max(y + 0.1, b - 1.85) - low, 0.34, s.ink, { room: w / names.length });
-      set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
+      set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label || above, s)); // (a cover that stands open would hide the name over it)
     });
   },
   // a knob with its scale

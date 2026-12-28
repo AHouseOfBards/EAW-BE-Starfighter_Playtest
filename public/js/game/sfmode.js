@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { craftShotAtShip, gunsVsFighter, livingHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
+import { craftShotAtShip, gunsVsFighter, strikeHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -21,10 +21,12 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
 import { FLY_IN, RAID, landRaidMethods, tendBase } from './sflandraid.js';
+import { lowWaysOf } from './sflowways.js';
 import { barrageMethods } from './sfbarrage.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
+import { freeMethods } from './sffreeflight.js';
 import { endingMethods } from './sfending.js';
 import { wreckMethods } from './sfwrecks.js';
 import { pushMethods } from './sfpush.js';
@@ -354,6 +356,43 @@ export const MODE_RULES = {
     wavePoint: (m, st) => m.stagePoint(st),
     heroMoment: () => false,
     ending: (m, E, out) => m.academyEnding(E, out)
+  },
+  // Free Flight (sffreeflight.js): the pilot alone, in the Hangar from the start. Nothing else flies, and it never ends.
+  free_flight: {
+    opening: 0,
+    openingWave: () => 0,
+    phase: 'assault',
+    phaseTime: 0,
+    matchTime: 0,
+    waveEvery: Infinity,
+    waveMost: 0,
+    launchGap: LAUNCH_FIGHTER_GAP,
+    strikes: false,
+    strikeTime: 85,
+    strikeHold: Infinity,
+    strikeSteady: false,
+    strikeLeaves: false,
+    strikeVsShips: 0,
+    shipVsShip: 0,
+    setPieceVsFighter: 0,
+    shipRepair: false,
+    spreadFire: false,
+    blockedLooksAgain: false,
+    shipLaserSize: 1,
+    canRearm: false,
+    hangarMatters: false,
+    holdsFormation: false,
+    creeps: false,
+    shipMarkers: false,
+    // (no AI squadron is ever due; the pilot picks a craft at once)
+    state: () => ({ fighterWaveTimer: Infinity, preMatchTimer: 0 }),
+    side: () => ({}),
+    setup: () => {},
+    step: m => m.freeStep(),
+    launchPoint: (m, st) => m.freeLaunch(st),
+    wavePoint: (m, st) => m.freeLaunch(st),
+    heroMoment: () => false,
+    ending: () => {}
   }
 };
 
@@ -430,11 +469,12 @@ export class StarfighterMode {
     for (const u of [...w.units]) {
       if (u.dead) continue;
       if (u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm') || u.type.bool('Is_Asteroid_Field'))) continue;
+      if (this.kind === 'free_flight' && this.freeKeeps(u)) continue;
       u.dead = true;
       w.removeUnit(u);
     }
     for (const sq of [...w.squads]) {
-      if (sq.dead) continue;
+      if (sq.dead || (this.kind === 'free_flight' && sq.fighters.some(f => !f.dead))) continue;
       for (const f of sq.fighters) {
         f.dead = true;
         w.removeUnit(f);
@@ -543,6 +583,8 @@ export class StarfighterMode {
     }
 
     this.rules.setup(this);
+    // (the land's low ways are looked for now, while the battle loads: a good part of a second, sflowways.js)
+    if (w.sfLand) lowWaysOf(w.sfLand);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet
@@ -593,16 +635,17 @@ export class StarfighterMode {
     if (ps.respawnTimer > 0) return { ok: false, why: 'Not ready to launch yet' };
     if (ps.squad && !ps.squad.dead) return { ok: false, why: 'Squadron still active' };
 
-    const roster = rosterForFaction(st.team.factionName || st.team.faction || player.factionName);
-    const entry = roster.find(r => r.key === shipKey);
+    // (Free Flight: any side's craft, and none costs anything or waits)
+    const free = this.kind === 'free_flight',
+      entry = free ? this.freeEntry(shipKey) : rosterForFaction(st.team.factionName || st.team.faction || player.factionName).find(r => r.key === shipKey);
     if (!entry) return { ok: false, why: 'Ship unavailable' };
 
     const humansOnTeam = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
     const maxHeroes = humansOnTeam >= 4 ? 2 : 1;
     st.heroActives = st.heroActives.filter(h => h && !h.dead && (!h.isSquad || h.fighters.some(f => !f.dead)));
     // Elite and Hero craft both cost Battle Points; only Heroes have a team limit and cooldown.
-    if (entry.bp > 0 && ps.bp < entry.bp) return { ok: false, why: `Needs ${entry.bp} BP` };
-    if (entry.hero) {
+    if (!free && entry.bp > 0 && ps.bp < entry.bp) return { ok: false, why: `Needs ${entry.bp} BP` };
+    if (entry.hero && !free) {
       if (st.heroActives.length >= maxHeroes) return { ok: false, why: maxHeroes > 1 ? 'Your team already has two Heroes out' : 'Your team already has a Hero out' };
       if (st.heroCooldown > 0) return { ok: false, why: `Hero ready in ${seconds(st.heroCooldown).toLowerCase()}` };
     }
@@ -639,14 +682,14 @@ export class StarfighterMode {
     this.jumpIn(sq, { now: true, hold });
 
     if (entry.bp > 0) ps.bp = Math.max(0, ps.bp - entry.bp);
-    if (entry.hero) st.heroActives.push(sq);
+    if (entry.hero && !free) st.heroActives.push(sq);
     sq.sfPlayerOwner = player.id;
     ps.squad = sq;
     ps.needsPick = false;
     ps.lastShipKey = entry.key;
 
     this.world.onEvent('sfPlayerSpawned', { player, squad: sq, entry });
-    if (entry.hero) {
+    if (entry.hero && !free) {
       const name = String(entry.name || entry.key).toUpperCase();
       this.world.onEvent('sfPhaseBanner', {
         kind: 'hero_arrival',
@@ -676,7 +719,7 @@ export class StarfighterMode {
 
   // BP to spend, and the same to the score that ranks the pilot.
   earn(ps, amount) {
-    if (!(amount > 0)) return;
+    if (!(amount > 0) || this.kind === 'free_flight') return;
     ps.bp += amount;
     ps.score = (ps.score || 0) + amount;
     ps.scoreAt = this.time;
@@ -701,7 +744,7 @@ export class StarfighterMode {
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
     if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT * (from.maxShield > 0 ? 1 : LAST_BARE_STRIKE) : 1);
-    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= livingHitLimit(target, from, opts.proj, opts.damageType, amount * k);
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= strikeHitLimit(target, from, opts.proj, opts.damageType, amount * k);
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
     if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
@@ -768,6 +811,7 @@ export class StarfighterMode {
 
   onUnitKilled(u, attacker) {
     if (!this.started || !u || this.world.winner) return;
+    if (this.kind === 'free_flight') return this.freeKill(u);
     const victimTeam = u.player?.team;
     const atkPlayer = attacker ? attacker.player || (attacker.team ? attacker : null) : null;
     const atkTeam = atkPlayer?.team;
@@ -1524,6 +1568,8 @@ export class StarfighterMode {
       activeEvent: activeEventLabel,
       cutscene: this.cutsceneTimer > 0 ? this.cutsceneInfo : null,
       deepStrike: this.kind === 'deep_strike' ? this.deepStrikeHud() : null,
+      // (Free Flight: the sides whose craft the Hangar has)
+      ...(this.kind === 'free_flight' && { factions: this.freeFactions() }),
       objectives
     };
   }
@@ -1575,4 +1621,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, barrageMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods, corvetteMethods, landRaidMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, barrageMethods, bf2Methods, endingMethods, academyMethods, freeMethods, wreckMethods, pushMethods, corvetteMethods, landRaidMethods);

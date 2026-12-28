@@ -11,7 +11,8 @@
 //   8. its squadron's job: the target, ship or place its commander sent it to (travel.js sfDestination);
 //   9. nothing at all to do: looking for a fight (travel.js seekTarget).
 // Orders and leashes choose where 6 to 9 go. They never touch 1 to 5, so a new order cannot pull a craft out of its
-// own defence or its wingman's. Staying off hulls and other craft, inside the map and between the altitude limits
+// own defence or its wingman's. Over a map with low ground it may fly any of these but 1 along a way below the ground and
+// roofs round it (lowflight.js). Staying off hulls and other craft, inside the map and between the altitude limits
 // bends whichever of them is flown (steering.js, and the host's flight). Craft flown by a person are steered by none of it.
 //
 // A squadron travels together and fights in pairs. A craft whose wingman is gone pairs up with another left alone, and
@@ -21,6 +22,8 @@ import { SHIP_ROLE } from './roles.js';
 import { between, detUnitRand } from './geometry.js';
 import { pilotOf } from './situation.js';
 import { chasedBy } from './awareness.js';
+import { foresee } from './foresight.js';
+import { flyLow } from './lowflight.js';
 import { avoidScenery, clearArrivals, governSpeed } from './steering.js';
 import {
   breakFromSix,
@@ -76,16 +79,38 @@ function thinksNow(B, squad, tgt) {
 
 function decide(B, u, fg, dt, T) {
   B.host.look(u, T);
-  const o = choose(B, u, fg, dt, T);
-  if (o && B.starfighter) {
+  const o = choose(B, u, fg, dt, T),
+    most = o && B.starfighter && B.host.hasWays?.() ? flyLow(B, u, fg, o, T) : 0; // (on a low way: the fastest it may go)
+  if (o && B.starfighter && !most) {
     const low = B.host.takeCover ? hugGround(B, u, fg, o) : false;
     clearArrivals(B, u, o, T.top);
-    avoidScenery(B, u, fg, o);
+    if (!B.host.foresees?.()) avoidScenery(B, u, fg, o);
     // (above a planet or moon below the battle, where it is going and where it is)
-    if (Number.isFinite(o.gz) && !(low && B.host.clearLow(u, o))) o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
+    if (Number.isFinite(o.gz) && !(low && B.host.clearLow(u, o)))
+      o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
+    if (B.host.takeCover && hemmedIn(B, u, fg)) o.gz = Math.max(o.gz, u.z + 0.9 * Math.hypot(o.gx - u.x, o.gy - u.y));
   }
+  if (o && B.starfighter && B.host.foresees?.()) foresee(B, u, fg, o, T, !!most && !!fg.low && !fg.low.at.rises && !fg.low.at.out);
   const foe = foeOf(fg);
-  return governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
+  const r = governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
+  if (most) r.want = Math.min(r.want, most);
+  return r;
+}
+
+// Whether craft u, down among what stands there, goes round and round in too small a place to get out of level: then it
+// climbs out, turning.
+const HEMMED = 4, // a craft that got no further than this in so many seconds down there climbs out for as long again
+  HEMMED_IN = 240;
+function hemmedIn(B, u, fg) {
+  const now = B.time;
+  if (now < fg.climbsUntil) return B.host.isLow(u);
+  if (now < fg.hemmedAt) return false;
+  const was = fg.hemmedAt > now - 1 && Math.hypot(u.x - fg.hemmedX, u.y - fg.hemmedY) < HEMMED_IN && B.host.isLow(u);
+  fg.hemmedAt = now + HEMMED;
+  fg.hemmedX = u.x;
+  fg.hemmedY = u.y;
+  if (was) fg.climbsUntil = now + HEMMED;
+  return was;
 }
 
 // Over a land map, whether craft u is to fly lower than craft keep to by themselves: after a target that does, or to get

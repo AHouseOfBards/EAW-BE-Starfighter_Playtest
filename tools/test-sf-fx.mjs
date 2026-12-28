@@ -13,7 +13,7 @@ assert.ok(from > 0 && to > from, 'the sheet painter is where it is looked for');
 const { paint } = new Function('CELL', 'len', src.slice(from, to).replace(/^export /gm, '') + '; return { paint };')(CELL, Math.hypot);
 
 const N = 64;
-for (let c = 0; c < 16; c++) {
+for (let c = 0; c < 20; c++) {
   let most = 0,
     edge = 0;
   for (let j = 0; j < N; j++)

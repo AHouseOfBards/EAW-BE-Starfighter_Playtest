@@ -20,7 +20,7 @@ import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
 import { FighterDecisions } from './fighterdecisions.js';
 import { startFlight, playFlight, predictFlight } from './spaceflight.js';
-import { evaluateFotGFlightAI, beginDecisions, endDecisions, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
+import { evaluateFotGFlightAI, beginDecisions, endDecisions, turnShare, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
 import { craftVoice, sfGunPitch, sfGunReach, sfGunSound, sfShipSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
@@ -9477,7 +9477,7 @@ export class World {
       // craft at the speed it flies (fightermoves.js flies it at that rate), whatever the game's own turn rate for it.
       // (never more of it than the pilot's skill gives, whatever share of the game's turn rate a state asks for)
       if (sfAi && fg.turnFactor !== undefined)
-        k = Math.min(skillOf(this, u).turnSkill ?? 1, fg.turnFactor / clamp(shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.1, 0.74));
+        k = turnShare(this, u, fg.turnFactor);
       fireAt = fg.fireAt;
       loopAllowed = fg.loopAllowed;
       modeTag = fg.modeTag;
