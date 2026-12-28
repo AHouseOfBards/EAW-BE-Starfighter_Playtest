@@ -1311,8 +1311,8 @@ function coverOf(n, share, single) {
         small
       ),
     // (how far a cloud's edge is out of the round, in large and in small: units)
-    bendX = field((u, v) => 420 * N.many(u, v, 24, 4, 0.6)),
-    bendY = field((u, v) => 420 * N.many(u + 0.37, v + 0.61, 24, 4, 0.6)),
+    bendX = field((u, v) => 420 * N.many(u, v, 24, 2, 0.5)),
+    bendY = field((u, v) => 420 * N.many(u + 0.37, v + 0.61, 24, 2, 0.5)),
     rise = field((u, v) => N.many(u + 0.2, v + 0.8, 5, 3)),
     much = new Float32Array(n * n),
     // (the heights are kept smaller, and run into each other)

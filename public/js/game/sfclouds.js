@@ -71,9 +71,9 @@ const MARCH = `
     if (right.w < 0.5) {
       if (c <= 0.0) { free = max(m.a * ${FREE}.0 - 110.0, 0.0); return -1.0; }
       high = foot / tall; rough = clamp(720.0 / tall, 0.4, 1.3);
-      // (and it is made of round heaps from foot to top)
-      if (tall > 420.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * min(tall - 420.0, 600.0) * 0.9) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
-      d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)); if (d < -0.45) return d; d = min(d, foot / 85.0);
+      // (and it is made of round heaps from foot to top, drawn in a little at its foot)
+      if (tall > 160.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * min(tall * 0.65 - 60.0, 540.0)) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
+      d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)
       float wide = texture2D(cover, (p.yx + drift.yx) / ${TILE * 2.7} + 0.31).a, k = clamp((m.a - layer.z) * layer.w, 0.0, 1.0), h = (p.z - layer.x - drift.w * wide) / (layer.y - layer.x - drift.w);
@@ -335,8 +335,8 @@ export class LandClouds {
       // (as white as the haze is light, warm by the sun; the dark side has the sky in it)
       const k = Math.min(0.94, light * 1.12 + 0.03);
       bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (0.72 + (0.28 * sun[c]) / top)));
-      // (in a land with a light of its own they have it)
-      const own = Math.min(0.9, 1.6 * (1 - Math.min(air.r, air.g, air.b) / Math.max(light, 0.01)));
+      // (in a land with a light of its own they have it, in a dark one most of all)
+      const own = Math.min(0.9, 2 * (1 - Math.min(air.r, air.g, air.b) / Math.max(light, 0.01))) * (1 - 0.5 * Math.min(1, light));
       bright.value.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color().copy(air).multiplyScalar(1 / Math.max(light, 0.01)), own));
       dim.value.copy(air).multiplyScalar(K.dim).lerp(above.clone().multiplyScalar(0.8), 0.25);
       // (where they are as light as can be already, the sun behind them adds little: their heaps would be lost in the glare)
