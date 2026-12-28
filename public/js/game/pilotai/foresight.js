@@ -19,7 +19,9 @@ const ROUND = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2
   OUT = [0, 0.8, -0.8, 1.6, -1.6], // the last it thinks of, when something is close: straight on or hard to a side, level or up
   OUT_UP = [0.2, 1],
   CAUGHT = 0.3, // seconds: it is in among something when no way is clear for longer
-  CALM = 2, // where all is clear it looks again after so many times as long
+  CALM = 3, // where all is clear it looks again after so many times as long...
+  HOLDS = 0.12, // ...or later, while the way it wants is within this of the one it found clear (radians)...
+  TRUSTS = 0.5, // ...for this share of the seconds it saw ahead
   SLOW = 0.6; // of its top speed, where no way is clear: slower, it turns in less room
 
 // The ways it may think of, and what each costs it this time.
@@ -30,7 +32,14 @@ const byCost = (a, b) => a.cost - b.cost || a.r - b.r || a.p - b.p;
 // Turns craft u's order `o` for this step where something stands in its way. `way`: it is on a low way.
 export function foresee(B, u, fg, o, T, way = false) {
   if (B.time >= fg.lookAt || !(fg.lookAt - B.time < 1)) {
-    fg.veers = look(B, u, fg, o, T, way);
+    const to = Math.atan2(o.gy - u.y, o.gx - u.x),
+      up = Math.atan2(o.gz - u.z, Math.hypot(o.gx - u.x, o.gy - u.y));
+    if (fg.veers || B.time >= fg.clearTill || Math.abs(wrapAngle(to - fg.clearTo)) > HOLDS || Math.abs(up - fg.clearUp) > HOLDS) {
+      fg.veers = look(B, u, fg, o, T, way);
+      fg.clearTill = fg.veers ? 0 : B.time + TRUSTS * secondsAhead(u, fg, o, way);
+      fg.clearTo = to;
+      fg.clearUp = up;
+    }
     fg.lookAt = B.time + u.skill.lookEvery * (fg.veers || way ? 1 : CALM);
   }
   if (!fg.veers) return;
@@ -45,12 +54,15 @@ export function foresee(B, u, fg, o, T, way = false) {
   o.turnFactor = 9; // (all its skill gives)
 }
 
+// How far ahead it looks: as far as its craft needs to turn away, and its own foresight on top.
+const secondsAhead = (u, fg, o, way) =>
+  way && !(o.gz > u.z + RISES) ? ON_WAY : u.skill.foresight + clamp(1 / (u.yaw * (u.skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6);
+
 // Whether it has to leave the way it wants: then fg.veerTo and veerUp are the heading and climb to take.
 function look(B, u, fg, o, T, way) {
   const { host } = B,
     { skill } = u,
-    // (as far as its craft needs to turn away, and its own foresight on top)
-    secs = way && !(o.gz > u.z + RISES) ? ON_WAY : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
+    secs = secondsAhead(u, fg, o, way),
     room = way ? 0 : skill.lowClear * ROOM,
     at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
     was = fg.veers;
