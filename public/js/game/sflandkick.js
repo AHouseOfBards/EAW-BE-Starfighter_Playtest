@@ -22,8 +22,11 @@ const KINDS = {
   grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
-  water: { life: 1.3, grow: 14, thick: 1.3, up: 30, out: 22, pale: 0, bits: 0.6 }
+  water: { life: 1, grow: 12, thick: 1, up: 34, out: 22, pale: 0, bits: 1 }
 };
+// Thrown water is mostly sheets of drops (`sheets` of its puffs), up at once and soon down, by `fall` units a second each
+// second; the rest is mist, this thick, that shows what is behind it.
+const SPLASH = { sheets: 0.6, thick: 0.6, size: [0.32, 0.4], fall: 62, life: 0.55, mist: 0.36 };
 // What rises off green ground is the earth between the blades: of the ground's own brightness, with this much of its green.
 const EARTH = [1.16, 0.98, 0.74],
   GREEN = 0.14;
@@ -125,7 +128,7 @@ export class LandKick {
       this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
-    const wet = FOAM.map((v, k) => v * (0.35 + 0.65 * Math.min(1, Math.max(...this.light))));
+    const wet = FOAM.map((v, k) => v * (0.55 + 0.45 * Math.min(1, Math.max(...this.light))));
     this.water = { 2: { kind: 'lava', colour: [0.2, 0.16, 0.15] }, 3: { kind: 'snow', colour: wet } }[t.water?.mode] || { kind: 'water', colour: wet };
   }
   // What lies at (x, y).
@@ -137,12 +140,17 @@ export class LandKick {
   puff(G, x, y, z, vx, vy, vz, size, strength) {
     if (this.puffs.length >= PUFFS) return;
     const K = KINDS[G.kind];
+    if (G.kind === 'water') {
+      const sheet = Math.random() < SPLASH.sheets;
+      this.puffs.push({ G, x, y, z, vx, vy, vz: vz * (sheet ? 0.9 : 0.6), size: size * (sheet ? SPLASH.size[0] + SPLASH.size[1] * Math.random() : 0.9), thick: strength * (sheet ? SPLASH.thick : SPLASH.mist), grow: sheet ? size * 0.7 : K.grow * (0.7 + 0.6 * Math.random()), life: (sheet ? SPLASH.life : K.life) * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.6, cell: (sheet ? CELL.spray : CELL.mist) + ((Math.random() * 2) | 0), bit: 0, tall: sheet ? 0.7 + 0.7 * Math.random() : 0, shade: 0.95 + 0.2 * Math.random() });
+      return;
+    }
     this.puffs.push({ G, x, y, z, vx, vy, vz, size, thick: K.thick * strength, grow: K.grow * (0.7 + 0.6 * Math.random()), life: K.life * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.9, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 0, shade: 0.9 + 0.2 * Math.random() });
   }
   bit(G, x, y, z, vx, vy, vz) {
     if (this.puffs.length >= PUFFS) return;
     const wet = G.kind === 'water';
-    this.puffs.push({ G, x, y, z, vx, vy, vz, size: wet ? 0.35 + 0.5 * Math.random() : 0.3 + 0.35 * Math.random(), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade: 0.8 + 0.4 * Math.random() });
+    this.puffs.push({ G, x, y, z, vx, vy, vz, size: wet ? 0.18 + 0.32 * Math.random() : 0.3 + 0.35 * Math.random(), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade: 0.8 + 0.4 * Math.random() });
   }
   // Something of `size` across meets the ground at (x, y): a shot, a crash, a blast.
   burst(x, y, size, strength = 1) {
@@ -279,7 +287,7 @@ export class LandKick {
         wet = p.G.kind === 'water';
       p.vx *= slow;
       p.vy *= slow;
-      p.vz = p.bit || wet ? p.vz - 34 * dt : p.vz * slow - 1.2 * dt;
+      p.vz = wet && !p.bit ? p.vz - (p.tall ? SPLASH.fall : 26) * dt : p.bit ? p.vz - 34 * dt : p.vz * slow - 1.2 * dt;
       if (p.by) {
         if (!this.inside) p.age = p.life;
         const [c, q, up] = this.way,
@@ -308,6 +316,13 @@ export class LandKick {
       // (those that go by the pilot's own canopy are drawn out along its way)
       if (p.bit === 3) {
         smoke.add(p.x, p.y, p.z, size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, 0, 3.2, 0.92, 1, this.way[0], this.way[1], 0);
+        continue;
+      }
+      // (a sheet of water stands on its foot, and leans the way it is thrown)
+      if (p.tall) {
+        const l = Math.hypot(p.vx, p.vy) || 1,
+          lean = 0.45 * Math.min(1, l / 40);
+        smoke.add(p.x, p.y, p.z + size * p.tall * 0.8, size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, 0, p.tall, 0.92, 1, (p.vx / l) * lean, (p.vy / l) * lean, 1);
         continue;
       }
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);

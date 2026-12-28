@@ -1,3 +1,3 @@
-// Where each shape is on the sheet of sffx.js (smoke, flames and fireballs have four cells each). Apart from it because the
+// Where each shape is on the sheet of sffx.js (smoke, flames and fireballs have four cells each, thrown water and its mist two). Apart from it because the
 // battle thread, which draws nothing, loads what uses them.
-export const CELL = { smoke: 0, flame: 4, ball: 8, spark: 12, shard: 13, scorch: 14, ring: 15 };
+export const CELL = { smoke: 0, flame: 4, ball: 8, spark: 12, shard: 13, scorch: 14, ring: 15, spray: 16, mist: 18 };

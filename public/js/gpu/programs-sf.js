@@ -20,7 +20,7 @@ struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) 
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec4f, @location(2) vLook: vec2f, @location(3) vView: vec2f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vUv = (vec2f(i.shape.y % 4.0, floor(i.shape.y / 4.0)) + i.position.xy * 0.49 + 0.5) * 0.25;
+  o.vUv = (vec2f(i.shape.y % 4.0, floor(i.shape.y / 4.0)) + i.position.xy * 0.49 + 0.5) * vec2f(0.25, 0.2);
   o.vTint = i.tint; o.vLook = vec2f(i.shape.w, i.axis.w);
   let q = i.position.xy * i.at.w * vec2f(1.0, i.shape.z);
   let c = cos(i.shape.x); let s = sin(i.shape.x);
