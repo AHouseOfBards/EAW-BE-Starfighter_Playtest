@@ -426,6 +426,14 @@ export function pilotOf(B, u) {
     strutSx: 0,
     strutSy: 0,
     strutSz: 0,
+    // Low flying (lowflight.js), and climbing out from among what stands there (decide.js hemmedIn). All of them are here from
+    // the start, as all pilots' states then have the same form, which is read faster.
+    low: null,
+    lowAt: 0,
+    climbsUntil: 0,
+    hemmedAt: -9,
+    hemmedX: 0,
+    hemmedY: 0,
     // Its state and evasion as the step began (beginStep).
     stateWas: undefined,
     evadeWas: undefined,
