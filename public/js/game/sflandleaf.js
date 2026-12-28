@@ -13,7 +13,8 @@ import { plantLook } from './sflandplant.js';
 const LEAF = { most: 1024, widest: 2048 };
 
 export class Leaves {
-  constructor() {
+  constructor(green = null) {
+    this.green = green; // (what the leaves of its crowns come nearer to: plantsprig.js nearer)
     this.pictures = new Map();
     this.materials = new Map();
     this.looks = new Map();
@@ -90,7 +91,7 @@ export class Leaves {
     if (!this.pictures.has(key)) {
       const u = { value: map };
       this.pictures.set(key, u);
-      this.jobs.push(sprigPicture(map, u, this.made, gfx.texMip | 0 ? 512 : 1024).catch(e => console.warn('crown picture:', e.message)));
+      this.jobs.push(sprigPicture(map, u, this.made, gfx.texMip | 0 ? 512 : 1024, this.green).catch(e => console.warn('crown picture:', e.message)));
     }
     const look = `${key}|${half.toFixed(1)}`;
     if (!this.looks.has(look)) this.looks.set(look, crownLook(this.pictures.get(key), half));

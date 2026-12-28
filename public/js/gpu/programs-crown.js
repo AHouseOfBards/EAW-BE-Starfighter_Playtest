@@ -36,7 +36,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   at.z += out * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.5 * sin(S.wind.w * (2.3 + phase) + (phase + i.own.x) * 6.283);
   let sun = vec3f(dot(i.im0.xyz, P.sunDir), dot(i.im1.xyz, P.sunDir), dot(i.im2.xyz, P.sunDir)) / size;
   o.vLit = vec3f(clamp(1.3 * (i.light.w + dot(i.light.xyz, sun)), 0.0, 1.0), clamp(i.light.w + 0.5 * i.light.z, 0.0, 1.0), size * D.look.w);
-  o.vUv = i.uv; o.vWorld = at; o.vOwn = i.own.yzw * (0.9 + 0.2 * phase); o.vNormal = (im * vec4f(i.normal, 0.0)).xyz / size;
+  o.vUv = i.uv; o.vWorld = at; o.vOwn = i.own.yzw * (0.8 + 0.4 * phase); o.vNormal = (im * vec4f(i.normal, 0.0)).xyz / size;
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
 }

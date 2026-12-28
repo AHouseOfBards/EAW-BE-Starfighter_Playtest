@@ -10,7 +10,7 @@ const GOLDEN = 2.399963;
 
 // How a kind of plant is filled: `lobes` masses, each this share of the crown's half width in size, of `sprigs` each.
 export const CROWN = {
-  tree: { lobes: 34, size: 0.32, sprigs: 14, sprig: 1.4, close: 0.45 },
+  tree: { lobes: 44, size: 0.31, sprigs: 14, sprig: 1.4, close: 0.45 },
   bush: { lobes: 9, size: 0.42, sprigs: 11, sprig: 1.4, close: 0.4 }
 };
 
@@ -228,7 +228,8 @@ export function crownOf(points, kind = 'tree', { seed = 1, much = 1 } = {}) {
       const w = 1 - (2 * i + 1) / many,
         q = Math.sqrt(1 - w * w),
         dir = [q * Math.cos(i * GOLDEN + turn), q * Math.sin(i * GOLDEN + turn), w],
-        out = l.r * (0.62 + 0.42 * rnd()),
+        // (some stand out of it: a mass is no ball)
+        out = l.r * (0.5 + 0.4 * rnd() + 0.3 * rnd() ** 3),
         p = [l.x + dir[0] * out, l.y + dir[1] * out, l.z + dir[2] * out * 0.85];
       // (none within another mass, where nobody sees it, and none under the crown's own foot)
       if (lobes.some(o => o !== l && Math.hypot(o.x - p[0], o.y - p[1], o.z - p[2]) < o.r * 0.62)) continue;
@@ -270,7 +271,8 @@ export function crownOf(points, kind = 'tree', { seed = 1, much = 1 } = {}) {
         whole = [at[0] - mid[0], at[1] - mid[1], at[2] - mid[2]],
         fl = Math.hypot(...from) || 1,
         wl = Math.hypot(...whole) || 1,
-        nn = from.map((v, k) => v / fl + (0.45 * whole[k]) / wl),
+        // (each sprig a little its own way, so light breaks up over a mass)
+        nn = from.map((v, k) => (0.75 * v) / fl + (0.6 * whole[k]) / wl + 0.5 * face[k]),
         nl = Math.hypot(...nn) || 1;
       position.set(at, o * 3);
       normal.set(nn.map(v => v / nl), o * 3);

@@ -719,7 +719,7 @@ export async function layLandView(renderer, world) {
     grown = groundLookOf(land.map, land.source.terrainType),
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }, grown),
     { material, slot } = look,
-    leaves = new Leaves();
+    leaves = new Leaves(grown.Leaves);
   ticks.push(look.tick);
   look.stand(footShade(land));
   const root = new THREE.Group();

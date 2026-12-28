@@ -8,7 +8,7 @@ import { KINDS, MAPS, groundLookOf } from '../public/js/game/sfgroundlooks.js';
 assert.deepEqual(groundLookOf('X.TED', 'Volcanic'), {}, 'a kind without a row has nothing');
 assert.equal(groundLookOf('X.TED', 'Temperate').Grass, KINDS.TEMPERATE.Grass);
 for (const row of [...Object.values(KINDS), ...Object.values(MAPS)])
-  for (const [name, v] of Object.entries(row)) assert.ok([v].flat().every(n => Number.isFinite(n) && n >= 0), name);
+  for (const [name, v] of Object.entries(row)) assert.ok([v].flat(2).every(n => Number.isFinite(n) && n >= 0), name);
 
 // ---- one square
 const { blade, bow } = tuftShape();
