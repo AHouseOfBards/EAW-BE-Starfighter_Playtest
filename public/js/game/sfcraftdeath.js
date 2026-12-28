@@ -315,9 +315,9 @@ export class CraftDeaths {
       // (what is right before the eye thins out: a pilot flies through one and sees out of it at once)
       seen = (px1, py1, pz1, s) => min(1, max(0, Math.hypot(px1 - eye.x, py1 - eye.y, pz1 - eye.z) / (s * 1.6) - 0.55));
     // (a kill far off is a spark of light among many: its flash is larger there and a little longer, so that it is seen)
-    const afar = min(1, max(0, (70 - wide) / 55)),
+    const afar = min(1, max(0, (45 - wide) / 35)),
       flash = DEATH.flash * (1 + 1.2 * afar),
-      large = 1 + 1.1 * afar;
+      large = 1 + 0.8 * afar;
     if (age < flash) {
       const k = (1 - (age / flash) ** 2) * d.dark * seen(x, y, z, size),
         [r, g, b] = look.flash;
@@ -325,9 +325,9 @@ export class CraftDeaths {
       for (let i = 0; i < 3; i++) {
         const a = (i + grain(i, 21, seed)) * 2.1,
           off = size * 0.16 * (hit ? 0.5 : 1);
-        fire.add(cx + cos(a) * off, cy + sin(a) * off, cz + (grain(i, 22, seed) - 0.5) * off * 2, large * size * (hit ? 0.7 : 1.3) * (0.8 + 0.3 * grain(i, 23, seed)), r, g, b, k * 0.6, CELL.ball + ((seed + i) & 3), seed + i * 2.3);
+        fire.add(cx + cos(a) * off, cy + sin(a) * off, cz + (grain(i, 22, seed) - 0.5) * off * 2, large * size * (hit ? 0.7 : 1.3) * (0.8 + 0.3 * grain(i, 23, seed)), r * 0.8, g * 0.72, b * 0.62, k * 0.42, CELL.ball + ((seed + i) & 3), seed + i * 2.3);
       }
-      fire.add(cx, cy, cz, large * size * (hit ? 0.42 : 0.7), r * 1.5, g * 1.5, b * 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
+      fire.add(cx, cy, cz, large * size * (hit ? 0.42 : 0.62), r * 1.5, g * 1.5, b * 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
     }
     // its torpedoes go a moment later, one after another
     for (let i = 0; i < load && !hit; i++) {
