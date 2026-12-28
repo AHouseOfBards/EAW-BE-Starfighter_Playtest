@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { craftShotAtShip, gunsVsFighter, livingHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
+import { craftShotAtShip, gunsVsFighter, strikeHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -21,6 +21,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
 import { FLY_IN, RAID, landRaidMethods, tendBase } from './sflandraid.js';
+import { lowWaysOf } from './sflowways.js';
 import { barrageMethods } from './sfbarrage.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
@@ -582,6 +583,8 @@ export class StarfighterMode {
     }
 
     this.rules.setup(this);
+    // (the land's low ways are looked for now, while the battle loads: a good part of a second, sflowways.js)
+    if (w.sfLand) lowWaysOf(w.sfLand);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet
@@ -741,7 +744,7 @@ export class StarfighterMode {
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
     if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT * (from.maxShield > 0 ? 1 : LAST_BARE_STRIKE) : 1);
-    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= livingHitLimit(target, from, opts.proj, opts.damageType, amount * k);
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= strikeHitLimit(target, from, opts.proj, opts.damageType, amount * k);
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
     if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
