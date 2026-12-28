@@ -10,9 +10,9 @@
 //   Air_Color, Air_Height, Air_Reach, Air_Most   the haze that lies low (sfhaze.js): its colour, the height at which it is a
 //               third as thick, how far off it hides two thirds, and the most it hides
 //   Exposure    all of the light, times this
-export const DIMMEST = 0.24;
+export const DIMMEST = 0.36;
 export const KINDS = {
-  TEMPERATE: { Sun: 1.45, Sun_Color: [1, 0.9, 0.72], Sun_Height: 38, Shade: [0.38, 0.45, 0.56], Air_Color: [0.6, 0.71, 0.82], Air_Height: 420, Air_Reach: 5200, Air_Most: 0.72 }
+  TEMPERATE: { Sun: 1.3, Sun_Color: [1, 0.91, 0.75], Sun_Height: 42, Shade: [0.52, 0.6, 0.72], Air_Color: [0.55, 0.69, 0.84], Air_Height: 700, Air_Reach: 3400, Air_Most: 0.75 }
 };
 export const MAPS = {};
 
