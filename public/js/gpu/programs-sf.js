@@ -1,6 +1,7 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { sfHaze } from './programs-sfhaze.js';
 
 // game/sffx.js FxBatch: flames, smoke, scorches, sparks and wreckage, cut from one sheet of shapes.
 const sfFx = simple({
@@ -1577,4 +1578,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfHaze, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

@@ -31,7 +31,8 @@ import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
 import { overcast, weatherEnv } from './sfweatherview.js';
 import { airNow, layAir } from './sfatmosphere.js';
-import { stepWeather } from './sflandstate.js';
+import { LandHaze } from './sfhaze.js';
+import { LAND, stepWeather } from './sflandstate.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -687,7 +688,7 @@ export async function layLandView(renderer, world) {
   const land = world.sfLand,
     env = weatherEnv(land.source.environment, land.weather),
     ticks = [];
-  layAir(env);
+  const airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather });
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
@@ -702,6 +703,7 @@ export async function layLandView(renderer, world) {
     sky.above = overcast(land.weather, env);
   }
   skyLight(sky.above, under.mean);
+  airs.shade();
   const t = land.source.terrain,
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
     { material, slot } = look,
@@ -801,6 +803,7 @@ export async function layLandView(renderer, world) {
     dress.burning(fx, eye);
     air.draw(fx, eye);
   };
+  const haze = airs.haze ? new LandHaze(renderer, land.lo, airs.haze) : null;
   const cloud = diveCloud(renderer.scene),
     black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:51;opacity:0;display:none';
@@ -815,6 +818,7 @@ export async function layLandView(renderer, world) {
     dress.dispose();
     black.remove();
     cloud.dispose();
+    haze?.dispose();
     sunlight.dispose();
     look.free();
     sky.free();
@@ -916,6 +920,8 @@ export async function layLandView(renderer, world) {
       fight?.frame(dt);
       // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
       airNow(dress.weather?.haze);
+      const hidden = LAND.haze.to;
+      haze?.frame(renderer.camera);
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
