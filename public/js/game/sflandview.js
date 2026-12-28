@@ -23,6 +23,7 @@ import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
+import { crownKind, crownPlant, crownTint, keepAt } from './sfcrown.js';
 import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
@@ -261,6 +262,8 @@ async function inFlower(things) {
   return out;
 }
 
+// What throws a shadow and is never seen itself.
+const SOLID = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 // A clump of grass cards wider than this lies over ground that no one bend follows (units).
 const WIDE = 400;
 const LOW = /fern|bush|weed|cattail/i,
@@ -348,7 +351,8 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (!inst || !kind.plant || few.has(file) || meshes.some(o => tuftOf(o)?.geo?.attributes.leaf)) continue;
       inst.root.updateMatrixWorld(true);
       const parts = partsOf(inst).filter(o => o.material.uniforms?.map?.value?.isTexture && !o.material.userData.additive);
-      if (parts.length && parts.length === partsOf(inst).length) plants.set(file, await plantOf(parts, kind.tree));
+      const crown = parts.length === partsOf(inst).length && crownKind(inst.model.meshes.map(m => m.name).join() + file);
+      if (parts.length && parts.length === partsOf(inst).length) plants.set(file, (crown && (await crownPlant(parts, crown))) || (await plantOf(parts, kind.tree)));
       const picture = !kind.tree && plants.has(file) && inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean);
       if (picture) leafy.set(file, await meanOf(picture));
     }
@@ -364,8 +368,8 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
     if (plant) {
       t.shade = [];
-      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0, Math.max(...plant.map(p => p.gain))))), 4);
-      for (const { geo, material, cut, gain, own: first } of plant) {
+      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => plant.shade ? crownTint(w.elements[12], w.elements[13], w.elements[14]) : shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0, Math.max(...plant.map(p => p.gain))))), 4);
+      for (const { geo, material, cut, gain, own: first, crown, half } of plant) {
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
         g.setIndex(geo.index);
@@ -373,7 +377,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         g.setAttribute('seen', seen);
         // (as far as the wind may move it)
         g.boundingBox = geo.boundingBox.clone().expandByScalar(4);
-        const im = new THREE.InstancedMesh(g, leaves.look(material, cut, gain, t.stone ? null : t.tree), t.at.length);
+        const im = new THREE.InstancedMesh(g, crown ? leaves.crown(material, half) : leaves.look(material, cut, gain, t.stone ? null : t.tree), t.at.length);
         t.at.forEach((w, i) => im.setMatrixAt(i, w));
         // (all its parts stand in the same places: one list of them, put in order by nearestFirst)
         if (t.lists) im.instanceMatrix = t.lists[0];
@@ -383,6 +387,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         im.visible = false;
         im.userData.plant = true;
         im.userData.first = first;
+        if (crown) im.userData.crown = crown;
         t.tall = Math.max(t.tall, (geo.boundingBox.max.z - geo.boundingBox.min.z) * t.scale);
         group.add(im);
         t.meshes.push(im);
@@ -390,7 +395,13 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         tris += (g.index.count / 3) * t.at.length;
       }
     }
-    for (const o of plant && more ? [] : partsOf(t.inst)) {
+    if (plant?.shade) {
+      const im = new THREE.InstancedMesh(plant.shade, SOLID, t.at.length);
+      im.instanceMatrix = t.lists[0];
+      im.computeBoundingSphere();
+      t.shade.push(im);
+    }
+    for (const o of plant && (more || plant.shade) ? [] : partsOf(t.inst)) {
       // (`unlit`: lamps whose beam of light looks solid by day)
       if (o.material.userData.additive && land.opts.unlit?.test(t.file)) continue;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -948,7 +959,8 @@ export async function layLandView(renderer, world) {
           // (the nearest first, and all of them before the ground they hide: each dot is worked out once, not many times)
           o.renderOrder = -1 + d * 1e-5;
           // (what was added to a plant is not seen from there on: sflandplant.js)
-          if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : Infinity);
+          if (on && o.userData.crown) o.geometry.setDrawRange(0, Math.ceil(o.userData.crown * keepAt(Math.max(0, d))) * 6);
+          else if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : Infinity);
         }
       }
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
@@ -966,7 +978,7 @@ export async function layLandView(renderer, world) {
         // (nor what was added to its plants: hardly seen in ripples, and half the picture's cost)
         const plants = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].flatMap(t => t.meshes.filter(o => o.visible && o.userData.first)),
           full = plants.map(o => o.geometry.drawRange.count);
-        for (const o of plants) o.geometry.setDrawRange(0, o.userData.first);
+        for (const o of plants) o.geometry.setDrawRange(0, o.userData.crown ? Math.ceil(o.userData.crown * 0.25) * 6 : o.userData.first);
         small.visible = false;
         // (nor what is far off: a few dots of a ripple)
         const far = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].filter(t => Math.hypot(t.x - eyeOf.position.x, t.y - eyeOf.position.y) > MIRRORED + t.wide).flatMap(t => t.meshes.filter(o => o.visible));

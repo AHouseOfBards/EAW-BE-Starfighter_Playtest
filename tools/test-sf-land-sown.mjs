@@ -43,7 +43,7 @@ for (const file of maps) {
   await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: ['Rebel', 'Empire'], seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
   const land = map.sfLand,
     // (their pictures are of no matter here)
-    leaves = { picture: m => m, of: m => m, look: m => m },
+    leaves = { picture: m => m, of: m => m, look: m => m, crown: m => m },
     under = Object.assign(() => [0.4, 0.4, 0.3, 1], { darkest: () => 0.35, plain: () => [0.4, 0.4, 0.3, 1] }),
     s = { cards: 0, air: 0, most: 0, steep: 0, low: 0, over: 0, bare: 0, deep: 0 };
   for (const more of [false, true]) {
