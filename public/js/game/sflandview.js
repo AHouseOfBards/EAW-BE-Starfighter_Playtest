@@ -2,7 +2,7 @@
 // sky, light and haze, and the map's trees, rocks and other props. The ground is drawn with a
 // material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
 import * as THREE from 'three';
-import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
+import { lighting, loadModel } from '../model.js';
 import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -30,22 +30,18 @@ import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
 import { overcast, weatherEnv } from './sfweatherview.js';
+import { airNow, layAir } from './sfatmosphere.js';
+import { stepWeather } from './sflandstate.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
-// How far off the ground starts to fade into the haze, and is all haze (units).
-const HAZE = [1100, 17000];
 // Props are drawn out to a distance by how tall they are.
 const SEEN = [
   [12, 2200],
   [40, 5200],
   [1e9, 12000]
 ];
-
-// The least a map's light from all round is. (at 0.56 the shaded side of a hill was nearly as light as the lit one, and every
-// map one pale colour; at 0.25 it was black)
-const DIM = 0.44;
 // The same for what sflandunder.js added, which thins out evenly on the way there.
 const MORE_SEEN = [
   [12, 1700],
@@ -191,33 +187,6 @@ async function waterOf(land) {
     o.geometry.computeBoundingSphere();
   });
   return water;
-}
-
-// The map's light as the land game has it (landgame.js applyEnvironment), and its fog's colour as haze.
-function light(env) {
-  if (!env) return;
-  setPlanetEnvironment(env);
-  const [sun, f1, f2] = env.lights,
-    n = v => new THREE.Vector3(...v).normalize();
-  // (what is turned from the sun is still seen: a pilot flies right by it)
-  const dim = Math.max(...env.ambient, 0.01),
-    sky = env.fog?.color || [1, 1, 1],
-    pale = Math.max(...sky, 0.01),
-    // (and has some of the sky's own colour)
-    ambient = env.ambient.map((c, i) => Math.max(c, DIM * (0.4 + (0.2 * c) / dim + (0.4 * sky[i]) / pale)));
-  lighting.sunDir.value.copy(n(sun.dir));
-  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.6));
-  lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
-  lighting.fillDir.value.copy(n(f1.dir).add(n(f2.dir)).normalize());
-  lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
-  lighting.fillColor2.value.setRGB(0, 0, 0);
-  lighting.fillWrap.value = 0;
-  lighting.ambient.value.setRGB(...ambient);
-  lighting.mapLights.value = { lights: env.lights.map(l => ({ direction: n(l.dir).toArray(), color: [...l.color], specular: [...(l.specular || [1, 1, 1])] })), ambient: [...ambient] };
-  // (a space map leaves its own shadows' colour behind)
-  lighting.shadowTint.value.setRGB(-1, -1, -1);
-  lighting.fogTint.value.setRGB(...(env.fog?.color || [0.75, 0.8, 0.85]));
-  lighting.fogRange.value.set(...HAZE);
 }
 
 // The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
@@ -718,7 +687,7 @@ export async function layLandView(renderer, world) {
   const land = world.sfLand,
     env = weatherEnv(land.source.environment, land.weather),
     ticks = [];
-  light(env);
+  layAir(env);
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
@@ -912,6 +881,7 @@ export async function layLandView(renderer, world) {
       cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
     },
     frame(dt, r) {
+      stepWeather(world);
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
       glow?.userData.frame(renderer.camera.position);
@@ -945,8 +915,7 @@ export async function layLandView(renderer, world) {
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
       // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
-      const [clear, hidden] = dress.weather?.haze || HAZE;
-      lighting.fogRange.value.set(clear, hidden);
+      airNow(dress.weather?.haze);
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
