@@ -662,9 +662,9 @@ const LOOK = {
       // light creeps over its hull in surges and cuts out, a scan runs along it, and what it breaks sparks and smokes
       const on = clamp((t - 0.35) / 0.2) * k,
         mine = own(q, 1.25, q.mine ? 0.7 : 1);
-      G.light.skin(v, c, 0.55 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
+      G.light.skin(v, c, (0.36 + 0.19 * first) * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
       // (and torn green static clings to it as long as it is held, so that there is never a doubt which craft has it)
-      field(v, q, c, (0.75 + 0.6 * first) * on * mine * (0.75 + 0.25 * n1(slot, 78)), FIELD.static, G.now, 1, 0, 1.15 + 0.25 * first, 0.5 * (1 - first), 1);
+      field(v, q, c, (0.5 + 0.85 * first) * on * mine * (0.75 + 0.25 * n1(slot, 78)), FIELD.static, G.now, 1, 0, 1.15 + 0.25 * first, 0.5 * (1 - first), 1);
       // what it does to it: its shield fails, seen to flicker and burn into holes as it drains, and then gives way all at once;
       // and its guns sputter (render.js: `sfSputter`), their shots with bits of the same green about them
       v.sfSputter = left > 0 ? G.world.time + 0.2 : 0;

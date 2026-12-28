@@ -9,7 +9,8 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
-import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
+import { loadMap, skirmishMaps } from '../ted.js';
+import { startTime } from './sftimeofday.js';
 import { sfOwn } from './sffactions.js';
 import { SMALL_GUN, baseOf, gunShot, isGunStage, ownBase, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
@@ -222,10 +223,12 @@ const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 // ---- the ground and the base's places on it
 
 // Lays the ground of `setup`'s raid under its battle, whose map is `map`, and chooses where the base stands. Every page of
-// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same.
+// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same. In Free Flight there
+// is no base, only the ground and what the map has on it.
 export async function layRaid(map, setup, maps = undefined) {
   const o = (setup.sfOptions ||= {});
   o.variant = 'ground';
+  const free = setup.starfighterMode === 'free_flight';
   o.landMap = landMapFor(setup, map, maps);
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
@@ -234,9 +237,10 @@ export async function layRaid(map, setup, maps = undefined) {
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
-  return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
-    planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+  return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
+    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    if (free) land.seed = o.landSeed;
+    else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     await layWeather(land, map, o);
     standThings(land, getModelData);
   });
@@ -741,11 +745,19 @@ export const landRaidMethods = {
       s = Math.sin(heading);
     let z = -Infinity;
     for (let d = -600; d <= 1500; d += 100) z = Math.max(z, land.floorAt(x + c * d, y + s * d));
-    const open = h => [-110, -55, 0, 55, 110].every(o => land.hit(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h) < 0);
+    // (from a to b nothing is met, and no treetop comes within a craft's wing of it either)
+    const free = (ax, ay, az, bx, by, bz) => {
+      if (land.hit(ax, ay, az, bx, by, bz) >= 0) return false;
+      const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 120),
+        at = (a, b, k) => a + ((b - a) * k) / n;
+      for (let k = 0; k < n && land.things; k++) if (land.things.crowds(at(ax, bx, k), at(ay, by, k), at(az, bz, k), at(ax, bx, k + 1), at(ay, by, k + 1), at(az, bz, k + 1), 30, 16)) return false;
+      return true;
+    };
+    const open = h => [-110, -55, 0, 55, 110].every(o => free(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h));
     // (some maps have spires far higher than their hills)
     // (and the dive to there, at a craft's usual pace: a map's plants and arches hang out over open ground)
     const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.out].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
-      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || land.hit(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up) < 0));
+      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || free(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up)));
     for (let k = 0; k < 40 && ![-15, 0, 15].every(o => open(z + o) && drops(z + o)); k++) z += 45;
     return z;
   },

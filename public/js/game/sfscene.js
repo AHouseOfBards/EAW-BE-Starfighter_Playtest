@@ -143,7 +143,10 @@ export class FleetScene {
     const foe = b.whose === 'theirs',
       name = b.ship && displayName(b.ship.type, '').toUpperCase(),
       text = b.name === 'enemy' ? 'ENEMY FLEET' : b.name === 'command' ? [foe ? 'ENEMY COMMAND SHIP' : 'COMMAND SHIP', name].filter(Boolean).join(' · ') : '';
-    if (text) out.caption = { text, foe, a: smooth((t - b.at - 0.3) / 0.4) * smooth((b.at + b.dur - t) / 0.3) };
+    // (a ship is named once it is there to be seen: it may still be on its way in as its shot starts)
+    if (b.ship && b.seen === undefined && there(b.ship)) b.seen = t;
+    const from = b.ship ? Math.max(b.at, b.seen ?? Infinity) : b.at;
+    if (text) out.caption = { text, foe, a: smooth((t - from - 0.3) / 0.4) * smooth((b.at + b.dur - t) / 0.3) };
     return out;
   }
 

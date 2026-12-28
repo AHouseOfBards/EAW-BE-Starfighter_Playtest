@@ -1,7 +1,7 @@
 // What a low craft throws up off the ground or water in the Starfighter modes (sflandkick.js) rises behind it, most of
 // it from its engines: at every speed, height, bank and size, and however far the drawn craft is behind the battle's.
 import assert from 'node:assert/strict';
-import { LandKick, clearOf } from '../public/js/game/sflandkick.js';
+import { LandKick, clearOf, dustColour } from '../public/js/game/sflandkick.js';
 
 const land = { water: 0, heightAt: () => -20, surfaceAt: () => 0 };
 let n = 0,
@@ -89,4 +89,23 @@ for (const speed of [170, 240]) {
   assert(snow.size > dust.size * 1.25 && snow.wide > dust.wide * 1.25, `snow is fuller at cruise (${speed})`);
 }
 assert(Math.abs(thrown('snow', 400).size - thrown('dust', 400).size) < 1e-6, 'and at boost as it was');
+// The colour of dust: earth over green ground, grey over grey, and never green, pink or violet.
+{
+  const WHITE = [1, 1, 1],
+    SUN = [1, 0.95, 0.55],
+    BLUE = [0.45, 0.65, 1];
+  for (const g of [0.2, 0.5, 0.9]) {
+    const [r, gr, b] = dustColour('grit', [g, g, g], WHITE);
+    assert(Math.max(r, gr, b) - Math.min(r, gr, b) < 0.01, `grey ground, grey dust (${[r, gr, b]})`);
+  }
+  for (const [kind, c] of [['grass', [0.25, 0.42, 0.14]], ['dust', [0.5, 0.52, 0.2]], ['grit', [0.3, 0.45, 0.3]]])
+    for (const light of [WHITE, SUN]) {
+      const [r, g, b] = dustColour(kind, c, light);
+      assert(g <= r + 0.005 && g < (r + b) / 2 + 0.04, `green ground, no green dust (${[r, g, b]})`);
+    }
+  for (const c of [[0.5, 0.5, 0.5], [0.3, 0.42, 0.5]]) {
+    const [r, g, b] = dustColour('dust', c, BLUE);
+    assert(b > g && g > r && g > (r + b) / 2 - 0.08, `blue light, blue dust and no violet (${[r, g, b]})`);
+  }
+}
 console.log(`sf land kick: ok (${n} puffs)`);

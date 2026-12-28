@@ -3167,3 +3167,10 @@ export function fleetGunColours(name) {
     }
   return [...votes].sort((a, b) => b[1] - a[1]).map(([c]) => c);
 }
+
+// With submods on, for the set-up screen: whose Starfighter set-up is played, and why the submods' own factions are missing.
+export function submodNote() {
+  const subs = sfSubmods(),
+    parent = SF_SOURCES[sfSource()]?.label;
+  return subs.length && parent ? `${subs.join(', ')}: only ${parent}'s factions are offered` : '';
+}
