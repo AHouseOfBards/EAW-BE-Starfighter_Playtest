@@ -692,6 +692,7 @@ export function makeLand(map, opts = {}) {
       }),
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
+    open: (ax, ay, az, bx, by, bz, room) => !nearGround(bx, by, bz, room) && !nearDome(bx, by, bz, room) && !land.things?.mayMeet(ax, ay, az, bx, by, bz, room),
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
     surfaceAt,
     again,
