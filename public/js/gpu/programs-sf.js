@@ -1,6 +1,8 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { swaying } from './swaying.js';
+import { sfCrown } from './programs-crown.js';
 
 // game/sffx.js FxBatch: flames, smoke, scorches, sparks and wreckage, cut from one sheet of shapes.
 const sfFx = simple({
@@ -297,40 +299,6 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   return vec4f(v.vTint.rgb * a, clamp(a * v.vLook.y, 0.0, 1.0));
 }`
 });
-
-// Wind and pushes, for all that sways (game/sflandplant.js SWAY): a family made by `simple`, with a block of its own for them.
-const PUSHES = 12;
-const swaying = spec => {
-  const at = (spec.textures || []).length * 2,
-    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}>, watch: vec4f }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
-  fam.layout = [...fam.layout, { binding: at, visibility: 3, buffer: { type: 'uniform' } }];
-  fam.block = {
-    size: (PUSHES + 2) * 16,
-    fill(m, f) {
-      vec4(f, 0, m.uniforms.wind.value);
-      for (let i = 0; i < PUSHES; i++) vec4(f, i * 4 + 4, m.uniforms.push.value[i]);
-      vec4(f, PUSHES * 4 + 4, m.uniforms.watch.value);
-    }
-  };
-  return fam;
-};
-const SWAY_WGSL = `
-fn swayed(at: vec2f, h: f32, phase: f32, loose: f32, give: f32) -> vec3f {
-  let w = S.wind.xy; let a = dot(at, w); let t = S.wind.w;
-  let gust = 0.6 + 0.4 * sin(a * 0.011 - t * 1.25) + 0.22 * sin(a * 0.036 - t * 2.7 + at.x * 0.013);
-  let far = (0.035 * h + 0.00042 * h * h) * S.wind.z * loose;
-  var to = w * gust * far + vec2f(-w.y, w.x) * far * 0.3 * sin(t * 1.9 + phase * 6.3 + a * 0.02);
-  let low = min(h, 13.0); var down = 0.0;
-  for (var i = 0; i < ${PUSHES}; i++) {
-    let p = S.push[i]; let d = at - p.xy; let r = length(d);
-    let f = p.z * give * max(0.0, 1.0 - r / p.w) * (0.75 + 0.35 * sin(t * 21.0 + phase * 9.0));
-    to += d / max(r, 1.0) * f * low; down += abs(f) * low;
-  }
-  let l = length(to); let most = max(h * 0.85, 0.001);
-  to *= most / (most + l);
-  return vec3f(to, -min(h * 0.75, down * 0.45 + dot(to, to) / (2.0 * max(h, 1.0))));
-}
-`;
 
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
 const sfPlant = swaying({
@@ -1577,4 +1545,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfCrown, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

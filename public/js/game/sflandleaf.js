@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { gfx } from '../gfx.js';
 import { forWork, work } from './sflandtex.js';
+import { crownLook, sprigPicture } from './sfcrown.js';
 import { plantLook } from './sflandplant.js';
 
 // The largest a plant's picture is made, and the largest a file may be to be made anew.
@@ -80,6 +81,20 @@ export class Leaves {
     const key = material.uuid + tree;
     if (!this.looks.has(key)) this.looks.set(key, plantLook(material, this.picture(material.uniforms.map.value, cut), cut, gain, tree));
     return this.looks.get(key);
+  }
+
+  // What the leaves of a crown (sfcrown.js) are drawn with, its model's own material being `material`.
+  crown(material, half) {
+    const map = material.uniforms.map.value,
+      key = map.uuid + '|crown';
+    if (!this.pictures.has(key)) {
+      const u = { value: map };
+      this.pictures.set(key, u);
+      this.jobs.push(sprigPicture(map, u, this.made, gfx.texMip | 0 ? 512 : 1024).catch(e => console.warn('crown picture:', e.message)));
+    }
+    const look = `${key}|${half.toFixed(1)}`;
+    if (!this.looks.has(look)) this.looks.set(look, crownLook(this.pictures.get(key), half));
+    return this.looks.get(look);
   }
 
   // Once every picture is made.
