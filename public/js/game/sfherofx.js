@@ -662,7 +662,7 @@ const LOOK = {
       // light creeps over its hull in surges and cuts out, a scan runs along it, and what it breaks sparks and smokes
       const on = clamp((t - 0.35) / 0.2) * k,
         mine = own(q, 1.25, q.mine ? 0.7 : 1);
-      G.light.skin(v, c, 0.8 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
+      G.light.skin(v, c, 0.55 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
       // (and torn green static clings to it as long as it is held, so that there is never a doubt which craft has it)
       field(v, q, c, (0.75 + 0.6 * first) * on * mine * (0.75 + 0.25 * n1(slot, 78)), FIELD.static, G.now, 1, 0, 1.15 + 0.25 * first, 0.5 * (1 - first), 1);
       // what it does to it: its shield fails, seen to flicker and burn into holes as it drains, and then gives way all at once;
@@ -673,19 +673,19 @@ const LOOK = {
         if (v.shield > 1 && !s.broke) {
           s.shielded = true;
           const lit = n1(slot, 80) > 0.3 ? 1 : 0.18;
-          field(v, q, SHIELD, own(q, 2.3, 1.5) * lit * (0.5 + 0.5 * kept), FIELD.shield, G.now * 2, 1, 0.72 * (1 - kept), 1.5);
+          field(v, q, SHIELD, own(q, 1.5, 1.1) * lit * (0.5 + 0.5 * kept), FIELD.shield, G.now * 2, 1, 0.72 * (1 - kept), 1.5);
         } else if (s.shielded) s.broke ??= G.now;
       }
       const x = s.broke === undefined ? 1 : (G.now - s.broke) / 0.75;
       if (x < 1) {
-        field(v, q, SHIELD, own(q, 3, 1.8) * (1 - x) ** 0.6, FIELD.shield, G.now * 2, 1, 0.25 + 0.75 * x, 1.6 + 3.4 * ease(x));
+        field(v, q, SHIELD, own(q, 2.2, 1.5) * (1 - x) ** 2, FIELD.shield, G.now * 2, 1, 0.35 + 0.65 * ease(x), 1.6 + 3.4 * ease(x));
         G.light.front(q, q.r * (1.2 + 3.2 * ease(x)), null, SHIELD, own(q, 1.3, 0.6) * (1 - x) ** 1.5, FRONT.shock, G.now, 0.14, 0.4);
         if (x < 0.35) flare(q, q.r * 4.5, SHIELD, own(q, 1.1, 0.45) * (1 - x / 0.35), 0.5);
         for (let i = 0; i < 22; i++) {
           const w = way(i, s.seed % 60);
           spark(along(q, w, q.r * (1 + (1.4 + 2.2 * n1(i, 8)) * ease(x))), w, q.r * 0.3 * (1 - x), q.r * 0.03, SHIELD, 1.5 * (1 - x));
         }
-        heroLamp(q, q.r * 7, SHIELD, 2 * (1 - x) ** 2);
+        heroLamp(q, q.r * 7, SHIELD, 0.7 * (1 - x) ** 2);
       }
       let near = 0;
       for (const p of G.world.projectiles) {
@@ -707,7 +707,7 @@ const LOOK = {
         const y = (t * 0.7 + i / 5) % 1;
         puff(q.at(-q.L * (0.2 + 1.9 * y), (n1(i, 6) - 0.5) * q.W, q.H * 0.5 + q.r * 0.3 * y), q.r * (0.1 + 0.3 * y), [0.13, 0.17, 0.13], 0.5 * on * sin(y * Math.PI) * mine, i + s.seed, 0.92);
       }
-      heroLamp(q, q.r * 5, c, (0.22 + 0.3 * n1(slot, 5)) * on); // (a white hull keeps its lines)
+      heroLamp(q, q.r * 5, c, (0.1 + 0.14 * n1(slot, 5)) * on); // (a white hull keeps its lines)
       if (!q.inside) glow(q, q.r * 2.8, c, own(q, 0.13, 0.04) * on);
     }
   },

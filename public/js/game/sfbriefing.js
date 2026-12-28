@@ -14,7 +14,7 @@ import { layRaid } from './sflandraid.js';
 import { weatherLine } from './sfweather.js';
 import { LAND_NAMES, isLandSite } from './sfland.js';
 import { academyPart } from './sfacademyparts.js';
-import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
+import { DS_ESCORTS, DS_TRANSPORTS, dsPool } from './sfdeepstrike.js';
 
 export const SF_ADJECTIVES = {
   REBELLION: 'Rebel',
@@ -171,6 +171,15 @@ export function fillBriefing(text, setup, place, on = 'on') {
   });
 }
 
+// What a raid's loading screen says of its tickets, where each objective completed gives the attackers all of them back.
+function poolLine(setup) {
+  const o = setup.sfOptions || {},
+    first = o.attackerTeam === 1 ? 1 : 0,
+    side = i => ({ fleet: { identity: sfIdentity(setup.teamFactions?.[i]) } });
+  if (sfModeKey(setup.starfighterMode) !== 'deep_strike' || !dsPool(o.variant, side(first), side(1 - first))) return '';
+  return viewerTeam(setup) === first ? 'Each objective we complete gives us all our tickets back.' : 'Each objective they complete gives them all their tickets back.';
+}
+
 // The loading screen's title and text. `place` is the planet's name, if the map has one; else the title has the
 // map's own name, which may not be a place ("near Asteroid Rush"), so the text leaves it out. The text is never the one
 // this kind of battle had last time.
@@ -202,5 +211,5 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   } catch {}
   // (and the weather over a ground base: sfweather.js)
   const sky = setup.sfOptions?.variant === 'ground' ? weatherLine(setup.sfOptions.weatherNow) : '';
-  return { title, text: fillBriefing(texts[pick], setup, place, on) + (sky && ' ' + sky) };
+  return { title, text: [fillBriefing(texts[pick], setup, place, on), poolLine(setup), sky].filter(Boolean).join(' ') };
 }
