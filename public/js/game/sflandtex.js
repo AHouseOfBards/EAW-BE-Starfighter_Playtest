@@ -35,7 +35,7 @@ const crews = { heavy: null, quick: null },
 let last = 0,
   resting = 0,
   broken = false;
-const WEIGHT = { floor: 6, about: 3, foot: 0.3, detail: 2, sky: 3 }; // (how long each takes, a picture being 1)
+const WEIGHT = { floor: 6, about: 3, foot: 0.3, detail: 2, sky: 3, cloud: 3, cloudhigh: 5 }; // (how long each takes, a picture being 1)
 function stop(name) {
   for (const w of crews[name] || []) w.terminate();
   crews[name] = null;

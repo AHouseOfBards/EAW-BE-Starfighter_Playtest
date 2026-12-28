@@ -1258,8 +1258,10 @@ export function cloudOf({ n = 1024, much = 0.4, single = false } = {}) {
         data[o + 3] = fine[b];
       }
   }
-  return { mips: [{ data }, { data: coverOf(n, much, single) }, { data: highOf(n) }] };
+  return { mips: [{ data }, { data: coverOf(n, much, single) }] };
 }
+// (those far above on their own: they take longest, and the others need not wait for them)
+export const cloudHighOf = ({ n = 1024 } = {}) => ({ mips: [{ data: highOf(n) }] });
 
 // Field `F` of `m` by `m`, which goes round, at a dot of one four times as large.
 const drawnOut = (F, m) => {
@@ -1342,7 +1344,7 @@ function coverOf(n, share, single) {
           const o = py * n + px,
             q = (py >> 2) * small + (px >> 2),
             m = strong * (1 - r) ** 0.8,
-            w = m ** 4;
+            w = m ** 12;
           much[o] = Math.max(much[o], (much[o] ** 6 + m ** 6) ** (1 / 6));
           all[q] += w;
           foot[q] += w * f;
@@ -1350,14 +1352,16 @@ function coverOf(n, share, single) {
         }
     },
     // a cloud of several lumps
-    cloud = (x, y, size, kind, f) => {
+    cloud = (x, y, size, kind, high) => {
+      // (the larger ones keep to the lower half: up there float small ones and flat ones)
+      const f = high * (kind === 'tower' ? 0.42 : kind === 'heap' ? 0.62 : 1);
       if (kind === 'scrap') return lump(x, y, size, size * between(0.35, 0.8), rnd() * 3.14, between(0.45, 0.7), f, between(0, 0.05));
       if (kind === 'bank') {
         const way = between(-0.2, 1.2),
           t = between(0.03, 0.1);
         for (let k = 0; k < 6; k++) {
           const a = between(-0.7, 0.7) * size;
-          lump(x + Math.cos(way) * a + between(-0.2, 0.2) * size, y + Math.sin(way) * a + between(-0.2, 0.2) * size, size * between(0.4, 0.75), size * between(0.2, 0.42), way + between(-0.4, 0.4), between(0.6, 0.85), f + between(-0.03, 0.03), t * between(0.7, 1.4));
+          lump(x + Math.cos(way) * a + between(-0.2, 0.2) * size, y + Math.sin(way) * a + between(-0.2, 0.2) * size, size * between(0.4, 0.75), size * between(0.2, 0.42), way + between(-0.4, 0.4), between(0.6, 0.85), f, t * between(0.7, 1.4));
         }
         return;
       }
@@ -1369,7 +1373,7 @@ function coverOf(n, share, single) {
         const q = lean + between(-1.5, 1.5),
           r = size * between(0.6, 1.25),
           b = size * between(0.3, 0.7);
-        lump(x + Math.cos(q) * r, y + Math.sin(q) * r, b, b * between(0.6, 1), rnd() * 3.14, between(0.6, 0.9), f + between(-0.02, 0.05), t * between(0.2, 0.75));
+        lump(x + Math.cos(q) * r, y + Math.sin(q) * r, b, b * between(0.6, 1), rnd() * 3.14, between(0.6, 0.9), f, t * between(0.2, 0.75));
       }
     },
     groups = [],
@@ -1390,11 +1394,12 @@ function coverOf(n, share, single) {
       const a = rnd() * 6.283,
         r = wide * between(0.35, 1.1),
         size = 90 + 460 * rnd() ** 2;
-      cloud(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r, size, size < 210 ? 'scrap' : 'heap', clamp(f + between(-0.14, 0.14), 0, 1));
+      cloud(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r, size, size < 210 ? 'scrap' : 'heap', clamp(f + between(-0.3, 0.3), 0, 1));
     }
   });
   // (and a few on their own, at any height)
   for (let k = 0; k < 45; k++) cloud(rnd() * COVER_TILE, rnd() * COVER_TILE, between(80, 260), 'scrap', rnd());
+  for (let k = 0; k < 16; k++) cloud(rnd() * COVER_TILE, rnd() * COVER_TILE, between(350, 800), 'bank', between(0.65, 1));
   const sizes = [
       [14, 0.5],
       [30, 0.3],
@@ -1459,7 +1464,7 @@ function coverOf(n, share, single) {
       const x = o % small,
         y = (o / small) | 0,
         at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
-      return 1 - ss(0.2, 0.55, (320 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
+      return 1 - ss(0.18, 0.45, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
     }),
     whole = drawnOut(steep, small),
     footAt = drawnOut(foot, small),
@@ -1490,11 +1495,11 @@ function highOf(n) {
         sv = v + 0.05 * bx + 0.006 * N.many(u, v, 11, 2),
         tuft = N.many(u + 0.12 * by + 0.03 * N.many(u, v, 22, 3), v + 0.12 * bx, 4, 5, 0.6),
         hair = 0.6 * N.thin(su, sv, 6, 56) + 0.45 * N.thin(su + 0.4, sv, 11, 130) + 0.3 * N.thin(su, sv + 0.3, 20, 290),
-        rows = 0.5 + 0.5 * Math.sin(6.2832 * (46 * v + 9 * u + 2 * bx + 1.4 * by + 0.5 * N.many(u, v, 14, 2))),
+        rows = 0.5 + 0.5 * Math.sin(6.2832 * (46 * v + 9 * u + 2 * bx + 1.4 * by + 0.9 * N.many(u, v, 14, 2) + 0.9 * N.many(u, v, 31, 2))),
         dots = 0.5 + 0.9 * N.many(u + 0.02 * bx, v, 64, 3),
         veil = 0.5 + 0.9 * N.many(u + 0.1 * bx, v + 0.1 * by, 5, 6, 0.58);
       data[o] = 255 * ss(0.05, 1.35, hair + 2.6 * tuft);
-      data[o + 1] = 255 * ss(0.45, 1.05, 0.5 * rows + 0.75 * dots);
+      data[o + 1] = 255 * ss(0.5, 1.15, 0.4 * rows + 0.85 * dots + 0.5 * N.many(u, v + 0.5, 13, 3));
       data[o + 2] = 255 * clamp(veil, 0, 1);
       data[o + 3] = 255 * clamp(0.5 + 1.1 * N.many(u + 0.7, v + 0.1, 3, 4), 0, 1);
     }
@@ -1523,7 +1528,7 @@ export const SMALL = [
   ['low', 128]
 ];
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, cloud: cloudOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
+export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, cloud: cloudOf, cloudhigh: cloudHighOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {

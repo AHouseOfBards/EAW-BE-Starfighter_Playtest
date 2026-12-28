@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 const js = fileURLToPath(new URL('../public/js/', import.meta.url)),
   read = f => readFileSync(js + f, 'utf8').replace(/\r\n/g, '\n');
-const { cloudOf, SOLID } = await import('../public/js/game/sflandtexwork.js');
+const { cloudOf, cloudHighOf, SOLID } = await import('../public/js/game/sflandtexwork.js');
 
 const { mips } = cloudOf({ n: 128, single: true }),
-  [solid, cover, high] = mips,
+  [solid, cover] = mips,
+  [high] = cloudHighOf({ n: 128 }).mips,
   { n: M, across, wide } = SOLID,
   cell = wide / across;
 assert.equal(solid.data.length, wide * wide * 4);
@@ -91,7 +92,7 @@ const A = read('game/sfclouds.js'),
       .filter(v => v !== 0)
       .sort((a, b) => a - b);
 assert.deepEqual(numbers(part(A, 'float cloud(vec3 p', '\n  float odd')), numbers(part(B, 'fn cloud(p: vec3f', '\nfn odd')), 'the two shaders make other clouds');
-for (const k of ['smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)', '1.6 * h + 0.5 * (0.3 - d)', '0.55 * smoothstep(0.0, 0.6, h)', '0.28 * smoothstep(-0.1, 0.8, h)', '1.6 * wide'])
+for (const k of ['smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)', '1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast)', '0.55 * smoothstep(0.0, 0.6, h)', '0.28 * smoothstep(-0.1, 0.8, h)', '1.6 * wide'])
   for (const s of [A, B]) assert.ok(s.includes(k), `only one of the two shaders has ${k}`);
 console.log('ok: both shaders have the same numbers');
 
