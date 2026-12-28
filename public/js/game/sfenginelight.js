@@ -18,7 +18,8 @@ const WAY = String.raw`(^|[_\W])`;
 const named = s => new RegExp(WAY + '(' + s + ')', 'i');
 
 // How each kind of engine burns, by the first of these its craft's name or model fits. `full` and `boost`: how far the flame
-// stands out at full speed and with the afterburner, in widths of the nozzle. `halo`: how wide that is, in the same. `color` is only
+// stands out at full speed and with the afterburner, in widths of the nozzle. `halo`: how wide that is, in the same, and `kick` how
+// much wider yet with the afterburner. `color` is only
 // for a game that gives its engines none.
 const FAMILIES = [
   [named('SEV_TRIDROID|TRI_?FIGHTER|TRI_?DROID'), { full: 1.6, boost: 2.6, halo: 1.5, color: [1, 0.5, 0.14] }],
@@ -33,8 +34,8 @@ const FAMILIES = [
   [/ARC_?170/i, { full: 0.2, boost: 1.5, halo: 1.6, color: [1, 0.34, 0.4] }],
   [/VULTURE|HYENA|DROID|BELBULLAB|GRIEVOUS/i, { full: 0, boost: 1, halo: 1.3, color: [1, 0.42, 0.16] }],
   [named('JEDI|DELTA_?7|ETA_?2|N_?1|NABOO|V_?WING|V_?19|TORRENT|Y_?TNB'), { full: 1, boost: 2.5, halo: 1.6, color: [0.55, 0.8, 1] }],
-  [/(TIE|EV).*(AVENGER|DEFENDER|ADVANCED|HUNTER|PHANTOM)/i, { full: 0.1, boost: 1.4, halo: 1.3, color: [0.85, 0.8, 1] }],
-  [/(^|[^A-Z])TIE/i, { full: 0, boost: 0.8, halo: 1.15, color: [1, 0.2, 0.13] }],
+  [/(TIE|EV).*(AVENGER|DEFENDER|ADVANCED|HUNTER|PHANTOM)/i, { full: 0.1, boost: 2.4, halo: 1.3, kick: 0.5, color: [0.85, 0.8, 1] }],
+  [/(^|[^A-Z])TIE/i, { full: 0, boost: 2.8, halo: 1.15, kick: 0.9, color: [1, 0.2, 0.13] }],
   [/A_?-?WING(?!.*[BVXY]_?WING)/i, { full: 0.4, boost: 2.5, halo: 1.6, color: [1, 0.42, 0.42] }]
 ];
 const REBEL = { full: 0.3, boost: 1.8, halo: 1.6, color: [1, 0.4, 0.46] },
@@ -43,8 +44,12 @@ const REBEL = { full: 0.3, boost: 1.8, halo: 1.6, color: [1, 0.4, 0.46] },
   UNSC_SHIP = { full: 1, boost: 1, halo: 1.5, color: [0.78, 0.74, 1] };
 
 // How much of its light is left at rest; how fast (s) the light follows the engine, on a craft and on a ship.
-const REST = 0.12,
-  FOLLOW = 0.13,
+const REST = 0.36,
+  FOLLOW = 0.12,
+  // (its afterburner is there about a fifth of a second after it is asked for, and gone in a third)
+  LIT = 0.06,
+  OUT = 0.11,
+  OWN_BOOST = 0.48, // (how much of it shows on the viewer's own craft, seen from right behind)
   // (a craft in flight is never slower than about SLOW of its top speed, its throttle shut: its engines idle there)
   SLOW = 0.24,
   IDLE = 0.1,
@@ -244,6 +249,65 @@ function lay(u, k, { data, e, craft, scale, family, model, has, color }) {
   return N;
 }
 
+// A strip's own light, laid over it: a bright core along its middle, and a glow that runs out over the hull's edges.
+const CORE = 2.6; // (how many times as tall as the strip it is)
+let coreMade = null;
+function coreMap() {
+  if (coreMade) return coreMade;
+  const W = 32,
+    H = 64,
+    d = new Uint8Array(W * H * 4);
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const v = Math.abs(((j + 0.5) / H) * 2 - 1) * CORE,
+        u = Math.min(1, (1 - Math.abs(((i + 0.5) / W) * 2 - 1)) * 6),
+        a = (0.72 * Math.exp(-((v / 0.42) ** 2)) + 0.3 * Math.exp(-((v / 1.15) ** 2))) * clamp((CORE - v) * 1.5) * u * (2 - u);
+      d.fill(255 * Math.min(1, a), (j * W + i) * 4, (j * W + i) * 4 + 3);
+      d[(j * W + i) * 4 + 3] = 255;
+    }
+  coreMade = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
+  coreMade.minFilter = coreMade.magFilter = THREE.LinearFilter;
+  coreMade.needsUpdate = true;
+  return coreMade;
+}
+// Its shape: the faces of `meshes` in the frame of `obj`, drawn taller and set a little behind the hull. Null for one that is no
+// level band.
+function coreOf(obj, meshes) {
+  obj.updateWorldMatrix(true, true);
+  const back = obj.matrixWorld.clone().invert(),
+    p = new THREE.Vector3(),
+    pos = [];
+  for (const o of meshes) {
+    const P = o.geometry.attributes.position,
+      I = o.geometry.index,
+      M = back.clone().multiply(o.matrixWorld);
+    for (let i = 0, n = I ? I.count : P.count; i < n; i++) pos.push(...p.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(M));
+  }
+  let x0 = Infinity,
+    x1 = -Infinity,
+    z0 = Infinity,
+    z1 = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    x0 = Math.min(x0, pos[i]);
+    x1 = Math.max(x1, pos[i]);
+    z0 = Math.min(z0, pos[i + 2]);
+    z1 = Math.max(z1, pos[i + 2]);
+  }
+  const wide = x1 - x0,
+    tall = z1 - z0;
+  if (!(tall > 0) || wide < tall * 3) return null;
+  const uv = [];
+  for (let i = 0; i < pos.length; i += 3) {
+    uv.push((pos[i] - x0) / wide, (pos[i + 2] - z0) / tall);
+    pos[i + 1] += tall * 0.12;
+    pos[i + 2] = (z0 + z1) / 2 + (pos[i + 2] - (z0 + z1) / 2) * CORE;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  return geo;
+}
+
 const FOILS = a => a.active && a.def.kind === 'SPOILER_LOCK';
 
 export class EngineLight {
@@ -330,29 +394,36 @@ export class EngineLight {
     K[i + 2] = halo;
     K[i + 3] = kind;
   }
-  // The thrust of `u` this frame, 0 to 1, and its afterburner's.
-  thrust(u, own, boosting) {
+  // The thrust of `u` this frame, 0 to 1, and its afterburner's: what is asked of its engines, not how fast it has got by then.
+  // `asked`: the viewer's own throttle (0 to 1) and afterburner.
+  thrust(u, own, asked) {
     let s = this.state.get(u);
     const top = Math.max(1, u.maxSpeed || 1),
       now = Math.max(0, u.speed || 0) / top,
       dt = Math.min(this.dt, 0.1),
       craft = !!u.isFighter;
-    if (!s) this.state.set(u, (s = { was: now, gain: 0, thrust: clamp(now), boost: 0, foil: 1, at: null, posed: -1, late: 0, lost: 0, out: null }));
+    if (!s) this.state.set(u, (s = { was: now, gain: 0, thrust: clamp(now), boost: 0, foil: 1, at: null, posed: -1, late: 0, lost: 0, out: null, blend: 0, lit: 0 }));
     if (!(dt > 0)) return s;
     // (it opens up before the craft is fast, and shuts down before it is slow)
-    s.gain += (clamp((now - s.was) / dt, -2, 2) - s.gain) * Math.min(1, dt * 7);
+    s.gain += (clamp((now - s.was) / dt, -2, 2) - s.gain) * Math.min(1, dt * 10);
     s.was = now;
     const pace = !craft ? now : now < SLOW ? (IDLE * now) / SLOW : IDLE + ((1 - IDLE) * (now - SLOW)) / (1 - SLOW),
-      want = clamp(pace + clamp(s.gain * (craft ? 0.55 : 2), -0.35, 0.35), now > 0.02 ? 0.05 : 0),
-      b = own ? boosting : Math.max(u.sfBoosting ?? (u.fstate?.boostBlend || 0), craft ? clamp((now - 1.1) / 0.4) : 0); // (a cruise too)
+      want = asked ? Math.max(IDLE + (1 - IDLE) * asked.throttle, clamp(now - 1)) : clamp(pace + clamp(s.gain * (craft ? 0.8 : 2), craft ? -0.6 : -0.35, craft ? 0.5 : 0.35), now > 0.02 ? 0.05 : 0),
+      blend = u.sfBoosting ?? (u.fstate?.boostBlend || 0);
+    // (the battle runs an afterburner up and down slowly: on from where that begins to rise, off from where it begins to fall)
+    if (blend > s.blend + 1e-4) s.lit = 1;
+    else if (blend < s.blend - 1e-4 || blend < 0.02) s.lit = 0;
+    s.blend = blend;
+    const b = Math.max(asked ? +!!asked.boost : s.lit, craft ? clamp((now - 1.1) / 0.4) : 0) * (own ? OWN_BOOST : 1); // (a cruise too)
     s.thrust += (want - s.thrust) * (1 - Math.exp(-dt / (craft ? FOLLOW : SHIP_FOLLOW)));
-    s.boost += (clamp(b) - s.boost) * (1 - Math.exp(-dt / 0.15));
+    s.boost += (clamp(b) - s.boost) * (1 - Math.exp(-dt / (b > s.boost ? LIT : OUT)));
     return s;
   }
   // `burn` 0 to 1: how much of it is lit (a craft coming out of a jump); `flare`: what a ship's engines burn beyond full.
-  add(u, { own = false, boosting = 0, burn = 1, flare = 0 }) {
+  // `asked`, for the viewer's own: { throttle, boost }.
+  add(u, { own = false, asked = null, burn = 1, flare = 0 }) {
     const kit = kitOf(u),
-      s = this.thrust(u, own, boosting);
+      s = this.thrust(u, own, own && asked);
     if (!kit.ready || !(burn > 0)) return;
     const M = u.obj.matrix.elements,
       k = lengthOf(M[0], M[1], M[2]) || 1,
@@ -384,11 +455,11 @@ export class EngineLight {
       if (u.ionUntil > u.world.time) o *= beat > 0.1 ? 0.5 : 0.08;
     }
     // (the pilot's own is seen from right behind, where a flame is hardly longer: its halo and its heart tell the afterburner)
-    const heat = clamp((own ? 0.5 * thr ** 1.8 : 0.55 * thr) + (own ? 0.5 : 0.45) * b + 0.2 * flare),
+    const heat = clamp((own ? 0.5 * thr ** 1.8 : 0.12 + 0.43 * thr) + (own ? 0.5 : 0.45) * b + 0.2 * flare),
       wide = (own ? 0.68 + 0.32 * thr ** 1.5 : 0.8 + 0.2 * thr) + (own ? 0.16 : 0.06) * b,
       strip = (kit.strip || kit.bar) && this.strip(u, kit, (0.5 + 0.5 * thr ** 1.2 + 0.5 * b) * burn * (o / whole), heat, burn),
       power = kit.craft ? clamp(((u.maxSpeed || FAST) / FAST) ** 1.3, 0.7, 1.3) : 1,
-      halo = F.halo * (own ? 0.75 + 0.4 * thr ** 2 + 2.65 * b : 1 + 0.4 * b),
+      halo = F.halo * (own ? 0.75 + 0.4 * thr ** 2 + 2.65 * b : 1 + (0.4 + (F.kick || 0)) * b),
       len = thr ** 1.15 * (1 - b),
       px = (2 * kit.one.r * k) / Math.sqrt(kit.n.length) / perPixel,
       near = kit.n.length > 1 || kit.craft ? clamp((px - FAR) / (NEAR - FAR)) : 1;
@@ -428,11 +499,12 @@ export class EngineLight {
       const paint = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       paint.userData.additive = true; // (a light: a wreck or a dead engine puts it out)
       this.strips.set(u, (s = { paint, at: 0, groups: [] }));
+      const meshes = [];
       for (const g of u.sfGlowOff) {
         const own = [];
         g.traverse(o => o.isMesh && o.material?.userData?.additive && own.push(o));
         if (!own.length || own.some(o => o.isSkinnedMesh || o.material.defines?.SKINNED)) continue;
-        for (const o of own) o.material = paint;
+        for (const o of own) (o.material = paint), meshes.push(o);
         g.visible = true;
         s.groups.push(g);
       }
@@ -443,6 +515,15 @@ export class EngineLight {
         bar.renderOrder = 3;
         hull.add(bar);
         s.groups.push(bar);
+        meshes.push(bar);
+      }
+      const geo = meshes.length ? (kit.core === undefined ? (kit.core = coreOf(u.obj, meshes)) : kit.core) : null;
+      if (geo) {
+        s.core = new THREE.MeshBasicMaterial({ map: coreMap(), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+        s.core.userData.additive = true;
+        const core = new THREE.Mesh(geo, s.core);
+        core.renderOrder = 4;
+        u.obj.add(core);
       }
       u.instPlan = u.instKeep = null;
     }
@@ -453,6 +534,12 @@ export class EngineLight {
       deep = 2.4 - heat;
     s.paint.color.setRGB(...kit.color.map(c => Math.min(1, (c ** deep * (1 - white) + white) * lit)));
     s.paint.opacity = 0.96 * Math.min(1, seen) * (u.cloaked ? 0.3 : 1);
+    if (s.core) {
+      // (hardly there at rest, plain to see from half speed on)
+      const k = clamp(lit - 0.45, 0, 1) * 1.5 + 0.1;
+      s.core.color.setRGB(...kit.color.map(c => (c * 0.45 + 0.55) * k));
+      s.core.opacity = s.paint.opacity;
+    }
     return true;
   }
   // How far each nozzle is from its place at rest as the S-foils stand now.
@@ -485,7 +572,7 @@ export class EngineLight {
   }
   end() {
     for (const [u, s] of this.strips) {
-      if (s.at !== this.frame) s.paint.opacity = 0;
+      if (s.at !== this.frame) (s.paint.opacity = 0), s.core && (s.core.opacity = 0);
       if (u.dead || this.frame - s.at > 900) this.strips.delete(u);
     }
     this.mesh.geometry.instanceCount = this.count;

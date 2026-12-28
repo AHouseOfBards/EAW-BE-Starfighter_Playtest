@@ -384,6 +384,7 @@ for (const [model, t] of ships) {
 console.log(`  sizes guessed: ${guessed.join(', ') || 'none'}`);
 
 // The light of those engines (sfenginelight.js): dim at rest, and brighter, hotter and longer at half, full speed and boost.
+// Even at rest it is plain to see.
 const { EngineLight } = await import('../public/js/game/sfenginelight.js'),
   { families } = await import('../public/js/gpu/programs.js');
 await import('../public/js/gpu/programs-sf.js');
@@ -414,11 +415,33 @@ for (const [name, u0] of [...craft, ...[...ships].map(([m, t]) => [t.name, { typ
   }
   const [rest, half, full, boost] = [await seen(0, 0), await seen(0.5, 0), await seen(1, 0), await seen(1.45, 1)];
   assert(rest.n > 0 && rest.all && boost.all, `${name}: its engines are lit`);
-  assert(rest.bright < 0.2 && rest.bright < half.bright * 0.5 && half.bright < full.bright * 0.75, `${name}: its light goes by its speed`);
+  assert(rest.bright > 0.15 && rest.bright < 0.45 && rest.bright < half.bright * 0.8 && half.bright < full.bright * 0.75, `${name}: its light goes by its speed`);
   assert(rest.heat < half.heat && half.heat < full.heat && rest.long <= half.long && half.long <= full.long, `${name}: its heat and flame go by its speed`);
   if (u.isFighter) assert(boost.bright > full.bright && boost.long > full.long * 1.3 && boost.long > 0, `${name}: its afterburner stands out`);
   assert(Math.max(...full.color) > 0.99, `${name}: its light has a color`);
   if (Math.min(...full.color) > 0.9) dull.push(name);
+}
+// It follows what is asked of the engines, not how fast the craft has got: there a fifth of a second after, and down in 0.4.
+{
+  const [, u0] = [...craft].find(([, u]) => !u.type._sfNoFlames && !!(u.rawModel || getModelData(u.type.str('Space_Model_Name'))));
+  for (const own of [true, false]) {
+    const u = { type: u0.type, isFighter: true, id: 8, maxSpeed: 100, speed: 100, fstate: { boostBlend: 0 }, world: { starfighterMode: true, time: 0 } },
+      asked = own ? { throttle: 1, boost: false } : null,
+      run = (secs, each) => {
+        let t;
+        for (let i = 0; i < Math.round(secs * 60); i++) each?.(1 / 60), light.begin(3, 1 / 60, cam, 1440), (t = light.thrust(u, own, asked));
+        return { thrust: t.thrust, boost: t.boost };
+      },
+      top = run(3).thrust;
+    if (own) asked.boost = true;
+    const lit = run(0.2, dt => (u.fstate.boostBlend += (1 - u.fstate.boostBlend) * dt * 1.1)).boost,
+      all = run(3, dt => (u.fstate.boostBlend += (1 - u.fstate.boostBlend) * dt * 1.1)).boost;
+    assert(lit > all * 0.85 && all > 0.4, `the afterburner is lit at once (${lit.toFixed(2)} of ${all.toFixed(2)})`);
+    if (own) Object.assign(asked, { throttle: 0, boost: false });
+    // (the craft itself takes over a second to slow down)
+    const out = run(0.4, dt => ((u.fstate.boostBlend *= 1 - dt * 0.75), (u.speed = Math.max(24, u.speed - 70 * dt))));
+    assert(out.boost < 0.05 && out.thrust < top * 0.45, `and the light falls before the craft is slow (${out.boost.toFixed(2)}, ${out.thrust.toFixed(2)})`);
+  }
 }
 if (dull.length) console.log(`  white: ${dull.join(', ')}`);
 

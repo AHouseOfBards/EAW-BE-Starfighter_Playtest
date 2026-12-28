@@ -2819,7 +2819,8 @@ export class Renderer {
         if (lights) {
           const mine = isPlayerFighter && u.isFighter;
           if (!u.sfWreck && !u.sfDoom && u.obj?.visible && u.engineAlive() && (!u.hyper || u.hyper.shown || u.hyper.fly) && !(u.hyper && slipHides(u, u.x, u.y)) && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 2)) {
-            engines.add(u, { own: mine, boosting: this.chase?.boosting || 0, burn: u.isFighter ? (mine || !u.hyper ? burnShare(u) : +!!u.hyper.fly) : 1, flare: u.hyper ? engineFlare(u) : u.retreatFlight ? 1 : 0 });
+            const asked = mine && this.chase?.on && this.chase.mfdState?.fighter === u ? this.chase.mfdState : null;
+            engines.add(u, { own: mine, asked, burn: u.isFighter ? (mine || !u.hyper ? burnShare(u) : +!!u.hyper.fly) : 1, flare: u.hyper ? engineFlare(u) : u.retreatFlight ? 1 : 0 });
           }
           if (!u.sfGlowOff) hideGlow(u);
         }

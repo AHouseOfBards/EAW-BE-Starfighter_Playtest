@@ -1528,6 +1528,7 @@ export class UI {
             targetHp: this.battlefrontTargetHp?.unit === this.battlefrontTarget ? this.battlefrontTargetHp : null,
             world: this.world,
             throttle: fi.throttle,
+            boost: fi.boosting,
             afterburner: fi.afterburner,
             sFoils: fi.sFoils,
             hasSFoils: canSFoils,
