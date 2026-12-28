@@ -8,7 +8,7 @@ import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
 import { modDirs, hasMod } from './sf-mods.mjs';
 
-const BASE = ['GEONOSIS', 'DANTOOINE', 'ENDOR', 'KESSEL', 'MANDALORE', 'CORELLIA'].map(n => `_MP_LAND_${n}.TED`),
+const BASE = ['GEONOSIS', 'DANTOOINE', 'ENDOR', 'KESSEL', 'MANDALORE', 'CORELLIA', 'HOTH'].map(n => `_MP_LAND_${n}.TED`),
   EAWX = ['HOTH_ECHO_BASE', 'UKIO', 'ALDHANI', 'TR_MOORJA', 'WISTRIL'].map(n => `_MP_LAND_${n}.TED`),
   REMAKE = ['AUTUMN FIELDS', 'MOS ALAMOS', 'WINTERSCAPE'].map(n => `L FRONTLINE ${n}.TED`);
 const MEANT = {

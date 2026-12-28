@@ -43,7 +43,7 @@ export function landSolidOf(model, alt = 0) {
   return meshSet(model, (landCaches[alt] ||= new WeakMap()), mesh => {
     const name = mesh.name || '',
       of = /_ALT(\d)/i.exec(name);
-    return !mesh.hidden && !/shadow|_shd_|girder|(^|[\s_-])(lights?|blast|stealth|flash)($|[\s_-\d])/i.test(name) && (!of || +of[1] === alt);
+    return !mesh.hidden && !/shadow|_shd_|girder|^sfleaf|(^|[\s_-])(lights?|blast|stealth|flash)($|[\s_-\d])/i.test(name) && (!of || +of[1] === alt);
   });
 }
 

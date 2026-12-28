@@ -2,6 +2,7 @@
 // have the colour that was left under what is cut away (a white or dark fringe), and their smaller copies lose the plant
 // bit by bit (twigs that flicker). Each is made anew in a worker (sflandtexwork.js leafOf) and used by copies of the
 // models' materials, so the land game keeps its own.
+import { brookLook } from './sflandbrook.js';
 import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { gfx } from '../gfx.js';
@@ -12,7 +13,9 @@ import { plantLook } from './sflandplant.js';
 const LEAF = { most: 1024, widest: 2048 };
 
 export class Leaves {
-  constructor() {
+  // (`rough`: how deep the relief of what is solid of them is, from their pictures: our own maps')
+  constructor(rough = 0) {
+    this.rough = rough;
     this.pictures = new Map();
     this.materials = new Map();
     this.looks = new Map();
@@ -78,7 +81,14 @@ export class Leaves {
   // What a part of a plant (sflandplant.js plantOf) is drawn with, its model's own material being `material`.
   look(material, cut, gain, tree) {
     const key = material.uuid + tree;
-    if (!this.looks.has(key)) this.looks.set(key, plantLook(material, this.picture(material.uniforms.map.value, cut), cut, gain, tree));
+    if (!this.looks.has(key)) this.looks.set(key, plantLook(material, this.picture(material.uniforms.map.value, cut), cut, gain, tree, this.rough));
+    return this.looks.get(key);
+  }
+
+  // What the running water of our own maps is drawn with (sflandbrook.js).
+  brook(material, kind) {
+    const key = material.uuid + kind;
+    if (!this.looks.has(key)) this.looks.set(key, brookLook(material, kind));
     return this.looks.get(key);
   }
 

@@ -199,6 +199,8 @@ export class Shot {
 //                             craft always keep to floorAt)
 //   isLow(u)                  whether it is below floorAt
 //   clearLow(u, o)            whether it can take course o below floorAt
+//   alongWay(u, fg, o, foe, chased)   turns course o along the way under the trees u is in, or follows `foe` into (none of
+//                             this: it knows no such ways). The fastest it may fly there, or 0 when it is in none
 //   cruiseSpeed(u, top)       the fastest it can cruise (0: it cannot)
 //   cruise(u, dt, top, ready, load, boosting, firing)   one step of its cruising: the speed that gives it, or 0
 //   note(what, u, a, b)       something for a log

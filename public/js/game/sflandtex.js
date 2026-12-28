@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { loadDDS, loadTexture, loadTextureCanvas } from '../dds.js';
 import { gfx } from '../gfx.js';
+import { ROOF, ROOF_GLSL } from './sflandroof.js';
 import { lighting } from '../model.js';
 import { noise } from './sfland.js';
 import { WORK, DETAILS, SMALL } from './sflandtexwork.js';
@@ -202,6 +203,7 @@ const FRAG = `
   uniform vec3 cloudAt; uniform float detail, wet;
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, hazeSun; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
+  ${ROOF_GLSL}
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 1.5), 1.0)).xyz;
@@ -314,10 +316,13 @@ const FRAG = `
     if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much);
     // (dark and wet along the water, here far up the shore and there hardly: a band of one height was a pool's rim)
     float damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * vShade.z * vShade.z, vWorld.z - wet)) * (0.25 + 0.75 * vShade.z); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
+    // (under a wood's roof: sflandroof.js)
+    vec4 roofed = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, soaked = 0.0;
+    if (deep.y > 0.0) { roofed = skyAt(vWorld.xy); sky = skyOver(roofed, n, 0.0); mist = mistAt(roofed, 0.0, far); soaked = deep.x * (0.55 + 0.45 * vShade.z); tint = max(mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, 1.0 + 0.25 * soaked), 0.0) * (1.0 - 0.4 * soaked); }
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out. A
     // slope turned from the sun is in shadow whatever the shadow map says of it: that drew round dark patches on them)
     float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
-    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
+    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r * sky;
     // (the sky's light shows no small hill or hollow, and where there is hardly a sun, by night, the ground close by was a smear:
     // more of it comes from the sun's side)
     vec3 rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(sunColor, vec3(0.3, 0.59, 0.11))))) * (dot(rise.xy, sunDir.xy) / max(length(sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
@@ -327,6 +332,7 @@ const FRAG = `
     float even = dot(soft, vec3(0.3, 0.59, 0.11)); soft = mix(soft, even * (0.19 + 0.56 * fogTint / max(dot(fogTint, vec3(0.3, 0.59, 0.11)), 0.01)), white);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
+    if (soaked > 0.0) c += wetOf(normalize(bent), (vWorld - cameraPosition) / far, (ambient + fillColor) * sky) * soaked * 0.75;
     // (and by night no brighter than the game has it)
     c *= mix(0.87, 1.0, day);
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
@@ -336,7 +342,7 @@ const FRAG = `
     c *= vShade.x * mix(fillColor / max(dot(fillColor, vec3(0.3, 0.59, 0.11)), 0.01), vec3(1.0), 0.35 + 0.65 * vShade.x);
     // (snow in the sun is brighter than a screen can be: it was one white sheet with nothing on it)
     vec3 over = max(c - 0.85, 0.0); c = min(c, 0.85) + 0.15 * over / (over + 0.15);
-    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
+    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear * (1.0 - mist)), 1.0);
   }`;
 
 // A set of pictures of one size, one over the other, from the workers' blocks; null for one that has none.
@@ -462,6 +468,7 @@ export function landGround(t) {
       footAt: { value: V(0, 0.5, 0, 0) },
       wet: { value: -1e6 },
       hazeSun,
+      ...ROOF,
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     }
   });

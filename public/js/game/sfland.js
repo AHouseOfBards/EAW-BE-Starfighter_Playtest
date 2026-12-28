@@ -14,6 +14,7 @@ import { cityOf, cityPlan } from './sflandcity.js';
 import { BEYOND, landBeyond } from './sflandbeyond.js';
 import { sow } from './sflandsown.js';
 import { shapeGround } from './sflandshape.js';
+import { remakeOf } from './sfremake.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
@@ -82,6 +83,7 @@ export const LAND_MAPS = [
   '_MP_LAND_KESSEL.TED',
   '_MP_LAND_MANDALORE.TED',
   '_MP_LAND_CORELLIA.TED',
+  '_MP_LAND_HOTH.TED',
   // Thrawn's Revenge and Fall of the Republic
   '_MP_LAND_HOTH_ECHO_BASE.TED',
   '_MP_LAND_UKIO.TED',
@@ -210,7 +212,7 @@ export function makeLand(map, opts = {}) {
     halfY = Math.max(O.half || 0, (d * K) / 2);
   // heights are kept from the map's middling ground, so the battle lies about height 0 as one in space does
   const sorted = Float32Array.from(H).sort(),
-    base = sorted[sorted.length >> 1];
+    base = map.made?.base ?? sorted[sorted.length >> 1];
   const city = O.city ? cityPlan(map, O, cx, cy) : null;
   const last = n - 1.001,
     period = 2 * (n - 1);
@@ -354,7 +356,7 @@ export function makeLand(map, opts = {}) {
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
   // (its spikes, drops and shores: how far each corner is from the water)
-  const shore = city ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null, O.cliffs);
+  const shore = city || map.made?.exact ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null, O.cliffs);
 
   const inX = X.m * O.cell,
     inY = Y.m * O.cell,
@@ -438,6 +440,15 @@ export function makeLand(map, opts = {}) {
     };
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) raise(X.axis[i], Y.axis[j], h[j * nx + i]);
     ground = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
+    // (a cave has the ground over it for its roof, and nobody is put, or flies on, inside that)
+    const own = land.made && land.things ? new Set(land.made.types.filter(t => t.ground).map(t => t.name)) : null;
+    if (own?.size)
+      for (const o of land.things.list) {
+        if (!own.has(o.type.name) || !o.shape) continue;
+        const { T } = o.shape,
+          m = o.m;
+        for (let i = 0; i < T.length; i += 3) raise(m[0] * T[i] + m[4] * T[i + 1] + m[8] * T[i + 2] + m[12], m[1] * T[i] + m[5] * T[i + 1] + m[9] * T[i + 2] + m[13], m[2] * T[i] + m[6] * T[i + 1] + m[10] * T[i + 2] + m[14]);
+      }
     // (and the trees and low buildings, which it flies over: the tall ones it steers round)
     for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
     const D = land.dome;
@@ -477,6 +488,8 @@ export function makeLand(map, opts = {}) {
         if (d >= r * 2) continue;
         let k = ease(clamp(2 - d / r, 0, 1));
         for (const p of apart) k *= ease(clamp((Math.hypot(X.axis[i] - p.x, Y.axis[j] - p.y) / p.r - 1) / 0.35, 0, 1));
+        // (no hollow is filled: sfremake.js. Nobody walks there, as its map says)
+        if (map.made?.exact && t.passability?.[Math.round(mir((Y.axis[j] / K + cy) / SRC_CELL)) * t.size + Math.round(mir((X.axis[i] / K + cx) / SRC_CELL))]) continue;
         const q = j * nx + i;
         h[q] += (z - h[q]) * k;
       }
@@ -698,6 +711,7 @@ export function makeLand(map, opts = {}) {
     beyond,
     isBeyond,
     objects: map.objects,
+    made: map.made || null,
     grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, shore, cellAt }
   });
   return land;
@@ -775,8 +789,8 @@ function airOf(env, { sky, sun, light, fill, ambient, haze }) {
 
 // Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
 // keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
-export async function layLand(map, file, load, startEnvironment, ready = null) {
-  const src = map.terrain && map.file === file ? { ...map } : await load(file);
+export async function layLand(map, file, load, startEnvironment, ready = null, other = false) {
+  const src = (await remakeOf(file, load, other)) || (map.terrain && map.file === file ? { ...map } : await load(file));
   startEnvironment(src);
   const name = LAND_NAMES[file.toUpperCase()];
   if (name) {
@@ -826,7 +840,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   }
   if (air?.without) src.objects = src.objects.filter(o => !air.without.test(o.type?.name));
   if (air?.woods) src.objects = src.objects.map(o => ({ ...o, type: db.type(air.woods[o.type?.name.toUpperCase()]) || o.type }));
-  sow(src, file);
+  if (!src.made) sow(src, file);
   // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
   const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
   map.objects = [];

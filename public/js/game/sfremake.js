@@ -1,0 +1,81 @@
+// Land maps of our own that stand in for the game's old ones, in every game and mod: each has its folder in SFMAPS, with a
+// map file as the game's own (MAP.TED), its models and pictures, and MAP.JSON: what its things are (`types`), where the
+// raid's buildings stand (`sites`), the ways to fly under its trees (`ways`, each with the `gaps` in the roof over it), and which height is the battle's 0 (`base`).
+// The folder is beside the game's files, so these are asked for as the game's are, by a path that leads out of those.
+// (A folder's and a file's name in capitals: that is how models are asked for, and some systems tell the two apart.)
+import { fetchText } from '../vfs.js';
+import { db } from '../gamedata.js';
+import * as THREE from '../../vendor/three/build/three.module.js';
+import { AnimState, loadALA } from '../ala.js';
+
+// Ground that no height map can hold (a cave with the mountain over it, a crevasse's walls) is a thing of its own, a type
+// with `ground`, at the map's own heights; under it the map's ground is let down to the bottom of the hollow. A way has a
+// `roof` where nobody can climb out of it. `exact`: the ground is as it is meant to be, however steep.
+const AT = '../../../../SFMAPS/';
+export const REMAKES = { '_MP_LAND_ENDOR.TED': 'ENDOR', '_MP_LAND_HOTH.TED': 'HOTH', '_MP_LAND_HOTH_ECHO_BASE.TED': 'HOTH' };
+
+// The things of a map of our own that stand as one of the game's animations leaves them (a type's `pose`: a shuttle that has
+// landed): made.posed, each such type's model with its bones that way. `modelOf` gives a model file's data, loaded before.
+export async function poseThings(made, modelOf) {
+  made.posed = new Map();
+  for (const t of made.types) {
+    const model = t.pose && modelOf(t.model),
+      anim = model && (await loadALA(t.pose));
+    if (!anim) continue;
+    const m = new THREE.Matrix4(),
+      bones = model.bones.map(b => {
+        const o = { name: b.name, visible: b.visible, userData: {}, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
+        m.set(...b.matrix, 0, 0, 0, 1).decompose(o.position, o.quaternion, o.scale);
+        return o;
+      });
+    new AnimState({ bones, boneByName: new Map(bones.map(b => [b.name.toUpperCase(), b])), syncFromBones() {} }, anim, { whole: true }).seek(1);
+    made.posed.set(t.name, {
+      ...model,
+      bones: model.bones.map((b, i) => {
+        const e = m.compose(bones[i].position, bones[i].quaternion, bones[i].scale).elements;
+        return { ...b, visible: bones[i].visible, matrix: [0, 1, 2].flatMap(r => [e[r], e[r + 4], e[r + 8], e[r + 12]]) };
+      })
+    });
+  }
+}
+
+// Turns `map` half round about its middle, sun, sky and all.
+function turned(map) {
+  const t = map.terrain,
+    side = (t.size - 1) * 20,
+    back = p => [side - p[0], side - p[1], ...p.slice(2)],
+    away = p => p && [-p[0], -p[1], p[2]];
+  for (const k of ['heights', 'layerIndex', 'shade', 'passability']) t[k]?.reverse();
+  [map.playMin, map.playMax] = [back(map.playMax), back(map.playMin)];
+  for (const o of map.objects) (o.pos = back(o.pos)), (o.rot = [o.rot[0], o.rot[1], o.rot[2] + 180]);
+  for (const e of new Set([map.environment, ...(map.environments || [])])) {
+    if (!e) continue;
+    e.lights = e.lights.map(l => ({ ...l, dir: away(l.dir), nativeDir: away(l.nativeDir) }));
+    e.skyAngles = Object.fromEntries(Object.entries(e.skyAngles || {}).map(([k, [x, z]]) => [k, [x, z + 180]]));
+  }
+  const m = map.made,
+    flip = p => [-p[0], -p[1]];
+  for (const k in m.sites) m.sites[k] = m.sites[k].map(flip);
+  for (const w of m.ways) {
+    w.line = w.line.map(flip);
+    w.gaps = w.gaps?.map(g => ({ ...g, x: -g.x, y: -g.y }));
+  }
+}
+
+// The remake of land map `file`, read by `load` (ted.js loadMap), or null where there is none. `made`: its MAP.JSON. Its
+// attackers come from the left; `other`: from the right in this battle, so it is turned round.
+export async function remakeOf(file, load, other = false) {
+  const own = REMAKES[file.toUpperCase()];
+  if (!own) return null;
+  const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
+  if (!text) return null;
+  const made = JSON.parse(text);
+  const like = [...db.types.values()].find(t => /^Prop/i.test(t.tag) && t.has('Land_Model_Name') && !t.made);
+  // (known before the map is read, which names them by a number)
+  for (const t of made.types) db.derive(t.name, like, { Land_Model_Name: t.model, Land_Terrain_Model_Mapping: 'None, None', Scale_Factor: t.scale || 1, ...(t.still ? { SF_Still: 'Yes' } : {}), Behavior: 'DUMMY', LandBehavior: 'DUMMY', Is_Marker: 'No' });
+  const map = await load(AT + own + '/MAP.TED');
+  map.file = file;
+  map.made = made;
+  if (other) turned(map);
+  return map;
+}
