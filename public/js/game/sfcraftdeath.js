@@ -49,7 +49,8 @@ const KINDS = [
 ];
 // Whether a craft of `type` goes with torpedoes on board.
 export const deathBomber = type => type._sfArch === 'bomber' || /^(ywing|bwing|tiebomber)$/.test(starfighterProfileForType(type).id);
-export const deathKind = name => KINDS.find(([re]) => re.test(name || ''))?.[1] || 'fuel';
+// (`model`: its model's file, for an ace whose craft is named after its pilot)
+export const deathKind = (name, model = '') => KINDS.find(([re]) => re.test(name || '') || re.test(model))?.[1] || 'fuel';
 
 // The hull of each kind of craft in pieces, broken once and kept: its wings off its body, and the body in two.
 const broken = new Map();
@@ -230,13 +231,12 @@ export class CraftDeaths {
   }
 
   // A craft that spins off burns: `holder`, its model, leaves fire and smoke along its way for as long as it is in the scene.
-  // `seat` is where on it the fire sits, in its own frame. (Over a planet its smoke is sfair.js's.)
+  // `seat` is where on it the fire sits, in its own frame. (Over a planet more smoke, that hangs longer, is sfair.js's.)
   follow(holder, size, kind = 'fuel', seat = [0, 0, 0]) {
     if (this.burning.length >= 24) this.burning.shift();
     this.burning.push({ holder, seat, size, look: LOOKS[kind] || LOOKS.fuel, age: 0, next: 0, trail: [], was: null, seed: (Math.random() * 1e6) | 0 });
   }
   burn(fx, b, dt, eye) {
-    if (fx.air) return false;
     const { fire } = fx,
       { look, size, seed, trail } = b,
       gone = !b.holder.parent,

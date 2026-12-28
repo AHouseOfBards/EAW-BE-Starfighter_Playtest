@@ -1728,7 +1728,7 @@ export class Renderer {
       };
       holder.at = { position: u.obj.position.clone(), quaternion: u.obj.quaternion.clone() };
     }
-    return { kind: deathKind(u.type.name), pieces: holder && { key: file + '|' + color + '|' + u.scale, holder }, load: bomber ? (u.fstate?.torpAmmo ?? 4) : 0 };
+    return { kind: deathKind(u.type.name, file), pieces: holder && { key: file + '|' + color + '|' + u.scale, holder }, load: bomber ? (u.fstate?.torpAmmo ?? 4) : 0 };
   }
 
   craftBurst(remains, x, y, z, vx, vy, vz, size, hit = false) {
