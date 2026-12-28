@@ -51,6 +51,23 @@ const FLECK = 0.009;
 // degrees off the nose (just outside a canopy's front struts), and about as high as the eye: lower, the cockpit's own sill hides them.
 const PAST = { many: 18, wet: 26, aside: [12, 26], ahead: [1.5, 2.3], fleck: 0.015 };
 
+// The colour of what ground of `kind` and colour `c` throws up under `light`. It pales in the air. Over green ground it is
+// earth; and none of it is ever greener than the middle of its red and its blue, or a yellow sun would make a green smoke
+// of it. Grey stays grey, and a blue world's dust blue.
+export function dustColour(kind, c, light) {
+  // (powder in the air is white, whatever the sun makes of the snow it came off)
+  if (kind === 'snow') return SNOW.map(v => v * (0.37 + 0.63 * Math.min(1, Math.max(...light))));
+  const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+    green = kind === 'grass' || (c[1] > c[0] * 1.04 && c[1] > c[2] * 1.04),
+    d = c.map((v, k) => {
+      const lit = Math.min(1, (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k]);
+      return lit + (Math.min(1, light[k]) - lit) * KINDS[kind].pale;
+    });
+  d[2] = Math.max(d[2], Math.min(d[0], d[1]) * 0.62);
+  d[1] = Math.min(d[1], (d[0] + d[2]) / 2 + 0.03);
+  return d;
+}
+
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
   const d = (await smallsOf(name))?.high8;
@@ -104,18 +121,8 @@ export class LandKick {
         most = Math.max(...c),
         // (nothing known by name: green ground is grass, bright grey is snow, the rest dust)
         kind = kindOf(L) || (c[1] === most && c[1] > c[0] * 1.08 ? 'grass' : Math.min(...c) > 0.62 ? 'snow' : 'dust');
-      const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
-        off = kind === 'grass' || c[1] > c[0] * 1.04 ? c.map((v, k) => EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN) : c;
       // (`blade`: the bits of grass torn off, in its own colour)
-      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: off.map((v, k) => {
-        const lit = Math.min(1, v * 1.7 * this.light[k]);
-        // (powder in the air is white, whatever the sun makes of the snow it came off)
-        if (kind === 'snow') return SNOW[k] * (0.37 + 0.63 * Math.min(1, Math.max(...this.light)));
-        return lit + (Math.min(1, this.light[k]) - lit) * KINDS[kind].pale;
-      }) };
-      // (dust is brown or grey: under a yellow sun it would be a yellow-green smoke)
-      const dust = this.ground[i].colour;
-      if (kind !== 'snow') (dust[1] = Math.min(dust[1], dust[0] * 0.89)), (dust[2] = Math.max(dust[2], dust[0] * 0.62));
+      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
     const wet = FOAM.map((v, k) => v * (0.35 + 0.65 * Math.min(1, Math.max(...this.light))));
