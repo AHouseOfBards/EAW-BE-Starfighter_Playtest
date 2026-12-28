@@ -113,7 +113,9 @@ export function weatherEnv(env, W) {
     was = sky.map(c => c + (Math.max(...sky) * 0.94 - c) * (L.grey || 0)),
     // (as bright as the hour is: a night's rain is dark)
     day = Math.min(1, Math.max(0.3, 0.35 + 0.75 * Math.max(...was))),
-    air = L.air.map((c, i) => c * day * L.own + was[i] * (0.55 + 0.45 * Math.max(...L.air)) * (1 - L.own)),
+    // (a land with a colour of its own, sfland.js AIR `dye`, keeps most of it: rain made Umbara's violet grey)
+    own = env.dye ? L.own * 0.25 : L.own,
+    air = L.air.map((c, i) => c * day * own + was[i] * (0.55 + 0.45 * Math.max(...L.air)) * (1 - own)),
     most = Math.max(...air),
     // the light's own colour goes over to the air's
     under = (c, k) => c.map((v, i) => v * k * (0.45 + (0.55 * air[i]) / most));
