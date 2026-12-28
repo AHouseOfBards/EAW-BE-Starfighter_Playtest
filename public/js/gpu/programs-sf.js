@@ -2,6 +2,9 @@
 // ours: change both together.
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 import { swaying } from './swaying.js';
+import { DETAILS } from '../game/sflandtexwork.js';
+import { BEDS_WGSL } from '../game/sfrock.js';
+import { sfCarpet } from './programs-carpet.js';
 import { sfCrown } from './programs-crown.js';
 
 // game/sffx.js FxBatch: flames, smoke, scorches, sparks and wreckage, cut from one sheet of shapes.
@@ -460,7 +463,7 @@ const sfGround = {
   ],
   textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE, 'foot'].map(k => m.uniforms[k].value),
   block: {
-    size: (GROUND_SLOTS * 4 + 3) * 16,
+    size: (GROUND_SLOTS * 4 + 4) * 16,
     fill(m, f) {
       const U = m.uniforms;
       GROUND_LISTS.forEach((name, q) => {
@@ -478,6 +481,7 @@ const sfGround = {
       f[o + 6] = s.b;
       f[o + 7] = U.wet.value;
       vec4(f, o + 8, U.footAt.value);
+      vec4(f, o + 12, U.strata.value);
     }
   },
   params() {},
@@ -485,7 +489,7 @@ const sfGround = {
     PASS_WGSL +
     `
 struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f, strata: vec4f }
 @group(1) @binding(0) var mapT: texture_2d_array<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var bumpT: texture_2d_array<f32>;
@@ -528,6 +532,7 @@ var<private> tint: vec3f;
 var<private> gloss: vec3f;
 var<private> bent: vec3f;
 var<private> white: f32;
+var<private> stone: f32;
 var<private> day: f32;
 var<private> calm: f32;
 var<private> more: f32;
@@ -547,6 +552,7 @@ fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
   if (kind == 2) { return textureSampleGrad(fineCT, fineCS, at, gx, gy); }
   return textureSampleGrad(fineDT, fineDS, at, gx, gy);
 }
+${BEDS_WGSL}
 fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let at = vec2f(dot(U, vWorld), dot(V, vWorld)); let gx = vec2f(dot(U, dPx), dot(V, dPx)); let gy = vec2f(dot(U, dPy), dot(V, dPy));
   let pic = i32(G.planeU[i].w + 0.5); let bum = i32(G.planeV[i].w + 0.5);
@@ -591,7 +597,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   b = vec3f(b.xy * calm * more, b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
-  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
+  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w; if (kind == ${DETAILS.indexOf('rock')} && own) { stone += w; }
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
@@ -617,6 +623,11 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     else { share *= (1.0 - top) * select(1.0 - side, side, way == 1); U = select(vec3f(size, 0.0, 0.0), vec3f(0.0, size, 0.0), way == 1); V = vec3f(0.0, 0.0, -size);
       if (abs(n.z) > 0.8) { U = vec3f(size, 0.0, 0.0); V = vec3f(0.0, -size, 0.0); } }
     if (share > 0.0) { lay(i, U, V, share); }
+  }
+  if (G.strata.x > 0.0 && stone > 0.02 && n.z < 0.93) {
+    let steep = stone * (1.0 - smoothstep(0.72, 0.93, n.z)); let aside = vec2f(-n.y, n.x) / max(length(n.xy), 0.001);
+    let beds = bedsOf(vWorld, dot(vWorld.xy, aside), max(length(dPx), length(dPy)), G.strata);
+    tint *= mix(1.0, beds.x, steep); bent += (vec3f(0.0, 0.0, 1.0) * beds.y + vec3f(aside, 0.0) * beds.z) * steep;
   }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
   if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much); }
@@ -1545,4 +1556,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfCrown, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfCrown, sfCarpet, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
