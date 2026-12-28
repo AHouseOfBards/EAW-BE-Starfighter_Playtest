@@ -34,12 +34,13 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .grid{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--gold) #26231a;display:grid;grid-auto-rows:max-content;gap:calc(1.2 * var(--u));padding-right:calc(1 * var(--u));align-content:start}
 .sf-screen .card{--c:calc(.9 * var(--u));display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0}
 .sf-screen .im{display:block;margin:max(1px,calc(.17 * var(--u)));aspect-ratio:16/9;background:#05060a;overflow:hidden}
+.sf-screen :is(.im,.big){clip-path:polygon(var(--c) 0,100% 0,100% 100%,0 100%,0 var(--c))}
 .sf-screen .im canvas,.sf-screen .big canvas{display:block;width:100%;height:100%;object-fit:cover}
 .sf-screen .card .nm{display:block;padding:calc(.6 * var(--u)) calc(.9 * var(--u)) calc(.8 * var(--u));font-size:calc(1.85 * var(--u));line-height:1.15}
 .sf-screen .card .nm span{color:var(--dim);font-size:calc(1.75 * var(--u));display:block;margin-top:calc(.3 * var(--u));min-height:1.15em}
 .sf-screen .card:hover{--f:#2a2616}.sf-screen .card.on{background:var(--lit);--f:#43370f;color:var(--lit)}
 .sf-screen .big{flex:1;min-height:0;background:#05060a;margin:max(1px,calc(.17 * var(--u)));margin-bottom:0;overflow:hidden}
-.sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}
+.sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}.sf-screen .target .sfb{flex:1 0 auto;padding:0 calc(1.1 * var(--u))}@media (max-aspect-ratio:2/1){.sf-screen .target .sfb{flex-basis:30%}}
 .sf-screen .host{display:flex;flex-direction:column;align-items:flex-start;gap:calc(1.1 * var(--u))}.sf-screen .host .row{align-self:stretch}.sf-screen .code{flex:1;font-size:calc(2 * var(--u));color:var(--dim)}.sf-screen .code b{color:var(--lit);user-select:text;font-weight:400}
 .sf-screen .fields{align-self:stretch;display:grid;grid-template-columns:5fr 8fr 4fr;gap:calc(1.2 * var(--u))}.sf-screen .fields label{display:grid;gap:calc(.5 * var(--u));color:var(--dim);font-size:calc(1.7 * var(--u))}.sf-screen .fields input.find{width:100%;text-overflow:ellipsis;box-sizing:border-box}
 .sf-screen .open{padding:calc(.7 * var(--u)) calc(1 * var(--u));text-align:left;font-size:calc(1.85 * var(--u));color:var(--dim);border:1px solid var(--line)}
