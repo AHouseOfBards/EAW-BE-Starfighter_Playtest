@@ -113,6 +113,9 @@ export class LandKick {
         if (kind === 'snow') return SNOW[k] * (0.37 + 0.63 * Math.min(1, Math.max(...this.light)));
         return lit + (Math.min(1, this.light[k]) - lit) * KINDS[kind].pale;
       }) };
+      // (dust is brown or grey: under a yellow sun it would be a yellow-green smoke)
+      const dust = this.ground[i].colour;
+      if (kind !== 'snow') (dust[1] = Math.min(dust[1], dust[0] * 0.89)), (dust[2] = Math.max(dust[2], dust[0] * 0.62));
     }
     // (the land game's water is water, lava or ice: terrain.js)
     const wet = FOAM.map((v, k) => v * (0.35 + 0.65 * Math.min(1, Math.max(...this.light))));
