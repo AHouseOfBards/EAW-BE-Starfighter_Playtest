@@ -10,6 +10,7 @@ import { noise } from './sfland.js';
 import { arrivalSight, drawnTo } from './sflandraid.js';
 import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
+import { WaterWake } from './sfwaterwake.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { layFloors, shadeThings } from './sflandfloor.js';
@@ -803,6 +804,8 @@ export async function layLandView(renderer, world) {
     all = lighting.ambient.value,
     kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)));
   await kick.ready();
+  kick.wake = new WaterWake(root);
+  kick.sun = [...lighting.sunDir.value, 0.3 * Math.min(1, Math.max(...['r', 'g', 'b'].map(k => sun[k])))];
   kick.burn = (x, y, size) => dress.burn(x, y, size);
   kick.shield = (x, y, z, room, size) => {
     if (!dress.shield?.on(x, y, z, room)) return false;
@@ -848,6 +851,7 @@ export async function layLandView(renderer, world) {
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
     dress.dispose();
+    kick.wake.dispose();
     black.remove();
     cloud.dispose();
     sunlight.dispose();

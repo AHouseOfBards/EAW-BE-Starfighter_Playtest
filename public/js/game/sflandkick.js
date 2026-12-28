@@ -19,6 +19,8 @@ const KINDS = {
   snow: { life: 3.4, grow: 19, thick: 1.05, up: 16, out: 18, pale: 0.9, bits: 0 },
   dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0 },
   grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35 },
+  // (stone and metal laid by hand: a little of what lies on it)
+  paved: { life: 1.1, grow: 9, thick: 0.26, up: 7, out: 13, pale: 0.35, bits: 0.12 },
   grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
@@ -32,16 +34,18 @@ const EARTH = [1.16, 0.98, 0.74],
   GREEN = 0.14;
 // Which kind a ground texture is, by its name, then its bump map's; one that says nothing goes by its colour.
 const NAMES = [
+  [/concrete|carbonite|metal|pave|floor|tile|plaza/i, 'paved'],
   [/snow|ice/i, 'snow'],
   [/moss|grass|leaf|forest|jungle|grn(?!d)/i, 'grass'],
   [/sand|dirt|dust|desert|salt|mud|ash|dune|geo/i, 'dust'],
-  [/rock|rck|cliff|mnt|stone|concrete|metal|road|pave|floor|tower|riverbed|lava/i, 'grit'],
+  [/rock|rck|cliff|mnt|stone|road|tower|riverbed|lava/i, 'grit'],
   [/grnd|ground/i, 'grass']
 ];
 const kindOf = L => {
   for (const name of [L.texture, L.bump]) for (const [is, kind] of NAMES) if (is.test(name || '')) return kind;
   return null;
 };
+const WAKES = 1600; // no wake is drawn further off than this
 const FOAM = [0.98, 1.05, 1.09],
   // (over 1: the folds of a puff darken what it is given by a quarter or so: sffx.js)
   SNOW = [1.09, 1.14, 1.2],
@@ -110,6 +114,7 @@ export class LandKick {
     this.owed = new WeakMap();
     this.engines = new WeakMap(); // craft -> where its engines are
     this.frames = 0;
+    this.wake = null; // what craft leave on water (sfwaterwake.js), when the view has made one
   }
   async ready() {
     const t = this.land.source.terrain,
@@ -227,6 +232,10 @@ export class LandKick {
       this.inside ||= inside;
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
       if (inside) this.past(u, s, dt, eye, g);
+      if (this.wake && under === 'water') {
+        if (far < WAKES) this.wake.follow(u, { x: ux, y: uy, z: g }, { heading: u.heading, speed: v, high: (m ? m[14] : u.z) - g, lean: Math.sin(u.roll || 0) * Math.cos(u.pitch || 0), share: Math.min(1, s), size: Math.max(5, Math.min(24, u.visualRadius || 10)), isOwn: own });
+        continue;
+      }
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
@@ -328,6 +337,13 @@ export class LandKick {
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);
     }
     this.puffs.length = n;
+    if (!this.wake) return;
+    const { own, sun } = this.wake;
+    if (this.own) own.set(this.own.x, this.own.y, this.own.z, this.own.r);
+    else own.w = 0;
+    this.wake.tint.setRGB(...this.water.colour);
+    if (this.sun) sun.set(...this.sun);
+    this.wake.step(dt);
   }
 }
 

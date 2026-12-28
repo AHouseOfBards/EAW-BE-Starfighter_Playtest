@@ -1311,6 +1311,72 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
 }`
 });
 
+// game/sfwaterwake.js
+const waterWake = simple({
+  name: 'waterWake',
+  match: m => m.isShaderMaterial && m.name === 'waterWake',
+  vertex: () => [['position', 3, 0]],
+  perInstance: ['from', 'to', 'fromThrow', 'toThrow', 'look'].map((field, i) => [field, 4, i + 1]),
+  params: [
+    ['tint', 'c3'],
+    ['own', 'v4'],
+    ['sun', 'v4']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) start: vec4f, @location(2) end: vec4f, @location(3) startThrow: vec4f, @location(4) endThrow: vec4f, @location(5) look: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vPlace: vec4f, @location(1) vLook: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let x = i.position.x; let y = i.position.y; let at = mix(i.start, i.end, x); let thrown = mix(i.startThrow, i.endThrow, x);
+  let t = at.w; var z = 0.45; let c = y * 2.0 - 1.0; var wet = 1.0; var off = thrown.xy * thrown.z * c;
+  if (i.look.z < 0.5) {
+    z = thrown.z * y * t - 31.0 * t * t;
+    wet = smoothstep(-0.9, 0.3, z) * smoothstep(0.0, 0.14, t);
+    z = max(z, 0.2);
+    off = thrown.xy * (pow(y, 1.6) + 0.1) * (1.0 - exp(-1.5 * t)) / 1.5;
+  }
+  let p = vec3f(at.xy + off, at.z + z); let away = p - P.cameraPosition; let far = length(away);
+  wet *= smoothstep(3.0, 18.0, far);
+  if (i.look.z < 0.5) {
+    let out3 = cross(i.end.xyz - i.start.xyz + vec3f(1e-3), thrown.xyz);
+    wet *= mix(0.08, 1.0, smoothstep(0.05, 0.55, abs(dot(out3, away)) / max(length(out3) * far, 1e-4)));
+  }
+  if (D.own.w > 0.0) {
+    let line = D.own.xyz - P.cameraPosition; let k = dot(away, line) / max(dot(line, line), 1e-3);
+    if (k > 0.0 && k < 1.05) { wet *= mix(0.12, 1.0, smoothstep(0.0, 5.0, length(away - line * k) - D.own.w * k * 0.55)); }
+  }
+  o.vPlace = vec4f(mix(i.look.x, i.look.y, x), y, t, thrown.w * wet);
+  o.vLook = vec4f(i.look.z, i.look.w, D.sun.w * pow(max(dot(away / max(far, 1e-3), D.sun.xyz), 0.0), 5.0), 1.0 - smoothstep(120.0, 700.0, far));
+  o.pos = glDepth(P.proj * P.view * vec4f(p, 1.0));
+  return o;
+}
+fn hash(p: vec2f) -> f32 { var q = fract(p * vec2f(0.1031, 0.1137)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.x); }
+fn wisp(p: vec2f) -> f32 {
+  let i = floor(p); let r = fract(p); let f = r * r * (3.0 - 2.0 * r);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let a = v.vPlace.x; let y = v.vPlace.y; let t = v.vPlace.z; let seed = v.vLook.y; var thick = 0.0; var light = 1.0;
+  if (v.vLook.x < 0.5) {
+    let s = a + (wisp(vec2f(a * 0.16, seed)) - 0.5) * 9.0 * y + (wisp(vec2f(a * 0.5, y * 1.5 + seed)) - 0.5) * 3.0;
+    let old = t / 1.15; let top = wisp(vec2f(s * 0.3, seed + 7.0)) * 0.45 + 0.6; let h = y / top;
+    let torn = wisp(vec2f(s * 0.3, h * 1.9 + seed)) * 0.5 + wisp(vec2f(s * 0.85, h * 5.5 - t * 2.0)) * 0.3 + wisp(vec2f(s * 2.2, h * 15.0)) * 0.2;
+    let need = 0.2 + 0.36 * h + 0.24 * old;
+    let sheet = smoothstep(need, need + 0.3, torn) * (1.0 - 0.55 * h);
+    let drops = smoothstep(0.7, 0.86, wisp(vec2f(s * 3.2, h * 30.0))) * smoothstep(need - 0.2, need + 0.12, torn) * v.vLook.w;
+    let mist = (0.22 + 0.24 * wisp(vec2f(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
+    thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.14, y + 0.03);
+    light = 0.92 + 0.12 * torn + 0.1 * drops + v.vLook.z * (1.0 - 0.6 * sheet);
+  } else {
+    let c = abs(y * 2.0 - 1.0); let old = t / 3.4;
+    let torn = wisp(vec2f(a * 0.35, y * 3.0 + seed)) * 0.5 + wisp(vec2f(a * 0.95, y * 7.0 - seed)) * 0.3 + wisp(vec2f(a * 2.6, y * 17.0)) * 0.2;
+    let need = 0.12 + 0.42 * old + 0.2 * c;
+    thick = smoothstep(need, need + 0.5, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
+  }
+  return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
+}`
+});
+
 // game/sfweatherview.js: the rain, snow, sand or ash that comes past the view.
 const sfFall = simple({
   name: 'sfFall',
@@ -1577,4 +1643,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, waterWake, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
