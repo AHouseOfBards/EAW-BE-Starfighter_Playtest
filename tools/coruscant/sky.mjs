@@ -3,13 +3,17 @@ import { rand } from './paint.mjs';
 import { Shape, aloOf } from './shape.mjs';
 
 export const SUN = [14, 11]; // degrees round from +x, and up
-const HORIZON = [0.98, 0.7, 0.45],
-  MIDDLE = [0.56, 0.44, 0.42],
-  TOP = [0.2, 0.26, 0.36],
-  GOLD = [1, 0.78, 0.45],
-  W = 2048,
-  H = 1024, // from straight up at its top down to below the horizon
-  LOW = -0.35; // how far down it goes (radians)
+export const HIGH = [38, 47]; // the sun by day
+export const MOON = [-140, 38];
+// Its sky by the time of day: low down, over that and straight up, what is about the sun or the moon, the clouds where that
+// light falls on them and where not, how much darker the side away from it is, stars, and how wide the picture is.
+const SKIES = {
+  dusk: { horizon: [0.98, 0.7, 0.45], middle: [0.56, 0.44, 0.42], top: [0.2, 0.26, 0.36], gold: [1, 0.78, 0.45], lit: [0.86, 0.5, 0.36], unlit: [0.2, 0.17, 0.2], side: 0.5, stars: 0, wide: 2048 },
+  day: { horizon: [0.74, 0.72, 0.68], middle: [0.52, 0.6, 0.68], top: [0.24, 0.36, 0.5], gold: [0.5, 0.48, 0.42], lit: [0.5, 0.48, 0.46], unlit: [0.42, 0.43, 0.46], side: 0.9, stars: 0, wide: 1024 },
+  night: { horizon: [0.2, 0.15, 0.13], middle: [0.12, 0.1, 0.115], top: [0.022, 0.03, 0.055], gold: [0.1, 0.13, 0.18], lit: [0.07, 0.08, 0.11], unlit: [0.075, 0.06, 0.06], side: 0.8, stars: 1, wide: 1024 }
+};
+export const SKY = { dusk: 'SF_CO_SKY', day: 'SF_CO_SKYDAY', night: 'SF_CO_SKYNIGHT' };
+const LOW = -0.35; // how far down the picture goes (radians); its top is straight up
 const DEG = Math.PI / 180;
 
 const smooth = (a, b, v) => {
@@ -36,10 +40,12 @@ function cloudNoise() {
   };
 }
 // The picture, as an uncompressed .dds (a compressed one shows steps in so soft a sky).
-export function skyPicture() {
+export function skyPicture(time = 'dusk') {
   const n = cloudNoise(),
     r = rand(9),
-    [a0, e0] = SUN.map(v => v * DEG),
+    { horizon, middle, top, gold, lit, unlit, side: far, stars, wide: W } = SKIES[time],
+    H = W / 2,
+    [a0, e0] = { dusk: SUN, day: HIGH, night: MOON }[time].map(v => v * DEG),
     sun = [Math.cos(a0) * Math.cos(e0), Math.sin(a0) * Math.cos(e0), Math.sin(e0)],
     levels = [new Uint8Array(W * H * 4)];
   for (let j = 0; j < H; j++) {
@@ -51,16 +57,20 @@ export function skyPicture() {
         z = Math.max(0, d[2]),
         k = Math.min(1, z / 0.16),
         m = smooth(0.08, 0.7, z),
-        side = 0.5 + 0.5 * smooth(-0.8, 1, d[0] * sun[0] + d[1] * sun[1]);
-      let c = [0, 1, 2].map(q => (HORIZON[q] * (1 - k) + MIDDLE[q] * k) * (1 - m) + TOP[q] * m).map(v => v * side);
+        side = far + (1 - far) * smooth(-0.8, 1, d[0] * sun[0] + d[1] * sun[1]);
+      let c = [0, 1, 2].map(q => (horizon[q] * (1 - k) + middle[q] * k) * (1 - m) + top[q] * m).map(v => v * side);
       // long thin clouds, lit from below on the sun's side
       const u = i / W,
         v = Math.sqrt(z),
         cloud = smooth(0.5, 0.74, n(u, v)) * smooth(0.05, 0.16, z) * (1 - 0.55 * smooth(0.4, 0.9, z)),
         glow = 0.35 + 0.65 * s ** 3,
         under = smooth(0.42, 0.62, n(u, v + 0.012)) - 0.35;
-      c = c.map((x, q) => x + (([0.86, 0.5, 0.36][q] * glow + [0.2, 0.17, 0.2][q]) * (0.75 + 0.5 * under) - x) * 0.72 * cloud);
-      c = c.map((x, q) => x + GOLD[q] * (s ** 40 * 0.42 * (1 - 0.4 * cloud) + s ** 1400 * 1.6));
+      c = c.map((x, q) => x + ((lit[q] * glow + unlit[q]) * (0.75 + 0.5 * under) - x) * 0.72 * cloud);
+      c = c.map((x, q) => x + gold[q] * (s ** 40 * 0.42 * (1 - 0.4 * cloud) + s ** 1400 * 1.6));
+      if (stars && z > 0.2 && r() > 0.9985) {
+        const star = r() ** 3 * 0.6 * smooth(0.2, 0.6, z) * (1 - cloud);
+        c = c.map(x => x + star);
+      }
       const o = (j * W + i) * 4,
         noise = r() - 0.5;
       // (blue first, as these files have it)
@@ -86,8 +96,8 @@ export function skyPicture() {
   return Buffer.concat([head, ...levels.map(l => Buffer.from(l))]);
 }
 // The dome, seen from inside.
-export function skyDome(R = 6000) {
-  const s = new Shape('sky'),
+export function skyDome(look = 'sky', R = 6000) {
+  const s = new Shape(look),
     N = 48,
     M = 16,
     p = (i, j) => {
@@ -96,6 +106,6 @@ export function skyDome(R = 6000) {
         up = Math.PI / 2 - (j / M) * (Math.PI / 2 - LOW);
       return [R * Math.cos(a) * Math.cos(up), R * Math.sin(a) * Math.cos(up), R * Math.sin(up)];
     };
-  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) s.quad([p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j)], [[i / N, j / M], [i / N, (j + 1) / M], [(i + 1) / N, (j + 1) / M], [(i + 1) / N, j / M]], 'sky');
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) s.quad([p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j)], [[i / N, j / M], [i / N, (j + 1) / M], [(i + 1) / N, (j + 1) / M], [(i + 1) / N, j / M]], look);
   return s;
 }

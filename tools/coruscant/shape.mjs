@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -195,6 +195,7 @@ const sheet = (name, glow, tint) => [
   picture('NormalTexture', name + '_B.dds'),
   picture('SpecularTexture', name + '_S.dds')
 ];
+const skyOf = name => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', name), picture('CloudTexture', 'SF_CO_NONE.dds')];
 const COOL = [0.52, 0.74, 0.84];
 const MATERIALS = {
   city: (glow, tint) => [
@@ -207,7 +208,9 @@ const MATERIALS = {
     picture('SpecularTexture', 'SF_CO_WALL_S.dds')
   ],
   sign: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [0.62, 0.62, 0.62, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGN.dds')],
-  sky: () => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SKY.dds'), picture('CloudTexture', 'SF_CO_NONE.dds')],
+  sky: () => skyOf('SF_CO_SKY.dds'),
+  skyday: () => skyOf('SF_CO_SKYDAY.dds'),
+  skynight: () => skyOf('SF_CO_SKYNIGHT.dds'),
   // the metal of the walls, its windows cool or warm; the decks; the signs
   skin: (_, tint) => sheet('SF_CO_METAL', COOL, tint),
   skinw: (_, tint) => sheet('SF_CO_METAL', WARM, [tint[0] * 1.1, tint[1], tint[2] * 0.9]),

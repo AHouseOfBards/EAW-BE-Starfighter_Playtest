@@ -812,10 +812,11 @@ export async function layLandView(renderer, world) {
   const own = land.opts.made ? land.opts : null,
     haze = own?.haze || HAZE;
   if (own) {
-    const [thick, high, tint] = own.low;
+    const air = own.times?.[env?.name?.toUpperCase()] || own,
+      [thick, high, tint] = air.low;
     lighting.lowFog.value.set(thick * Math.exp((own.foot ?? own.floor) / high), high);
     lighting.lowTint.value.setRGB(...tint);
-    setDepths(lighting, own.depths);
+    setDepths(lighting, air.depths);
   }
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;

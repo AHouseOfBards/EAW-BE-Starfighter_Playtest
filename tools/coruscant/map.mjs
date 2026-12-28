@@ -2,7 +2,7 @@
 // flat under the city's blocks and the bed of the canyon, for craft and shots to meet. Everything seen is one of our pieces.
 import { DEEP, HALF, LANDMARKS, stretch } from './layout.mjs';
 import { chunk, f32, mini, u32 } from './shape.mjs';
-import { SUN } from './sky.mjs';
+import { HIGH, MOON, SKY, SUN } from './sky.mjs';
 
 const N = 512,
   CELL = 20,
@@ -35,16 +35,21 @@ function terrain() {
   const layer = chunk(3, mini(6, one(16)), mini(7, one(200)), mini(8, one(0)), mini(9, one(0)), mini(10, f32(0.5, 0.5, 0.5)), mini(11, f32(0.2, 0.2, 0.2)), mini(12, text('SF_CO_WALL.DDS')), mini(19, text('SF_CO_WALL_B.DDS')), mini(20, u32(0)));
   return chunk(0x101, [chunk(0, mini(0, u32(N)), mini(1, u32(N)), mini(15, one(500)), mini(22, u32(0))), chunk(2, [layer]), chunk(5, cells)]);
 }
-// Its one time of day.
-export const LIGHT = { sun: [1.75, 1.12, 0.6], fills: [[0.2, 0.25, 0.38], [0.14, 0.17, 0.26]], ambient: [0.4, 0.46, 0.62], fog: [0.79, 0.57, 0.42] };
-function environment() {
-  const [round, up] = SUN.map(v => (v * Math.PI) / 180),
-    C = LIGHT;
+// Its times of day, dusk first: the sun's or the moon's light and where it stands, the light from two other sides, the light
+// all round and the haze.
+const TIMES = [
+  { name: 'Sunset', sky: SKY.dusk, at: SUN, sun: [1.75, 1.12, 0.6], fills: [[0.2, 0.25, 0.38], [0.14, 0.17, 0.26]], ambient: [0.4, 0.46, 0.62], fog: [0.79, 0.57, 0.42], shine: [0.9, 0.62, 0.36] },
+  { name: 'Noon', sky: SKY.day, at: HIGH, sun: [1.5, 1.4, 1.2], fills: [[0.24, 0.27, 0.34], [0.17, 0.19, 0.25]], ambient: [0.5, 0.56, 0.66], fog: [0.7, 0.71, 0.72], shine: [0.7, 0.66, 0.58] },
+  { name: 'Night', sky: SKY.night, at: MOON, sun: [0.32, 0.42, 0.62], fills: [[0.13, 0.11, 0.12], [0.08, 0.09, 0.13]], ambient: [0.23, 0.27, 0.4], fog: [0.17, 0.145, 0.16], shine: [0.2, 0.26, 0.38] }
+];
+export const environments = () => TIMES.map(environment);
+function environment(C) {
+  const [round, up] = C.at.map(v => (v * Math.PI) / 180);
   return chunk(
     6,
     mini(0, f32(...C.sun)),
     ...C.fills.map((c, k) => mini(1 + k, f32(...c))),
-    mini(3, f32(0.9, 0.62, 0.36)),
+    mini(3, f32(...C.shine)),
     mini(4, f32(...C.ambient)),
     mini(5, one(1)),
     mini(6, one(1)),
@@ -60,9 +65,9 @@ function environment() {
     mini(16, Buffer.from([1])),
     mini(17, one(1500)),
     mini(18, one(9000)),
-    mini(20, text('Sunset')),
+    mini(20, text(C.name)),
     mini(23, f32(0.4, 0.38, 0.45)),
-    mini(25, text('SF_CO_SKY')),
+    mini(25, text(C.sky)),
     mini(29, one(0)),
     mini(31, one(0))
   );
@@ -78,7 +83,7 @@ export function mapFile() {
   const things = pieces();
   return Buffer.concat([
     chunk(0, mini(1, u32(1)), mini(2, u32(2)), mini(3, u32(0)), mini(6, u32(6)), mini(8, wide('SF_CO_CORUSCANT')), mini(9, wide('Coruscant')), mini(11, Buffer.from([0]))),
-    chunk(1, [chunk(0x100, [environment(), chunk(8, mini(37, u32(0)))]), ...things.map(thing), terrain(), chunk(0x103, mini(4, f32(0, 0, 0)), mini(5, f32(MIDDLE - 4600, MIDDLE - 4600, 0)), mini(6, f32(MIDDLE + 4600, MIDDLE + 4600, 0)))])
+    chunk(1, [chunk(0x100, [...environments(), chunk(8, mini(37, u32(0)))]), ...things.map(thing), terrain(), chunk(0x103, mini(4, f32(0, 0, 0)), mini(5, f32(MIDDLE - 4600, MIDDLE - 4600, 0)), mini(6, f32(MIDDLE + 4600, MIDDLE + 4600, 0)))])
   ]);
 }
 void DEEP;

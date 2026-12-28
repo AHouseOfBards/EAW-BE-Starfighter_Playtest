@@ -25,6 +25,11 @@ export const MADE = {
     low: [0.0003, 1000, [0.4, 0.27, 0.19]],
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
     depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
+    // (the same by its other times of day, by the name of the map's light)
+    times: {
+      NOON: { low: [0.00026, 1000, [0.4, 0.4, 0.38]], depths: { from: -40, to: -640, haze: [0.075, 0.13, 0.15], shade: [0.23, 0.33, 0.4] } },
+      NIGHT: { low: [0.0003, 1000, [0.11, 0.095, 0.1]], depths: { from: -40, to: -640, haze: [0.022, 0.05, 0.066], shade: [0.12, 0.18, 0.24] } }
+    },
     foot: -1120,
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
@@ -187,5 +192,5 @@ export function madeTypes(file) {
   if (!M) return;
   for (const [k, n] of Object.entries(M.kinds)) for (let i = 0; i < n; i++) kind('SF_CO_' + k + i);
   for (const [k, n] of Object.entries(M.others)) for (let i = 0; i < n; i++) kind('SF_CO_' + k + i);
-  kind('SF_CO_SKY');
+  for (const time of ['', 'DAY', 'NIGHT']) kind('SF_CO_SKY' + time);
 }
