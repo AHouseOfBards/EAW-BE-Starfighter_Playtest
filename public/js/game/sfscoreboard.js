@@ -2,7 +2,8 @@
 
 import { activePad } from './padcursor.js';
 import { DS_VARIANTS, SF_MODES, dsTargets, findRaidMaps, isRaidMap, isSceneMap, sfModeFitsMap, sfModeFog, sfModeKey } from './sfmodes.js';
-import { skirmishMaps, mapPlaySize, mapTitle, loadMapPreview } from '../ted.js';
+import { skirmishMaps, mapPlaySize, loadMapPreview } from '../ted.js';
+import { sfMapName } from './sfmapnames.js';
 import { stageStart, toMainMenu } from './transit.js';
 import { sfNetLink } from './sfnet.js';
 import { shareDynamicMap } from './dynamicmap.js';
@@ -590,12 +591,12 @@ export async function showStarfighterScoreboard(game, won) {
           const badge = isMp ? `<span class="eaw-vote-badge">${cnt} ${cnt === 1 ? 'VOTE' : 'VOTES'}</span>` : '';
           return `<button class="eaw-map-card${votedCls}" data-sf-nav="${idx}" data-sf-card="${idx}">
             ${badge}
-            <div class="eaw-map-thumb">${thumb ? `<img src="${thumb}" alt="${esc(mapTitle(c.mapFile))}" draggable="false" />` : '<span style="font-size:calc(10 * var(--sbf-u));color:#7a7054;letter-spacing:0.12em;">SPACE SECTOR</span>'}</div>
+            <div class="eaw-map-thumb">${thumb ? `<img src="${thumb}" alt="${esc(sfMapName(c.mapFile))}" draggable="false" />` : '<span style="font-size:calc(10 * var(--sbf-u));color:#7a7054;letter-spacing:0.12em;">SPACE SECTOR</span>'}</div>
             <span style="display:flex;align-items:center;gap:calc(6 * var(--sbf-u));font-size:calc(10 * var(--sbf-u));font-weight:800;letter-spacing:0.1em;color:#f2cf68;text-transform:uppercase;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">
               <span class="eaw-pip eaw-pip-amber" style="width:calc(6 * var(--sbf-u));height:calc(6 * var(--sbf-u));"></span>
               ${esc(mLabel)}
             </span>
-            <span style="font-size:calc(12 * var(--sbf-u));font-weight:800;letter-spacing:0.04em;color:#f6e7c1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${esc(mapTitle(c.mapFile))}</span>
+            <span style="font-size:calc(12 * var(--sbf-u));font-weight:800;letter-spacing:0.04em;color:#f6e7c1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${esc(sfMapName(c.mapFile))}</span>
           </button>`;
         })
         .join('');

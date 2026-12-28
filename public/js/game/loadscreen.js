@@ -3,6 +3,7 @@ import { iconUrl, iconCanvasRect } from '../icons.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { openDialog } from './dialogs.js';
 import { sfBriefing } from './sfbriefing.js';
+import { ownSpaceName } from './sfmapnames.js';
 
 let active = null;
 
@@ -33,7 +34,9 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (!dlg) return null;
   dlg.veil.style.background = '#000';
   active = { dlg, staged };
-  const planet = db.type(setup.campaign?.planetType || map.planet) || (skirmish ? db.type('ALDERAAN') : null) || null,
+  // (nor are a planet's facts told of a map that is not at that planet in the mod played: sfmapnames.js)
+  const elsewhere = !land && setup.starfighterMode && ownSpaceName(setup.mapFile),
+    planet = elsewhere ? null : db.type(setup.campaign?.planetType || map.planet) || (skirmish ? db.type('ALDERAAN') : null) || null,
     str = k => (planet ? planet.str(k) : '');
   const text = k => {
     const key = str(k);
@@ -43,6 +46,8 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (skirmish)
     for (const c of ['IDC_CONTROLLING_FACTION_TEXT', 'IDC_CREDIT_PRODUCTION_TEXT', 'IDC_STATIC_FACTION', 'IDC_STATIC_CREDIT'])
       dlg.show(c, false);
+
+  if (elsewhere) for (const c of ['IDC_STATIC_MED1', 'IDC_STATIC_MED2', 'IDC_STATIC_MED3']) dlg.show(c, false);
 
   const picture = (cid, name) => {
     dlg.imageFrame(cid, false);
@@ -81,7 +86,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   const name = planet ? db.t(planet.str('Text_ID')) || planet.name : db.t(map.textId) || map.planet || '';
   // A Starfighter battle's title and text are its mode's (a map with no planet of its own names none).
   const ownPlanet = db.type(setup.campaign?.planetType || map.planet);
-  const brief = !land && setup.starfighterMode ? sfBriefing(setup, ownPlanet ? name : '', db.t(map.textId) || '') : null;
+  const brief = !land && setup.starfighterMode ? sfBriefing(setup, ownPlanet && !elsewhere ? name : '', db.t(map.textId) || '') : null;
   const briefing = setup.campaign?.orbital ? 'Planetary Battle' : db.t(land ? 'TEXT_PREPARE_FOR_LAND_BATTLE' : 'TEXT_PREPARE_FOR_SPACE_BATTLE');
   dlg.setText('IDC_STATIC_PLANET_NAME', brief ? brief.title : `${briefing} ${name}`, colour);
   if (owner) dlg.setText('IDC_STATIC_FACTION', db.t(owner.str('Text_ID')) || owner.name, colour);

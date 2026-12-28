@@ -1,4 +1,4 @@
-// The pilot's own settings for the Starfighter modes that are not controls, kept in this browser (Tweaks: sftweaks.js).
+// The pilot's own settings for the Starfighter modes that are not controls, kept in this browser (Flight Settings: sfsettings.js).
 // `minimap`: the battle's map in the corner while flying, 1 or 0. `hitSound`: how loud the tick of a hit on an enemy
 // and the thump of a kill are, 0 (off) to 1. Hardcore has neither (sfhardcore.js). `passSound`: how loud
 // an enemy's shot going by close is (sfcues.js). `water`: what the water of a battle over

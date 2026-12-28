@@ -190,7 +190,7 @@ export const morningStar = k =>
 // Flat glass in a white frame, as a yard makes it that has no oven to bend it in: a narrow pane ahead, a long one each side.
 const flatPanes = (k, s, roof) => {
   const at = { a: [0.34, -0.165, -1.13], b: [0.68, -0.115, -0.24], c: [0.66, -0.06, 0.49], T: [0.24, roof, -0.42], u: [0.33, roof + 0.05, 0.02], w: [0.55, 0.28, 0.02], v: [0.33, roof + 0.05, 0.49], x: [0.54, 0.28, 0.49] },
-    white = paint(0xc6c8c2, 0.3);
+    white = paint(0x888a84, 0.46);
   cage(k, s, at, {
     bars: [
       [['a', 'T'], 0.034, 0.05, { m: white, bolts: 0.09 }],

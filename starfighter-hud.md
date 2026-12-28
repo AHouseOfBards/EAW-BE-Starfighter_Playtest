@@ -99,6 +99,9 @@ A lesson is a title and one line of text, in capitals like the rest of the fligh
 9. **Only tell players what they can act on.** Say what to do and what is at stake. Leave out how the mode is built
    or what will not happen: a briefing should not say that the targets will not shoot back or that the craft cannot be
    destroyed.
+10. **Cut what is implied.** On a menu or set-up screen a line is there only if the player needs it to choose or to act.
+    Leave out what the screen already shows, what follows from the name, and what only reassures. A label with no line
+    under it is the normal case.
 
 ### Words
 
@@ -180,6 +183,7 @@ These are real changes made when this guide was written.
 | `REBEL LIGHT FRIGATES WARPING IN` | `REBEL ALLIANCE LIGHT FRIGATES` (under `REINFORCEMENTS ARRIVING`) |
 | `THE RAID HAS BEEN BEATEN` | `RAID DEFEATED` |
 | `DESTROY FOR -15 ENEMY TICKETS` | `DESTROY THEM · 15 TICKETS EACH` |
+| `AI fills the rest`, under a team's open places | (nothing) |
 | "Asymmetric raid in three phases on a small map." | "A three-phase raid on a lone capital ship or starbase." |
 
 ## Before adding a message
