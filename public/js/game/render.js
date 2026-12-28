@@ -48,7 +48,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { ENGINE_DROP, HIT_DROP, craftLook, effectPoints, effectScale, effectSecs, nozzlesOf, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, HIT_DROP, effectPoints, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
 import { EngineLight } from './sfenginelight.js';
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
@@ -1940,12 +1940,6 @@ export class Renderer {
   attachProxy(u, px) {
     // (the engines of craft and ships are lit by sfenginelight.js, in place of this effect)
     if (EngineLight.lights(u) && (/engine/i.test(px.name) || /^pe_/i.test(px.name) || /(^|_)eng(_|\d|$)/i.test(px.name))) return true;
-    // (such a craft's engines are drawn soft in place of this effect: sfcraftlook.js)
-    if (u.world?.starfighterMode && /engine|^pe_/i.test(px.name) && craftLook(u.type)?.soft) {
-      const l = px.local;
-      (u.softNozzles ||= new Map()).set(px.name + (px.bone?.name || ''), nozzlesOf(u.proxyPoints(px) || [[0, 0, 0]]).map(p => ({ x: l.x - p[1], y: l.y + p[0], z: l.z + p[2], px })));
-      return true;
-    }
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
