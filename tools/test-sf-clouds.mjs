@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const js = fileURLToPath(new URL('../public/js/', import.meta.url)),
   read = f => readFileSync(js + f, 'utf8').replace(/\r\n/g, '\n');
+const { drawClouds, longestSide } = await import('./cloud-sides.mjs');
 const { cloudOf, cloudHighOf, SOLID } = await import('../public/js/game/sflandtexwork.js');
 
 const { mips } = cloudOf({ n: 128, single: true }),
@@ -114,6 +115,23 @@ assert.deepEqual(by.sort(), ['sflandplant.js', 'sflandtufts.js', 'sflandview.js'
   }
   assert(all > 50000 && steep < all / 1000, `${steep} steps in ${all}`);
   console.log('ok: heights go evenly from one cloud to the next');
+}
+// and none has a long straight upright side: the heaps of a cloud hang as high as it does, not as the heights go beside it
+{
+  const { mips } = cloudOf({ n: 1024, much: 0.46, single: true }),
+    block = { side: SOLID.n, across: SOLID.across, wide: SOLID.wide, data: mips[0].data },
+    own = /foot \+= \(m\.g - o\.g\) \* own\.y; tall = own\.z \+ o\.b \* own\.w/.test(A);
+  assert.equal(own, /foot \+= \(m\.g - o\.g\) \* D\.own\.y; tall = D\.own\.z \+ o\.b \* D\.own\.w/.test(B), 'the two shaders make other clouds');
+  for (const [eye, way, rows, columns] of [
+    [[0, 0, 900], 0, [125, 250], [150, 300]],
+    [[5000, 3000, 1200], 1, [0, 125], [450, 600]],
+    [[12000, 8000, 900], 2.2, [125, 250], [0, 150]],
+    [[9000, 18000, 900], 5.4, [125, 250], [150, 300]]
+  ]) {
+    const long = longestSide(drawClouds(block, mips[1].data, own, { eye, way, rows, columns }));
+    assert.ok(long < 21, `a cloud seen from ${eye} ends in a straight side ${long} rows high`);
+  }
+  console.log('ok: no cloud ends in a straight upright side');
 }
 const over = new Function(part(A, 'const COVER', '\nconst FAR').replace('export ', '') + '; return coverOver;')();
 const shares = Array.from({ length: 200 }, (_, s) => over('FOREST', s * 7919) / over('FOREST', 0));

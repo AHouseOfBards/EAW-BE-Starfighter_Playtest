@@ -1606,12 +1606,18 @@ fn block(q: vec3f) -> vec2f {
 var<private> high: f32; var<private> free: f32; var<private> broad: f32; var<private> bit: f32;
 fn cloud(p: vec3f, fine: f32) -> f32 {
   let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); var torn = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5; bit = ${CLOUD_MEAN};
-  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); let tall = D.own.z + m.b * D.own.w;
+  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); var foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); var tall = D.own.z + m.b * D.own.w;
   if (D.right.w < 0.5) {
-    let push = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let out1 = m.a * ${CLOUD_FREE}.0 - 0.85 * push;
+    let push = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let out1 = m.a * ${CLOUD_FREE}.0 - 0.7 * push;
     if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
-    high = foot / tall; if (foot < -60.0 || high > 1.7) { return -1.0; } rough = clamp(720.0 / tall, 0.4, 1.3);
-    if (push > 40.0) { n = block(q / D.eye.w); if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } c = clamp((textureSampleLevel(coverT, coverS, (at + vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
+    if (foot < -560.0 || foot > 1.7 * tall + 500.0) { return -1.0; } rough = clamp(720.0 / tall, 0.4, 1.3);
+    if (push > 40.0) {
+      n = block(q / D.eye.w); let far = vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4));
+      if (c <= 0.0 && m.a * ${CLOUD_FREE * 0.92} > (length(far) + 0.14) * push) { return -1.0; }
+      if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } let o = textureSampleLevel(coverT, coverS, (at + (far + 0.2 * min(fine, 1.0) * (torn - 0.5)) * push) / ${CLOUD_TILE}.0, 0.0);
+      c = clamp((o.r - 0.03) * 1.12, 0.0, 1.0); foot += (m.g - o.g) * D.own.y; tall = D.own.z + o.b * D.own.w;
+    }
+    high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) { return -1.0; }
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);

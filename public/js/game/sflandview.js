@@ -957,7 +957,7 @@ export async function layLandView(renderer, world) {
       dress.frame(dt, r);
       clouds.frame(dt, dress.flash.light?.strength || 0);
       look.shaded(clouds.shadow);
-      // (deep in cloud the sun is gone from the hull and the cabin, and the land that would lose it too is not to be seen)
+      // (deep in cloud the sun is gone from the hull and the cabin. The land loses it too, so only while cloud hides it: sunIn)
       const sunny = clouds.sunFor(lead, dt),
         lit = 0.12 + 0.88 * sunny;
       for (const c of [lighting.sunColor, lighting.sunSpecular]) c.value.multiplyScalar(lit / this.lit);
