@@ -116,7 +116,14 @@ export const MADE = {
       { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
       { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 },
       // down the Long Cut high over the decks (past the mouths of the ways under the city: whoever flies in or out has them free)
-      { p: [[9000, -545, -240], [1700, -545, -240], [900, -545, -312], [-2790, -545, -312], [-3900, -545, -276], [-9000, -545, -276]], r: 200, side: 41, speed: 66, gap: 120 }
+      { p: [[9000, -545, -240], [1700, -545, -240], [900, -545, -312], [-2790, -545, -312], [-3900, -545, -276], [-9000, -545, -276]], r: 200, side: 41, speed: 66, gap: 120 },
+      // high and far out, layer over layer toward the horizon, between the outer towers; each runs on past where anyone can fly
+      { p: [[-18000, -8300], [18000, -8300]], z: 420, speed: 92, gap: 230, far: 11000 },
+      { p: [[18000, 7850], [-18000, 7850]], z: 420, speed: 92, gap: 230, far: 11000 },
+      { p: [[-7400, 18000], [-7400, -18000]], z: 560, speed: 84, gap: 260, far: 11000 },
+      { p: [[7600, -18000], [7600, 18000]], z: 560, speed: 84, gap: 260, far: 11000 },
+      { p: [[18000, -7400], [-18000, -7400]], z: 700, speed: 98, gap: 290, far: 11000 },
+      { p: [[-18000, 7150], [18000, 7150]], z: 700, speed: 98, gap: 290, far: 11000 }
     ]
   }
 };

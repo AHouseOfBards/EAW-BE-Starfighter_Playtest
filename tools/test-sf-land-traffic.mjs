@@ -6,11 +6,11 @@ import { trafficOf } from '../public/js/game/sflandtraffic.js';
 
 const lanes = [
     ...MADE['SF_CO_CORUSCANT.TED'].lanes,
-    // (straight, and with a bend)
-    { p: [[500, 4000], [500, -4000]], z: 400, speed: 60, gap: 60 },
-    { p: [[-3000, 900], [0, 900], [0, 3000]], r: 200, z: 700, speed: 60, gap: 60 },
+    // (straight, and with a bend; two of a group are 0.34 of the gap apart at the least, so 64 keeps them over 21)
+    { p: [[500, 4000], [500, -4000]], z: 400, speed: 60, gap: 64 },
+    { p: [[-3000, 900], [0, 900], [0, 3000]], r: 200, z: 700, speed: 60, gap: 64 },
     // (beside its line, and down and up again)
-    { p: [[-3000, 5000, 300], [0, 5000, 100], [0, 8000, 500]], r: 200, side: -25, speed: 60, gap: 60 }
+    { p: [[-3000, 5000, 300], [0, 5000, 100], [0, 8000, 500]], r: 200, side: -25, speed: 60, gap: 64 }
   ],
   [T, other] = [trafficOf(lanes), trafficOf(lanes)],
   n = { x: 0, y: 0, z: 0 };
