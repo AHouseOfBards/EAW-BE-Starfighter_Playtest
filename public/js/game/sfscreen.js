@@ -29,7 +29,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .cols{position:absolute;left:calc(4 * var(--u));right:calc(4 * var(--u));top:calc(11.4 * var(--u));bottom:calc(4 * var(--u));display:grid;gap:calc(2.2 * var(--u))}
 .sf-screen .col{min-height:0;min-width:0;display:flex;flex-direction:column;gap:calc(1.8 * var(--u))}
 .sf-screen .set{display:flex;flex-wrap:wrap;gap:calc(.7 * var(--u))}
-.sf-screen .opt{display:grid;grid-template-columns:auto 1fr;gap:calc(1 * var(--u)) calc(1.8 * var(--u));align-items:center}.sf-screen .opt>span{color:var(--dim);white-space:nowrap}
+.sf-screen .opt{display:grid;grid-template-columns:auto 1fr;gap:calc(1 * var(--u)) calc(1.8 * var(--u));align-items:center}.sf-screen .opt>span{color:var(--dim)}
 .sf-screen input.find{width:calc(26 * var(--u));height:calc(3.9 * var(--u));padding:0 calc(1.3 * var(--u));font:inherit;font-size:calc(1.85 * var(--u));color:#f3ecd2;background:#16140d;border:max(1px,calc(.17 * var(--u))) solid var(--line);border-radius:0;outline:none}
 .sf-screen input.find::placeholder{color:#8f8664}.sf-screen input.find:is(:focus-visible,.eaw-gp-focus){background:#16140d;border-color:#fff6d6}
 .sf-screen .grid{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--gold) #26231a;display:grid;grid-auto-rows:max-content;gap:calc(1.2 * var(--u));padding-right:calc(1 * var(--u));align-content:start}

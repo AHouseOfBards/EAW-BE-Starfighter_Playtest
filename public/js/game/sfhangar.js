@@ -43,7 +43,7 @@ const HANGAR_CSS = `
 #sbf-hangar-picker .hg-stats i{display:block;height:calc(.7 * var(--u));background:#3a3420}#sbf-hangar-picker .hg-stats i b{display:block;height:100%;background:var(--gold)}
 #sbf-hangar-picker .hg-go{flex:none;width:calc(37 * var(--u));height:calc(7 * var(--u));font-size:calc(2 * var(--u))}
 #sbf-hangar-picker .hg-go.on:hover{--f:#f0cd62}
-#sbf-hangar-picker .hg-go:disabled{visibility:visible;cursor:default;--f:#1b1912;color:var(--dim)}
+#sbf-hangar-picker .hg-go:disabled{visibility:inherit;cursor:default;--f:#1b1912;color:var(--dim)}
 #sbf-hangar-picker .hg-keys{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(.6 * var(--u)) calc(2 * var(--u));font-size:calc(1.75 * var(--u));color:var(--dim)}
 body.sf-hangar-up #messages { z-index: 53; }
 body:has(#sf-pause) #sbf-hangar-picker .hg{visibility:hidden}
