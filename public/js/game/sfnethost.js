@@ -268,6 +268,8 @@ export const hostMethods = {
       if (!P.player && !(S.spectators || S.net?.spectators || []).includes(from)) return;
       P.seq = 0;
       P.noBolts = !!m.nb;
+      // (what came into the battle while nobody was listening is in this first list too)
+      if (!this.anyReady()) this.scanNew([]);
       this.session.send(from, { ...this.rosterFor(P), q: 0 });
       P.ready = true;
       return;
