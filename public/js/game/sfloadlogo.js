@@ -4,8 +4,10 @@ const PICTURES = ['icons/starfighter/icon-192.png', 'icons/starfighter/name-edge
 const kept = [];
 // Fetches its pictures ahead: once a battle loads, they would wait behind all of its files.
 export function warmLoadLogo() {
-  if (!kept.length) for (const src of PICTURES) kept.push(Object.assign(new Image(), { src }));
+  if (!kept.length) for (const src of PICTURES) kept.push(Object.assign(new Image(), { fetchPriority: 'high', src }));
 }
+// (a battle opened by a link has no menu before it to do so)
+if (/[?&]sfmode=/.test(globalThis.location?.search || '')) warmLoadLogo();
 
 // The browser tab's words: Starfighter Command's own while its menu or one of its battles is up, else the page's.
 let page = null;
@@ -17,9 +19,11 @@ export function nameTab(ours) {
 export function loadLogo(dlg) {
   const title = dlg.ctl('IDC_STATIC_PLANET_NAME');
   if (!title) return;
-  const logo = document.createElement('div');
+  // (Awakening of the Rebellion draws a sign of its own at that end: its screen has the places for the facts but no headings)
+  const own = dlg.ctl('IDC_STATIC_TERRAIN') && !dlg.ctl('IDC_STATIC_MED1'),
+    logo = document.createElement('div');
   logo.className = 'sf-load-logo';
-  logo.style.cssText = 'position:absolute;right:12.5vw;display:flex;align-items:center;gap:1.4vh;transform:translateY(-50%);pointer-events:none';
+  logo.style.cssText = `position:absolute;right:${own ? 19.5 : 12.5}vw;display:flex;align-items:center;gap:1.4vh;transform:translateY(-50%);pointer-events:none`;
   logo.innerHTML = `<img src="${PICTURES[0]}" alt="" style="height:9.4vh"><img src="${PICTURES[1]}" alt="Starfighter Command" style="height:6.2vh">`;
   dlg.veil.append(logo);
   // (the title's own ends: its words are pictures of letters in some games and plain text in others)

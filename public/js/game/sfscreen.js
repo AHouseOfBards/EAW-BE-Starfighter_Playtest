@@ -61,6 +61,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .menu{position:absolute;right:calc(7 * var(--u));top:0;bottom:0;width:calc(64 * var(--u));display:flex;flex-direction:column;justify-content:center;gap:calc(3 * var(--u))}
 .sf-screen .menu .name{font:calc(4.3 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;text-align:center;white-space:nowrap}
 .sf-screen .menu .name img{display:block;width:100%;margin-bottom:calc(-1.9 * var(--u))}
+.sf-screen .ask-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(76 * var(--u)),92vw);padding:calc(4 * var(--u));text-align:center}.sf-screen .ask-box h2{line-height:1.25;font-size:calc(2.9 * var(--u))}.sf-screen .ask-box .row{justify-content:center;margin-top:calc(3.4 * var(--u))}.sf-screen .ask-box .sfb{width:calc(18 * var(--u))}
 .sf-screen .mi{width:100%;height:calc(6 * var(--u));margin-top:calc(1.15 * var(--u));font-size:calc(2.4 * var(--u));justify-content:flex-start;padding:0 calc(2.6 * var(--u));letter-spacing:.04em}
 .sf-screen .mi:is(:focus,.eaw-gp-focus){background:var(--lit)!important;--f:#d9b44a!important;color:#1a1503}
 .sf-screen .mi .done{color:#9fd68a;font:bold calc(2.2 * var(--u)) Tahoma,'DejaVu Sans',sans-serif}.sf-screen .mi:is(:focus,.eaw-gp-focus) .done{color:#1a1503}
@@ -128,4 +129,19 @@ export function openScreen({ id, html, acts, onClose }) {
     api: { padScope: () => acts.scope?.() ?? true }
   });
   return { el, $, close };
+}
+
+// Asks a question with Yes and No, No chosen first (and Escape and B are No): `done` is told which, once it has closed.
+export function openAsk(question, done) {
+  const answer = yes => () => {
+    screen.close();
+    done(yes);
+  };
+  const screen = openScreen({
+    id: 'sf-ask',
+    html: `<div class="pl ask-box" role="dialog"><h2>${esc(question)}</h2><div class="row"><button class="pl sfb tall" data-do="yes"><span>Yes</span></button><button class="pl sfb tall" data-do="back"><span>No</span></button></div></div>`,
+    acts: { yes: answer(true), back: answer(false) }
+  });
+  screen.$('[data-do="back"]').focus({ focusVisible: true });
+  return screen;
 }

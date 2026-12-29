@@ -46,7 +46,7 @@ const sens = (kind, label, note = '') => ({
 });
 const share = (name, normal, label, note = '', min = 0) => ({ label, note, min, max: 1, step: 0.1, normal, show: percent, get: () => SF_PREFS[name], set: v => setSfPref(name, v) });
 const choice = (get, set, normal, label, note, list) => ({ label, note, list, normal, get, set });
-const ON = [
+export const ON = [
   [0, 'Off'],
   [1, 'On']
 ];
@@ -116,10 +116,11 @@ export function resetGroup(group) {
   if (group.binds === 'pad') setPadBindings(padDefaults());
 }
 
-// Opens it. `options`: opens the game's own (sound and picture), or null where there is no way to it; `onClose` after Back.
-let last = 'flight';
-export function openSettings({ options = null, onClose } = {}) {
-  let group = SETTINGS.find(g => g.id === last),
+// Opens it. `options`: opens the screen its corner button (`optionsLabel`) names, or null for no button; `onClose` after Back.
+// The Options screen (sfgameoptions.js) is this one with groups of its own.
+const last = {}; // each screen's group shown last
+export function openSettings({ id = 'sf-settings', title = 'Flight Settings', groups = SETTINGS, options = null, optionsLabel = 'Sound and Video Options', onClose } = {}) {
+  let group = groups.find(g => g.id === last[id]) || groups[0],
     wait = null; // the action being given a key or a button: { id, add, stop }
   const keep = sel => screen.$(sel)?.focus();
   const say = text => (screen.$('.say').textContent = text);
@@ -192,10 +193,11 @@ export function openSettings({ options = null, onClose } = {}) {
   const acts = {
     group(b) {
       if (wait) end();
-      last = b.dataset.group;
-      group = SETTINGS.find(g => g.id === last);
+      last[id] = b.dataset.group;
+      group = groups.find(g => g.id === last[id]);
       draw();
-      keep(`[data-group="${last}"]`);
+      screen.$('.body').scrollTop = 0;
+      keep(`[data-group="${group.id}"]`);
     },
     pick(b) {
       const r = group.rows[b.dataset.row];
@@ -280,15 +282,16 @@ export function openSettings({ options = null, onClose } = {}) {
   }
 
   const screen = openScreen({
-    id: 'sf-settings',
+    id,
     acts,
     onClose() {
       wait?.stop?.();
       wait = null;
+      document.removeEventListener('fullscreenchange', draw);
       onClose?.();
     },
-    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>Flight Settings</h1><span class="sp"></span>${options ? '<button class="pl sfb tall" data-do="options"><span>Sound and Video Options</span></button>' : ''}</div>
-    <div class="cols" style="grid-template-columns:calc(30 * var(--u)) 1fr"><div class="col" style="gap:calc(.9 * var(--u))">${SETTINGS.map(g => `<button class="pl sfb tall nav" data-do="group" data-group="${g.id}"><span>${g.title}</span></button>`).join('')}</div>
+    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>${title}</h1><span class="sp"></span>${options ? '<button class="pl sfb tall" data-do="options"><span>${optionsLabel}</span></button>' : ''}</div>
+    <div class="cols" style="grid-template-columns:calc(30 * var(--u)) 1fr"><div class="col" style="gap:calc(.9 * var(--u))">${groups.map(g => `<button class="pl sfb tall nav" data-do="group" data-group="${g.id}"><span>${g.title}</span></button>`).join('')}</div>
     <div class="col"><div class="pl pad" style="flex:1;min-height:0"><div class="page"><div class="row"><h2 class="title"></h2><span class="dim say" aria-live="polite"></span><span class="sp"></span><button class="pl sfb" data-do="reset"><span></span></button></div><div class="body"></div></div></div></div></div>`
   });
   // (a slider is dragged as well as stepped)
@@ -311,6 +314,7 @@ export function openSettings({ options = null, onClose } = {}) {
     addEventListener('pointermove', to);
     addEventListener('pointerup', done);
   });
+  document.addEventListener('fullscreenchange', draw); // (it is asked for, and comes a moment later)
   setPadKind(activePad()?.id);
   draw();
   keep(`[data-group="${group.id}"]`);

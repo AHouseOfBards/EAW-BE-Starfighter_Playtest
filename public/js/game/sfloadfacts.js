@@ -25,11 +25,51 @@ export function battleFacts(setup) {
   ];
 }
 
-// Puts it on the screen. Returns what the map's picture is given to when it has loaded.
-export function loadFacts(dlg, setup) {
+const LETTERS = "color:#fff;font:2.5vh/1.15 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,.1vh .1vh .2vh #000",
+  SMALL = 'font-size:1.8vh;color:#ffe08a;';
+
+// The two sides, level with each other, with the place for the map (its size is --map) between them.
+function sidesBlock(facts) {
+  const block = document.createElement('div'),
+    squads = facts[2] && `${parseInt(facts[2][1])} squadrons`,
+    at = (row, i, text, css) => `<div style="grid-area:${row}/${2 * i + 1};${css}">${esc(text)}</div>`;
+  block.className = 'sf-load-facts';
+  block.style.cssText = `display:grid;grid-template:1fr auto 1fr/minmax(0,1fr) auto minmax(0,1fr);gap:0 2vh;padding:2vh 0 1vh;box-sizing:border-box;text-align:center;${LETTERS}`;
+  block.innerHTML = facts
+    .slice(0, 2)
+    .map(([head, side], i) => at(1, i, head, SMALL + 'align-self:end;margin-bottom:.5vh') + at(2, i, side, 'align-self:center') + at(3, i, squads, SMALL + 'margin-top:1.2vh'))
+    .join('');
+  return block;
+}
+
+function showMap(block, url) {
+  const picture = document.createElement('div');
+  picture.style.cssText =
+    'grid-area:1/2/4;align-self:center;width:var(--map);height:var(--map);box-sizing:border-box;border:max(1px,.18vh) solid #ffffff80;background:#000 center / contain no-repeat';
+  picture.style.backgroundImage = `url(${url})`;
+  block.append(picture);
+}
+
+// For a screen that is one picture with a title (Remake's): the briefing and the sides on a panel of our own, right of the
+// players' loading bars.
+function ownPanel(dlg, facts, text) {
+  const panel = document.createElement('div'),
+    block = sidesBlock(facts);
+  panel.style.cssText = `--w:min(46vw,100vh);position:absolute;right:5vw;bottom:10vh;width:var(--w);box-sizing:border-box;padding:2.4vh 2.6vh 1.6vh;background:#07080acc;border:max(1px,.18vh) solid #ffffff50;pointer-events:none;${LETTERS}`;
+  panel.innerHTML = `<div style="${SMALL}margin-bottom:.8vh">Briefing</div><div style="font:2.1vh/1.35 'Segoe UI',Tahoma,'DejaVu Sans',sans-serif">${esc(text)}</div>`;
+  // (as below: in a narrow window the sides' names need the room)
+  block.style.setProperty('--map', 'min(28vh, var(--w) - 43vh)');
+  panel.append(block);
+  dlg.veil.append(panel);
+  return url => showMap(block, url);
+}
+
+// Puts it on the screen, with the briefing's `text` where the screen has no place for one. Returns what the map's picture is given to when it has loaded.
+export function loadFacts(dlg, setup, text = '') {
   const facts = battleFacts(setup),
     has = ids => ids.map(id => dlg.ctl(id)).filter(Boolean),
     map = dlg.ctl(MAP);
+  if (text && !map && !has([...TEXTS, 'IDC_LIST_REFERENCE']).length) return ownPanel(dlg, facts, text);
   // (hidden this way they keep their places, which the block is laid out by)
   for (const c of has([...HEADS, ...PICTURES])) c.style.visibility = 'hidden';
   if (!has(HEADS).length) {
@@ -46,17 +86,8 @@ export function loadFacts(dlg, setup) {
   const places = has([...HEADS, ...TEXTS, ...PICTURES, MAP]);
   for (const c of places) c.style.visibility = 'hidden';
   dlg.show(MAP, true);
-  const block = document.createElement('div');
-  block.className = 'sf-load-facts';
-  block.style.cssText =
-    "position:absolute;display:grid;grid-template:1fr auto 1fr/minmax(0,1fr) auto minmax(0,1fr);gap:0 2vh;padding:2vh 0 1vh;box-sizing:border-box;z-index:2;pointer-events:none;text-align:center;color:#fff;font:2.5vh/1.15 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,.1vh .1vh .2vh #000";
-  const squads = facts[2] && `${parseInt(facts[2][1])} squadrons`,
-    at = (row, i, text, css = '') => `<div style="grid-area:${row}/${2 * i + 1};${css}">${esc(text)}</div>`,
-    small = 'font-size:1.8vh;color:#ffe08a;';
-  block.innerHTML = facts
-    .slice(0, 2)
-    .map(([head, side], i) => at(1, i, head, small + 'align-self:end;margin-bottom:.5vh') + at(2, i, side, 'align-self:center') + at(3, i, squads, small + 'margin-top:1.2vh'))
-    .join('');
+  const block = sidesBlock(facts);
+  block.style.cssText += ';position:absolute;z-index:2;pointer-events:none';
   dlg.veil.append(block);
   const fit = () => {
     if (!block.isConnected) return removeEventListener('resize', refit);
@@ -77,11 +108,5 @@ export function loadFacts(dlg, setup) {
   const refit = () => requestAnimationFrame(fit); // (after the dialog has laid itself out again)
   addEventListener('resize', refit);
   fit();
-  return url => {
-    const picture = document.createElement('div');
-    picture.style.cssText =
-      'grid-area:1/2/4;align-self:center;width:var(--map);height:var(--map);box-sizing:border-box;border:max(1px,.18vh) solid #ffffff80;background:#000 center / contain no-repeat';
-    picture.style.backgroundImage = `url(${url})`;
-    block.append(picture);
-  };
+  return url => showMap(block, url);
 }
