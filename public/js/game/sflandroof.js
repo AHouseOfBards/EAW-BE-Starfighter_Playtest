@@ -6,13 +6,16 @@ import * as THREE from 'three';
 
 const FINE = 512; // (dots to a side of the picture below)
 const COARSE = 128;
+// How far past the battle's edge trees stand that throw shadows (units), as sfremake.js maps have them.
+const THROWN = 1300;
 const TREE = /(?<!s)tree|palm|maple|(?<!s)pine/i;
 
 const none = new THREE.DataTexture(new Uint8Array([255, 128, 128, 0]), 1, 1, THREE.RGBAFormat);
 none.needsUpdate = true;
 // `roof`: red: how much of the sky is seen from the ground there; green, blue: which way most of it lies; alpha: how low the
 // place lies among what is round it. `deep`: how wet it all is, how deep the shade goes, how thick the mist lies (0: none of
-// it, as on every other map), and what turns a place in the world into one in the picture.
+// it, as on every other map; its whole part: how far north and south trees throw shadows), and what turns a place in the
+// world into one in the picture, which goes as far east and west as they do.
 export const ROOF = { roof: { value: none }, deep: { value: new THREE.Vector4(0, 0, 0, 0) } };
 
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -39,7 +42,7 @@ function soften(a, n, r) {
 
 // Sets it for `land`. `wet`, `mist`: 0 to 1. Returns what frees it.
 export function layRoof(land, { wet = 0, shade = 1, mist = 0 } = {}) {
-  const reach = Math.max(land.halfX, land.halfY) + 1600,
+  const reach = land.halfX + THROWN,
     k = FINE / (2 * reach),
     over = new Float32Array(FINE * FINE);
   for (const t of land.things.list) {
@@ -55,6 +58,16 @@ export function layRoof(land, { wet = 0, shade = 1, mist = 0 } = {}) {
         over[j * FINE + i] += 0.75 * Math.exp(-q * q * 1.3);
       }
   }
+  // (past the trees that stand there it is the same wood, whose trees are only seen from far off: sffarwoods.js)
+  let sum = 0,
+    many = 0;
+  const pastOf = o => Math.max(Math.abs(((o % FINE) + 0.5) / k - reach) - land.halfX, Math.abs((Math.floor(o / FINE) + 0.5) / k - reach) - land.halfY);
+  over.forEach((v, o) => pastOf(o) > 100 && pastOf(o) < THROWN - 300 && ((sum += v), many++));
+  const usual = sum / Math.max(1, many);
+  over.forEach((v, o) => {
+    const much = clamp((pastOf(o) - THROWN + 300) / 400);
+    over[o] = v * (1 - much) + usual * much;
+  });
   // (from the ground one sees up to the crowns on a slant: about 100 units round)
   const open = soften(
       over.map(v => Math.exp(-v)),
@@ -95,7 +108,7 @@ export function layRoof(land, { wet = 0, shade = 1, mist = 0 } = {}) {
   map.generateMipmaps = false;
   map.needsUpdate = true;
   ROOF.roof.value = map;
-  ROOF.deep.value.set(wet, shade, mist, 1 / (2 * reach));
+  ROOF.deep.value.set(wet, shade, Math.floor(land.halfY + THROWN) + Math.min(mist, 0.99), 1 / (2 * (land.halfX + THROWN)));
   return () => {
     map.dispose();
     if (ROOF.roof.value === map) noRoof();
@@ -110,6 +123,7 @@ export function noRoof() {
 // `skyAt`: what is over (x, y); `skyOver`: how much of the sky's light a face that looks along n has, `h` over the ground;
 // `inWood`: how much of the sun gets to a place in a wood too far off for the shadow map, `h` over the ground: less, the lower
 // it lies and the closer the trees stand, in patches as large as crowns;
+// `thrown`: whether the trees there throw shadows (1), or are only seen;
 // `mistAt`: how much mist lies between here and there, `far` off.
 export const ROOF_GLSL = `
   uniform sampler2D roof; uniform vec4 deep;
@@ -118,6 +132,7 @@ export const ROOF_GLSL = `
     float high = smoothstep(30.0, 300.0, h);
     return mix(1.0, mix(0.34 + 0.8 * r.r, 1.0, high) * clamp(1.0 + 1.1 * (1.0 - high) * dot(n.xy, r.gb * 2.0 - 1.0), 0.45, 1.7), deep.y);
   }
+  float thrown(vec2 p) { return deep.y <= 0.0 ? 1.0 : 1.0 - smoothstep(-300.0, 0.0, max(abs(p.x) - 0.5 / deep.w, abs(p.y) - floor(deep.z))); }
   float inWood(vec3 p, float h, vec3 sun) {
     if (deep.y <= 0.0) return 1.0;
     float low = max(sun.z, 0.3); vec2 q = p.xy - sun.xy * (p.z / low);
@@ -125,7 +140,7 @@ export const ROOF_GLSL = `
     float gets = pow(max(skyAt(p.xy + sun.xy / low * 60.0).r, 0.02), 1.4 * max(0.0, 1.0 - h / 320.0) / low);
     return mix(1.0, smoothstep(-0.22, 0.22, gets - n), deep.y);
   }
-  float mistAt(vec4 r, float h, float far) { float q = far / 720.0; return deep.z * (1.0 - exp(-q * q)) * exp(-h / (60.0 + 190.0 * r.a)) * (0.3 + 0.7 * r.a); }
+  float mistAt(vec4 r, float h, float far) { float q = far / 720.0; return fract(deep.z) * (1.0 - exp(-q * q)) * exp(-h / (60.0 + 190.0 * r.a)) * (0.3 + 0.7 * r.a); }
   // What a wet face shows of the sky: 'n' its way, 'v' the look at it, 'sky' the light over it.
   vec3 wetOf(vec3 n, vec3 v, vec3 sky) {
     vec3 r = reflect(v, n);

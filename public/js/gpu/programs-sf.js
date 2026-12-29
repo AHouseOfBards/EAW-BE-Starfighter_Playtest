@@ -642,7 +642,7 @@ fn sunlit(wp: vec3f) -> f32 {
   var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
   let e = min(p.xy, 1.0 - p.xy);
-  return mix(0.5 * P.shadowOn, 1.0, mix(inWood(wp, 0.0, P.sunDir), s / 5.0, smoothstep(0.0, 0.05, min(e.x, e.y))));
+  return mix(0.5 * P.shadowOn, 1.0, mix(inWood(wp, 0.0, P.sunDir), s / 5.0 * mix(inWood(wp, 0.0, P.sunDir), 1.0, thrown(wp.xy)), smoothstep(0.0, 0.05, min(e.x, e.y))));
 }
 // (the haze at w: warmer toward the sun, as game/sflandsky.js has it)
 fn hazeAt(w: vec3f, more: vec3f) -> vec3f {

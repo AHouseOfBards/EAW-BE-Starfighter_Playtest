@@ -11,6 +11,7 @@ import { DOTS, VIEWS } from './farbake.js';
 import { SHADE_GLSL } from './sfclouds.js';
 import { sowFar, standOf } from './sflandfarsow.js';
 import { FADES, PLANT_LIGHT, SUNLIT, SWAPS } from './sflandplant.js';
+import { WoodAlong, untilOf } from './sfwoodalong.js';
 import { ROOF, ROOF_GLSL } from './sflandroof.js';
 import { forWork, hazeSun, work } from './sflandtex.js';
 
@@ -22,6 +23,10 @@ export const FAR_WOODS = {
   // (nor nearer than this where a tree has a plainer model first, which takes its turn at 460)
   plainer: 570,
   furthest: 2000,
+  // of the trees past the battle's edge there are models round the eye as near as this, and stands of them are drawn tree by
+  // tree as near as that (sfwoodalong.js)
+  beside: 600,
+  stand: 2600,
   // no more kinds of tree than this have a picture: a map's rarest keep their models
   kinds: 28,
   // how wide the pieces are that they are drawn in
@@ -124,10 +129,13 @@ export async function farWoods(land, tiles, air, green = null) {
       t.pictured = true;
     }
   });
-  for (const o of sowFar(land, list, stands.length, air)) {
-    const { box } = baked[o.layer];
-    spots.push({ ...o, wide: box.wide * o.size, low: box.low * o.size, high: box.high * o.size, from: 0, isCrown: (list[o.layer] || list[0]).parts.some(p => p.sprigs), baked: (list[o.layer] || list[0]).parts.some(p => p.baked) });
-  }
+  const sown = sowFar(land, list, stands.length, air),
+    spotOf = o => {
+      const { box } = baked[o.layer],
+        { parts } = list[o.layer] || list[0];
+      return { ...o, wide: box.wide * o.size, low: box.low * o.size, high: box.high * o.size, from: list[o.layer] ? untilOf(o, FAR_WOODS.beside) : FAR_WOODS.stand, isCrown: parts.some(p => p.sprigs), baked: parts.some(p => p.baked) };
+    };
+  for (const o of sown) spots.push(spotOf(o));
   const group = new THREE.Group();
   group.name = 'SfFarWoods';
   const pieces = new Map();
@@ -139,10 +147,13 @@ export async function farWoods(land, tiles, air, green = null) {
   const card = new THREE.PlaneGeometry(1, 1),
     meshes = [...pieces.values()].map(some => pieceOf(some, card, material));
   group.add(...meshes);
+  const along = sown.length ? new WoodAlong(land, list, sown, { picture: o => numbersOf(spotOf(o)), card, material, beside: FAR_WOODS.beside, far: FAR_WOODS.stand }) : null;
+  if (along) group.add(along.root);
   group.userData = {
     counts: { trees: spots.length, draws: meshes.length, layers: baked.length },
     // The nearest pieces first: what they hide is not worked out. Those with no tree far enough off are not drawn.
     frame(eye) {
+      along?.frame(eye);
       for (const o of meshes) {
         const { center, radius } = o.boundingSphere,
           off = Math.hypot(center.x - eye.x, center.y - eye.y);
@@ -154,6 +165,7 @@ export async function farWoods(land, tiles, air, green = null) {
     dispose() {
       for (const t of [colors, ways, material, card]) t.dispose();
       for (const o of meshes) o.dispose();
+      along?.dispose();
     }
   };
   return group;
@@ -161,11 +173,12 @@ export async function farWoods(land, tiles, air, green = null) {
 
 // (all that sets one apart from the next is in what a mesh has a matrix for: its place and turn; how far it reaches to each
 // side, down and up, and from where on it is seen; its own color; and its layer)
+const numbersOf = s => [s.x, s.y, s.z, s.turn, s.wide, s.low, s.high, s.from, ...s.own, s.layer, s.isCrown ? 1 : s.baked ? 2 : 0, ...(s.stand || [0, 0])];
 function pieceOf(some, card, material) {
   const mesh = new THREE.InstancedMesh(card, material, some.length),
     box = new THREE.Box3();
   some.forEach((s, i) => {
-    mesh.instanceMatrix.array.set([s.x, s.y, s.z, s.turn, s.wide, s.low, s.high, s.from, ...s.own, s.layer, s.isCrown ? 1 : s.baked ? 2 : 0, 0, 0], i * 16);
+    mesh.instanceMatrix.array.set(numbersOf(s), i * 16);
     box.expandByPoint(_at.set(s.x - s.wide, s.y - s.wide, s.z + s.low)).expandByPoint(_at.set(s.x + s.wide, s.y + s.wide, s.z + s.high));
   });
   mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
@@ -194,11 +207,13 @@ function nearestFirst(mesh, eye) {
 
 const VERT = `
   varying vec2 vOn; varying vec3 vWorld; varying vec4 vOwn; varying vec2 vTurn;
-  flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap;
+  flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap; flat varying float vGone;
   void main() {
     vec4 a = instanceMatrix[0], reach = instanceMatrix[1];
     vec3 foot = a.xyz, to = cameraPosition - foot - vec3(0.0, 0.0, 0.5 * (reach.y + reach.z));
     float off = distance(cameraPosition, foot.xyz), far = length(to); vec3 d = to / far;
+    // (a tree of a stand is there while the stand's own picture is not: instanceMatrix[3] has where that stands)
+    vec2 stand = instanceMatrix[3].zw; vGone = stand == vec2(0.0) ? 0.0 : smoothstep(${(FADES * FAR_WOODS.stand).toFixed(1)}, ${FAR_WOODS.stand.toFixed(1)}, distance(cameraPosition, vec3(foot.xy + stand, foot.z)));
     vSwap = reach.w > 0.0 ? smoothstep(${FADES} * reach.w, reach.w, off) : 1.0;
     // from how high and from which side it is seen, in steps of its views
     float up = asin(clamp(d.z, -1.0, 1.0)), tilt = clamp((degrees(up) - ${VIEWS.low}.0) / ${VIEWS.step}.0, 0.0, ${VIEWS.tilts - 1}.0), turn = (atan(d.y, d.x) - a.w) / 6.2831853 * ${VIEWS.turns}.0;
@@ -211,7 +226,7 @@ const VERT = `
     vWorld = foot + side * vOn.x + rise * vOn.y;
     // (its foremost leaves are before its trunk: it is drawn that much nearer to the eye, and as much smaller)
     vec3 at = vWorld + (cameraPosition - vWorld) * min(0.4, 0.8 * reach.x / far);
-    gl_Position = vSwap > 0.0 ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+    gl_Position = vSwap > 0.0 && vGone < 1.0 ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const FRAG = `
   precision highp sampler2DArray;
@@ -219,7 +234,7 @@ const FRAG = `
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
   varying vec2 vOn; varying vec3 vWorld; varying vec4 vOwn; varying vec2 vTurn;
-  flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap;
+  flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap; flat varying float vGone;
   ${ROOF_GLSL}
   ${SHADE_GLSL}
   ${SUNLIT}
@@ -227,6 +242,7 @@ const FRAG = `
   void main() {
     // (the model has the dots this one leaves out)
     if (vSwap < 1.0 && dither(gl_FragCoord.xy) >= vSwap) discard;
+    if (vGone > 0.0 && dither(gl_FragCoord.xy) < vGone) discard;
     // from one view to the next dot by dot
     vec2 mixed = smoothstep(0.3, 0.7, fract(vView.xy)), one = floor(vView.xy) + vec2(step(dither(gl_FragCoord.xy + 17.0), mixed.x), step(dither(gl_FragCoord.yx + 41.0), mixed.y));
     float up = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x), low = vReach.y * cos(up) - vReach.x * sin(up), high = vReach.z * cos(up) + vReach.x * sin(up);

@@ -528,7 +528,7 @@ export const SUNLIT = `float sunlit(vec3 wp, float h) {
     float least = max(shadowOn - 1.0, 0.0), past = mix(least, 1.0, inWood(wp, h, sunDir)); vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return past;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(past, mix(least, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(past, mix(past, 1.0, thrown(wp.xy)) * mix(least, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }`;
 export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
     // is splashed up its foot, and rain has made it darker)

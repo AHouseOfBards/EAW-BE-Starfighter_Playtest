@@ -8,6 +8,9 @@ export const FAR_SOW = {
   // how far past the battle's edge trees stand one by one on a map of our own that is one wood, and from where on as stands
   // there; and from where on on others, whose woods sflandbeyond.js has sown that far (units)
   single: 3600,
+  // a craft may be so far past the edge of a map of our own before it is lost (15 s at the fastest), and must see no end of
+  // the wood from there
+  around: 10800,
   others: 7800,
   // how far apart they are, trees and stands
   tree: 74,
@@ -25,26 +28,25 @@ const roll = (x, y, k) => {
   return v - Math.floor(v);
 };
 
-// The shapes of the stands: some of the map's own trees together, the kinds it has most of, as parts for farbake.js.
-export function standOf(kinds, land) {
+// The trees of a stand of the shape `one`, of the kinds the map has most of: [{ kind, x, y, turn, size }].
+export function treesOf(kinds, one) {
   const tall = kinds.filter(k => k.many > kinds[0].many * 0.12),
     all = tall.reduce((sum, k) => sum + k.many, 0),
     { trees, wide } = FAR_SOW;
-  if (!land.beyond || !all) return [];
-  return Array.from({ length: FAR_SOW.kinds }, (_, one) => {
-    const parts = [];
-    for (let i = 0; i < trees; i++) {
-      let u = roll(i, one, 1) * all;
-      const kind = tall.find(k => (u -= k.many) <= 0) || tall[0],
-        // (evenly over it, none beside the next)
-        away = wide * Math.sqrt((i + 0.5) / trees),
-        round = i * 2.399963 + one,
-        turn = roll(i, one, 2) * 6.2832,
-        size = 0.8 + 0.35 * roll(i, one, 3);
-      for (const part of kind.parts) parts.push(moved(part, away * Math.cos(round), away * Math.sin(round), turn, size));
-    }
-    return parts;
+  return Array.from({ length: trees }, (_, i) => {
+    let u = roll(i, one, 1) * all;
+    const kind = tall.find(k => (u -= k.many) <= 0) || tall[0],
+      // (evenly over it, none beside the next)
+      away = wide * Math.sqrt((i + 0.5) / trees),
+      round = i * 2.399963 + one;
+    return { kind, x: away * Math.cos(round), y: away * Math.sin(round), turn: roll(i, one, 2) * 6.2832, size: 0.8 + 0.35 * roll(i, one, 3) };
   });
+}
+
+// The shapes of the stands: some of the map's own trees together, the kinds it has most of, as parts for farbake.js.
+export function standOf(kinds, land) {
+  if (!land.beyond || !kinds.length) return [];
+  return Array.from({ length: FAR_SOW.kinds }, (_, one) => treesOf(kinds, one).flatMap(({ kind, x, y, turn, size }) => kind.parts.map(part => moved(part, x, y, turn, size))));
 }
 
 function moved(part, x, y, turn, size) {
@@ -102,7 +104,7 @@ export function sowFar(land, kinds, stands, air) {
     const layer = Math.max(0, kinds.findIndex(k => (u -= k.many) <= 0));
     out.push({ x, y, z: z - 2, turn: roll(i, j, 11) * 6.2832, size: 0.85 + 0.3 * roll(i, j, 12), own: ownAt(x, y, i, j), layer });
   });
-  sow(FAR_SOW.stand, land.made?.wood ? FAR_SOW.single : FAR_SOW.others, air, (x, y, z, i, j) => {
+  sow(FAR_SOW.stand, land.made?.wood ? FAR_SOW.single : FAR_SOW.others, land.made?.wood ? air + FAR_SOW.around : air, (x, y, z, i, j) => {
     // (let down as far as the ground falls away under it, or its lower side would hang)
     const low = Math.min(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => land.heightAt(x + a * FAR_SOW.wide, y + b * FAR_SOW.wide)), z);
     out.push({ x, y, z: z - 0.6 * (z - low) - 4, turn: roll(i, j, 11) * 6.2832, size: 0.9 + 0.3 * roll(i, j, 12), own: ownAt(x, y, i, j), layer: kinds.length + Math.floor(roll(i, j, 13) * stands) });

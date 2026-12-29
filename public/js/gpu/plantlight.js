@@ -6,6 +6,7 @@ fn skyOver(r: vec4f, n: vec3f, h: f32) -> f32 {
   let high = smoothstep(30.0, 300.0, h);
   return mix(1.0, mix(0.34 + 0.8 * r.r, 1.0, high) * clamp(1.0 + 1.1 * (1.0 - high) * dot(n.xy, r.gb * 2.0 - 1.0), 0.45, 1.7), ${of}.deep.y);
 }
+fn thrown(p: vec2f) -> f32 { return select(1.0 - smoothstep(-300.0, 0.0, max(abs(p.x) - 0.5 / ${of}.deep.w, abs(p.y) - floor(${of}.deep.z))), 1.0, ${of}.deep.y <= 0.0); }
 fn inWood(p: vec3f, h: f32, sun: vec3f) -> f32 {
   if (${of}.deep.y <= 0.0) { return 1.0; }
   let low = max(sun.z, 0.3); let q = p.xy - sun.xy * (p.z / low);
@@ -13,7 +14,7 @@ fn inWood(p: vec3f, h: f32, sun: vec3f) -> f32 {
   let gets = pow(max(skyAt(p.xy + sun.xy / low * 60.0).r, 0.02), 1.4 * max(0.0, 1.0 - h / 320.0) / low);
   return mix(1.0, smoothstep(-0.22, 0.22, gets - n), ${of}.deep.y);
 }
-fn mistAt(r: vec4f, h: f32, far: f32) -> f32 { let q = far / 720.0; return ${of}.deep.z * (1.0 - exp(-q * q)) * exp(-h / (60.0 + 190.0 * r.a)) * (0.3 + 0.7 * r.a); }
+fn mistAt(r: vec4f, h: f32, far: f32) -> f32 { let q = far / 720.0; return fract(${of}.deep.z) * (1.0 - exp(-q * q)) * exp(-h / (60.0 + 190.0 * r.a)) * (0.3 + 0.7 * r.a); }
 fn wetOf(n: vec3f, v: vec3f, sky: vec3f) -> vec3f {
   let r = reflect(v, n);
   let edge = 1.0 - max(dot(n, -v), 0.0); let f = 0.03 + 0.97 * edge * edge * edge * edge * edge; var top = max(dot(n, normalize(vec3f(0.0, 0.0, 1.0) - v)), 0.0);
@@ -27,7 +28,7 @@ export const SUNLIT_WGSL = `fn sunlit(wp: vec3f, h: f32) -> f32 {
   let least = max(P.shadowOn - 1.0, 0.0); let past = mix(least, 1.0, inWood(wp, h, P.sunDir)); let p = (P.shadowMatrix * vec4f(wp, 1.0)).xyz;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return past; }
   let e = min(p.xy, 1.0 - p.xy);
-  return mix(past, mix(least, 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  return mix(past, mix(past, 1.0, thrown(wp.xy)) * mix(least, 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }`;
 
 // (from `bark`, its picture's colour, and `i`, which has vWorld, vLeaf, vOwn and vLit)
