@@ -3,7 +3,7 @@ import { rand } from './paint.mjs';
 import { Shape, aloOf } from './shape.mjs';
 
 export const SUN = [14, 11]; // degrees round from +x, and up
-export const HIGH = [38, 47]; // the sun by day
+export const HIGH = [28, 33]; // the sun by day
 export const MOON = [-140, 38];
 // Its sky by the time of day: low down, over that and straight up, what is about the sun or the moon, the clouds where that
 // light falls on them and where not, how much darker the side away from it is, stars, and how wide the picture is.

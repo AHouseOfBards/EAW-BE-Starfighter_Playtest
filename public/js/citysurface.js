@@ -32,16 +32,19 @@ vec3 cityMirror(vec3 r, float rough, float lit, float deep) {
   float s = max(dot(r, normalize(sunDir)), 0.0);
   return c + sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
+// (a roof is dull with dust: under a high sun what lies level shines less)
+float cityLevel(vec3 n) { return 1.0 - 0.65 * smoothstep(0.85, 0.97, n.z) * smoothstep(0.25, 0.5, normalize(sunDir).z); }
 vec3 citySurface(vec3 albedo, vec3 light, vec3 st, vec3 n, vec3 v, float lit, float deep, float far) {
   float rough = clamp(1.0 - st.g + far, 0.03, 1.0), nv = clamp(dot(n, v), 0.0, 1.0);
   float f = st.r + max(0.0, max(st.g, st.r) * 0.92 - st.r) * pow(1.0 - nv, 5.0);
   vec3 own = mix(vec3(1.0), min(albedo * 3.2, vec3(1.25)), st.b);
-  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
+  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit * cityLevel(n), deep) * f * own;
 }
 uniform vec4 lamps;
-vec3 cityTone(vec4 c) { return c.a > 1.5 ? vec3(0.8) : c.rgb; }
+vec3 cityTone(vec4 c) { return c.a > 1.5 ? vec3(0.45) : c.rgb; }
 // (a window's own tint is in the picture: cityHue takes it out of its dark glass)
-vec3 cityHue(vec3 base) { return base / max(max(base.r, base.g), max(base.b, 0.004)); }
+// (what is darker than plain glass there is shade in a room, and stays dimmer)
+vec3 cityHue(vec3 base) { float m = max(max(base.r, base.g), max(base.b, 0.004)); return base / m * min(1.0, m * m / 0.0361); }
 vec3 cityLight(vec4 c, vec3 own) { return c.a > 1.5 ? c.rgb : mix(vec3(0.79, 0.92, 1.0), own, c.a); }
 vec3 cityLamps(vec3 tone, float number, float dist) {
   float from = 1.0 - lamps.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(lamps.x, 0.05), 0.0, 1.0);
@@ -57,9 +60,9 @@ vec3 cityRoad(vec2 at, float dist) {
   float row = exp(-sq((e - 0.8) / (0.07 + 0.2 * far))), lamp = mix(exp(-sq((fract(at.x / 8.0) - 0.5) * 8.0)), 0.3, far);
   return vec3(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq((e - 0.7) / 0.45))) * lamps.z;
 }
-// What the streets throw on the foot of the houses beside them.
+// What the streets throw on the foot of the houses beside them. (The edge of a step gets none: it would be a bright line.)
 vec3 cityFoot(vec3 albedo, vec3 n, float z) {
-  return albedo * vec3(1.0, 0.68, 0.38) * lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * step(-0.5, z) * (1.0 - abs(n.z));
+  return albedo * vec3(1.0, 0.68, 0.38) * lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
 }`;
 
 export const CITY_WGSL = `
@@ -74,14 +77,15 @@ fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
   let s = max(dot(r, normalize(P.sunDir)), 0.0);
   return c + P.sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
+fn cityLevel(n: vec3f) -> f32 { return 1.0 - 0.65 * smoothstep(0.85, 0.97, n.z) * smoothstep(0.25, 0.5, normalize(P.sunDir).z); }
 fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: f32, deep: f32, far: f32) -> vec3f {
   let rough = clamp(1.0 - st.g + far, 0.03, 1.0); let nv = clamp(dot(n, v), 0.0, 1.0);
   let f = st.r + max(0.0, max(st.g, st.r) * 0.92 - st.r) * pow(1.0 - nv, 5.0);
   let own = mix(vec3f(1.0), min(albedo * 3.2, vec3f(1.25)), st.b);
-  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
+  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit * cityLevel(n), deep) * f * own;
 }
-fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.8), c.a > 1.5); }
-fn cityHue(base: vec3f) -> vec3f { return base / max(max(base.r, base.g), max(base.b, 0.004)); }
+fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.45), c.a > 1.5); }
+fn cityHue(base: vec3f) -> vec3f { let m = max(max(base.r, base.g), max(base.b, 0.004)); return base / m * min(1.0, m * m / 0.0361); }
 fn cityLight(c: vec4f, own: vec3f) -> vec3f { return select(mix(vec3f(0.79, 0.92, 1.0), own, c.a), c.rgb, c.a > 1.5); }
 fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
   let from0 = 1.0 - P.lamps.x; let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
@@ -94,9 +98,9 @@ fn cityRoad(at: vec2f, dist: f32) -> vec3f {
   let row = exp(-sq(abs(e - 0.8) / (0.07 + 0.2 * far))); let lamp = mix(exp(-sq(abs(fract(at.x / 8.0) - 0.5) * 8.0)), 0.3, far);
   return vec3f(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq(abs(e - 0.7) / 0.45))) * P.lamps.z;
 }
-// What the streets throw on the foot of the houses beside them.
+// What the streets throw on the foot of the houses beside them. (The edge of a step gets none: it would be a bright line.)
 fn cityFoot(albedo: vec3f, n: vec3f, z: f32) -> vec3f {
-  return albedo * vec3f(1.0, 0.68, 0.38) * P.lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * step(-0.5, z) * (1.0 - abs(n.z));
+  return albedo * vec3f(1.0, 0.68, 0.38) * P.lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
 }`;
 
 // how much rougher a wall looks with the distance: the small shapes in it are lost, and what they mirrored would flicker

@@ -196,9 +196,9 @@ const sheet = (name, glow, tint) => [
   picture('SpecularTexture', name + '_S.dds')
 ];
 const skyOf = name => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', name), picture('CloudTexture', 'SF_CO_NONE.dds')];
-// the five pictures of the houses and towers (buildings/paint.py): the tone of a face, and how warm its windows are (over 1.5: it
+// the six pictures of the houses and towers (buildings/paint.py): the tone of a face, and how warm its windows are (over 1.5: it
 // shines in that colour itself), go with its corners
-const DRESSED = ['bhull', 'bdeck', 'blane', 'bshaft', 'bsign'];
+const DRESSED = ['bhull', 'bdeck', 'blane', 'bshaft', 'bsign', 'bleaf'];
 const COOL = [0.52, 0.74, 0.84];
 // the coats a house can have: a warm pale stone, a cool grey, a tan, a dark bronze; and the light in its windows
 export const HOUSES = [
