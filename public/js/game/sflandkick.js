@@ -20,7 +20,7 @@ const POWDER = { full: 250, gone: 340, s: 1.18, wide: 0.4 };
 // Each kind of ground: how long a puff hangs (s), how large it grows, how thick, how high it is thrown, how fast it
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {
-  snow: { life: 3.4, grow: 19, thick: 1.05, up: 16, out: 18, pale: 0.9, bits: 0 },
+  snow: { life: 3.4, grow: 19, thick: 0.55, up: 16, out: 18, pale: 0.9, bits: 0 },
   dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0, heavy: 1.4 },
   grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35, heavy: 1.6 },
   // (stone and metal laid by hand: a little of what lies on it)
@@ -75,8 +75,11 @@ const PAST = { many: 18, wet: 26, aside: [12, 26], ahead: [1.5, 2.3], fleck: 0.0
 // of it. Grey stays grey, and a blue world's dust blue, though never as blue as its light. Over dark ground it pales less,
 // or it would stand there like a cloud with a lamp in it.
 export function dustColour(kind, c, light) {
-  // (powder in the air is white, whatever the sun makes of the snow it came off)
-  if (kind === 'snow') return SNOW.map(v => v * (0.37 + 0.63 * Math.min(1, Math.max(...light))));
+  // (powder in the air is whiter than the snow it came off, though it has half of the light's colour, or it would glow at dusk)
+  if (kind === 'snow') {
+    const most = Math.max(...light, 1e-3);
+    return SNOW.map((v, k) => v * (0.37 + 0.63 * Math.min(1, most)) * (0.5 + (0.5 * light[k]) / most));
+  }
   const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
     green = kind === 'grass' || (c[1] > c[0] * 1.04 && c[1] > c[2] * 1.04),
     lit = dimmed(c.map((v, k) => (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k])),

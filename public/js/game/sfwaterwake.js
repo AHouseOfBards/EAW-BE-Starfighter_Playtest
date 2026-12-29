@@ -24,7 +24,7 @@ const SHEETS = [
 ];
 const LEAN = { own: -0.35, other: 0.35 }; // how far behind it that begins, for the height: the pilot sees their own from close behind, so it begins ahead
 const BEHIND = { share: 0.42, most: 90 }; // how fast the spray falls behind the craft: a share of its speed, and units a second at most
-const FOAM = { of: 1, past: 2.8, out: 9, wide: 1.7, more: 1.7, thick: 0.6 }; // the pale lines: they spread aside, slower and slower
+const FOAM = { of: 1, past: 2.8, out: 9, wide: 2.3, more: 2.6, thick: 0.52 }; // the pale lines: they spread aside, slower and slower
 const PATCH = { past: 3.3, wide: 1, more: 3.5, thick: 0.34, until: 900 };
 // How much more strong engines do than an X-wing's, and weak ones less: `power` (sflandkick.js washOf) to these. What is
 // flung goes as high as the square of its speed.
@@ -141,9 +141,10 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
       // (units across it are used, so that its lumps are as wide as they are long; stretched, they lay across it as bars)
       float old = t / 3.4, over = vAway.w, c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2(a * 0.08 - seed, y * 1.5 + seed))));
       float torn = turned(vec2(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2(a * 0.7 + seed, over * 0.95)) * 0.22;
-      float need = 0.12 + 0.4 * old + 0.5 * c;
-      // (white and closed where it was just churned, which leaves nothing there to mirror the craft)
-      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 + 0.9 * exp(-2.2 * t));
+      float broken = smoothstep(0.36, 0.7, turned(vec2(a * 0.05 + seed, seed * 1.7 + over * 0.05))), need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken;
+      // (it lies in patches of unequal length, or a pale line runs on like one painted on the water;
+      // white and closed where it was just churned, which leaves nothing there to mirror the craft)
+      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t));
     }
     gl_FragColor = vec4(tint * light, clamp(thick * vPlace.w, 0.0, 0.78)); }`;
 

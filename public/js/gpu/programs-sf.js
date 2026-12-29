@@ -1391,8 +1391,9 @@ fn drop(p: vec2f) -> f32 {
   } else {
     let old = t / 3.4; let over = v.vAway.w; let c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2f(a * 0.08 - seed, y * 1.5 + seed))));
     let torn = turned(vec2f(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2f(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2f(a * 0.7 + seed, over * 0.95)) * 0.22;
-    let need = 0.12 + 0.4 * old + 0.5 * c;
-    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 + 0.9 * exp(-2.2 * t));
+    let broken = smoothstep(0.36, 0.7, turned(vec2f(a * 0.05 + seed, seed * 1.7 + over * 0.05)));
+    let need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken;
+    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t));
   }
   return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
 }`
