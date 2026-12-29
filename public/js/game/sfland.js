@@ -272,6 +272,23 @@ export function makeLand(map, opts = {}) {
       r = 1 - Math.abs(noise(x / 1500 + 0.3 * noise(x / 700, y / 700 + 5), y / 1100 + 23));
     return free * O.rolls.high * (0.62 * ease(clamp((r - 0.45) / 0.55, 0, 1)) + 0.38 * Math.max(0, noise(x / 620 + 9, y / 620)) + 0.05 * noise(x / 170, y / 170));
   };
+  // The land about a map of our own that is one wood: long wooded ridges one behind the other, each higher than the one
+  // before, with saddles where the next is seen; none over the battle's ceiling, and on past where a craft can get to and all
+  // it sees from there. [how far off, how high, how wide]
+  const RIDGES = [[1000, 230, 900], [2800, 480, 1300], [5300, 760, 2000], [8600, 940, 2600], [12800, 1040, 3200], [17800, 1090, 3700], [23400, 1130, 4200], [29600, 1160, 4600]];
+  const wooded = (x, y, far) => {
+    const off = far + 620 * noise(x / 2900 + 7, y / 2900) + 190 * noise(x / 900, y / 900 - 6);
+    let z = 0;
+    RIDGES.forEach(([d, high, wide], k) => {
+      const u = 1 - Math.abs(off - d) / wide;
+      if (u <= 0) return;
+      const long = 2300 + 700 * k,
+        crest = 0.62 + 0.55 * noise(x / long + 13 * k, y / long - 9 * k) + 0.16 * noise(x / 760 - k, y / 760 + 5 * k);
+      z = Math.max(z, high * Math.max(0.12, crest) * ease(u) * (1 + 0.1 * noise(x / 410 + k, y / 410)));
+    });
+    // (from nothing at the field's edge, wherever the first ridge winds to)
+    return z * ease(clamp(far / 700, 0, 1));
+  };
   const raw = (x, y) => {
     if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
     let z = (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ;
@@ -282,6 +299,7 @@ export function makeLand(map, opts = {}) {
       if (m > 0) z += (beyond.heightAt(x, y) - z) * m;
     }
     z = beyond.withLakes(x, y, z);
+    if (map.made?.wood) return z + (far > 0 ? wooded(x, y, far) : 0);
     if (far > O.hillsFrom) {
       const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)) * beyond.range(x, y),
         wx = x + 1300 * noise(x / 3700 + 5, y / 3700) + 260 * noise(x / 900, y / 900 + 31),
