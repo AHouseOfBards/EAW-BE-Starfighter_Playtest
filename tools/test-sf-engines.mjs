@@ -52,7 +52,7 @@ const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const { engineNozzlesForUnit } = await import('../public/js/game/sfdefs.js');
 const { solidOf } = await import('../public/js/game/collmesh.js');
-const { craftEngines, nozzlesFor, shipNozzles } = await import('../public/js/game/sfengines.js');
+const { craftEngines, glowsIn, nozzlesFor, shipNozzles } = await import('../public/js/game/sfengines.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
@@ -453,6 +453,15 @@ for (const [name, u0] of [...craft, ...[...ships].map(([m, t]) => [t.name, { typ
       const shed = run(0.6, dt => (u.speed -= 62 * dt));
       assert(shed.boost < 0.08, `and out while its speed is shed (${shed.boost.toFixed(2)} at ${u.speed.toFixed(0)}, ${known ? 'cruise known' : 'by its speed'})`);
     }
+  }
+}
+// A part that is the engines' own light by its picture and its place goes out for the game's, whatever it is called; a hangar's
+// or a droid's eyes with the same picture stay.
+if (GAME === BFC) {
+  for (const [file, want] of [['Ev_Acclamator.ALO', ['Cylinder01']], ['RV_VENATOR.ALO', ['M_Venator_Engine_Lights', 'M_Venator_Engine2_Lights']], ['Neutral_CIS_Providence_CarrierDestroyer.ALO', ['Engine_Exhaust_Glow']]]) {
+    await preloadModels([file]);
+    const data = getModelData(file);
+    assert.deepEqual(glowsIn(data, shipNozzles(data, null, file)).sort(), want.sort(), `the glowing parts in the engines of ${file}`);
   }
 }
 if (dull.length) console.log(`  white: ${dull.join(', ')}`);

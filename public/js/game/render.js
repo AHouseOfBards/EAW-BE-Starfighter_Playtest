@@ -115,8 +115,9 @@ const NOZZLE_GLOW = /ENGINE|THRUST|EXHAUST|GLOW|LENS_?EFFECT|^PLANE\d/i;
 function hideGlow(u) {
   if (!u.model) return;
   u.sfGlowOff = [];
+  const glows = EngineLight.glowsOf(u);
   for (const [name, mesh] of u.model.meshByName || []) {
-    if (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name)) continue;
+    if (!glows.includes(name) && (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name))) continue;
     let lit = false;
     mesh.traverse(o => {
       if (o.material?.userData?.additive) lit = true;

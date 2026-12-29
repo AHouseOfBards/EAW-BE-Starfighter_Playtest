@@ -750,6 +750,22 @@ export function glowPaint(data, n) {
   return best;
 }
 
+// The parts of a model that are its engines' own light by their picture, whatever they are called: such a picture is on them,
+// and nearly all of each lies in a mouth of `nozzles`. (The same pictures are used for hangars and for a droid's eyes.)
+const ENGINE_PICTURE = /engine|thrust|exhaust/i;
+export function glowsIn(data, nozzles) {
+  const W = boneMatrices(data),
+    reach = (craftEngines(data)?.hull?.size || 1) * 0.06,
+    found = [];
+  for (const mesh of data.meshes) {
+    if (mesh.hidden || unseen(data, mesh) || !mesh.subs.length || !mesh.subs.every(s => /additive/i.test(s.material?.shader || '') && ENGINE_PICTURE.test(s.material.params?.BaseTexture || ''))) continue;
+    const verts = meshVerts(mesh, W),
+      inMouth = verts.filter(p => nozzles.some(n => Math.abs(p.y - n.y) < n.wide * 0.65 && Math.abs(p.z - n.z) < n.tall * 0.65 && Math.abs(p.x - n.x) < reach));
+    if (verts.length && inMouth.length > verts.length * 0.9) found.push(mesh.name);
+  }
+  return found;
+}
+
 // The nozzles of a ship's model, as nozzlesFor gives them.
 export function shipNozzles(data, effectSize = null, model = '') {
   const e = craftEngines(data);
