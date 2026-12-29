@@ -8,7 +8,8 @@ export const sfHaze = simple({
   soft: true,
   params: [
     ...['right', 'up', 'ahead', 'air'].map(k => [k, 'v4']),
-    ['tint', 'c3']
+    ['tint', 'c3'],
+    ['hazeSun', 'c3']
   ],
   code: () => `
 struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
@@ -24,7 +25,11 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
   let thick = select((exp(-a) - exp(-b)) / k, exp(-0.5 * (a + b)), abs(k) < 0.01);
   let hid = D.air.w * (1.0 - exp(-length(ray) * D.air.z * thick));
   if (hid < 0.004) { discard; }
-  // (a grain too fine to see, or it lay in steps)
-  return vec4f(D.tint + (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0 / hid, hid);
+  // (it goes over into the colour of the horizon as the plain haze takes what is there, or all behind that stood as a strip of
+  // another colour under the sky; and a grain too fine to see, or it lay in steps)
+  let gone = clamp((length(ray) - P.fogRange.x) / max(P.fogRange.y - P.fogRange.x, 1.0), 0.0, 1.0);
+  let side = clamp(dot(ray.xy, P.sunDir.xy) / max(length(ray.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
+  let c = mix(D.tint, P.fogTint + D.hazeSun * side * side * side, select(0.0, gone, P.fogRange.y > 0.0));
+  return vec4f(c + (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0 / hid, hid);
 }`
 });
