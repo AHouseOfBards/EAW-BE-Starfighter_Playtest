@@ -114,7 +114,8 @@ export const MADE = {
       { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
       { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 },
       // down the Long Cut, in at the storm drain, through under the Flats and out up Temple Reach
-      { p: [[9000, -545, -300], [-2790, -545, -320], [-2950, -260, -372], [-3200, 250, -335], [-3100, 750, -300], [-2500, 600, -285], [-1800, 850, -262], [-1560, 930, -250], [-3833, 7100, -230]], r: 200, side: 30, speed: 66, gap: 120 }
+      // (high up on the left of the drains, so that a wide bomber on their middle line passes with room)
+      { p: [[9000, -545, -300], [-2790, -545, -318], [-2950, -260, -333], [-3200, 250, -294], [-3100, 750, -262], [-2500, 600, -244], [-1800, 850, -226], [-1560, 930, -220], [-3833, 7100, -215]], r: 200, side: 41, speed: 66, gap: 120 }
     ]
   }
 };
