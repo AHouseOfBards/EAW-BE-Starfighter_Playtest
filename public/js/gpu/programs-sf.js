@@ -1664,4 +1664,74 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, waterWake, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+// game/sfenginelight.js EngineLight: the disc, halo and flame of every engine nozzle.
+const sfEngine = simple({
+  name: 'sfEngine',
+  match: m => m.isShaderMaterial && m.name === 'sfEngine',
+  vertex: () => [['position', 3, 0]],
+  perInstance: fours(['engAt', 'engBack', 'engSide', 'engTint', 'engLook']),
+  params: [
+    ['time', 'f'],
+    ['pix', 'f']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) back: vec4f, @location(3) side: vec4f, @location(4) tint: vec4f, @location(5) look: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1) vTint: vec4f, @location(2) vLook: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let A = (P.view * vec4f(i.at.xyz, 1.0)).xyz; let B = (P.view * vec4f(i.back.xyz, 0.0)).xyz; let S = (P.view * vec4f(i.side.xyz, 0.0)).xyz; let U = cross(S, B);
+  let far = max(length(A), 1e-3); let w = i.at.w; let h = i.side.w; let m = min(w, h); let L = i.back.w; let part = i.position.z;
+  let E = -A / far; let q = i.position.xy; let face = dot(E, B); let own = step(0.5, i.look.w) * step(i.look.w, 1.5); let slot = step(1.8, max(w / h, h / w)); var broad = 0.0;
+  var p: vec3f; var a: f32;
+  if (part < 0.5) {
+    p = A + S * q.x * w + U * q.y * h + B * m * 0.08;
+    a = smoothstep(0.02, 0.3, face) * step(0.0, i.look.y);
+  } else if (part < 1.5) {
+    var X = S - E * dot(S, E); let l = length(X);
+    if (l > 0.05) { X = X / l; } else { X = normalize(U - E * dot(U, E)); }
+    let Y = cross(E, X);
+    let ex = max(m, max(abs(dot(S, X)) * w, abs(dot(U, X)) * h)); let ey = max(m, max(abs(dot(S, Y)) * w, abs(dot(U, Y)) * h)); let k = max(0.3, 1.0 - m * 1.2 / far);
+    p = (A + B * m * 0.5 + (X * q.x * ex + Y * q.y * ey) * i.look.z) * k;
+    a = smoothstep(-0.35, 0.7, face);
+  } else {
+    var side = cross(B, E); let l = length(side); let y = q.y * 0.5 + 0.5;
+    side = side / max(l, 1e-4);
+    let half = length(vec2f(dot(S, side) * w, dot(U, side) * h));
+    p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half;
+    a = smoothstep(mix(0.04, 0.05, own), mix(0.32, 0.24, own), l) * smoothstep(0.05, 0.6, L / m);
+    let across = abs(dot(S, side)); let up = abs(dot(U, side));
+    broad = slot * select(step(across, up), step(up, across), w > h);
+    a = a * mix(1.0, smoothstep(0.35, 0.7, l) * smoothstep(0.8, 0.96, max(across, up)), slot);
+  }
+  let shake = select(0.08, 0.0, i.look.w > 1.5);
+  a = a * (1.0 + shake * (0.6 * sin(D.time * 47.0 + i.look.y) + 0.4 * sin(D.time * 69.0 + i.look.y * 2.3)));
+  o.vP = vec4f(q, part, select(2.0 * m / (far * D.pix), broad, part > 1.5));
+  o.vTint = vec4f(i.tint.rgb, i.tint.a * a); o.vLook = vec4f(i.look.x, w / h, i.look.z, i.look.y);
+  o.pos = glDepth(P.proj * vec4f(p, 1.0));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let t = v.vTint.rgb; var c: vec3f; let x = v.vP.x; let y = v.vP.y; let r = v.vLook.y;
+  let bar = step(1.8, max(r, 1.0 / r));
+  let hot = mix(t, vec3f(1.0), mix(0.25 + 0.7 * v.vLook.x, 0.1 + 0.4 * v.vLook.x, bar));
+  if (v.vP.z < 0.5) {
+    let d = mix(length(v.vP.xy), pow(x * x * x * x + y * y * y * y, 0.25), bar);
+    let across = select(d, select(x, y, r > 1.0), bar > 0.5); let core = exp(-across * across * mix(9.0, 3.4, v.vLook.x));
+    let big = smoothstep(36.0, 130.0, v.vP.w);
+    let rings = 0.5 + 0.5 * cos(d * 21.0 - D.time * 0.7 + v.vLook.w); let petals = 0.5 + 0.5 * cos(atan2(y, x) * 12.0 + v.vLook.w); let ribs = 0.5 + 0.5 * cos(select(y / r, x * r, r > 1.0) * 7.0);
+    let made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
+    c = (t * mix(0.5 + 0.35 * core, 0.45, bar) + hot * core * mix(0.95, 0.5, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
+  } else if (v.vP.z < 1.5) {
+    let d = length(v.vP.xy); let g = min(max(0.0, 1.0 - d), mix(0.3, 1.0, step(0.0, v.vLook.w)));
+    c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3 * step(0.0, v.vLook.w)) * mix(1.0, 0.5, bar);
+  } else {
+    let k = clamp(y * 0.5 + 0.5, 0.0, 1.0); let n = x / mix(1.0, 0.28, pow(k, 0.8)); let edge = 1.0 - smoothstep(0.64, 1.0, x * x); let g = mix(exp(-n * n * 4.0), 0.7, v.vP.w) * edge;
+    let s = 1.0 - k;
+    c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, v.vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
+  }
+  c *= v.vTint.a;
+  let m = min(1.0, max(c.r, max(c.g, c.b)));
+  return vec4f(c, 0.65 * m * m);
+}`
+});
+families.push(sfEngine, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, waterWake, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

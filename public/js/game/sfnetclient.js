@@ -1139,6 +1139,7 @@ export const clientMethods = {
         u.roll = lerpA(a.r, b.r, k);
       }
       u.speed = a.v + (b.v - a.v) * k;
+      if (u.isFighter) u.sfBoosting = b.fl & 16 ? 1 : 0;
       if (T.beside && !keepBeside(T.beside, u, flown, w.time)) T.beside = null;
       T.posed = same && !needShift && !T.beside ? b : null;
     }
