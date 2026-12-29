@@ -1,5 +1,8 @@
 // Writes a picture as a .dds file: DXT1, or DXT5 with its fourth channel, with all its smaller copies.
-const to565 = (r, g, b) => (Math.min(31, Math.round((r * 31) / 255)) << 11) | (Math.min(63, Math.round((g * 63) / 255)) << 5) | Math.min(31, Math.round((b * 31) / 255));
+const to565 = (r, g, b) =>
+  (Math.min(31, Math.round((r * 31) / 255)) << 11) |
+  (Math.min(63, Math.round((g * 63) / 255)) << 5) |
+  Math.min(31, Math.round((b * 31) / 255));
 const from565 = c => [((c >> 11) * 255) / 31, (((c >> 5) & 63) * 255) / 63, ((c & 31) * 255) / 31];
 
 function colours(px, out, o) {
@@ -36,8 +39,46 @@ function colours(px, out, o) {
     in_ = (hi - lo) / 24;
   let a = at(hi - in_),
     b = at(lo + in_);
+  // In a dark block one step of 5 bits is a step the eye sees (at night such a wall is lit three times over): its two ends are
+  // moved step by step, in each colour alone, for as long as the block comes nearer to the picture.
+  if (mean[0] + mean[1] + mean[2] < 180) {
+    const miss = e => {
+      const [p, q] = [e.slice(0, 3), e.slice(3)].map(v => [(v[0] * 255) / 31, (v[1] * 255) / 63, (v[2] * 255) / 31]);
+      let sum = 0;
+      const own = [0, 0, 0];
+      for (let i = 0; i < 16; i++) {
+        let least = Infinity,
+          d;
+        for (let k = 0; k < 4; k++) {
+          const w = k / 3,
+            x = [0, 1, 2].map(c => p[c] + (q[c] - p[c]) * w - px[i * 4 + c]),
+            l = x[0] ** 2 + x[1] ** 2 + x[2] ** 2;
+          if (l < least) [least, d] = [l, x];
+        }
+        sum += least;
+        for (let c = 0; c < 3; c++) own[c] += d[c];
+      }
+      return sum + (own[0] ** 2 + own[1] ** 2 + own[2] ** 2) / 4; // (the tint of the whole block counts more than one dot)
+    };
+    const parts = c => [c >> 11, (c >> 5) & 63, c & 31],
+      e = [...parts(a), ...parts(b)];
+    let least = miss(e);
+    for (let turn = 0, better = true; better && turn < 6; turn++) {
+      better = false;
+      for (let c = 0; c < 6; c++)
+        for (const d of [-1, 1]) {
+          const v = e[c] + d;
+          if (v < 0 || v > (c % 3 === 1 ? 63 : 31)) continue;
+          e[c] = v;
+          const m = miss(e);
+          if (m < least - 1e-6) (least = m), (better = true);
+          else e[c] = v - d;
+        }
+    }
+    [a, b] = [0, 3].map(k => (e[k] << 11) | (e[k + 1] << 5) | e[k + 2]);
+  }
   if (a < b) [a, b] = [b, a];
-  if (a === b) (a < 65535 ? a++ : b--);
+  if (a === b) a < 65535 ? a++ : b--;
   const p = from565(a),
     q = from565(b),
     four = [p, q, p.map((x, c) => (2 * x + q[c]) / 3), p.map((x, c) => (x + 2 * q[c]) / 3)];
@@ -110,7 +151,12 @@ export function dds(data, w, h, alpha = false, unit = false, far = null) {
     for (let y = 0; y < nb; y++)
       for (let x = 0; x < na; x++) {
         const o = (y * na + x) * 4;
-        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        for (const [dx, dy] of [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1]
+        ]) {
           const s = (Math.min(b - 1, y * 2 + dy) * a + Math.min(a - 1, x * 2 + dx)) * 4;
           for (let c = 0; c < 4; c++) next[o + c] += px[s + c] / 4;
         }
@@ -131,7 +177,18 @@ export function dds(data, w, h, alpha = false, unit = false, far = null) {
   }
   const head = Buffer.alloc(128);
   head.write('DDS ', 0, 'latin1');
-  for (const [at, v] of [[4, 124], [8, 0xa1007], [12, h], [16, w], [20, Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * size], [28, mips], [76, 32], [80, 4], [108, 0x401008]]) head.writeUInt32LE(v, at);
+  for (const [at, v] of [
+    [4, 124],
+    [8, 0xa1007],
+    [12, h],
+    [16, w],
+    [20, Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * size],
+    [28, mips],
+    [76, 32],
+    [80, 4],
+    [108, 0x401008]
+  ])
+    head.writeUInt32LE(v, at);
   head.write(alpha ? 'DXT5' : 'DXT1', 84, 'latin1');
   return Buffer.concat([head, ...parts]);
 }
