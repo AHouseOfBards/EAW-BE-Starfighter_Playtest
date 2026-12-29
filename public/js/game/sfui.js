@@ -33,7 +33,7 @@ import { keysText } from './keybinds.js';
 import { padName } from './sfpadbinds.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
-import { FlightCues } from './sfcues.js';
+import { FlightCues, alarmRoom } from './sfcues.js';
 import { slipHides, slipLook, slipOut } from './sfslip.js';
 import { weatherHides } from './sfweather.js';
 import { isField } from './sfscenery.js';
@@ -402,6 +402,7 @@ export const uiMethods = ({ rideFrac }) => ({
       this.lastTailAlarmAt = nowMs;
       audio.boostNext = 0.5;
       audio.play('GUI_Enemy_Fleet_Alarm');
+      alarmRoom(audio, 1);
     }
     return tailed;
   },

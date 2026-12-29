@@ -1,5 +1,5 @@
 // The sounds of the Hero abilities that are the Starfighter modes' own (sfheroabilities.js), made here in code: no sound
-// files. Each is worked out once, the first time it is heard, and played where it happens like the battle's others. Only
+// files. (And the four a pilot hears in the cockpit: sfcues.js.) Each is worked out once, the first time it is heard, and played where it happens like the battle's others. Only
 // the Seismic Charge's blast is a recording, the base game's own, out of the player's game (heroBlast).
 import { exp, sin } from './sfquickmath.js';
 import { db } from '../gamedata.js';
@@ -132,18 +132,18 @@ const MAKE = {
     return t => env(t, 0.002, 0.09) * n(2600) * 2 + env(t, 0.004, 0.5) * 0.9 * a(110 * exp(-t * 3) + 38) + env(t, 0.12, 0.8) * m(520) * 2.4;
   }],
   // Stealth: a low swell of air under an engine's note, both held at one pitch. The craft's own engine is over it (heroEngine).
-  hide: [1.1, 0.75, 260, r => {
+  hide: [1.1, 0.6, 260, r => {
     const l = lowOf(noise(141), r), d = lowOf(noise(142), r), n = engineNote(r);
     return t => {
       const k = Math.min(1, t / 0.06) * (1 - ramp(0.05, 0.85, t));
       return k * (n(t) * 0.75 + d(110) * 3) + sin(Math.min(1, t / 0.9) * Math.PI) ** 2 * l(260) * 1.6;
     };
   }],
-  show: [1.5, 0.75, 260, r => {
+  show: [1.25, 0.6, 260, r => {
     const l = lowOf(noise(143), r), d = lowOf(noise(144), r), n = engineNote(r);
     return t => {
-      const k = ramp(0.05, 0.8, t) * (1 - ramp(0.9, 1.45, t));
-      return k * (n(t) * 0.75 + d(110) * 3) + sin(Math.min(1, t / 1.1) * Math.PI) ** 2 * l(260) * 1.6;
+      const k = ramp(0.05, 0.7, t) * (1 - ramp(0.75, 1.2, t));
+      return k * (n(t) * 0.75 + d(110) * 3) + sin(Math.min(1, t / 0.95) * Math.PI) ** 2 * l(260) * 1.6;
     };
   }],
   plot: [1.8, 0.55, 300, r => {
@@ -153,6 +153,41 @@ const MAKE = {
   ping: [0.35, 0.4, 200, r => {
     const a = tone(r), b = tone(r);
     return t => env(t, 0.001, 0.06) * (0.5 * a(1900 - 500 * t) + 0.35 * b(3130 - 900 * t));
+  }],
+  // An enemy fighter's shot going by: a whip of plasma whose note falls as it passes, with a sizzle on its front.
+  passBolt: [0.22, 0.8, 0, r => {
+    const a = tone(r), b = tone(r), c = tone(r), h = noise(151), l = lowOf(h, r), q = lowOf(h, r);
+    return t => {
+      const k = ramp(0.015, 0.17, t), f = 2500 * exp(-1.83 * k);
+      return Math.min(1, t / 0.022) * exp(-Math.max(0, t - 0.05) / 0.06) * (0.75 * a(f) + 0.42 * b(f * 2.01) + 0.3 * c(f * 0.5, saw) + (l(6500) - q(2200)) * 0.8 * (1 - k));
+    };
+  }],
+  // A ship's or a turret's: heavy, lower and slower, with a tear in it that small speakers can give too.
+  passHeavy: [0.52, 0.95, 0, r => {
+    const a = tone(r), b = tone(r), c = tone(r), h = noise(161), l = lowOf(h, r), q = lowOf(h, r);
+    return t => {
+      const k = ramp(0.04, 0.42, t), f = 430 * exp(-1.1 * k), tear = 0.55 + 0.45 * sin(TAU * (58 - 24 * k) * t);
+      return Math.min(1, t / 0.06) * exp(-Math.max(0, t - 0.14) / 0.14) * (0.8 * a(f) + 0.5 * b(f * 0.5) + 0.42 * tear * c(f * 3.02, saw) + (l(2300) - q(900)) * 1.5 * tear);
+    };
+  }],
+  // The last torpedo is gone: two dull buzzes down.
+  tubesEmpty: [0.38, 0.75, 0, r => {
+    const a = tone(r), b = tone(r);
+    let v = 0;
+    return t => {
+      const low = t > 0.15, q = low ? t - 0.15 : t, f = low ? 233 : 311;
+      const x = Math.sign(a(f)) * 0.6 + b(f * 1.5, saw) * 0.35;
+      v += (x - v) * Math.min(1, (TAU * 1300) / r);
+      return Math.min(1, q / 0.004) * Math.min(1, Math.max(0, (low ? 0.2 : 0.125) - q) / 0.02) * v * 1.1;
+    };
+  }],
+  // Torpedoes can be fired again: two bright notes up, from the same small speaker as the lock's.
+  tubesReady: [0.28, 0.7, 0, r => {
+    const a = tone(r), b = tone(r);
+    return t => {
+      const high = t > 0.1, q = high ? t - 0.1 : t, f = high ? 1870 : 1250;
+      return Math.min(1, q / 0.003) * Math.min(1, Math.max(0, (high ? 0.17 : 0.08) - q) / (high ? 0.09 : 0.02)) * (0.6 * a(f) + 0.22 * b(f * 3) + 0.2 * Math.sign(sin(TAU * f * q)));
+    };
   }]
 };
 
@@ -178,7 +213,7 @@ export function heroWarm(audio) {
   if (ready < heroSounds.length && audio?.ctx?.createBuffer && work(heroSounds[ready], 700)) ready++;
 }
 const buffers = new WeakMap(); // audio context -> name -> its buffer
-function bufferOf(ctx, name) {
+export function bufferOf(ctx, name) {
   let all = buffers.get(ctx);
   if (!all) buffers.set(ctx, (all = new Map()));
   let buf = all.get(name);
@@ -221,7 +256,7 @@ export function heroEngine(audio, u, at, back) {
       src = ctx.createBufferSource(),
       low = ctx.createBiquadFilter(),
       g = ctx.createGain(),
-      v = 0.55 * audio.sfxVolume,
+      v = 0.44 * audio.sfxVolume,
       full = audio.ducked ? audio.ducked(v) : v;
     src.buffer = buf;
     src.loop = true;
@@ -232,7 +267,7 @@ export function heroEngine(audio, u, at, back) {
     g.gain.setValueAtTime(back ? 0 : full, now);
     if (back) {
       g.gain.linearRampToValueAtTime(full, now + 0.75);
-      g.gain.setTargetAtTime(0, now + 0.9, 0.18);
+      g.gain.setTargetAtTime(0, now + 0.8, 0.14);
     } else g.gain.linearRampToValueAtTime(0, now + 0.8);
     src.connect(low).connect(g);
     route(audio, g, at, 260);
@@ -301,7 +336,7 @@ export function heroBlast(audio, at) {
     pan = null;
   side.connect(air).connect(where);
   air.connect(round).connect(out);
-  out.connect(ctx.destination);
+  out.connect(audio.output || ctx.destination);
   where.gain.value = 0.78;
   bass.connect(out);
   if ((panner = audio.placedPanner(CARRY, at.x, at.y, false, z) || (audio.spatial && ctx.createPanner()) || null)) {
