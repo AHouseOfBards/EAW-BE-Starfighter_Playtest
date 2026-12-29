@@ -138,7 +138,7 @@ function take(d, el) {
   if (!d.page || !el) return;
   // (a text box is typed in only once A has been pressed on it)
   if (el.tagName === 'INPUT') document.activeElement?.blur?.();
-  else el.focus({ preventScroll: true });
+  else el.focus({ preventScroll: true, focusVisible: true });
 }
 
 const usable = el => {
@@ -260,6 +260,8 @@ function activate(d, scope) {
     option = focused.classList.contains('dlg-opt');
   const from = option ? focused._padFrom : null;
   focused.click();
+  // (a page of our own is drawn anew by a choice, and keeps the page's focus on it)
+  if (d.page && !focused?.isConnected && dialogs[top()] === d && d.veil.style.display !== 'none') focus(chosen(d));
   if (combo && !combo._drop?.hidden) {
     const options = [...combo._drop.querySelectorAll('.dlg-opt')];
     for (const o of options) o._padFrom = combo;

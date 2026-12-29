@@ -124,9 +124,9 @@ export function loadFacts(dlg, setup, text = '') {
       }),
       beside = Math.min(room, block.offsetWidth - 2 * Math.max(0, ...longest) - 5 * vh);
     put(true, 0);
-    // (under them it has the panel down to the one loading bar, where no other players' stand)
-    const bar = !setup.net && dlg.ctl('IDC_PROGRESS_SOLO')?.getBoundingClientRect().top,
-      foot = Math.max(low, (bar || 0) - 2 * vh),
+    // (under them it has the panel down to the one loading bar, where that is below it and no other players' stand)
+    const bar = !setup.net && dlg.ctl('IDC_PROGRESS_SOLO')?.getBoundingClientRect(),
+      foot = bar && bar.left > left - 5 * vh ? Math.max(low, bar.top - 2 * vh) : low,
       names = Math.max(top + 2 * vh, ...texts.map(c => c.getBoundingClientRect().bottom)),
       under = Math.min(foot - names - 2.5 * vh, block.offsetWidth);
     put(under > beside, Math.max(under, beside));
