@@ -53,6 +53,8 @@ import { EngineLight } from './sfenginelight.js';
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
+import { deathBomber, deathKind } from './sfcraftdeath.js';
+import { enginePlaces } from './sfhyperstreaks.js';
 import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt, sputters } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
@@ -1708,7 +1710,63 @@ export class Renderer {
     if (a) this.idlers.push(new AnimState(inst, a, { loop: true, time: Math.random() * a.duration }));
   }
 
+  // A starfighter of a Starfighter battle goes (sfcraftdeath.js), or with `hit` is only sent spinning or falling. True if so.
+  craftDeath(u, vx, vy, vz, size, hit = false) {
+    if (!this.sfFx?.on) return false;
+    // (one that hits the ground ends there: to spin off from it, it would leap back into the air)
+    const land = hit && this.sfKick && this.sfLandView?.air?.land;
+    if (land && (u.z || 0) - land.surfaceAt(u.x, u.y) < size * 0.8) {
+      hit = false;
+      (this.downed ||= new WeakSet()).add(u);
+      u.world?.audio?.play(u.type.str('Death_SFXEvent_Start_Die') || 'Unit_X_Wing_Death_SFX', u.x, u.y, undefined, u.z);
+    }
+    this.craftBurst(this.craftRemains(u), u.x, u.y, u.z || 0, vx, vy, vz, size, hit);
+    return true;
+  }
+
+  // What is left to show of craft `u`: its kind, what makes its model, where it is, and the torpedoes it still has.
+  craftRemains(u) {
+    const file = u.type.str('Space_Model_Name'),
+      data = file && u.obj?.visible && getModelData(file),
+      side = u.player?.id >= 0 ? u.player : null,
+      bomber = deathBomber(u.type),
+      color = side && unitTeamColor(u.world.colorize !== false, u.type, side.factionName, side.color);
+    let holder = null;
+    if (data) {
+      u.syncObj();
+      const scale = u.scale;
+      holder = () => {
+        const inst = buildModel(data, { teamColor: color }),
+          h = new THREE.Group();
+        for (const [name, mesh] of inst.meshByName) if (/BLAST|SHADOW|COLLISION|^SHIELD/i.test(name)) mesh.visible = false;
+        h.scale.setScalar(scale);
+        h.add(inst.root);
+        return h;
+      };
+      holder.at = { position: u.obj.position.clone(), quaternion: u.obj.quaternion.clone() };
+    }
+    return { kind: deathKind(u.type.name, file), pieces: holder && { key: file + '|' + color + '|' + u.scale, holder }, load: bomber ? (u.fstate?.torpAmmo ?? 4) : 0 };
+  }
+
+  craftBurst(remains, x, y, z, vx, vy, vz, size, hit = false) {
+    this.blastLight(x, y, z, size);
+    const land = this.sfKick && this.sfLandView?.air?.land,
+      low = !hit && land && z - land.surfaceAt(x, y) < size * 0.8;
+    // (what stands on the ground there is thrown up with it)
+    this.sfKick?.shield?.(x, y, z, 25, size * 1.6);
+    if (low) {
+      this.sfKick.burst(x, y, size * 1.6, 1.3);
+      this.sfKick.burn?.(x, y, size * 1.6);
+    }
+    const wet = low && this.sfKick.at(x, y).kind === 'water';
+    // (white water runs out from there on all sides)
+    if (wet) for (let i = 0; i < 9; i++) this.sfKick.foam(x + Math.cos(i * 0.7) * size * 0.4, y + Math.sin(i * 0.7) * size * 0.4, size * (0.35 + 0.3 * Math.random()), 1, Math.cos(i * 0.7) * size * 0.55, Math.sin(i * 0.7) * size * 0.55);
+    this.sfFx.deaths.kick = this.sfKick;
+    this.sfFx.deaths.start(x, y, z, [vx, vy, vz], size, { ...remains, hit, ground: low ? { wet } : null, eye: this.camera.position });
+  }
+
   deathClone(u, name, spin = false, vx = 0, vy = 0, vz = 0, boom = '', size = 0) {
+    if (this.downed?.has(u)) return;
     const type = (name && db.type(name)) || u.type,
       file = type.str('Space_Model_Name'),
       data = file && getModelData(file),
@@ -1716,13 +1774,15 @@ export class Renderer {
       end = type.list('Death_Explosions_End')[0] || '',
       speed = Math.hypot(vx, vy, vz),
       T = type.num('Spin_Away_On_Death_Time', 0),
-      rolled = spin;
+      rolled = spin,
+      // (a craft in a Starfighter mode has a death of its own: sfcraftdeath.js)
+      remains = spin && u.isFighter && u.world?.starfighterMode && this.sfFx?.on ? this.craftRemains(u) : null;
     spin = spin && speed > 0 && T > 0;
     const per = type.num('Death_Persistence_Duration', 0),
       limit = spin ? T : per < 0 ? Infinity : (anim ? anim.duration : 0) + per + (end ? 0 : type.num('Death_Fade_Time', 0));
     const kept = spin || ((!!anim || !type.bool('Remove_Upon_Death')) && limit > 0);
     if (!kept || !data || !u.obj.visible || this.clones.length >= 24) {
-      if (rolled) this.explosion(u.x, u.y, u.z, size, false, boom);
+      if (rolled && !(remains && this.craftDeath(u, vx, vy, vz, size))) this.explosion(u.x, u.y, u.z, size, false, boom);
       if (end && u.obj.visible) this.explosion(u.x, u.y, u.z, size, false, this.particleOf(end));
       return;
     }
@@ -1738,6 +1798,7 @@ export class Renderer {
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
     if (u.hyper) cutRemains(u, holder);
     this.scene.add(holder);
+    if (remains && spin) this.sfFx.deaths.follow(holder, size || u.visualRadius || 14, remains.kind, this.fireSeat(u));
     const proxies = inst.proxies.filter(p => !/engine/i.test(p.name)).map(p => ({ name: p.name, bone: p.bone, on: false }));
     const state = anim ? new AnimState(inst, anim, {}) : null;
     let path = null;
@@ -1783,13 +1844,22 @@ export class Renderer {
         roll: u.roll || 0,
         rate: type.num('Max_Rate_Of_Turn', 2.3) * 30 * (Math.PI / 180) * db.constants.num('Object_Max_Speed_Multiplier_Space', 1),
         boom,
-        size
+        size,
+        remains
       };
       if (this.sfLandView && this.sfKick) startFall(this.sfLandView.air, path, holder.position, vx, vy, vz);
       u.wreck = { x: u.x, y: u.y, gone: false };
     }
     this.clones.push({ holder, inst, state, proxies, age: 0, limit: path?.fall ? path.fall.most : limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
     if (this.gloryCamera && type.str('Glory_Cinematics')) this.gloryCamera.begin(type, holder);
+  }
+
+  // Where craft `u` burns as it spins off: at one of its engines, in its model's frame (nose at -y).
+  fireSeat(u) {
+    const r = u.visualRadius || 14,
+      E = enginePlaces(u, r, r).list,
+      e = E[Math.floor(Math.random() * E.length)];
+    return [e.y, -e.x - r * 0.15, e.z || 0];
   }
 
   particleOf(name) {
@@ -2013,14 +2083,21 @@ export class Renderer {
     return true;
   }
 
-  explosion(x, y, z, size, big = false, file = '') {
-    if (x === undefined) return;
+  // What a blast does to all about it: it shakes the pilot's view and lights the hulls near it.
+  blastLight(x, y, z, size) {
     this.chase?.blast(x, y, z || 0, size);
-    if (extraFxOn()) {
-      const list = (this.blasts ||= []);
-      list.push({ x, y, z, r: Math.max(SPACE_BOLT.blastMin, size * SPACE_BOLT.blastScale), until: performance.now() + SPACE_BOLT.blastTime * 1000 });
-      if (list.length > 12) list.shift();
-    }
+    if (!extraFxOn()) return;
+    const list = (this.blasts ||= []);
+    list.push({ x, y, z, r: Math.max(SPACE_BOLT.blastMin, size * SPACE_BOLT.blastScale), until: performance.now() + SPACE_BOLT.blastTime * 1000 });
+    if (list.length > 12) list.shift();
+  }
+
+  explosion(x, y, z, size, big = false, file = '', whole = false) {
+    if (x === undefined) return;
+    // (`whole`: all of something goes. A building of a Starfighter battle burns as its craft do: the game's own burst, all light added up, is a flat white
+    // blob before a bright land)
+    if (whole && this.sfFx?.on && this.sfKick && this.sfLandView?.air?.land) return this.craftBurst({ kind: 'fuel' }, x, y, z || 0, 0, 0, 0, Math.min(size, 110) * 0.8);
+    this.blastLight(x, y, z, size);
     if (file && this.fxParticles.state(file) === 'ready') {
       const glow = this.sfGlow(x, y, size);
       // (a craft's explosion, by its size: a mod's may be far too large for a pilot beside it. A ship's are each of a size of
@@ -2270,6 +2347,7 @@ export class Renderer {
     for (const c of this.clones) {
       c.age += dt;
       if (c.state) c.state.step(dt);
+      if (c.path?.remains && dt > 0) c.path.was = c.holder.position.clone();
       const flying = !c.path || this.spinStep(c, dt);
       if (c.wreck) {
         c.wreck.x = c.holder.position.x;
@@ -2312,7 +2390,12 @@ export class Renderer {
       }
       if (!flying || c.age > c.limit) {
         const h = c.holder.position;
-        if (c.path) this.explosion(h.x, h.y, h.z, c.path.size, false, c.path.boom);
+        if (c.path?.remains && this.sfFx?.on) {
+          const { remains, was, size } = c.path,
+            t = Math.max(0.01, dt);
+          if (remains.pieces) remains.pieces.holder.at = { position: h.clone(), quaternion: c.holder.quaternion.clone() };
+          this.craftBurst(remains, h.x, h.y, h.z, ...(was ? [(h.x - was.x) / t, (h.y - was.y) / t, (h.z - was.z) / t] : [0, 0, 0]), size);
+        } else if (c.path) this.explosion(h.x, h.y, h.z, c.path.size, false, c.path.boom);
         if (c.end) this.explosion(h.x, h.y, h.z, c.size, false, c.end);
         if (c.wreck) c.wreck.gone = true;
         for (const p of c.proxies) if (p.sys) p.sys.release();
