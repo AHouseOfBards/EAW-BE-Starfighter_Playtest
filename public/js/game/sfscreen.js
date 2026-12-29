@@ -125,6 +125,7 @@ export function openScreen({ id, html, acts, onClose }) {
   registerPadDialog({
     id,
     veil: el,
+    page: true,
     ctls: { get: k => (k === 'IDC_BACK_BUTTON' ? $('[data-do="back"]') : k === 'IDC_START_BUTTON' ? $('[data-do="start"],.start') : undefined) },
     api: { padScope: () => acts.scope?.() ?? true }
   });

@@ -126,6 +126,21 @@ function focus(el) {
   el.scrollIntoView?.({ block: 'nearest' });
 }
 
+// The control chosen in `d`. A screen of our own (sfscreen.js, `d.page`) lights the one with the page's focus, so the
+// controller goes on from that, and takes it along.
+const chosen = d => {
+  if (focused && d.veil.contains(focused)) return focused;
+  const at = d.page && document.activeElement;
+  return at && at !== d.veil && d.veil.contains(at) ? at : null;
+};
+function take(d, el) {
+  focus(el);
+  if (!d.page || !el) return;
+  // (a text box is typed in only once A has been pressed on it)
+  if (el.tagName === 'INPUT') document.activeElement?.blur?.();
+  else el.focus({ preventScroll: true });
+}
+
 const usable = el => {
   if (el.disabled || el.closest('[hidden], .off, .disabled, [aria-disabled="true"]')) return false;
   const s = getComputedStyle(el),
@@ -191,7 +206,7 @@ const first = list => {
 const start = (d, list) => (list.includes(d.start) ? d.start : first(list));
 
 function step(d, scope, dx, dy) {
-  const cur = focused && d.veil.contains(focused) ? focused : null;
+  const cur = chosen(d);
   if (dx && cur?.classList.contains('dlg-slider')) return (dx > 0 ? cur._plus : cur._minus)?.click?.();
   if (dx && cur?.tagName === 'SELECT') return choose(cur, dx);
   if (dx && cur?.type === 'range') {
@@ -211,7 +226,7 @@ function step(d, scope, dx, dy) {
     }
   }
   const list = items(d, scope);
-  focus(cur ? padStep(list, cur, dx, dy) : start(d, list));
+  take(d, cur ? padStep(list, cur, dx, dy) : start(d, list));
 }
 
 // A native drop-down list steps through its choices: a synthetic click does not open one.
@@ -235,7 +250,9 @@ function press(d, scope, ids) {
 
 function activate(d, scope) {
   const list = items(d, scope);
-  if (!focused || !list.includes(focused)) return focus(start(d, list));
+  const cur = chosen(d);
+  if (!cur || !list.includes(cur)) return take(d, start(d, list));
+  if (cur !== focused) focus(cur);
   // (a key's box on the keyboard pages is pressed, not typed in)
   if (focused.tagName === 'INPUT' && !focused.readOnly && !/checkbox|radio|button/.test(focused.type)) return focused.focus();
   if (focused.tagName === 'SELECT') return choose(focused, 1, true);
