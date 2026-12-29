@@ -193,6 +193,12 @@ export class Shot {
 //   parts(ship)               its Parts, up to date
 //   partPlace(part, out)      where one is; false when that is not known
 //   solidAhead(u, probe)      how far along the probe's rays (0 to 1) solid scenery is, and which way it faces (n)
+//   foresees()                whether it can tell where a craft would fly (foresight.js; none of this and the next two: it
+//                             cannot, and solidAhead is asked)
+//   startPath(u, at)          the next questions are about craft u as it is now, on a run at `at` (or null)
+//   clearFor(u, x, y, z, want, turn, loops, secs, room, then)   for how many of `secs` seconds it flies at (x, y, z), at speed
+//                             `want`, turning as an order's turnFactor `turn` has it, with nothing within `room` of it
+//                             (0: its hull's own; -1: that, by what is solid alone)
 //   floorAt(x, y)             the lowest a craft may fly there
 //   floorAhead(u, x, y)       the same on its way from where it is to there (-Infinity: nothing but floorAt says)
 //   takeCover(u, by, fg, o)   turns the course o toward cover from `by`, where there is any (none of this and the next two:
@@ -203,6 +209,15 @@ export class Shot {
 //                             this: it knows no such ways). The fastest it may fly there, or 0 when it is in none
 //   cruiseSpeed(u, top)       the fastest it can cruise (0: it cannot)
 //   cruise(u, dt, top, ready, load, boosting, firing)   one step of its cruising: the speed that gives it, or 0
+//   hasMadeWays()             whether the ground comes with ways of its own, for alongWay: then none of the next four is asked
+//   hasWays()                 whether the ground has low ways (lowflight.js; none of this and the next three: it has not)
+//   lowWay(u, x, y, want)     a way for u below the ground round it, toward (x, y): with `room` to each side, from `near` to
+//                             `far` short of there, at most `most` times as long as the straight way, at least `least` long,
+//                             `by` the same line as another craft or another line, and `hide`: out of the guns' sight. An
+//                             object with its `length`, or null
+//   flyWay(u, R, o, rising)   turns course o along R.line from where R.at is on it, or up out of it. The fastest it may fly
+//                             there, or 0 at its end
+//   clearTo(u, e)             whether nothing stands between them
 //   note(what, u, a, b)       something for a log
 export class Battle {
   constructor(host) {
@@ -403,6 +418,11 @@ export function pilotOf(B, u) {
     turnScale: undefined,
     accelScale: undefined,
     // Steering round solid scenery (steering.js avoidScenery).
+    lookAt: 0,
+    veers: false,
+    veerTo: 0,
+    veerUp: 0,
+    veerSlow: false,
     strutUntil: 0,
     strutSide: 0,
     strutZDir: 0,

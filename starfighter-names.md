@@ -23,6 +23,7 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | Fleet Battle | Dogfight between two full fleets; tickets fall for fighters and corvettes only | `bf2_fleet_battle` |
 | Deep Strike | One side attacks one target, the other defends it. 5 squadrons a side | `deep_strike` |
 | Flight Academy | Lessons, alone: Basic Training, Heroes and Villains, Fighter Types | `flight_academy` |
+| Free Flight | Any craft of any faction over any map, alone: no enemies, no cost, nothing counts | `free_flight`, `sffreeflight.js` |
 | Target Practice | Any craft against four drones that don't shoot | a part of Flight Academy |
 
 `fleet_battle` in an old link or setting means **Flash Action**, not Fleet Battle: the modes were renamed. `BF2`,
@@ -148,6 +149,8 @@ A remaster and a remake are two different things. Never use one word for the oth
 | city map | A raid map with buildings to fly between | `sflandcity.js` |
 | weather | Rain, snow or sand over a raid map. It affects both sides, and is random or chosen by the host | |
 | seating | Making everything on a land map meet the ground under it | `sflandseat.js` |
+| low way | A path below the ground, roofs or treetops round it that an AI pilot can fly: a valley, a street, a gap between buildings, an arch | `sflowways.js`, `pilotai/lowflight.js` |
+| look-ahead | What an AI pilot does over land before it turns: it checks that the way is clear, and takes the nearest clear one if not | `pilotai/foresight.js`, `sfforesee.js` |
 
 ## Factions, games and mods
 
@@ -170,6 +173,47 @@ A remaster and a remake are two different things. Never use one word for the oth
 | RaW | Republic at War |
 | AoL | Age of Legends |
 | Revised | *Empire at War: Revised*, another project and not a mod |
+
+### Halo's space maps
+
+Most of them are the base game's. In Starfighter Command they go by names of ours, by what a pilot sees there (`sfmapnames.js`);
+the strategy game keeps the old ones.
+
+| Name | In the strategy game |
+| --- | --- |
+| Border Colony | Alderaan Defense |
+| Amber Clouds | Bespin Beatdown |
+| Twin Storms | Bothan Frenzy |
+| Silver Moon | Coruscant Siege |
+| Green Shroud | Dagobah Under Fire |
+| Debris Trail | Dathomir Hostility |
+| Giant's Shadow | Endor Ablaze |
+| Eye of the Storm | High Point Felucia |
+| Dust Ring | Battle Over Geonosis |
+| Winter Watch | Hoth Conflict |
+| Crimson Front | Hypori Heat |
+| Ocean World | Kamino Storm |
+| Storm Corridor | Chaos Above Kashyyyk |
+| Red Rock | Kessel Run II |
+| Orbital Shipyards | Shipyards of Kuat |
+| Blue Haven | Naboo Blockade |
+| Ice Moons | Peril above Polus |
+| Copper Drift | Race for Ryloth |
+| Violet Expanse | Saleucami Unseen |
+| Ember Field | Resistance Over Shola |
+| Nebula Gate | Tatooine Straits |
+| Dark Station | The Maw Installation |
+| Dusty Orbit | Utapau Insurgence |
+| Distant Giant | Yavin Lost |
+| Purple Nebula | _MP_SPACE_PURPLE_NEBULA.TED, the mod's own |
+| Gas Giant | DEMO_SPACE_GAS_GIANT.TED, the mod's own |
+| Blue Nebula | DEMO_PROMO.TED, the mod's own |
+| Pink Nebula | DEMO_SCALE_TEST.TED, the mod's own |
+| Shipyards | DEMO_SHIPYARDS.TED, the mod's own |
+| Teal Nebula | DEMO_VIDEO_UPDATE_PREVIEW.TED, the mod's own |
+| Firefight: Reach | FIREFIGHT_REACH.TED, the mod's own |
+| Low Orbit | _MP_SPACE_FIREFIGHT_TEST.TED, the mod's own |
+| Azure Veil | PLAYTESTER_MAP.TED, the mod's own |
 
 ## Online
 

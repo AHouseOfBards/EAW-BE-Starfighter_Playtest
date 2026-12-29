@@ -19,7 +19,7 @@ const SF_OOB_ALARM_EVERY = 2000;
 
 // Space pauses a flying pilot as well as the pause key, unless they have bound Space to a flight control.
 const spacePauses = e => e.code === 'Space' && !ACTIONS.some(a => a.id.startsWith('FLIGHT_') && keysOf(a.id).includes('Space'));
-const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
+const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND', 'FLIGHT_HANGAR'];
 
 // The RTS camera's keys in a Starfighter battle: none held.
 const NO_KEYS = new Set();
@@ -55,6 +55,7 @@ import { slipLook, slipRide } from './sfslip.js';
 // (one through a slipspace portal has its own timing, and over land there is none: they fly in)
 const rideFrac = (h, u) => h.fly ? 0 : slipRide(u) ?? 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 import { BattlefrontHUD } from './sfhud.js';
+import { alarmRoom } from './sfcues.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
 import { playerSpecial, specialTargets } from './superweapon.js';
@@ -1464,6 +1465,8 @@ export class UI {
           sbfLog('HUD', this.hideBattlefrontHud ? 'HUD hidden (Gamepad)' : 'HUD visible (Gamepad)');
         }
       }
+      this.holdToReturn(held(k, 'FLIGHT_HANGAR') || !!pad?.hangarHeld, dt);
+      if (!this.direct) return;
       const rollAxis = (held(k, 'FLIGHT_ROLL_LEFT') ? 1 : 0) - (held(k, 'FLIGHT_ROLL_RIGHT') ? 1 : 0);
       const throtDelta = ((held(k, 'FLIGHT_THROTTLE_UP') ? 1 : 0) - (held(k, 'FLIGHT_THROTTLE_DOWN') ? 1 : 0)) * dt * 1.1;
       if (throtDelta) fi.stepThrottle(throtDelta);
@@ -1704,6 +1707,7 @@ export class UI {
                 gain.connect(audio.master || ctx.destination);
                 osc.start(t0);
                 osc.stop(t0 + 0.12);
+                alarmRoom(audio, 0.3);
               } catch {}
             }
           }
@@ -1717,6 +1721,7 @@ export class UI {
           this.lastOobAlarmAt = nowMs;
           audio.boostNext = 0.6;
           audio.play('SFX_UMP_EmpireKesselAlarm');
+          alarmRoom(audio, 1.2);
         }
       }
       const units = this.world.units,
@@ -1803,7 +1808,7 @@ export class UI {
         oobTimer: lead && !lead.hyper ? lead.oobTimer || 0 : 0,
         zEdge: this.zEdgeWarn(lead, nowMs),
         sfRepairing: !!lead?.sfRepairing,
-        spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
+        spawnProtectLeft: this.world?.starfighterMode?.kind === 'free_flight' ? 0 : Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
         hyperExitFrac: 0,
         sfMode: sfHud,
         sfBanner: this.sfNotices.live('banner')[0] || null,

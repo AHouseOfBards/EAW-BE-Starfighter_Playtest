@@ -8,7 +8,7 @@ const EDGE = 0.004,
 const family = simple({
   name: 'sfFarWoods',
   match: m => m.isShaderMaterial && m.name === 'sfFarWoods',
-  textures: ['colors', 'ways', 'roof'],
+  textures: ['colors', 'ways', 'roof', 'cloudMap'],
   vertex: () => [['position', 3, 0]],
   perInstance: [['instanceMatrix', 16, 8]],
   params: [
@@ -16,7 +16,8 @@ const family = simple({
     ['diffuse', 'c3'],
     ['emissive', 'c3'],
     ['hazeSun', 'c3'],
-    ['deep', 'v4']
+    ['deep', 'v4'],
+    ['cloudAt', 'v4']
   ],
   code: () => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }

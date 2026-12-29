@@ -39,6 +39,7 @@ import { LandHaze } from './sfhaze.js';
 import { LAND, stepWeather } from './sflandstate.js';
 import { landCarpet } from './sfcarpet.js';
 import { groundLookOf } from './sfgroundlooks.js';
+import { LandClouds } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -244,12 +245,16 @@ function halved(g) {
   return new THREE.BufferAttribute(new Uint32Array(out), 1);
 }
 
-// The parts of model `inst` that are drawn (not the scaffold a building goes up in, which some mods leave in the ground).
+// The parts of model `inst` that are drawn (not those its file hides, such as the box round each of Remake 5.0's trees, nor
+// the scaffold a building goes up in, which some mods leave in the ground).
 function partsOf(inst) {
   const out = [];
-  inst.root.traverse(o => {
+  const walk = o => {
+    if (o.userData.hiddenByDefault) return;
     if (o.isMesh && !Array.isArray(o.material) && o.visible !== false && !/COLLISION|SHADOW|STEALTH|GIRDER|MUZZLE.*FLASH/i.test(o.name || o.parent?.name || '')) out.push(o);
-  });
+    o.children.forEach(walk);
+  };
+  walk(inst.root);
   return out;
 }
 
@@ -829,9 +834,13 @@ export async function layLandView(renderer, world) {
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
   const sunlight = new SunShadows(land, ground, props.userData.tiles.filter(t => !t.full), [...dress.wrecks, ...dress.moving.map(o => ({ ...o, obj: o.holder, z: 0, visualRadius: 60 }))]),
+    clouds = new LandClouds(renderer, world, land, sky),
     usual = renderer.updateShadows;
   renderer.updateShadows = function (w, r = this.renderer) {
-    if (w === world) sunlight.draw(this, w, r);
+    if (w === world) {
+      sunlight.draw(this, w, r);
+      clouds.draw(r);
+    }
     else {
       this.updateShadows = usual;
       this.updateShadows(w, r);
@@ -884,7 +893,7 @@ export async function layLandView(renderer, world) {
   document.body.append(black);
   // (what the raid's buildings change to as they are hit comes to it from there)
   const shine = (dress.shine = new LandShine());
-  await Promise.all([look.ready, leaves.ready(), sky.ready, shine.hold(root)]);
+  await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
   forgetSmalls();
   renderer.scene.add(root);
   const { dispose } = renderer;
@@ -894,6 +903,7 @@ export async function layLandView(renderer, world) {
     cloud.dispose();
     haze?.dispose();
     sunlight.dispose();
+    clouds.dispose();
     look.free();
     roofOff();
     sky.free();
@@ -921,6 +931,7 @@ export async function layLandView(renderer, world) {
     kick,
     fight,
     dress,
+    clouds,
     air,
     counts: props.userData.counts,
     small,
@@ -994,6 +1005,8 @@ export async function layLandView(renderer, world) {
       view.cloudy = k;
       air.cloud = sight ? Math.max(0, Math.min(1, -(lead.pitch || 0) * 2)) : 0;
       dress.frame(dt, r);
+      clouds.frame(dt, dress.flash.light?.strength || 0);
+      look.shaded(clouds.shadow);
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
       // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)

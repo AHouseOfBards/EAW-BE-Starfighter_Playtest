@@ -40,6 +40,7 @@ export const PLANT_LIGHT_WGSL = `var over = vec4f(1.0, 0.5, 0.5, 0.0); var sky =
   var c = bark * mix(vec3f(1.0), D.look.w * i.vOwn.rgb, i.vLeaf.w);
   c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.w * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
   c += bark * D.look.w * i.vOwn.rgb * above * vec3f(0.16, 0.18, 0.08) * (D.deep.y * bushy * i.vLeaf.w * i.vLeaf.y);
+  if (D.cloudAt.z > 0.0) { c *= textureSampleLevel(cloudMapT, cloudMapS, (i.vWorld.xy + D.cloudAt.xy) / D.cloudAt.z, 0.0).rgb; }
   let grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - P.sunColor.b / max(P.sunColor.r, 0.01));
   c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.36 * grey * i.vLeaf.w * (1.0 - 0.5 * D.deep.y));
   let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);

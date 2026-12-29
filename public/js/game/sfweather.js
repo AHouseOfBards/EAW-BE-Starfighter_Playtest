@@ -1,6 +1,7 @@
 // The weather of a raid on a ground base (sflandraid.js): which there is, and what it does to the battle. Every page and
 // every thread works out the same one for itself, from the battle's set-up. How it looks is in sfweatherview.js.
 import { loadLandTables } from './landtables.js';
+import { timeOf, timesOf } from './sftimeofday.js';
 
 // Each kind of weather:
 //   lock   the share left of the range torpedoes lock on from, and of how far ahead a tracking missile looks
@@ -74,7 +75,7 @@ export function pickWeather(wish, kinds, seed) {
 }
 
 // Gives `land` its weather (land.weather, null when clear) by the set-up's options `o`, which take its kind for the
-// briefing. `map` is the battle's, whose time of day becomes one of its own that has that weather, if it has one.
+// briefing. `map` is the battle's, whose light becomes one of its own that has that weather, if it has one.
 export async function layWeather(land, map, o) {
   const tables = await loadLandTables().catch(() => null),
     url = globalThis.location && new URLSearchParams(location.search),
@@ -91,13 +92,17 @@ export async function layWeather(land, map, o) {
     dark = e => !!e?.fog?.color && Math.max(...e.fog.color) < 0.14,
     at = all.indexOf(src.environment);
   if (asked || at < 0 || weatherOf(src.environment, tables?.scenarios) === kind) return;
-  for (let j = 1; j < all.length; j++) {
-    const k = (at + j) % all.length;
-    if (dark(all[k]) || weatherOf(all[k], tables?.scenarios) !== kind) continue;
-    map.environment = src.environment = all[k];
-    map.activeEnvironment = src.activeEnvironment = k;
-    return;
-  }
+  // (of the same time of day, if there is one; of another only where none was asked for)
+  const time = timeOf(src.file, all[at]),
+    wished = timesOf(src.file, all).includes(o.timeOfDay);
+  for (const same of wished ? [true] : [true, false])
+    for (let j = 1; j < all.length; j++) {
+      const k = (at + j) % all.length;
+      if (dark(all[k]) || weatherOf(all[k], tables?.scenarios) !== kind || (same && timeOf(src.file, all[k]) !== time)) continue;
+      map.environment = src.environment = all[k];
+      map.activeEnvironment = src.activeEnvironment = k;
+      return;
+    }
 }
 
 // --- the rules (one of these at each place that has a range of its own)

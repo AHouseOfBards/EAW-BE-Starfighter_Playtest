@@ -192,6 +192,10 @@ export function execute(world, player, cmd) {
       const res = world.starfighterMode?.spawnPlayerSquadron(player, String(cmd.ship || ''));
       return res && !res.ok ? { why: res.why } : {};
     }
+    case 'sfRecall': {
+      const res = world.starfighterMode?.recallPilot(player);
+      return res && !res.ok ? { why: res.why } : {};
+    }
     case 'left':
       player.left = true;
       for (const q of world.squads || []) if (q.player === player && q.direct) q.direct = null;

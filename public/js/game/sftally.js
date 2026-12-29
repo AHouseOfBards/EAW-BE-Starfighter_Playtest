@@ -16,6 +16,7 @@
 //   deaths      deaths, by what the craft was lost to (DEATH_KINDS); streak: the most kills in one craft
 //   craft       by squadron type: CRAFT_FIELDS
 //   end         the winning side's id, once the battle is won
+import { SF_MODES } from './sfmodes.js';
 import { isGun } from './sfheat.js';
 import { CRASH } from './sfcrash.js';
 import { boostClassOf } from './sfdefs.js';
@@ -52,7 +53,7 @@ export function killKind(u) {
 
 export function countPilots(mode) {
   const w = mode.world;
-  if (!TALLIES.on || books.has(mode) || w.netCopy || mode.kind === 'flight_academy' || !w.players.some(p => p.human)) return;
+  if (!TALLIES.on || books.has(mode) || w.netCopy || SF_MODES[mode.kind]?.solo || !w.players.some(p => p.human)) return;
   const book = new Map();
   books.set(mode, book);
   const of = player => {

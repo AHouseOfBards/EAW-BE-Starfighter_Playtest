@@ -219,13 +219,14 @@ export class LandAir {
     this.falls.add(w);
     return w;
   }
-  // Craft `u` trails smoke from `at` this frame, `thick` 0 to 1 (sfflightfx.js HurtCraft).
-  smoking(u, at, size, thick) {
+  // Craft `u` trails smoke from `at` this frame, `thick` 0 to 1, puffs of `wide` its size (sfflightfx.js HurtCraft).
+  smoking(u, at, size, thick, wide = 2.1) {
     let w = this.hurt.get(u);
-    if (!w) this.hurt.set(u, (w = Object.assign(this.falling({ ...at }, size), { bare: true, life: 1.9, size: size * 2.1 })));
+    if (!w) this.hurt.set(u, (w = Object.assign(this.falling({ ...at }, size), { bare: true, life: 1.9 })));
     Object.assign(w.h, at);
     w.seen = this.now;
     w.thick = thick;
+    w.size = size * wide;
   }
   // The bands of vapour (sfherolight.js), drawn with the Heroes'.
   bands(light) {

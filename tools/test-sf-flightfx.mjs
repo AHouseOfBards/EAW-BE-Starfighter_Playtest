@@ -91,7 +91,7 @@ const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRa
     this.wave = w;
   }, wave, start(t) {
     made.push([this.wave, t]);
-  }, stop() {}, frequency: param }),
+  }, stop() {}, frequency: param, playbackRate: {} }),
   loud = [],
   into = [],
   master = {};
@@ -144,16 +144,18 @@ const lead = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 100, player: { tea
 assert.equal(cues.passes(lead, [bolt(1, 20)], 1000), 'bolt');
 assert(panned < 0, 'heading along x, a shot at +y goes by on the left');
 assert.equal(cues.passes(lead, [bolt(1, 20)], 1200), null, 'once each');
-assert.equal(cues.passes(lead, [bolt(2, 20)], 1210), 'bolt');
-assert.equal(cues.passes(lead, [bolt(3, 20)], 1250), null, 'not all at once');
+assert.equal(cues.passes(lead, [bolt(2, 20)], 1340), null, 'not all at once');
+assert.equal(cues.passes(lead, [bolt(2, 20), bolt(20, -80, { from: { isFighter: false } })], 1345), 'heavy', "a ship's does not wait for a fighter's");
+assert.equal(cues.passes(lead, [bolt(2, 20)], 1510), 'bolt');
 assert.equal(cues.passes(lead, [bolt(4, 20, { team: 'A' }), bolt(5, 20, { missile: true }), bolt(6, 80), bolt(7, 20, { dead: true })], 2000), null);
-assert.equal(cues.passes(lead, [bolt(8, -80, { from: { isFighter: false } })], 2200), 'heavy');
+assert.equal(cues.passes(lead, [bolt(8, -80, { from: { isFighter: false } })], 2400), 'heavy');
 assert(panned > 0);
 SF_PREFS.passSound = 0;
 assert.equal(cues.passes(lead, [bolt(9, 20)], 3000), null, 'off is silent');
-// Torpedoes: the last one gone, a reload over, and more aboard. A new craft starts quietly.
+// Torpedoes: 'empty' once the last one's launch has gone by, 'ready' only when one can be fired. A new craft starts quietly.
 const says = (...a) => cues.ordnance(...a);
-assert.deepEqual([says(lead, 2, 0), says(lead, 1, 3), says(lead, 1, 1), says(lead, 1, 0), says(lead, 0, 3), says(lead, 0, 0), says(lead, 6, 0), says({}, 0, 0)], [null, null, null, 'ready', 'empty', null, 'ready', null]);
+assert.deepEqual([says(lead, 2, 0, 0), says(lead, 1, 3, 10), says(lead, 1, 1, 20), says(lead, 1, 0, 30), says(lead, 0, 3, 40), says(lead, 0, 2, 400), says(lead, 0, 1, 500), says(lead, 0, 0, 600), says(lead, 6, 0, 700), says({}, 0, 0, 800)], [null, null, null, 'ready', null, null, 'empty', null, 'ready', null]);
+assert.deepEqual([says(lead, 1, 0, 0), says(lead, 0, 3, 10), says(lead, 2, 2.8, 100), says(lead, 2, 1, 900), says(lead, 2, 0, 1900), says(lead, 2, 0, 2000)], [null, null, null, null, 'ready', null], 'more aboard while the tubes reload: one ready, when it is so');
 // The glow of a pilot's own styled shot (sfshotstyles.js) stays off the crosshair in the cockpit: a point of light on the
 // line the craft points along, never past halfway to it beside it, and no wider than its share of the distance far off it.
 {

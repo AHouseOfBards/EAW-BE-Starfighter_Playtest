@@ -68,7 +68,9 @@ export const MORE_MAPS = {
     '_LAND_PLANET_BOZ_PITY_02.TED'
   ],
   // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
-  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED'],
+  // Remake 5.0: Remake 4.0's three, which have other file names there
+  3689306867: ['_MP_LAND_BATTLE_AUTUMN_FIELDS.TED', '_MP_LAND_BATTLE MOS ALAMOS.TED', '_MP_LAND_BATTLE WINTERSCAPE.TED']
 };
 
 // Mods whose raids are fought on maps of their own only (by sffactions.js source): Humanity's Retaliation has the base
@@ -120,17 +122,20 @@ export const LAND_NAMES = {
   // (named in their files, but not in the mod's text; on planets of their own)
   'L FRONTLINE AUTUMN FIELDS.TED': 'Autumn Fields',
   'L FRONTLINE MOS ALAMOS.TED': 'Mos Alamos',
-  'L FRONTLINE WINTERSCAPE.TED': 'Winterscape'
+  'L FRONTLINE WINTERSCAPE.TED': 'Winterscape',
+  '_MP_LAND_BATTLE_AUTUMN_FIELDS.TED': 'Autumn Fields',
+  '_MP_LAND_BATTLE MOS ALAMOS.TED': 'Mos Alamos',
+  '_MP_LAND_BATTLE WINTERSCAPE.TED': 'Winterscape'
 };
 // Those of them that are named after a place on a planet: a base is at it, not on it.
-export const isLandSite = file => /^L FRONTLINE/i.test(file);
+export const isLandSite = file => /^(L FRONTLINE|_MP_LAND_BATTLE)/i.test(file);
 // (its type's name, and its text's; a map that has a planet of the game's keeps it)
 const planetOf = name => name.replace(/ /g, '_');
 export const landPlanet = (name, planet) => (db.type(planetOf(name)) || !db.type(planet) ? planetOf(name) : planet);
 export const landTextOf = name => 'SF_LAND_' + planetOf(name).toUpperCase();
 
-// Whether `setup` is a ground raid.
-export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && setup.sfOptions?.variant === 'ground';
+// Whether `setup` is flown over a land map: a ground raid, or Free Flight over one.
+export const wantsLand = setup => ['deep_strike', 'free_flight'].includes(setup?.starfighterMode) && setup.sfOptions?.variant === 'ground';
 
 // The land map of the place battle map `map` is at, if there is one a raid is fought on.
 export function landMapNear(map) {
@@ -793,11 +798,25 @@ function airOf(env, { sky, sun, light, fill, ambient, haze, dye }) {
   };
 }
 
+// The environments of land map `file` (`map`, loaded) that are used, with one of them on: not one that is left out (AIR
+// `not`), nor one with a black haze, which stands as a dark band along the sky and hides the far ground. (`?dssky=noon` in
+// the address asks for one by name, of all of them.)
+const skyAsked = () => (globalThis.location && new URLSearchParams(location.search).get('dssky')) || '';
+export function fitSkies(map, file) {
+  const { not } = AIR[file.toUpperCase()] || {},
+    all = map.environments || [],
+    seen = skyAsked() ? all : all.filter(e => !not?.test(e.name || '')),
+    clear = skyAsked() ? all : seen.filter(e => !e.fog?.color || Math.max(...e.fog.color) >= BLACK),
+    fit = clear.length ? clear : seen;
+  if (!fit.length) return { environments: map.environments, environment: map.environment, activeEnvironment: map.activeEnvironment };
+  const on = Math.max(0, fit.indexOf(map.environment));
+  return { environments: fit, environment: fit[on], activeEnvironment: on };
+}
+
 // Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
 // keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
 export async function layLand(map, file, load, startEnvironment, ready = null, other = false) {
   const src = (await remakeOf(file, load, other)) || (map.terrain && map.file === file ? { ...map } : await load(file));
-  startEnvironment(src);
   const name = LAND_NAMES[file.toUpperCase()];
   if (name) {
     src.planet = landPlanet(name, src.planet);
@@ -805,37 +824,17 @@ export async function layLand(map, file, load, startEnvironment, ready = null, o
     db.text.set(src.textId, name);
   }
   const air = AIR[file.toUpperCase()];
-  if (air?.not && src.environments?.length) {
-    const fit = src.environments.filter(e => !air.not.test(e.name || ''));
-    if (fit.length) {
-      src.activeEnvironment = Math.max(0, fit.indexOf(src.environment));
-      src.environments = fit;
-      src.environment = fit[src.activeEnvironment];
-    }
-  }
+  Object.assign(src, fitSkies(src, file));
+  startEnvironment(src);
   if (air?.calm && src.environments?.length) {
     src.environments = src.environments.map(e => ({ ...e, weather: '' }));
     src.environment = src.environments[src.activeEnvironment || 0];
   }
-  // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
-  const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
+  const sky = skyAsked(),
     k = sky ? (src.environments || []).findIndex(e => e.name?.toUpperCase().includes(sky.toUpperCase())) : -1;
   if (k >= 0) {
     src.environment = src.environments[k];
     src.activeEnvironment = k;
-  } else {
-    // (a black haze stands as a dark band along the sky and hides the far ground: the next of the map's that has none)
-    const all = src.environments || [],
-      dark = e => !!e?.fog?.color && Math.max(...e.fog.color) < BLACK,
-      i = all.indexOf(src.environment);
-    if (i >= 0 && dark(all[i]))
-      for (let j = 1; j < all.length; j++) {
-        const m = (i + j) % all.length;
-        if (dark(all[m])) continue;
-        src.environment = all[m];
-        src.activeEnvironment = m;
-        break;
-      }
   }
   // (rain without end out of a bright sky)
   if (DRY.has(file.toUpperCase()) && src.environment) src.environment.weather = '';

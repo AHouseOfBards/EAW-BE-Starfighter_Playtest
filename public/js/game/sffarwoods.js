@@ -8,6 +8,7 @@ import { gfx } from '../gfx.js';
 import { loadDDS } from '../dds.js';
 import { lighting } from '../model.js';
 import { DOTS, VIEWS } from './farbake.js';
+import { SHADE_GLSL } from './sfclouds.js';
 import { sowFar, standOf } from './sflandfarsow.js';
 import { FADES, PLANT_LIGHT, SUNLIT, SWAPS } from './sflandplant.js';
 import { ROOF, ROOF_GLSL } from './sflandroof.js';
@@ -219,6 +220,7 @@ const FRAG = `
   varying vec2 vOn; varying vec3 vWorld; varying vec4 vOwn; varying vec2 vTurn;
   flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap;
   ${ROOF_GLSL}
+  ${SHADE_GLSL}
   ${SUNLIT}
   float dither(vec2 at) { return fract(52.9829189 * fract(dot(floor(at), vec2(0.06711056, 0.00583715)))); }
   void main() {
@@ -255,7 +257,7 @@ const FRAG = `
   }`;
 
 function farLook(colors, ways) {
-  const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn } = lighting;
+  const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt } = lighting;
   return new THREE.ShaderMaterial({
     name: 'sfFarWoods',
     vertexShader: VERT,
@@ -270,7 +272,7 @@ function farLook(colors, ways) {
       emissive: { value: new THREE.Color(0, 0, 0) },
       hazeSun,
       ...ROOF,
-      ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn }
+      ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt }
     }
   });
 }
