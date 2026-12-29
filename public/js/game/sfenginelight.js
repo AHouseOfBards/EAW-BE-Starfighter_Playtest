@@ -407,14 +407,18 @@ export class EngineLight {
     // (it opens up before the craft is fast, and shuts down before it is slow)
     s.gain += (clamp((now - s.was) / dt, -2, 2) - s.gain) * Math.min(1, dt * 10);
     s.was = now;
-    const pace = !craft ? now : now < SLOW ? (IDLE * now) / SLOW : IDLE + ((1 - IDLE) * (now - SLOW)) / (1 - SLOW),
-      want = asked ? Math.max(IDLE + (1 - IDLE) * asked.throttle, clamp(now - 1)) : clamp(pace + clamp(s.gain * (craft ? 0.8 : 2), craft ? -0.6 : -0.35, craft ? 0.5 : 0.35), now > 0.02 ? 0.05 : 0),
+    // (a cruise is flown on the afterburner. A craft that only sheds the speed of one, or of a boost, is not: where its
+    // cruise isn't known, as on a joined page, it is the falling speed that tells)
+    const cruise = u.fstate?.cruise,
+      over = craft && now > 1 && (cruise ? cruise.speed > 0 : s.gain > -0.12),
+      pace = !craft ? now : now < SLOW ? (IDLE * now) / SLOW : IDLE + ((1 - IDLE) * (now - SLOW)) / (1 - SLOW),
+      want = asked ? Math.max(IDLE + (1 - IDLE) * asked.throttle, over ? clamp(now - 1) : 0) : clamp(pace + clamp(s.gain * (craft ? 0.8 : 2), craft ? -0.6 : -0.35, craft ? 0.5 : 0.35), now > 0.02 ? 0.05 : 0),
       blend = u.sfBoosting ?? (u.fstate?.boostBlend || 0);
     // (the battle runs an afterburner up and down slowly: on from where that begins to rise, off from where it begins to fall)
     if (blend > s.blend + 1e-4) s.lit = 1;
     else if (blend < s.blend - 1e-4 || blend < 0.02) s.lit = 0;
     s.blend = blend;
-    const b = Math.max(asked ? +!!asked.boost : s.lit, craft ? clamp((now - 1.1) / 0.4) : 0) * (own ? OWN_BOOST : 1); // (a cruise too)
+    const b = Math.max(asked ? +!!asked.boost : s.lit, over ? clamp((now - 1.1) / 0.4) : 0) * (own ? OWN_BOOST : 1);
     s.thrust += (want - s.thrust) * (1 - Math.exp(-dt / (craft ? FOLLOW : SHIP_FOLLOW)));
     s.boost += (clamp(b) - s.boost) * (1 - Math.exp(-dt / (b > s.boost ? LIT : OUT)));
     return s;
@@ -498,7 +502,7 @@ export class EngineLight {
       if (!u.sfGlowOff) return false;
       const paint = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       paint.userData.additive = true; // (a light: a wreck or a dead engine puts it out)
-      this.strips.set(u, (s = { paint, at: 0, groups: [] }));
+      this.strips.set(u, (s = { paint, at: 0, groups: [], added: [] }));
       const meshes = [];
       for (const g of u.sfGlowOff) {
         const own = [];
@@ -515,6 +519,7 @@ export class EngineLight {
         bar.renderOrder = 3;
         hull.add(bar);
         s.groups.push(bar);
+        s.added.push(bar);
         meshes.push(bar);
       }
       const geo = meshes.length ? (kit.core === undefined ? (kit.core = coreOf(u.obj, meshes)) : kit.core) : null;
@@ -524,6 +529,7 @@ export class EngineLight {
         const core = new THREE.Mesh(geo, s.core);
         core.renderOrder = 4;
         u.obj.add(core);
+        s.added.push(core);
       }
       u.instPlan = u.instKeep = null;
     }
@@ -573,7 +579,11 @@ export class EngineLight {
   end() {
     for (const [u, s] of this.strips) {
       if (s.at !== this.frame) (s.paint.opacity = 0), s.core && (s.core.opacity = 0);
-      if (u.dead || this.frame - s.at > 900) this.strips.delete(u);
+      if (!u.dead && this.frame - s.at <= 900) continue;
+      // (it may be seen again, and gets new ones then)
+      if (!u.dead) for (const o of s.added) o.removeFromParent();
+      if (!u.dead && s.added.length) u.instPlan = u.instKeep = null;
+      this.strips.delete(u);
     }
     this.mesh.geometry.instanceCount = this.count;
     this.mesh.visible = this.count > 0;

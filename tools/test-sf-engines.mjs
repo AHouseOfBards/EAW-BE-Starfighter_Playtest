@@ -441,6 +441,18 @@ for (const [name, u0] of [...craft, ...[...ships].map(([m, t]) => [t.name, { typ
     // (the craft itself takes over a second to slow down)
     const out = run(0.4, dt => ((u.fstate.boostBlend *= 1 - dt * 0.75), (u.speed = Math.max(24, u.speed - 70 * dt))));
     assert(out.boost < 0.05 && out.thrust < top * 0.45, `and the light falls before the craft is slow (${out.boost.toFixed(2)}, ${out.thrust.toFixed(2)})`);
+    // A cruise burns as one, and is out as soon as it is let go, however fast the craft still is (with its cruise known, and
+    // as a joined page has it, by its speed alone)
+    for (const known of [true, false]) {
+      if (own) Object.assign(asked, { throttle: 1, boost: false });
+      Object.assign(u, { speed: 195, fstate: { boostBlend: 0, ...(known ? { cruise: { speed: 195 } } : {}) } });
+      const cruise = run(3).boost;
+      assert(cruise > all * 0.85, `a cruise is lit (${cruise.toFixed(2)})`);
+      if (own) asked.throttle = 0;
+      if (known) u.fstate.cruise.speed = 0;
+      const shed = run(0.6, dt => (u.speed -= 62 * dt));
+      assert(shed.boost < 0.08, `and out while its speed is shed (${shed.boost.toFixed(2)} at ${u.speed.toFixed(0)}, ${known ? 'cruise known' : 'by its speed'})`);
+    }
   }
 }
 if (dull.length) console.log(`  white: ${dull.join(', ')}`);
