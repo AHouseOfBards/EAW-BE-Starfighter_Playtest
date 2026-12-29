@@ -153,7 +153,7 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
 // What engines `mouths` times as large as an X-wing's do, for each of BY; within limits, or the smallest craft would show
 // nothing and the largest hide what it flies past.
 export function washBy(mouths) {
-  const power = Math.max(0.72, Math.min(1.6, Math.sqrt(mouths)));
+  const power = Math.max(0.72, Math.min(1.9, Math.sqrt(mouths)));
   return { power, ahead: ASTERN, ...Object.fromEntries(Object.entries(BY).map(([name, by]) => [name, power ** by])) };
 }
 

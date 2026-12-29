@@ -21,11 +21,11 @@ const POWDER = { full: 250, gone: 340, s: 1.18, wide: 0.4 };
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {
   snow: { life: 3.4, grow: 19, thick: 0.55, up: 16, out: 18, pale: 0.9, bits: 0 },
-  dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0, heavy: 1.4 },
-  grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35, heavy: 1.6 },
+  dust: { life: 2.8, grow: 20, thick: 1.3, up: 13, out: 17, pale: 0.32, bits: 0, heavy: 1.4 },
+  grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.21, bits: 0.35, heavy: 1.6 },
   // (stone and metal laid by hand: a little of what lies on it)
   paved: { life: 1.1, grow: 9, thick: 0.34, up: 7, out: 13, pale: 0.35, bits: 0.12, heavy: 0.3 },
-  grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1, heavy: 0.5 },
+  grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.32, bits: 1, heavy: 0.5 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
   water: { life: 1, grow: 12, thick: 1, up: 34, out: 22, pale: 0, bits: 1 }
@@ -35,6 +35,7 @@ const GRAIN = { shade: [0.42, 0.62], up: [5, 13], fall: 46, size: [0.35, 0.55] }
 // A craft that comes from loose ground onto hard drags the last of its dust along for so long (s), ever less of it.
 const LINGERS = 0.7;
 const DARK = 0.5; // how bright dust is where no sun shines, against full day
+const SUNNY = 1.22; // and in full sun: the folds of a puff take that much away again (sffx.js), and it would look dirty over bright sand
 // Thrown water is mostly sheets of drops (`sheets` of its puffs), up at once and soon down, by `fall` units a second each
 // second; the rest is mist, this thick, that shows what is behind it.
 const SPLASH = { sheets: 0.6, thick: 0.6, size: [0.32, 0.4], fall: 62, life: 0.55, mist: 0.36 };
@@ -178,7 +179,7 @@ export class LandKick {
         // (nothing known by name: green ground is grass, bright grey is snow, the rest dust)
         kind = kindOf(L) || (c[1] === most && c[1] > c[0] * 1.08 ? 'grass' : Math.min(...c) > 0.62 ? 'snow' : 'dust');
       // (`blade`: the bits of grass torn off, in its own colour)
-      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light).map(v => v * (kind === 'snow' ? 1 : DARK + (1 - DARK) * this.day)) };
+      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light).map(v => v * (kind === 'snow' ? 1 : DARK + (SUNNY - DARK) * this.day)) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
     const wet = FOAM.map((v, k) => v * (0.55 + 0.45 * Math.min(1, Math.max(...this.light))));
@@ -263,7 +264,7 @@ export class LandKick {
       if (!up) continue;
       const v = u.speed,
         wash = washOf(u),
-        strong = wash.power ** 0.7,
+        strong = wash.power ** 0.9,
         going = clamp((v - KICK.slow) / (KICK.fast - KICK.slow)),
         usual = up ** 1.3 * (0.35 + 0.65 * going) * (v > KICK.fast * 1.2 ? 1.25 : 1),
         here = this.at(u.x, u.y),
