@@ -13,24 +13,29 @@ const COMES = 30; // units of the way in which a strip grows to its full thickne
 const ENDS = 12; // units before its newest end in which it thins to nothing, or that end is a straight cut
 const PAUSE = 0.1; // seconds without a word of the craft in which its strip still goes on
 const DRAG = 1.9; // how soon the wind of the craft lets go of the spray, a second
-// The sheets on each side: how far beside the middle and behind the craft they begin (in its sizes), how fast they go aside and up, how thick they are,
+// The sheets on each side: how far beside the middle they begin (`of` the way to the outermost engine, and `past` that in
+// units, more for strong engines), how far behind the first of them, how fast they go aside and up, how thick they are,
 // and how far from the view they are drawn (`until`: far off one tells as much as four).
 const SHEETS = [
-  { beside: 0.6, back: 0, out: 42, up: 52, thick: 0.9, until: 450 },
-  { beside: 0.38, back: 0.2, out: 22, up: 62, thick: 1, until: Infinity },
-  { beside: 0.14, back: 0.4, out: 8, up: 55, thick: 1.1, until: 450 },
-  { beside: 0.45, back: 0, out: 52, up: 27, thick: 0.7, until: 900 }
+  { of: 1, past: 3.9, back: 0, out: 42, up: 52, thick: 0.9, until: 450 },
+  { of: 0.6, past: 2.5, back: 2.2, out: 22, up: 62, thick: 1, until: Infinity },
+  { of: 0.2, past: 1, back: 4.4, out: 8, up: 55, thick: 1.1, until: 450 },
+  { of: 0.8, past: 2.8, back: 0, out: 52, up: 27, thick: 0.7, until: 900 }
 ];
 const LEAN = { own: -0.35, other: 0.35 }; // how far behind it that begins, for the height: the pilot sees their own from close behind, so it begins ahead
 const BEHIND = { share: 0.42, most: 90 }; // how fast the spray falls behind the craft: a share of its speed, and units a second at most
-const FOAM = { beside: 0.5, out: 9, wide: 1.7, more: 1.7, thick: 0.6 }; // the pale lines: they spread aside, slower and slower
-const PATCH = { wide: 0.55, more: 3.5, thick: 0.34, until: 900 };
+const FOAM = { of: 1, past: 2.8, out: 9, wide: 1.7, more: 1.7, thick: 0.6 }; // the pale lines: they spread aside, slower and slower
+const PATCH = { past: 3.3, wide: 1, more: 3.5, thick: 0.34, until: 900 };
+// How much more strong engines do than an X-wing's, and weak ones less: `power` (sflandkick.js washOf) to these. What is
+// flung goes as high as the square of its speed.
+const BY = { up: 0.4, out: 0.5, thick: 0.25, high: 0.5 };
+const ASTERN = 9; // it begins so far ahead of the engines, or under the craft's middle
 const SPARSE = 450; // farther off than this a strip takes every other point
 const GOES = 100; // units in which what is not drawn far off fades
 // The mist: low walls that lean outward and drift, how high they are, and never so thick as to hide what is behind them.
 const MIST = [
-  { beside: 0.75, out: 13, high: 16, thick: 0.3, until: 900 },
-  { beside: 0.15, out: 7, high: 13, thick: 0.26, until: 450 }
+  { of: 1, past: 5.5, out: 13, high: 16, thick: 0.3, until: 900 },
+  { of: 0.5, past: 0.3, out: 7, high: 13, thick: 0.26, until: 450 }
 ];
 
 const _view = new THREE.Matrix4(),
@@ -142,6 +147,13 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
     }
     gl_FragColor = vec4(tint * light, clamp(thick * vPlace.w, 0.0, 0.78)); }`;
 
+// What engines `mouths` times as large as an X-wing's do, for each of BY; within limits, or the smallest craft would show
+// nothing and the largest hide what it flies past.
+export function washBy(mouths) {
+  const power = Math.max(0.72, Math.min(1.6, Math.sqrt(mouths)));
+  return { power, ahead: ASTERN, ...Object.fromEntries(Object.entries(BY).map(([name, by]) => [name, power ** by])) };
+}
+
 export class WaterWake {
   constructor(scene) {
     this.scene = scene;
@@ -189,8 +201,9 @@ export class WaterWake {
   }
 
   // A craft low over water now. at: { x, y, z } with the water's height as z; high: how far above it the craft is; lean: how
-  // far its left wing is up, -1 to 1; share: how much it throws up.
-  follow(unit, at, { heading, speed, high, lean, share, size, isOwn }) {
+  // far its left wing is up, -1 to 1; share: how much it throws up; wash: what its
+  // engines are (sflandkick.js washOf).
+  follow(unit, at, { heading, speed, high, lean, share, wash, isOwn }) {
     let strip = this.strips.get(unit);
     if (!strip) {
       if (this.strips.size >= MOST.craft) return;
@@ -206,7 +219,7 @@ export class WaterWake {
       strip.way += moved;
     }
     const { way, begins, seed } = strip,
-      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share, full: clamp((way - begins) / COMES), size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed), sways: this.swaysOf(way) };
+      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share, full: clamp((way - begins) / COMES), wash, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed), sways: this.swaysOf(way) };
     strip.last = point;
     strip.seen = this.now;
     const before = strip.points.at(-1);
@@ -229,7 +242,7 @@ export class WaterWake {
   isInView(points) {
     _box.makeEmpty();
     for (const point of points) _box.expandByPoint(point);
-    _box.getBoundingSphere(_ball).radius += 90;
+    _box.getBoundingSphere(_ball).radius += 110;
     return _frustum.intersectsSphere(_ball);
   }
 
@@ -268,7 +281,7 @@ export class WaterWake {
         point.age = age;
         point.shown = point.share * point.full * clamp((end - point.way) / ENDS);
         point.flung = (point.speed - Math.min(point.speed * BEHIND.share, BEHIND.most)) * onward - point.high * point.lead;
-        point.drifts = Math.min(point.speed * 0.3, 60) * onward - point.size * 0.8 - point.high * point.lead;
+        point.drifts = Math.min(point.speed * 0.3, 60) * onward - 8 - point.high * point.lead;
         if (age < LIFE.spray && (isKept || point.number % every === 0)) close[many++] = point;
         if (isKept || point.number % EVERY.foam === 0) {
           if (misty < 0 && age < LIFE.mist) misty = few;
@@ -288,37 +301,42 @@ export class WaterWake {
 
   // Where the foot of each of `points` is now, and how it was thrown, into this.placed: x, y, its age, aside (x and y), up, how thick.
   place(points, from, to, kind, sheet, side, near) {
-    const { beside, out, up, high: rises, back, wide, more, thick } = sheet,
+    const { of, past, out, up, high: rises, back, wide, more, thick } = sheet,
       P = this.placed,
       sway = kind === 0 ? SHEETS.indexOf(sheet) * 2 + (side > 0) : SHEETS.length * 2 + (side > 0) * 2;
     for (let i = from, k = 0; i < to; i++, k += 7) {
-      const { x, y, cos, sin, high, lead, lean, share, size, tall, sways, age, shown, flung, drifts } = points[i];
+      const { x, y, cos, sin, high, lead, lean, share, wash, tall, sways, age, shown, flung, drifts } = points[i];
+      const { half, mid, back: astern, power, up: higher, out: farther, thick: thicker, high: taller } = wash,
+        beside = side * (half * of + past * power);
       let onward, aside, across, along, rise;
       if (kind === 0) {
-        const strong = 0.55 + 0.45 * share;
-        onward = flung - size * back;
-        aside = side * size * (beside + 0.3 * sways[sway]);
-        across = -sin * side * out * strong;
-        along = cos * side * out * strong;
-        rise = up * tall * strong;
+        const strong = 0.55 + 0.45 * share,
+          aways = side * out * strong * farther;
+        onward = flung - back;
+        aside = beside + side * 3.3 * power * sways[sway];
+        across = -sin * aways;
+        along = cos * aways;
+        rise = up * tall * strong * higher;
         // (more off the wing that is down)
-        P[k + 6] = thick * near * shown * clamp(1 - 0.8 * lean * side);
+        P[k + 6] = thick * near * shown * thicker * clamp(1 - 0.8 * lean * side);
       } else if (kind === 2) {
         onward = drifts;
-        aside = side * size * beside;
-        across = -sin * side * out;
-        along = cos * side * out;
-        rise = rises * tall;
+        aside = beside;
+        across = -sin * side * out * farther;
+        along = cos * side * out * farther;
+        rise = rises * tall * taller;
         P[k + 6] = thick * near * shown;
       } else {
         // (side 0: the patch in the middle)
-        onward = -size * 0.3 - high * lead;
-        aside = side && side * (size * beside + (out * (1 - Math.exp(-0.7 * age))) / 0.7 + sways[sway] * 3 + sways[sway + 1] * 5 * clamp(age));
+        onward = -3.3 - high * lead;
+        aside = side && beside + side * ((out * (1 - Math.exp(-0.7 * age))) / 0.7 + sways[sway] * 3 + sways[sway + 1] * 5 * clamp(age));
         across = -sin;
         along = cos;
-        rise = ((side ? wide : size * wide) + more * age) * (1.6 * tall - 0.5);
+        rise = ((side ? wide * power : half + past * power) + more * age) * (1.6 * tall - 0.5);
         P[k + 6] = thick * near * shown;
       }
+      onward += astern;
+      aside += mid;
       P[k] = x + cos * onward - sin * aside;
       P[k + 1] = y + sin * onward + cos * aside;
       P[k + 2] = age;

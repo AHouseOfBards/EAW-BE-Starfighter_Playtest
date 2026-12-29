@@ -5,6 +5,10 @@ import { smallsOf } from './sflandtex.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
 import { enginePlaces } from './sfhyperstreaks.js';
+import { nozzlesFor } from './sfengines.js';
+import { engineNozzlesForUnit } from './sfdefs.js';
+import { getModelData } from '../model.js';
+import { washBy } from './sfwaterwake.js';
 
 const PUFFS = 1500; // the most at once
 // A craft kicks it up from `high` down, all of it at `low`, from `slow` on and all of it at `fast` (units, units a
@@ -118,6 +122,31 @@ export function clearOf(own, eye, p, size) {
   return 0.05 + 0.95 * clamp((off - own.r * k * 0.6) / (size * 0.85 + 2)) ** 1.5;
 }
 
+// What the engines of craft `u` blow on the ground with: { half, mid, back, power, nozzles }: half the width of their row, where
+// its middle is beside the craft's and how far behind it, how strong they are by the size of their mouths (an X-wing's are 1),
+// and each of them, { x, y, wide }.
+const washes = new WeakMap(); // by craft type
+const XWING = 2.5; // the side of a square as large as its four engines
+export function washOf(u) {
+  const known = washes.get(u.type);
+  if (known) return known;
+  const r = Math.max(5, Math.min(24, u.visualRadius || 10)),
+    model = u.type?.str?.('Space_Model_Name') || '',
+    data = u.rawModel || (model ? getModelData(model) : null),
+    s = u.scale || 1;
+  let nozzles = [];
+  if (data?.meshes) nozzles = nozzlesFor(data, engineNozzlesForUnit(u).map(p => ({ ...p, x: p.x / s, y: p.y / s, z: p.z / s })), null, false, model).map(n => ({ x: n.x * s, y: n.y * s, wide: n.wide * s, area: n.wide * n.tall * s * s }));
+  // (none known, or it has none: by its size)
+  if (!nozzles.length) nozzles = enginePlaces(u, r, r).list.map((p, _, all) => ({ x: p.x, y: p.y, wide: r * 0.2, area: ((XWING * r) / 11) ** 2 / all.length }));
+  const left = Math.min(...nozzles.map(n => n.y - n.wide / 2)),
+    right = Math.max(...nozzles.map(n => n.y + n.wide / 2)),
+    sum = f => nozzles.reduce((t, n) => t + f(n), 0),
+    wash = { half: Math.min(24, (right - left) / 2), mid: (left + right) / 2, back: sum(n => n.x) / nozzles.length, nozzles, ...washBy(Math.sqrt(sum(n => n.area)) / XWING) };
+  wash.back = Math.min(0, wash.back + wash.ahead);
+  if (data?.meshes && u.type) washes.set(u.type, wash);
+  return wash;
+}
+
 export class LandKick {
   // `light` is how bright the land is lit (red, green, blue).
   // `day`: how strong the sun is, 0 to 1.
@@ -129,7 +158,6 @@ export class LandKick {
     this.puffs = [];
     this.owed = new WeakMap();
     this.loose = new WeakMap(); // craft -> the loose ground it was last over, and how long ago
-    this.engines = new WeakMap(); // craft -> where its engines are
     this.frames = 0;
     this.wake = null; // what craft leave on water (sfwaterwake.js), when the view has made one
   }
@@ -206,16 +234,16 @@ export class LandKick {
   }
   // Where craft `u` blows on what is `under` units below it, for one puff: { back, side } from its middle,
   // `back` behind it. Its engines blow astern and down, so the higher it is, the farther behind it that lands.
-  blown(u, under) {
-    let E = this.engines.get(u);
-    const r = Math.max(5, Math.min(24, u.visualRadius || 10));
-    if (!E) this.engines.set(u, (E = enginePlaces(u, r, r).list));
-    const lean = Math.cos(u.roll || 0),
+  blown(u, under, { nozzles, half, power } = washOf(u)) {
+    const r = Math.max(5, Math.min(24, u.visualRadius || 10)),
+      lean = Math.cos(u.roll || 0),
       down = Math.max(0, under) * 0.35;
     // (some of it: the air that rolls up off its wing tips)
-    if (Math.random() < 0.3) return { back: r * (0.6 + 0.5 * Math.random()) + down * 0.7, side: (Math.random() < 0.5 ? -1 : 1) * r * 0.85 * lean, tip: true };
-    const e = E[Math.floor(Math.random() * E.length)];
-    return { back: Math.max(0, -e.x) + r * 0.5 + down, side: e.y * lean + rnd() * 5 };
+    if (Math.random() < 0.3) return { back: r * (0.6 + 0.5 * Math.random()) + down * 0.7, side: (Math.random() < 0.5 ? -1 : 1) * Math.max(r * 0.85, half) * lean, tip: true };
+    // (the wider an engine, the more of it, all along its mouth)
+    let at = Math.random() * nozzles.reduce((t, n) => t + n.wide, 0);
+    const n = nozzles.find(({ wide }) => (at -= wide) <= 0) || nozzles[0];
+    return { back: Math.max(0, -n.x) + r * 0.5 + down, side: (n.y + rnd() * n.wide) * lean + rnd() * 5 * power };
   }
   // The low craft of this frame.
   fly(world, dt, eye) {
@@ -231,6 +259,8 @@ export class LandKick {
         up = clamp((KICK.high - (u.z - g)) / (KICK.high - KICK.low));
       if (!up) continue;
       const v = u.speed,
+        wash = washOf(u),
+        strong = wash.power ** 0.7,
         going = clamp((v - KICK.slow) / (KICK.fast - KICK.slow)),
         usual = up ** 1.3 * (0.35 + 0.65 * going) * (v > KICK.fast * 1.2 ? 1.25 : 1),
         here = this.at(u.x, u.y),
@@ -240,7 +270,7 @@ export class LandKick {
         wide = 1 + POWDER.wide * powder;
       // (for the sound of it: sfflightfeel.js)
       if (u.id === world.possessedEntityId) land.under = { kind: under, k: Math.min(1, usual) };
-      let owed = (this.owed.get(u) || Math.random()) + (v * dt * (0.35 + 0.65 * s)) / (KICK.gap * (u.id === world.possessedEntityId ? 0.6 : 1 + far / 420));
+      let owed = (this.owed.get(u) || Math.random()) + (v * dt * (0.35 + 0.65 * s)) / ((KICK.gap * (u.id === world.possessedEntityId ? 0.6 : 1 + far / 420)) / Math.sqrt(wash.power));
       const n = Math.min(8, Math.floor(owed));
       this.owed.set(u, owed - Math.floor(owed));
       const c = Math.cos(u.heading),
@@ -257,7 +287,7 @@ export class LandKick {
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
       if (inside) this.past(u, s, dt, eye, g);
       if (this.wake && under === 'water') {
-        if (far < WAKES) this.wake.follow(u, { x: ux, y: uy, z: g }, { heading: u.heading, speed: v, high: (m ? m[14] : u.z) - g, lean: Math.sin(u.roll || 0) * Math.cos(u.pitch || 0), share: Math.min(1, s), size: Math.max(5, Math.min(24, u.visualRadius || 10)), isOwn: own });
+        if (far < WAKES) this.wake.follow(u, { x: ux, y: uy, z: g }, { heading: u.heading, speed: v, high: (m ? m[14] : u.z) - g, lean: Math.sin(u.roll || 0) * Math.cos(u.pitch || 0), share: Math.min(1, s), wash, isOwn: own });
         continue;
       }
       let loose = this.loose.get(u);
@@ -265,7 +295,7 @@ export class LandKick {
       else if (loose) loose.since += dt;
       const drags = loose ? 1 - loose.since / LINGERS : 0;
       for (let i = 0; i < n; i++) {
-        const { back: astern, side: beside, tip } = this.blown(u, u.z - g),
+        const { back: astern, side: beside, tip } = this.blown(u, u.z - g, wash),
           back = astern + (v * dt * (i + Math.random())) / n,
           side = beside < 0 ? -1 : 1,
           x = ux - c * back - q * beside,
@@ -275,11 +305,11 @@ export class LandKick {
           K = KINDS[G.kind],
           // (the higher the craft, the taller the column its wash stirs up under it)
           z = land.surfaceAt(x, y) + Math.random() * Math.max(0, u.z - g - 9) * 0.75,
-          out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1) * wide,
+          out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1) * wide * wash.out,
           // (the wash drags it along behind the craft for a moment, the harder the faster: left to stand, it would be past
           // the view before it shows)
           on = v - Math.min(v * 0.6, 95 + 55 * Math.random());
-        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1) * (tip ? 1.35 : 1), (5 + 4 * s) * wide * (tip ? 0.7 : 1), s);
+        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1) * (tip ? 1.35 : 1) * wash.high, (5 + 4 * s) * wide * strong * (tip ? 0.7 : 1), s);
         // (it curls inward over the wing tip)
         if (tip && G.kind !== 'water') this.puffs.at(-1).turn = -side * (1.6 + Math.random());
         if (K.heavy && far < 700) for (let owes = K.heavy * s; Math.random() < owes; owes--) this.grain(G, x + rnd() * 8, y + rnd() * 8, land.surfaceAt(x, y) + 0.4, c * on * 0.8 - q * out * 0.6, q * on * 0.8 + c * out * 0.6);
