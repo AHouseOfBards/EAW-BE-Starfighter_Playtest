@@ -353,8 +353,10 @@ export class LandClouds {
       const k = Math.min(0.94, light * 1.12 + 0.03),
         // (under a red sky more of both: white and grey ones looked cut out of another day)
         red = Math.max(0, Math.min(1, (1.6 * (above.r - above.b)) / Math.max(above.r, 0.05))),
-        warm = 0.28 + 0.22 * red;
-      bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (1 - warm + (warm * sun[c]) / top)));
+        // (its rose rather than the sun's yellow, or they look like dust)
+        glow = new THREE.Color().copy(sun).multiplyScalar(1 / top).lerp(above.clone().multiplyScalar(1 / Math.max(above.r, above.g, above.b, 0.05)), 0.7 * red),
+        warm = 0.28 + 0.06 * red;
+      bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (1 - warm + warm * glow[c])));
       // (in a land with a light of its own they have it, in a dark one most of all)
       const own = Math.min(0.9, 2 * (1 - Math.min(air.r, air.g, air.b) / Math.max(light, 0.01))) * (1 - 0.5 * Math.min(1, light));
       bright.value.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color().copy(air).multiplyScalar(1 / Math.max(light, 0.01)), own));
