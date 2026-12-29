@@ -761,6 +761,18 @@ if (MOD) {
   assert.ok(wait(() => (shown = C.units.find(u => u.id === falcon.id))?.sfHeroOn?.some(e => e.k === 'INVULNERABILITY'), 1), 'a page that comes in halfway is shown the Plot Armor that is on');
   assert.ok(shown.abilities.some(a => a.def.kind === 'INVULNERABILITY' && a.active), 'and has it on its own copy');
   assert.ok(wait(() => !shown.sfHeroOn.length && !shown.abilities.some(a => a.active), 6), 'until it is over');
+  // a third player takes the seat of an AI pilot: this page is told that what that pilot has in the air is the commander's
+  const side = H.starfighterMode.teams[0],
+    ai = hostNet.freeSeat(side),
+    left = H.squads.find(q => !q.dead && !q.player.human && q.player.team === side && !q.fighters.includes(falcon) && C.squads.some(c => c.id === q.id)),
+    mine = C.squads.find(q => q.id === left.id);
+  for (const o of [left, ...left.fighters]) o.player = ai;
+  for (const o of [mine, ...mine.fighters]) o.player = C.players.find(p => p.id === ai.id);
+  hostNet.peerOf(2, 'Third');
+  hostNet.hostMessage(2, { k: 'hello', name: 'Third', fmt: SF_NET_FORMAT });
+  hostNet.hostMessage(2, { k: 'sf-side', team: 0 });
+  assert.ok(ai.human && left.player !== ai, 'the seat is theirs');
+  assert.ok(wait(() => mine.player.id === left.player.id && mine.fighters.every(f => f.player === mine.player), 1), 'every page knows whose the squadron is');
   // they pick Slave I
   const me = C.players.find(p => p.human && p.peer === 1),
     seat = H.players.find(p => p.human && p.peer === 1);
