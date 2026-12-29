@@ -97,7 +97,7 @@ export function setPlanetEnvironment(env) {
 
 const SKIP = /collision|shadowvolume|lightvisualize|meshheat/;
 const ADDITIVE = /additive|nebula|meshshield/;
-const SPEC_GLOW = /^(mesh|rskin)bumpspecglow(colorize|city)\.fx$/;
+const SPEC_GLOW = /^(mesh|rskin)bumpspecglow(colorize|city|cityroad)\.fx$/;
 const FOW_DIMMED =/^(terrainmeshgloss|terrainmeshbump|batchmeshgloss|batchmeshalpha|grass)\.fx$/;
 const ALPHA = /alpha|tree\.fx|grass/;
 const UNLIT = /skydome|nebula/;
@@ -450,7 +450,10 @@ void main() {
   vec4 st = texture2D(glossMap, vUv);
   #ifdef CITY
   // (in shade the sun is not mirrored either)
-  vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(emissive, nt.a, distance(vWorldPos, cameraPosition));
+  vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(emissive, nt.a, distance(vWorldPos, cameraPosition)) + cityFoot(albedo, n, vWorldPos.z);
+  #ifdef ROAD
+  col += cityRoad(vUv, distance(vWorldPos, cameraPosition));
+  #endif
   #else
   float sh = pow(max(dot(n, normalize(sunDir + v)), 1e-4), st.a * 32.0) * sun;
   vec3 col = albedo * diffuse * light * ls.rgb + sunSpecular * st.rgb * sh + emissive * nt.a;
@@ -830,6 +833,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   } else if (specGlow) {
     defines.SPECGLOW = 1;
     if (CITY_SHADER.test(shader)) defines.CITY = 1;
+    if (/cityroad/.test(shader)) defines.ROAD = 1;
   } else if (p.GlossTexture && !unlit) defines.GLOSSMAP = 1;
   else if (shader.includes('gloss')) defines.GLOSS = 1;
   if (format.endsWith('C')) defines.USE_VCOLOR = 1;

@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, signs: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -197,7 +197,16 @@ const sheet = (name, glow, tint) => [
 ];
 const skyOf = name => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', name), picture('CloudTexture', 'SF_CO_NONE.dds')];
 const COOL = [0.52, 0.74, 0.84];
+// the coats a house can have: a warm pale stone, a cool grey, a tan, a dark bronze; and the light in its windows
+export const HOUSES = [
+  [[1.04, 0.98, 0.88], [0.92, 0.69, 0.45]],
+  [[0.76, 0.82, 0.9], [0.8, 0.75, 0.65]],
+  [[0.86, 0.79, 0.7], [0.92, 0.64, 0.38]],
+  [[0.52, 0.49, 0.47], [0.86, 0.72, 0.52]]
+];
 const MATERIALS = {
+  // (walls by use, and roof covering, in each of the coats)
+  ...Object.fromEntries(HOUSES.flatMap(([tone, lit], i) => [['clad' + i, () => sheet('SF_CO_CLAD', lit, tone)], ['top' + i, () => sheet('SF_CO_TOP', lit, tone.map(v => v * 0.8 + 0.12))]])),
   city: (glow, tint) => [
     chunk(0x10101, text('MeshBumpSpecGlowColorize.fx')),
     four('Emissive', [...glow, 1]),
@@ -223,8 +232,11 @@ const MATERIALS = {
   light: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_GLOW.dds')],
   paint: (_, tint) => sheet('SF_CO_PAINT', COOL, tint),
   deck: (_, tint) => sheet('SF_CO_DECK', COOL, tint),
+  // (a street: its place along and across is its picture, citysurface.js)
+  road: (_, tint) => [chunk(0x10101, text('MeshBumpSpecGlowCityRoad.fx')), ...sheet('SF_CO_ROAD', [0, 0, 0], tint).slice(1)],
   roof: (_, tint) => sheet('SF_CO_ROOF', [1.1, 0.82, 0.52], tint),
   signs: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGNS.dds')],
+  shop: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGNSHOP.dds')],
   sign2: () => [chunk(0x10101, text('MeshGloss.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_SIGN2.dds')],
   // (a mesh one sees through)
   net: () => [chunk(0x10101, text('MeshAlpha.fx')), four('Emissive', [0.12, 0.12, 0.12, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_NET.dds')]
@@ -273,7 +285,7 @@ export function aloOf(shape, glow = shape.glow || WARM, tint = shape.tint || [1,
         chunk(0x400, [
           chunk(0x401, text(`${part}_${meshes.length}`)),
           chunk(0x402, info),
-          chunk(0x10100, MATERIALS[part](glow, tint)),
+          chunk(0x10100, MATERIALS[part](glow, (/^(town|roof)/.test(part) && shape.tone) || tint)),
           chunk(0x10000, [chunk(0x10001, count), chunk(0x10002, text('alD3dVertNU2')), chunk(0x10005, Buffer.from(data.buffer)), chunk(0x10004, Buffer.from(new Uint16Array(out).buffer))])
         ])
       );

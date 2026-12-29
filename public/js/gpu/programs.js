@@ -71,6 +71,7 @@ const MODEL_DEFINES = [
   'GLOSSMAP',
   'SPECGLOW',
   'CITY',
+  'ROAD',
   'GLOSS',
   'USE_VCOLOR',
   'FOW_DIM',
@@ -402,7 +403,7 @@ fn rock(p: vec3f) -> f32 {
         ? `let st = textureSample(glossT, glossS, v.vUv);
   ${
           on('CITY')
-            ? `var col = citySurface(albedo * D.diffuse * ls.rgb, light, st.rgb, n, vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(D.emissive, nt.a, distance(v.vWorldPos, P.cameraPosition));`
+            ? `var col = citySurface(albedo * D.diffuse * ls.rgb, light, st.rgb, n, vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(D.emissive, nt.a, distance(v.vWorldPos, P.cameraPosition)) + cityFoot(albedo, n, v.vWorldPos.z)${on('ROAD') ? ' + cityRoad(v.vUv, distance(v.vWorldPos, P.cameraPosition))' : ''};`
             : `let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun;
   var col = albedo * D.diffuse * light * ls.rgb + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`
         }`

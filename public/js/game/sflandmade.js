@@ -26,21 +26,21 @@ export const MADE = {
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
     // (the haze far off and at the foot of its sky, and what more of it there is toward the sun)
     sky: { haze: [0.52, 0.475, 0.47], warm: [0.38, 0.2, 0.02] },
-    lamps: { windows: 0.4, strength: 1.25, signs: 0.95, glow: 1 },
+    lamps: { windows: 0.4, strength: 1.25, signs: 0.95, glow: 1, streets: 0.95 },
     depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
     // (the same by its other times of day, by the name of the map's light)
     times: {
       NOON: {
         sky: { haze: [0.6, 0.685, 0.77], warm: [0.09, 0.07, 0.03] },
         low: [0.0002, 1000, [0.42, 0.49, 0.55]],
-        lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35 },
+        lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, streets: 0.04 },
         depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
       },
       NIGHT: {
         // (the city lights the haze that lies over it)
-        sky: { haze: [0.14, 0.135, 0.19], warm: [0.01, 0.015, 0.03] },
-        low: [0.00042, 600, [0.3, 0.205, 0.14]],
-        lamps: { windows: 0.7, strength: 1.5, signs: 1.15, glow: 1.6 },
+        sky: { haze: [0.25, 0.19, 0.18], warm: [0.01, 0.015, 0.03] },
+        low: [0.00042, 600, [0.4, 0.27, 0.17]],
+        lamps: { windows: 0.7, strength: 1.5, signs: 1.15, glow: 1.6, streets: 1.15 },
         depths: { from: -40, to: -640, haze: [0.03, 0.06, 0.08], shade: [0.15, 0.2, 0.27] }
       }
     },
@@ -178,7 +178,7 @@ export function deepSeen(land, t, eye) {
     }
   // (the deck hides a level far off along the street: its openings are seen too flat)
   if (eye.z < deck + 60) return d < (eye.z < deck ? 5200 : 2600);
-  if (d > (t.lower ? 4600 : 3400) + (eye.z - deck) * 2) return false;
+  if (d > (t.lower ? 4600 : 4300) + (eye.z - deck) * 2) return false;
   // over it: how far down past the near edge one sees the far wall
   // (below the roofs, in a ramp or a side street, one looks into it through the gap in the wall)
   return aside < 40 || eye.z < 0 || (eye.z * wide) / aside > (t.lower ? 760 : 432);

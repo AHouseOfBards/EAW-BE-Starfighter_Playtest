@@ -907,7 +907,7 @@ export async function layLandView(renderer, world) {
   if (skyline) soon(skyline);
   for (const o of await floors) soon(o);
   if (own) ticks.push(fadeShade(root, renderer.camera));
-  if (looks?.lamps) lightLamps(root, looks.lamps);
+  if (looks?.lamps) ticks.push(lightLamps(root, looks.lamps));
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
