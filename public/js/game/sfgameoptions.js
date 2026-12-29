@@ -54,6 +54,7 @@ const LEVELS = ['Low', 'Medium', 'High', 'Highest'],
 
 // The groups. `levels`: the game's levels of detail (gfx.js presets), the lowest first.
 export function gameOptionGroups(levels = []) {
+  const same = () => levels.findIndex(l => Object.entries(l).every(([k, v]) => gfx[k] === v));
   return [
     {
       id: 'sound',
@@ -89,8 +90,8 @@ export function gameOptionGroups(levels = []) {
                 max: levels.length - 1,
                 step: 1,
                 normal: levels.length - 1,
-                show: v => (gfx.level < 0 ? 'Own' : `${v + 1} of ${levels.length}`),
-                get: () => (gfx.level < 0 ? levels.length - 1 : gfx.level),
+                show: v => (same() < 0 ? 'Custom' : `${v + 1} of ${levels.length}`),
+                get: () => (same() >= 0 ? same() : gfx.level >= 0 ? gfx.level : levels.length - 1),
                 set: v => setGfx({ ...levels[v], level: v })
               }
             ]
@@ -115,7 +116,7 @@ export function gameOptionGroups(levels = []) {
         choice(
           'Frame rate',
           [
-            [0, 'As the screen'],
+            [0, 'Same as screen'],
             [60, '60 at most']
           ],
           () => (gfx.fpsCap > 0 ? 60 : 0),

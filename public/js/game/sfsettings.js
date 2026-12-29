@@ -290,7 +290,7 @@ export function openSettings({ id = 'sf-settings', title = 'Flight Settings', gr
       document.removeEventListener('fullscreenchange', draw);
       onClose?.();
     },
-    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>${title}</h1><span class="sp"></span>${options ? '<button class="pl sfb tall" data-do="options"><span>${optionsLabel}</span></button>' : ''}</div>
+    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>${title}</h1><span class="sp"></span>${options ? `<button class="pl sfb tall" data-do="options"><span>${optionsLabel}</span></button>` : ''}</div>
     <div class="cols" style="grid-template-columns:calc(30 * var(--u)) 1fr"><div class="col" style="gap:calc(.9 * var(--u))">${groups.map(g => `<button class="pl sfb tall nav" data-do="group" data-group="${g.id}"><span>${g.title}</span></button>`).join('')}</div>
     <div class="col"><div class="pl pad" style="flex:1;min-height:0"><div class="page"><div class="row"><h2 class="title"></h2><span class="dim say" aria-live="polite"></span><span class="sp"></span><button class="pl sfb" data-do="reset"><span></span></button></div><div class="body"></div></div></div></div></div>`
   });
