@@ -22,7 +22,7 @@ const family = simple({
   code: () => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vOn: vec2f, @location(1) vWorld: vec3f, @location(2) @interpolate(flat) vOwn: vec4f, @location(3) @interpolate(flat) vTurn: vec2f, @location(4) @interpolate(flat) vReach: vec4f, @location(5) @interpolate(flat) vView: vec4f, @location(6) @interpolate(flat) vSwap: f32 }
-struct Seen { vWorld: vec3f, vLeaf: vec4f, vOwn: vec4f }
+struct Seen { vWorld: vec3f, vLeaf: vec4f, vOwn: vec4f, vLit: f32 }
 @vertex fn vs(q: VIn) -> VOut {
   var o: VOut; let a = q.im0; let reach = q.im1;
   let foot = a.xyz; let to = P.cameraPosition - foot - vec3f(0.0, 0.0, 0.5 * (reach.y + reach.z));
@@ -53,8 +53,9 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(floor(at), vec
   let way = textureSampleGrad(waysT, waysS, at, layer, dx * size, dy * size);
   let n0 = way.xyz * 2.0 - 1.0; let n = normalize(vec3f(n0.x * q.vTurn.x - n0.y * q.vTurn.y, n0.x * q.vTurn.y + n0.y * q.vTurn.x, n0.z));
   let far = distance(P.cameraPosition, q.vWorld); let leaf = smoothstep(0.42, 0.58, way.a); let v = (q.vWorld - P.cameraPosition) / far;
-  let i = Seen(q.vWorld, vec4f(1.0, mix(1.0, clamp((way.a - 0.6) / 0.4, 0.0, 1.0), leaf), 0.0, leaf), vec4f(q.vOwn.yzw, max(0.0, q.vOn.y)));
-  if (q.vView.w > 0.5 && leaf > 0.5) {
+  let light = mix(1.0, clamp((way.a - 0.6) / 0.4, 0.0, 1.0), leaf);
+  let i = Seen(q.vWorld, vec4f(1.0, light, 0.0, leaf), vec4f(q.vOwn.yzw, max(0.0, q.vOn.y)), select(1.0, clamp(1.3 * (0.6 * light + 0.42 * dot(n, P.sunDir)), 0.0, 1.0), q.vView.w > 1.5));
+  if (q.vView.w > 0.5 && q.vView.w < 1.5 && leaf > 0.5) {
     let s = dot(n, P.sunDir); let lit = clamp(1.3 * (0.72 * i.vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(q.vWorld + n * 2.0 + P.sunDir * q.vReach.x, i.vOwn.w);
     let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * n.z + 0.3125 * (1.5 * n.z * n.z - 0.5))) * (0.22 + 1.05 * i.vLeaf.y);
     let through = pow(max(dot(v, P.sunDir), 0.0), 4.0) * 0.8;

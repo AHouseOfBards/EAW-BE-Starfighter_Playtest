@@ -55,7 +55,7 @@ async function partsOf(plant) {
         cut,
         color: [0, 1, 2].map(k => (isLeaf ? gain : 1) * (isLit ? [color.r, color.g, color.b][k] : 1)),
         picture: file && { kind: file.kind, mips: [file.mips.find(m => m.width <= 256) || file.mips.at(-1)] },
-        ...(crown ? { sprigs: true } : {})
+        ...(crown ? { sprigs: true } : light?.array.some((q, i) => i % 4 < 3 && q) ? { baked: true } : {})
       };
     })
   );
@@ -104,7 +104,8 @@ export async function farWoods(land, tiles, air, green = null) {
     spots = [];
   list.forEach((kind, layer) => {
     const { box } = baked[layer],
-      isCrown = kind.parts.some(p => p.sprigs);
+      isCrown = kind.parts.some(p => p.sprigs),
+      isBaked = kind.parts.some(p => p.baked);
     for (const t of kind.tiles) {
       const from = Math.max(floorOf(t), Math.min(FAR_WOODS.furthest, FAR_WOODS.turns[step] * box.high * t.scale)),
         own = t.lists[1].array,
@@ -115,7 +116,7 @@ export async function farWoods(land, tiles, air, green = null) {
           tall = Math.hypot(e[8], e[9], e[10]);
         // (each at its own distance: together they went in a ring)
         const until = from * (1 + 0.2 * Math.abs((e[12] * 0.7549 + e[13] * 0.5698) % 1));
-        spots.push({ x: e[12], y: e[13], z: e[14], turn: Math.atan2(e[1], e[0]), wide: box.wide * wide, low: box.low * tall, high: box.high * tall, from: until, own: [...own.subarray(i * 4, i * 4 + 4)], layer, isCrown });
+        spots.push({ x: e[12], y: e[13], z: e[14], turn: Math.atan2(e[1], e[0]), wide: box.wide * wide, low: box.low * tall, high: box.high * tall, from: until, own: [...own.subarray(i * 4, i * 4 + 4)], layer, isCrown, baked: isBaked });
         seen[i] = until + (Math.floor(seen[i] / SWAPS) + 4) * SWAPS;
       });
       t.lists[2].needsUpdate = true;
@@ -125,7 +126,7 @@ export async function farWoods(land, tiles, air, green = null) {
   });
   for (const o of sowFar(land, list, stands.length, air)) {
     const { box } = baked[o.layer];
-    spots.push({ ...o, wide: box.wide * o.size, low: box.low * o.size, high: box.high * o.size, from: 0, isCrown: (list[o.layer] || list[0]).parts.some(p => p.sprigs) });
+    spots.push({ ...o, wide: box.wide * o.size, low: box.low * o.size, high: box.high * o.size, from: 0, isCrown: (list[o.layer] || list[0]).parts.some(p => p.sprigs), baked: (list[o.layer] || list[0]).parts.some(p => p.baked) });
   }
   const group = new THREE.Group();
   group.name = 'SfFarWoods';
@@ -164,7 +165,7 @@ function pieceOf(some, card, material) {
   const mesh = new THREE.InstancedMesh(card, material, some.length),
     box = new THREE.Box3();
   some.forEach((s, i) => {
-    mesh.instanceMatrix.array.set([s.x, s.y, s.z, s.turn, s.wide, s.low, s.high, s.from, ...s.own, s.layer, s.isCrown ? 1 : 0, 0, 0], i * 16);
+    mesh.instanceMatrix.array.set([s.x, s.y, s.z, s.turn, s.wide, s.low, s.high, s.from, ...s.own, s.layer, s.isCrown ? 1 : s.baked ? 2 : 0, 0, 0], i * 16);
     box.expandByPoint(_at.set(s.x - s.wide, s.y - s.wide, s.z + s.low)).expandByPoint(_at.set(s.x + s.wide, s.y + s.wide, s.z + s.high));
   });
   mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
@@ -242,7 +243,7 @@ const FRAG = `
     {
       vec4 vOwn = vec4(own.yzw, over0);
       // (a crown has a light of its own: sfcrown.js)
-      if (vView.w > 0.5 && leaf > 0.5) {
+      if (vView.w > 0.5 && vView.w < 1.5 && leaf > 0.5) {
         float s = dot(n, sunDir), up1 = n.z, lit = clamp(1.3 * (0.72 * vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(vWorld + n * 2.0 + sunDir * vReach.x, vOwn.w);
         vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up1 + 0.3125 * (1.5 * up1 * up1 - 0.5))) * (0.22 + 1.05 * vLeaf.y);
         float through = pow(max(dot(v, sunDir), 0.0), 4.0) * 0.8;
@@ -252,6 +253,8 @@ const FRAG = `
         gl_FragColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
         return;
       }
+      // (one of ours: what lies light in its crown and faces the sun has it, as its model has)
+      float vLit = vView.w > 1.5 ? clamp(1.3 * (0.6 * vLeaf.y + 0.42 * dot(n, sunDir)), 0.0, 1.0) : 1.0;
       ${PLANT_LIGHT}
     }
   }`;
