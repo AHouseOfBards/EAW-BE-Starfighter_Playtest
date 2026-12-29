@@ -9,8 +9,12 @@
 // window: the city lights those with the highest first, as many as the time of day asks for (lighting.lamps: how many of
 // them, how strong; game/citylamps.js). So the same walls are nearly dark by day and full of light at night.
 //
-// Its streets (the shader MeshBumpSpecGlowCityRoad.fx) have no picture either: lamps and traffic are worked out from how far
-// along and across the street a dot lies, which its picture's place says; lighting.lamps: their strength, and the way driven.
+// A model whose corners have colours (`...C`): that is the tone of its walls, and its fourth number says how warm its windows are,
+// from 0 (cool) to 1 (the material's own); over 1.5 the colour is that of a light, and the wall itself is grey.
+//
+// Its ways for people on foot (the shader MeshBumpSpecGlowCityRoad.fx) have no picture either: the lamps let into both edges
+// are worked out from how far along and across the way a dot lies, which its picture's place says;
+// lighting.lamps: how strong they are. (Nothing drives there: what has an engine flies.)
 //
 // Both are the same sum, for WebGL and for WebGPU (`P.` there: what is the same for the whole frame, gpu/programs.js).
 export const CITY_SHADER = /^(mesh|rskin)bumpspecglowcity(road)?\.fx$/;
@@ -35,6 +39,8 @@ vec3 citySurface(vec3 albedo, vec3 light, vec3 st, vec3 n, vec3 v, float lit, fl
   return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
 }
 uniform vec4 lamps;
+vec3 cityTone(vec4 c) { return c.a > 1.5 ? vec3(0.8) : c.rgb; }
+vec3 cityLight(vec4 c, vec3 own) { return c.a > 1.5 ? c.rgb : mix(vec3(0.79, 0.92, 1.0), own, c.a); }
 vec3 cityLamps(vec3 tone, float number, float dist) {
   float from = 1.0 - lamps.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(lamps.x, 0.05), 0.0, 1.0);
   // (the brightest few are the coolest; and from far off one sees no single window, only how many there are)
@@ -42,15 +48,12 @@ vec3 cityLamps(vec3 tone, float number, float dist) {
   return tone * mix(near, vec3(number * lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * lamps.y;
 }
 float sq(float x) { return x * x; }
-// A street from above: a line of lamps along both edges and what they light, and between them the traffic, white one way
-// and red the other. at: how far along (units) and across (-1 to 1). From far off it is one thin even line.
+// A way from above: a line of lamps along both edges and what they light. at: how far along (units) and across (-1 to 1).
+// From far off it is one thin even line.
 vec3 cityRoad(vec2 at, float dist) {
-  float far = clamp(dist / 3000.0, 0.0, 1.0), e = abs(at.y), side = sign(at.y);
+  float far = clamp(dist / 3000.0, 0.0, 1.0), e = abs(at.y);
   float row = exp(-sq((e - 0.8) / (0.07 + 0.2 * far))), lamp = mix(exp(-sq((fract(at.x / 8.0) - 0.5) * 8.0)), 0.3, far);
-  float s = (at.x - side * lamps.w) / 16.0, k = mod(floor(s), 25.0), there = step(0.5, fract(sin(k * 12.9898 + side * 3.7) * 43758.5));
-  float car = mix(there * exp(-sq((fract(s) - 0.5) * 11.0)), 0.09, far) * exp(-sq((e - 0.36) / 0.13));
-  vec3 c = vec3(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq((e - 0.7) / 0.45)));
-  return (c + mix(vec3(1.0, 0.92, 0.8), vec3(1.0, 0.26, 0.16), step(0.0, side)) * car * 1.6) * lamps.z;
+  return vec3(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq((e - 0.7) / 0.45))) * lamps.z;
 }
 // What the streets throw on the foot of the houses beside them.
 vec3 cityFoot(vec3 albedo, vec3 n, float z) {
@@ -75,21 +78,18 @@ fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: 
   let own = mix(vec3f(1.0), min(albedo * 3.2, vec3f(1.25)), st.b);
   return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
 }
+fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.8), c.a > 1.5); }
+fn cityLight(c: vec4f, own: vec3f) -> vec3f { return select(mix(vec3f(0.79, 0.92, 1.0), own, c.a), c.rgb, c.a > 1.5); }
 fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
   let from0 = 1.0 - P.lamps.x; let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
   let near = mix(vec3f(1.0, 0.9, 0.76), vec3f(0.95, 1.03, 1.16), up * up) * on * (0.4 + 0.6 * up);
   return tone * mix(near, vec3f(number * P.lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * P.lamps.y;
 }
 fn sq(x: f32) -> f32 { return x * x; }
-// A street from above: a line of lamps along both edges and what they light, and between them the traffic, white one way
-// and red the other. at: how far along (units) and across (-1 to 1). From far off it is one thin even line.
 fn cityRoad(at: vec2f, dist: f32) -> vec3f {
-  let far = clamp(dist / 3000.0, 0.0, 1.0); let e = abs(at.y); let side = sign(at.y);
+  let far = clamp(dist / 3000.0, 0.0, 1.0); let e = abs(at.y);
   let row = exp(-sq(abs(e - 0.8) / (0.07 + 0.2 * far))); let lamp = mix(exp(-sq(abs(fract(at.x / 8.0) - 0.5) * 8.0)), 0.3, far);
-  let s = (at.x - side * P.lamps.w) / 16.0; let k = floor(s) - 25.0 * floor(floor(s) / 25.0); let there = step(0.5, fract(sin(k * 12.9898 + side * 3.7) * 43758.5));
-  let car = mix(there * exp(-sq(abs(fract(s) - 0.5) * 11.0)), 0.09, far) * exp(-sq(abs(e - 0.36) / 0.13));
-  let c = vec3f(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq(abs(e - 0.7) / 0.45)));
-  return (c + mix(vec3f(1.0, 0.92, 0.8), vec3f(1.0, 0.26, 0.16), step(0.0, side)) * car * 1.6) * P.lamps.z;
+  return vec3f(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq(abs(e - 0.7) / 0.45))) * P.lamps.z;
 }
 // What the streets throw on the foot of the houses beside them.
 fn cityFoot(albedo: vec3f, n: vec3f, z: f32) -> vec3f {

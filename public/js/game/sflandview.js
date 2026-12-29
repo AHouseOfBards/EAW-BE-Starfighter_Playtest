@@ -868,27 +868,29 @@ export async function layLandView(renderer, world) {
   if (glow) root.add(glow);
   // (the same pieces, plainer and plainer the further off they are)
   const plainer = [];
-  if (own && !own.near) for (const t of props.userData.tiles) t.far = 14000;
+  if (own) for (const t of props.userData.tiles) t.far = 14000;
   // (the levels under a city's streets: not where nothing shows of them)
   if (own?.decks)
     for (const t of props.userData.tiles) {
       const o = /^SF_CO_DEEP/.test(t.type.name) && land.things.list.find(o => o.type === t.type);
       if (o) t.deep = { x: o.x, y: o.y, wide: 800, lower: o.top < -700 };
     }
-  if (own?.near)
+  if (own?.threes) {
+    const { at: steps, of } = own.threes,
+      come = land.things.list.filter(o => of.includes(Number(/^SF_CO_CUT(\d+)\./i.exec(o.file)?.[1]))),
+      // (each by its own place, not that of a tile of the map: one of the three is drawn, never two or none)
+      from = (tiles, end, near, far) => {
+        for (const t of tiles) {
+          const o = come.find(o => o.file.replace('.ALO', end + '.ALO') === t.file);
+          if (o) Object.assign(t, { x: o.x, y: o.y, wide: 400, near, far });
+        }
+      };
+    from(props.userData.tiles, '', -Infinity, steps[0]);
     for (const [k, end] of ['_F', '_G'].entries()) {
-      const g = await propsOf(land, leaves, under, land.things.list.filter(o => /^SF_CO_(?!SPEEDER)/.test(o.file)).map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), k ? 2400 : 800);
-      for (const t of g.userData.tiles) [t.near, t.far] = [own.near[k], 14000];
+      const g = await propsOf(land, leaves, under, come.map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), 400);
+      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? 14000);
       soon(g);
       plainer.push(g);
-    }
-  if (own?.near) {
-    // (the plainest are in larger tiles: where one of those is drawn, none of the others in it is)
-    const key = t => `${Math.floor(t.x / 2400)}|${Math.floor(t.y / 2400)}`,
-      great = new Map(plainer[1].userData.tiles.map(t => [key(t), t]));
-    for (const t of [...props.userData.tiles, ...plainer[0].userData.tiles]) if (/^SF_CO_(?!SPEEDER)/.test(t.type.name)) {
-      t.over = great.get(key(t));
-      t.far = t.near ? 14000 : own.near[0];
     }
   }
   const small = await propsOf(land, leaves, under, land.city || own ? [] : undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
@@ -907,7 +909,7 @@ export async function layLandView(renderer, world) {
   if (skyline) soon(skyline);
   for (const o of await floors) soon(o);
   if (own) ticks.push(fadeShade(root, renderer.camera));
-  if (looks?.lamps) ticks.push(lightLamps(root, looks.lamps));
+  if (looks?.lamps) lightLamps(root, looks.lamps);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
@@ -1112,7 +1114,7 @@ export async function layLandView(renderer, world) {
       let sorts = 2;
       for (const t of [...plainer.toReversed().flatMap(g => g.userData.tiles), ...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(streets?.paved || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = (t.on = this.whole || (d < t.far && d >= (t.near ?? -Infinity) && !t.over?.on && (!t.deep || deepSeen(land, t.deep, eye))));
+          on = (t.on = this.whole || (d < t.far && d >= (t.near ?? -Infinity) && (!t.deep || deepSeen(land, t.deep, eye))));
         // (a few tiles a frame, and only those the eye has gone some way past)
         if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
           nearestFirst(t, eye.x, eye.y);

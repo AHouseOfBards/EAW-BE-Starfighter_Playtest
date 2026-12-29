@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { ...Object.fromEntries(DRESSED.map(k => [k, { v: [], idx: [] }])), ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -159,9 +159,9 @@ export class Shape {
       go = v => [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
     for (const k in o.parts) {
       const at = this.parts[k].v.length;
-      for (const [p, n, uv, t, b] of o.parts[k].v) {
+      for (const [p, n, uv, t, b, ...tone] of o.parts[k].v) {
         const q = go(p);
-        this.parts[k].v.push([[q[0] + dx, q[1] + dy, q[2] + dz], go(n), uv, go(t), go(b)]);
+        this.parts[k].v.push([[q[0] + dx, q[1] + dy, q[2] + dz], go(n), uv, go(t), go(b), ...tone]);
       }
       this.parts[k].idx.push(...o.parts[k].idx.map(i => i + at));
     }
@@ -196,6 +196,9 @@ const sheet = (name, glow, tint) => [
   picture('SpecularTexture', name + '_S.dds')
 ];
 const skyOf = name => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', name), picture('CloudTexture', 'SF_CO_NONE.dds')];
+// the five pictures of the houses and towers (buildings/paint.py): the tone of a face, and how warm its windows are (over 1.5: it
+// shines in that colour itself), go with its corners
+const DRESSED = ['bhull', 'bdeck', 'blane', 'bshaft', 'bsign'];
 const COOL = [0.52, 0.74, 0.84];
 // the coats a house can have: a warm pale stone, a cool grey, a tan, a dark bronze; and the light in its windows
 export const HOUSES = [
@@ -205,6 +208,7 @@ export const HOUSES = [
   [[0.52, 0.49, 0.47], [0.86, 0.72, 0.52]]
 ];
 const MATERIALS = {
+  ...Object.fromEntries(DRESSED.map(k => [k, () => sheet('SF_CO_' + k.toUpperCase(), [1, 0.75, 0.48], [1, 1, 1])])),
   // (walls by use, and roof covering, in each of the coats)
   ...Object.fromEntries(HOUSES.flatMap(([tone, lit], i) => [['clad' + i, () => sheet('SF_CO_CLAD', lit, tone)], ['top' + i, () => sheet('SF_CO_TOP', lit, tone.map(v => v * 0.8 + 0.12))]])),
   city: (glow, tint) => [
@@ -262,14 +266,14 @@ export function aloOf(shape, glow = shape.glow || WARM, tint = shape.tint || [1,
         lo = [1e9, 1e9, 1e9],
         hi = [-1e9, -1e9, -1e9];
       for (const [i, k] of map) {
-        const [p, n, uv, t, b] = v[i],
+        const [p, n, uv, t, b, tone] = v[i],
           o = k * 32;
         data.set(p, o);
         data.set(n, o + 3);
         data.set(uv, o + 6);
         data.set(t, o + 14);
         data.set(b, o + 17);
-        data.set([1, 1, 1, 1], o + 20);
+        data.set(tone || [1, 1, 1, 1], o + 20);
         for (let a = 0; a < 3; a++) {
           lo[a] = Math.min(lo[a], p[a]);
           hi[a] = Math.max(hi[a], p[a]);
@@ -286,7 +290,7 @@ export function aloOf(shape, glow = shape.glow || WARM, tint = shape.tint || [1,
           chunk(0x401, text(`${part}_${meshes.length}`)),
           chunk(0x402, info),
           chunk(0x10100, MATERIALS[part](glow, (/^(town|roof)/.test(part) && shape.tone) || tint)),
-          chunk(0x10000, [chunk(0x10001, count), chunk(0x10002, text('alD3dVertNU2')), chunk(0x10005, Buffer.from(data.buffer)), chunk(0x10004, Buffer.from(new Uint16Array(out).buffer))])
+          chunk(0x10000, [chunk(0x10001, count), chunk(0x10002, text(DRESSED.includes(part) ? 'alD3dVertNU2C' : 'alD3dVertNU2')), chunk(0x10005, Buffer.from(data.buffer)), chunk(0x10004, Buffer.from(new Uint16Array(out).buffer))])
         ])
       );
     }

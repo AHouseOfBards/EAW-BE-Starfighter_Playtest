@@ -5,8 +5,8 @@ import { db, ObjType } from '../gamedata.js';
 // `deepest`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
 // 1/e, its colour, and from what height that counts (`foot`). `depths`: another haze and shade further down
-// (grounddepths.js). `ceiling`: over the highest ground. `near`: how far off its
-// pieces are drawn whole, then plainer, then as plain as they get, where they come in three (_F, _G: far off, further).
+// (grounddepths.js). `ceiling`: over the highest ground. `threes`: the
+// CUT pieces that come in three (_F, _G: plainer, as plain as they get), and how far off those are drawn.
 // `kinds`: its pieces.
 export const MADE = {
   'SF_CO_CORUSCANT.TED': {
@@ -45,6 +45,7 @@ export const MADE = {
       }
     },
     foot: -1120,
+    threes: { at: [1000, 2800], of: [212, 213, 214, 215, 216, 241, 242, 243, 244, 265, 266, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315, 730, 731] },
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
     around: [[2650, 150], [2650, 550], [2550, 900], [2150, 920], [2950, 350]],

@@ -450,7 +450,12 @@ void main() {
   vec4 st = texture2D(glossMap, vUv);
   #ifdef CITY
   // (in shade the sun is not mirrored either)
-  vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(emissive, nt.a, distance(vWorldPos, cameraPosition)) + cityFoot(albedo, n, vWorldPos.z);
+  vec3 lampTone = emissive;
+  #ifdef USE_VCOLOR
+  albedo *= cityTone(vColor);
+  lampTone = cityLight(vColor, emissive);
+  #endif
+  vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, distance(vWorldPos, cameraPosition)) + cityFoot(albedo, n, vWorldPos.z);
   #ifdef ROAD
   col += cityRoad(vUv, distance(vWorldPos, cameraPosition));
   #endif

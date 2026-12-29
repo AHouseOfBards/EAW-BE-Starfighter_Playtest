@@ -16,6 +16,4 @@ export function lightLamps(root, { windows = 0.36, strength = 1, signs = 1, glow
       else if (GLOW.test(name)) m.uniforms.glow.value = glow;
     }
   });
-  // (the traffic: 34 units a second; after 400 units it is where it was)
-  return dt => (lighting.lamps.value.w = (lighting.lamps.value.w + dt * 34) % 400);
 }
