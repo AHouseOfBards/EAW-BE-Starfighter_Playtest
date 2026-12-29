@@ -1355,15 +1355,20 @@ fn wisp(p: vec2f) -> f32 {
   let i = floor(p); let r = fract(p); let f = r * r * (3.0 - 2.0 * r);
   return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
 }
+fn turned(p: vec2f) -> f32 { return wisp(vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8)); }
+fn drop(p: vec2f) -> f32 {
+  let i = floor(p); let k = hash(i + vec2f(31.0, 7.0)); let l = hash(i + vec2f(5.0, 53.0)); let size = 0.08 + 0.14 * k;
+  return (1.0 - smoothstep(size * 0.4, size, length(p - i - 0.5 - (vec2f(k, l * 1.8 - 0.8) - 0.5) * 0.56))) * smoothstep(0.45, 0.6, l);
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let a = v.vPlace.x; let y = v.vPlace.y; let t = v.vPlace.z; let seed = v.vLook.y; var thick = 0.0; var light = 1.0;
   if (v.vLook.x < 0.5) {
-    let s = a + (wisp(vec2f(a * 0.16, seed)) - 0.5) * 9.0 * y + (wisp(vec2f(a * 0.5, y * 1.5 + seed)) - 0.5) * 3.0;
-    let old = t / 1.15; let top = wisp(vec2f(s * 0.3, seed + 7.0)) * 0.45 + 0.6; let h = y / top;
-    let torn = wisp(vec2f(s * 0.3, h * 1.9 + seed)) * 0.5 + wisp(vec2f(s * 0.85, h * 5.5 - t * 2.0)) * 0.3 + wisp(vec2f(s * 2.2, h * 15.0)) * 0.2;
+    let s = a + (wisp(vec2f(a * 0.1, y + seed)) - 0.5) * 8.0 * y + (turned(vec2f(a * 0.4, y * 2.0 + seed)) - 0.5) * 2.0;
+    let old = t / 1.15; let top = wisp(vec2f(s * 0.22, y * 1.5 + seed + 7.0)) * 0.45 + 0.6; let h = y / top;
+    let torn = turned(vec2f(s * 0.3, h * 1.9 + seed)) * 0.5 + turned(vec2f(s * 0.7, h * 4.5 - t * 2.0)) * 0.3 + turned(vec2f(h * 9.0 + seed, s * 1.5)) * 0.2;
     let need = 0.2 + 0.36 * h + 0.24 * old;
-    let sheet = smoothstep(need, need + 0.3, torn) * (1.0 - 0.55 * h);
-    let drops = smoothstep(0.7, 0.86, wisp(vec2f(s * 3.2, h * 30.0))) * smoothstep(need - 0.2, need + 0.12, torn) * v.vLook.w;
+    let sheet = smoothstep(need, need + 0.4, torn) * (1.0 - 0.55 * h);
+    let drops = drop(vec2f(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * v.vLook.w;
     let mist = (0.22 + 0.24 * wisp(vec2f(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
     thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.14, y + 0.03);
     light = 0.92 + 0.12 * torn + 0.1 * drops + v.vLook.z * (1.0 - 0.6 * sheet);
@@ -1371,7 +1376,7 @@ fn wisp(p: vec2f) -> f32 {
     let c = abs(y * 2.0 - 1.0); let old = t / 3.4;
     let torn = wisp(vec2f(a * 0.35, y * 3.0 + seed)) * 0.5 + wisp(vec2f(a * 0.95, y * 7.0 - seed)) * 0.3 + wisp(vec2f(a * 2.6, y * 17.0)) * 0.2;
     let need = 0.12 + 0.42 * old + 0.2 * c;
-    thick = smoothstep(need, need + 0.5, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
+    thick = smoothstep(need, need + 0.38, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
   }
   return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
 }`

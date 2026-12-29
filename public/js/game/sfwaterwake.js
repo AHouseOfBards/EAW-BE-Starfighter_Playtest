@@ -18,7 +18,7 @@ const SHEETS = [
 ];
 const LEAN = { own: -0.35, other: 0.35 }; // how far behind it that begins, for the height: the pilot sees their own from close behind, so it begins ahead
 const BEHIND = { share: 0.42, most: 90 }; // how fast the spray falls behind the craft: a share of its speed, and units a second at most
-const FOAM = { beside: 0.5, out: 9, wide: 1.9, more: 1.5, thick: 0.7 }; // the pale lines: they spread aside, slower and slower
+const FOAM = { beside: 0.5, out: 9, wide: 1.4, more: 1.3, thick: 0.66 }; // the pale lines: they spread aside, slower and slower
 const PATCH = { wide: 0.5, more: 3.5, thick: 0.3 };
 
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -71,16 +71,22 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook;
   float wisp(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+  // (across the way of the spray, or the squares of the pattern stand upright in it)
+  float turned(vec2 p) { return wisp(vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8)); }
+  // round drops, each of its own size and in its own place
+  float drop(vec2 p) {
+    vec2 i = floor(p); float k = hash(i + vec2(31.0, 7.0)), l = hash(i + vec2(5.0, 53.0)), size = 0.08 + 0.14 * k;
+    return (1.0 - smoothstep(size * 0.4, size, length(p - i - 0.5 - (vec2(k, l * 1.8 - 0.8) - 0.5) * 0.56))) * smoothstep(0.45, 0.6, l); }
   void main() {
     float a = vPlace.x, y = vPlace.y, t = vPlace.z, seed = vLook.y, thick, light = 1.0;
     if (vLook.x < 0.5) {
       // (each jet leans its own way, so none runs beside the next)
-      float s = a + (wisp(vec2(a * 0.16, seed)) - 0.5) * 9.0 * y + (wisp(vec2(a * 0.5, y * 1.5 + seed)) - 0.5) * 3.0;
-      float old = t / 1.15, top = wisp(vec2(s * 0.3, seed + 7.0)) * 0.45 + 0.6, h = y / top;
-      float torn = wisp(vec2(s * 0.3, h * 1.9 + seed)) * 0.5 + wisp(vec2(s * 0.85, h * 5.5 - t * 2.0)) * 0.3 + wisp(vec2(s * 2.2, h * 15.0)) * 0.2;
+      float s = a + (wisp(vec2(a * 0.1, y + seed)) - 0.5) * 8.0 * y + (turned(vec2(a * 0.4, y * 2.0 + seed)) - 0.5) * 2.0;
+      float old = t / 1.15, top = wisp(vec2(s * 0.22, y * 1.5 + seed + 7.0)) * 0.45 + 0.6, h = y / top;
+      float torn = turned(vec2(s * 0.3, h * 1.9 + seed)) * 0.5 + turned(vec2(s * 0.7, h * 4.5 - t * 2.0)) * 0.3 + turned(vec2(h * 9.0 + seed, s * 1.5)) * 0.2;
       float need = 0.2 + 0.36 * h + 0.24 * old;
-      float sheet = smoothstep(need, need + 0.3, torn) * (1.0 - 0.55 * h);
-      float drops = smoothstep(0.7, 0.86, wisp(vec2(s * 3.2, h * 30.0))) * smoothstep(need - 0.2, need + 0.12, torn) * vLook.w;
+      float sheet = smoothstep(need, need + 0.4, torn) * (1.0 - 0.55 * h);
+      float drops = drop(vec2(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * vLook.w;
       float mist = (0.22 + 0.24 * wisp(vec2(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
       thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.14, y + 0.03);
       light = 0.92 + 0.12 * torn + 0.1 * drops + vLook.z * (1.0 - 0.6 * sheet);
@@ -88,7 +94,7 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook;
       float c = abs(y * 2.0 - 1.0), old = t / 3.4;
       float torn = wisp(vec2(a * 0.35, y * 3.0 + seed)) * 0.5 + wisp(vec2(a * 0.95, y * 7.0 - seed)) * 0.3 + wisp(vec2(a * 2.6, y * 17.0)) * 0.2;
       float need = 0.12 + 0.42 * old + 0.2 * c;
-      thick = smoothstep(need, need + 0.5, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
+      thick = smoothstep(need, need + 0.38, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
     }
     gl_FragColor = vec4(tint * light, clamp(thick * vPlace.w, 0.0, 0.78)); }`;
 
