@@ -350,12 +350,15 @@ export class LandClouds {
       above = new THREE.Color(...(sky?.above || air.toArray()));
     if (this.kind === 'fair') {
       // (as white as the haze is light, warm by the sun; the dark side has the sky in it)
-      const k = Math.min(0.94, light * 1.12 + 0.03);
-      bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (0.72 + (0.28 * sun[c]) / top)));
+      const k = Math.min(0.94, light * 1.12 + 0.03),
+        // (under a red sky more of both: white and grey ones looked cut out of another day)
+        red = Math.max(0, Math.min(1, (1.6 * (above.r - above.b)) / Math.max(above.r, 0.05))),
+        warm = 0.28 + 0.22 * red;
+      bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (1 - warm + (warm * sun[c]) / top)));
       // (in a land with a light of its own they have it, in a dark one most of all)
       const own = Math.min(0.9, 2 * (1 - Math.min(air.r, air.g, air.b) / Math.max(light, 0.01))) * (1 - 0.5 * Math.min(1, light));
       bright.value.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color().copy(air).multiplyScalar(1 / Math.max(light, 0.01)), own));
-      dim.value.copy(air).multiplyScalar(K.dim).lerp(above.clone().multiplyScalar(0.8), 0.25);
+      dim.value.copy(air).multiplyScalar(K.dim).lerp(above.clone().multiplyScalar(0.8), 0.25 + 0.25 * red);
       // (where they are as light as can be already, the sun behind them adds little: their heaps would be lost in the glare)
       const spare = Math.max(0.05, 0.99 - Math.max(...bright.value.toArray()));
       glare.value.copy(sun).multiplyScalar(Math.min(spare, 0.35 * Math.min(1, light + 0.1)) / top);
