@@ -71,9 +71,8 @@ one twice running.
 - Name a side only as an adjective before a noun: `{An enemy} convoy` becomes "An Imperial convoy" or "A Rebel convoy".
   Each new faction needs an entry in `SF_ADJECTIVES`.
 - Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet.
-- Next to it are the pilot's side, the enemy's, the squadrons a side and a craft of the pilot's own (`sfloadfacts.js`), in
-  the places where the game tells of the planet's weather, terrain and people. A mod whose screen has none of these places
-  shows the title alone.
+- Next to it are the pilot's side and the enemy's, the squadrons a side and the map's picture (`sfloadfacts.js`), where the
+  game tells of the planet's weather, terrain and people. A mod whose screen has no such places shows the title alone.
 
 ## Flight Academy cards
 

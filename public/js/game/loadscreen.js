@@ -59,6 +59,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   const weather = str('Encyclopedia_Weather_Icon');
   picture('IDC_WEATHER_ICON', /i_pa/i.test(weather) ? 'load' + weather.slice(4) : weather);
   dlg.show('IDC_MAP_ICON', false);
+  let mapShown = null;
   const mapName = (setup.mapFile || '')
     .split(/[\\/]/)
     .pop()
@@ -67,6 +68,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
     if (url && active?.dlg === dlg) {
       dlg.setImage('IDC_MAP_ICON', url);
       dlg.show('IDC_MAP_ICON', true);
+      mapShown?.(url);
     }
   });
   picture('IDC_NATIVE_ICON', str('Native_Icon_Name'));
@@ -96,6 +98,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   dlg.setText('IDC_STATIC_WILDLIFE', text('Describe_Wildlife'), white);
   dlg.setText('IDC_STATIC_TERRAIN', text('Describe_Terrain'), white);
   dlg.setText('IDC_STATIC_WEATHER', text('Describe_Weather'), white);
+  if (setup.starfighterMode) mapShown = loadFacts(dlg, setup);
   if (!skirmish) {
     dlg.textList('IDC_LIST_TACTICAL', text('Describe_Tactical'), 'rgb(50,200,255)');
     dlg.textList('IDC_LIST_ADVANTAGE', text('Describe_Advantage'));
@@ -104,7 +107,6 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (brief && skirmish) dlg.setText('IDC_STATIC', 'Briefing:');
   dlg.textList('IDC_LIST_REFERENCE', brief ? brief.text : text('Describe_History'));
 
-  if (setup.starfighterMode) loadFacts(dlg, setup);
   if (brief) loadLogo(dlg);
 
   active.rows = battleProgress(dlg, setup);
