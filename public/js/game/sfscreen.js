@@ -67,16 +67,19 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 
 const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 
+// Puts the look on the page (the Hangar, sfhangar.js, has it too).
+export function screenStyle() {
+  if (document.getElementById('sf-screen-style')) return;
+  const style = document.createElement('style');
+  style.id = 'sf-screen-style';
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
 // Opens a screen with the page `html`: { el, $, close }. `acts`: what a button's data-do does, given the button (its `back`
 // is Escape and B too, and its `start` the controller's Menu button).
 export function openScreen({ id, html, acts, onClose }) {
-  let style = document.getElementById('sf-screen-style');
-  if (!style) {
-    style = document.createElement('style');
-    style.id = 'sf-screen-style';
-    style.textContent = CSS;
-    document.head.append(style);
-  }
+  screenStyle();
   const el = document.createElement('div');
   el.className = 'sf-screen';
   el.id = id;
@@ -120,7 +123,7 @@ export function openScreen({ id, html, acts, onClose }) {
   registerPadDialog({
     id,
     veil: el,
-    ctls: { get: k => (k === 'IDC_BACK_BUTTON' ? $('[data-do="back"]') : k === 'IDC_START_BUTTON' ? $('[data-do="start"]') : undefined) },
+    ctls: { get: k => (k === 'IDC_BACK_BUTTON' ? $('[data-do="back"]') : k === 'IDC_START_BUTTON' ? $('[data-do="start"],.start') : undefined) },
     api: { padScope: () => acts.scope?.() ?? true }
   });
   return { el, $, close };

@@ -1,5 +1,5 @@
-// The right side of the loading screen in the Starfighter modes (loadscreen.js): the two sides level with each other, the
-// squadrons under them and the map's picture in its true shape, where the game tells of a planet's weather, terrain and people.
+// The right side of the loading screen in the Starfighter modes (loadscreen.js): the map's picture in its true shape, with a side
+// and its squadrons to the left and right of it, where the game tells of a planet's weather, terrain and people.
 import { db } from '../gamedata.js';
 import { sfSideLabel } from './sffactions.js';
 import { SF_MODES, sfModeKey, sfSquadsPerSide } from './sfmodes.js';
@@ -49,12 +49,13 @@ export function loadFacts(dlg, setup) {
   const block = document.createElement('div');
   block.className = 'sf-load-facts';
   block.style.cssText =
-    "position:absolute;display:flex;flex-direction:column;align-items:center;gap:2vh;padding-top:2vh;box-sizing:border-box;z-index:2;pointer-events:none;text-align:center;color:#fff;font:2.5vh/1.15 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,.1vh .1vh .2vh #000";
-  const fact = f =>
-    f ? `<div style="flex:1"><div style="font-size:1.8vh;color:#ffe08a;margin-bottom:.5vh">${esc(f[0])}</div>${esc(f[1])}</div>` : '';
-  block.innerHTML = facts.length
-    ? `<div style="display:flex;align-self:stretch;gap:2vh">${fact(facts[0])}${fact(facts[1])}</div>${fact(facts[2]).replace('flex:1', 'flex:none')}`
-    : '';
+    "position:absolute;display:flex;align-items:center;justify-content:center;gap:2vh;padding:2vh 0 1vh;box-sizing:border-box;z-index:2;pointer-events:none;text-align:center;color:#fff;font:2.5vh/1.15 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,.1vh .1vh .2vh #000";
+  const squads = facts[2] && `${parseInt(facts[2][1])} squadrons`,
+    small = (text, css) => `<div style="font-size:1.8vh;color:#ffe08a;${css}">${esc(text)}</div>`;
+  block.innerHTML = facts
+    .slice(0, 2)
+    .map(([head, side], i) => `<div style="flex:1;min-width:0;order:${2 * i}">${small(head, 'margin-bottom:.5vh')}${esc(side)}${small(squads, 'margin-top:1.2vh')}</div>`)
+    .join('');
   dlg.veil.append(block);
   const fit = () => {
     if (!block.isConnected) return removeEventListener('resize', refit);
@@ -69,6 +70,8 @@ export function loadFacts(dlg, setup) {
       width: Math.max(...at.map(r => r.right)) - left + 'px',
       height: low - top + 'px'
     });
+    // (in a narrow window the sides' names need the room)
+    block.style.setProperty('--map', Math.min(low - top - innerHeight * 0.03, block.offsetWidth * 0.4) + 'px');
   };
   const refit = () => requestAnimationFrame(fit); // (after the dialog has laid itself out again)
   addEventListener('resize', refit);
@@ -76,7 +79,7 @@ export function loadFacts(dlg, setup) {
   return url => {
     const picture = document.createElement('div');
     picture.style.cssText =
-      'flex:1;min-height:0;aspect-ratio:1;border:max(1px,.18vh) solid #ffffff80;background:#000 center / contain no-repeat';
+      'flex:none;order:1;width:var(--map);height:var(--map);box-sizing:border-box;border:max(1px,.18vh) solid #ffffff80;background:#000 center / contain no-repeat';
     picture.style.backgroundImage = `url(${url})`;
     block.append(picture);
   };
