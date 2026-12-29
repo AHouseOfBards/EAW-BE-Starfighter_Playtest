@@ -1,6 +1,7 @@
 // Leaving a page of the game (public/js/leaveguard.js), on stubs, with no game data: a battle asks first, a way out by the
 // game's own buttons does not, and a page the browser kept for its Back button is told to go as the next one opens.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const heard = {},
   sent = [],
@@ -45,5 +46,8 @@ assert.deepEqual(went, ['index.html']);
 assert.equal(asks(), false, 'left by the buttons of the game');
 heard.pageshow();
 assert.equal(asks(), true, 'a page shown again');
+
+// the page that chooses the game is opened from the menu, with a battle behind it
+assert.match(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), /^ *dropKeptPages\(\);/m);
 
 console.log('leave guard ok');
