@@ -17,15 +17,20 @@ const POWDER = { full: 250, gone: 340, s: 1.18, wide: 0.4 };
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {
   snow: { life: 3.4, grow: 19, thick: 1.05, up: 16, out: 18, pale: 0.9, bits: 0 },
-  dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0 },
-  grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35 },
+  dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0, heavy: 1.4 },
+  grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35, heavy: 1.6 },
   // (stone and metal laid by hand: a little of what lies on it)
-  paved: { life: 1.1, grow: 9, thick: 0.26, up: 7, out: 13, pale: 0.35, bits: 0.12 },
-  grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1 },
+  paved: { life: 1.1, grow: 9, thick: 0.34, up: 7, out: 13, pale: 0.35, bits: 0.12, heavy: 0.3 },
+  grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1, heavy: 0.5 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
   water: { life: 1, grow: 12, thick: 1, up: 34, out: 22, pale: 0, bits: 1 }
 };
+// `heavy`: how many grains of the ground itself, dark and soon down again, for each puff.
+const GRAIN = { shade: [0.42, 0.62], up: [5, 13], fall: 46, size: [0.35, 0.55] };
+// A craft that comes from loose ground onto hard drags the last of its dust along for so long (s), ever less of it.
+const LINGERS = 0.7;
+const DARK = 0.5; // how bright dust is where no sun shines, against full day
 // Thrown water is mostly sheets of drops (`sheets` of its puffs), up at once and soon down, by `fall` units a second each
 // second; the rest is mist, this thick, that shows what is behind it.
 const SPLASH = { sheets: 0.6, thick: 0.6, size: [0.32, 0.4], fall: 62, life: 0.55, mist: 0.36 };
@@ -93,6 +98,7 @@ async function meanColour(name) {
 }
 
 const rnd = () => Math.random() - 0.5,
+  between = ([a, b]) => a + (b - a) * Math.random(),
   clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // How much of puff `p`, `size` across, shows: little of it where it lies between the view at `eye` and the pilot's own
@@ -114,12 +120,15 @@ export function clearOf(own, eye, p, size) {
 
 export class LandKick {
   // `light` is how bright the land is lit (red, green, blue).
-  constructor(land, light) {
+  // `day`: how strong the sun is, 0 to 1.
+  constructor(land, light, day = 1) {
     this.land = land;
     this.light = light;
+    this.day = day;
     this.ground = []; // by texture layer: { kind, colour }
     this.puffs = [];
     this.owed = new WeakMap();
+    this.loose = new WeakMap(); // craft -> the loose ground it was last over, and how long ago
     this.engines = new WeakMap(); // craft -> where its engines are
     this.frames = 0;
     this.wake = null; // what craft leave on water (sfwaterwake.js), when the view has made one
@@ -138,7 +147,7 @@ export class LandKick {
         // (nothing known by name: green ground is grass, bright grey is snow, the rest dust)
         kind = kindOf(L) || (c[1] === most && c[1] > c[0] * 1.08 ? 'grass' : Math.min(...c) > 0.62 ? 'snow' : 'dust');
       // (`blade`: the bits of grass torn off, in its own colour)
-      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light) };
+      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light).map(v => v * (kind === 'snow' ? 1 : DARK + (1 - DARK) * this.day)) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
     const wet = FOAM.map((v, k) => v * (0.55 + 0.45 * Math.min(1, Math.max(...this.light))));
@@ -164,6 +173,12 @@ export class LandKick {
     if (this.puffs.length >= PUFFS) return;
     const wet = G.kind === 'water';
     this.puffs.push({ G, x, y, z, vx, vy, vz, size: wet ? 0.18 + 0.32 * Math.random() : 0.3 + 0.35 * Math.random(), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade: 0.8 + 0.4 * Math.random() });
+  }
+  // A grain of the ground itself: dark, thrown low and soon down again.
+  grain(G, x, y, z, vx, vy) {
+    if (this.puffs.length >= PUFFS) return;
+    const { shade, up, size } = GRAIN;
+    this.puffs.push({ G, x, y, z, vx, vy, vz: between(up), size: between(size), thick: 0.95, grow: 0, life: 0.9, age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: CELL.shard, bit: 1, falls: GRAIN.fall, bare: true, shade: between(shade) });
   }
   // Something of `size` across meets the ground at (x, y): a shot, a crash, a blast.
   burst(x, y, size, strength = 1) {
@@ -197,10 +212,10 @@ export class LandKick {
     if (!E) this.engines.set(u, (E = enginePlaces(u, r, r).list));
     const lean = Math.cos(u.roll || 0),
       down = Math.max(0, under) * 0.35;
-    // (one in four: the air off its wings, from beside its middle back)
-    if (Math.random() < 0.25) return { back: r * 0.9 * Math.random() + down * 0.5, side: (Math.random() < 0.5 ? -1 : 1) * r * 0.7 * lean };
+    // (some of it: the air that rolls up off its wing tips)
+    if (Math.random() < 0.3) return { back: r * (0.6 + 0.5 * Math.random()) + down * 0.7, side: (Math.random() < 0.5 ? -1 : 1) * r * 0.85 * lean, tip: true };
     const e = E[Math.floor(Math.random() * E.length)];
-    return { back: Math.max(0, -e.x) + down, side: e.y * lean + rnd() * 5 };
+    return { back: Math.max(0, -e.x) + r * 0.5 + down, side: e.y * lean + rnd() * 5 };
   }
   // The low craft of this frame.
   fly(world, dt, eye) {
@@ -218,7 +233,8 @@ export class LandKick {
       const v = u.speed,
         going = clamp((v - KICK.slow) / (KICK.fast - KICK.slow)),
         usual = up ** 1.3 * (0.35 + 0.65 * going) * (v > KICK.fast * 1.2 ? 1.25 : 1),
-        under = this.at(u.x, u.y).kind,
+        here = this.at(u.x, u.y),
+        under = here.kind,
         powder = under === 'snow' ? going * clamp((POWDER.gone - v) / (POWDER.gone - POWDER.full)) : 0,
         s = usual + powder * Math.max(0, POWDER.s * up - usual),
         wide = 1 + POWDER.wide * powder;
@@ -244,13 +260,18 @@ export class LandKick {
         if (far < WAKES) this.wake.follow(u, { x: ux, y: uy, z: g }, { heading: u.heading, speed: v, high: (m ? m[14] : u.z) - g, lean: Math.sin(u.roll || 0) * Math.cos(u.pitch || 0), share: Math.min(1, s), size: Math.max(5, Math.min(24, u.visualRadius || 10)), isOwn: own });
         continue;
       }
+      let loose = this.loose.get(u);
+      if (under !== 'paved' && under !== 'water') this.loose.set(u, (loose = { G: here, since: 0 }));
+      else if (loose) loose.since += dt;
+      const drags = loose ? 1 - loose.since / LINGERS : 0;
       for (let i = 0; i < n; i++) {
-        const { back: astern, side: beside } = this.blown(u, u.z - g),
+        const { back: astern, side: beside, tip } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
           side = beside < 0 ? -1 : 1,
           x = ux - c * back - q * beside,
           y = uy - q * back + c * beside,
-          G = this.at(x, y),
+          there = this.at(x, y),
+          G = there.kind === 'paved' && Math.random() < drags ? loose.G : there,
           K = KINDS[G.kind],
           // (the higher the craft, the taller the column its wash stirs up under it)
           z = land.surfaceAt(x, y) + Math.random() * Math.max(0, u.z - g - 9) * 0.75,
@@ -258,7 +279,10 @@ export class LandKick {
           // (the wash drags it along behind the craft for a moment, the harder the faster: left to stand, it would be past
           // the view before it shows)
           on = v - Math.min(v * 0.6, 95 + 55 * Math.random());
-        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1), (5 + 4 * s) * wide, s);
+        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1) * (tip ? 1.35 : 1), (5 + 4 * s) * wide * (tip ? 0.7 : 1), s);
+        // (it curls inward over the wing tip)
+        if (tip && G.kind !== 'water') this.puffs.at(-1).turn = -side * (1.6 + Math.random());
+        if (K.heavy && far < 700) for (let owes = K.heavy * s; Math.random() < owes; owes--) this.grain(G, x + rnd() * 8, y + rnd() * 8, land.surfaceAt(x, y) + 0.4, c * on * 0.8 - q * out * 0.6, q * on * 0.8 + c * out * 0.6);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
@@ -273,7 +297,6 @@ export class LandKick {
     for (; this.passing >= 1; this.passing--) {
       if (this.puffs.length >= PUFFS) return;
       const side = Math.random() < 0.5 ? -1 : 1,
-        between = ([a, b]) => a + (b - a) * Math.random(),
         aside = between(PAST.aside),
         ahead = aside * between(PAST.ahead),
         G = this.at(eye.x + c * ahead - q * aside * side, eye.y + q * ahead + c * aside * side);
@@ -293,7 +316,7 @@ export class LandKick {
       if (p.age >= p.life) continue;
       this.puffs[n++] = p;
       const t = p.age / p.life,
-        [r, g, b] = p.bit === 1 ? (p.G.kind === 'lava' ? EMBER : p.G.blade || p.G.colour) : p.G.colour;
+        [r, g, b] = p.bit === 1 ? (p.G.kind === 'lava' ? EMBER : (!p.bare && p.G.blade) || p.G.colour) : p.G.colour;
       if (p.bit === 2) {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -304,7 +327,7 @@ export class LandKick {
         wet = p.G.kind === 'water';
       p.vx *= slow;
       p.vy *= slow;
-      p.vz = wet && !p.bit ? p.vz - (p.tall ? SPLASH.fall : 26) * dt : p.bit ? p.vz - 34 * dt : p.vz * slow - 1.2 * dt;
+      p.vz = wet && !p.bit ? p.vz - (p.tall ? SPLASH.fall : 26) * dt : p.bit ? p.vz - (p.falls || 34) * dt : p.vz * slow - 1.2 * dt;
       if (p.by) {
         if (!this.inside) p.age = p.life;
         const [c, q, up] = this.way,

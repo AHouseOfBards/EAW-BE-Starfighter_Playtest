@@ -755,7 +755,7 @@ export async function layLandView(renderer, world) {
     if (renderer.gpu) drawOnce(renderer, renderer.gpu, o);
   };
   soon(ground);
-  const water = landWater(await waterOf(land), land, () => world.units);
+  const water = landWater(await waterOf(land), land, eye => world.units.filter(u => !kick.wake?.hides(u, eye)));
   if (water) root.add(water);
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
@@ -802,7 +802,7 @@ export async function layLandView(renderer, world) {
   // (what is thrown up off it, as bright as the land is lit)
   const sun = lighting.sunColor.value,
     all = lighting.ambient.value,
-    kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)));
+    kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)), Math.min(1, Math.max(sun.r, sun.g, sun.b) / 0.8));
   await kick.ready();
   kick.wake = new WaterWake(root);
   kick.sun = [...lighting.sunDir.value, 0.3 * Math.min(1, Math.max(...['r', 'g', 'b'].map(k => sun[k])))];

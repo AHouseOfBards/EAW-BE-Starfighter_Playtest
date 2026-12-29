@@ -1,11 +1,12 @@
-// What a craft low over water throws up and leaves behind it: thin sheets of drops off both sides that curve over and fall,
-// denser behind the engines, and on the water itself a pale line on each side and a ruffled patch between them. Each is one
+// What a craft low over water throws up and leaves behind it: sheets of water off both sides that are flung up, out and back,
+// curve over and come down as drops, denser behind the engines; a low, thin mist that hangs a while; and on the water itself
+// a pale line on each side and a churned patch between them. Each is one
 // strip along the way it flew, so there are no gaps in it. One batch for all craft; its WebGPU twin is waterWake. (sflandkick.js follows the craft.)
 import * as THREE from 'three';
 
-const MOST = { craft: 10, pieces: 4400 };
-const LIFE = { spray: 1.15, foam: 3.4 }; // seconds
-const EVERY = { own: 4, other: 8, foam: 3 }; // units of its way between two points of a strip; the foam takes one in three of them
+const MOST = { craft: 10, pieces: 7000 };
+const LIFE = { spray: 1.8, mist: 2.8, foam: 3.4 }; // seconds
+const EVERY = { own: 4, other: 8, foam: 3 }; // units of its way between two points of a strip; the foam and the mist take one in three of them
 const BREAK = 90; // a jump of so many units begins a new strip
 const AGAIN = 16384; // units of the way after which the pattern begins again, which cuts across the strip
 const COMES = 30; // units of the way in which a strip grows to its full thickness
@@ -14,15 +15,20 @@ const PAUSE = 0.1; // seconds without a word of the craft in which its strip sti
 const DRAG = 1.9; // how soon the wind of the craft lets go of the spray, a second
 // The sheets on each side: how far beside the middle and behind the craft they begin (in its sizes), how fast they go aside and up, how thick they are.
 const SHEETS = [
-  { beside: 0.6, back: 0, out: 34, up: 37, thick: 0.9 },
-  { beside: 0.38, back: 0.2, out: 16, up: 46, thick: 1 },
-  { beside: 0.14, back: 0.4, out: 5, up: 42, thick: 1.1 },
-  { beside: 0.45, back: 0, out: 42, up: 19, thick: 0.6 }
+  { beside: 0.6, back: 0, out: 42, up: 52, thick: 0.9 },
+  { beside: 0.38, back: 0.2, out: 22, up: 62, thick: 1 },
+  { beside: 0.14, back: 0.4, out: 8, up: 55, thick: 1.1 },
+  { beside: 0.45, back: 0, out: 52, up: 27, thick: 0.7 }
 ];
 const LEAN = { own: -0.35, other: 0.35 }; // how far behind it that begins, for the height: the pilot sees their own from close behind, so it begins ahead
 const BEHIND = { share: 0.42, most: 90 }; // how fast the spray falls behind the craft: a share of its speed, and units a second at most
-const FOAM = { beside: 0.5, out: 9, wide: 1.4, more: 1.3, thick: 0.66 }; // the pale lines: they spread aside, slower and slower
-const PATCH = { wide: 0.5, more: 3.5, thick: 0.3 };
+const FOAM = { beside: 0.5, out: 9, wide: 1.7, more: 1.7, thick: 0.6 }; // the pale lines: they spread aside, slower and slower
+const PATCH = { wide: 0.55, more: 3.5, thick: 0.34 };
+// The mist: low walls that lean outward and drift, how high they are, and never so thick as to hide what is behind them.
+const MIST = [
+  { beside: 0.75, out: 13, high: 16, thick: 0.3 },
+  { beside: 0.15, out: 7, high: 13, thick: 0.26 }
+];
 
 const clamp = value => Math.max(0, Math.min(1, value));
 const chance = at => {
@@ -38,8 +44,8 @@ const swell = at => {
 
 const FIELDS = ['from', 'to', 'fromThrow', 'toThrow', 'look', 'fromTurn', 'toTurn'];
 // from and to: where a piece begins and ends on the water, and how long ago that was thrown up. fromThrow and toThrow: for a
-// sheet how fast it goes aside (x and y) and up, for foam the way across it and half its width; and how thick it is there.
-// look: how far along the way the ends are, 1 for foam, and a number of its own. fromTurn and toTurn: how much the place
+// sheet how fast it goes aside (x and y) and up, for mist aside and its height, for foam the way across it and half its width;
+// and how thick it is there. look: how far along the way the ends are, 1 for foam and 2 for mist, and a number of its own. fromTurn and toTurn: how much the place
 // on the water (x and y), its age and the speed upwards change there with each unit of the way.
 const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow; attribute vec4 toThrow; attribute vec4 look; attribute vec4 fromTurn; attribute vec4 toTurn;
   uniform vec4 own; uniform vec4 sun; varying vec4 vPlace; varying vec4 vLook; varying vec3 vFace; varying vec4 vAway;
@@ -48,21 +54,29 @@ const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow
     float x = position.x, y = position.y;
     vec4 at = mix(from, to, x), thrown = mix(fromThrow, toThrow, x);
     float t = at.w, z = 0.45, c = y * 2.0 - 1.0, wet = 1.0, above = 0.0;
+    // (how the sheet runs on along the way, taken from its neighbours too, or each piece would shine as a pane of its own)
+    vec4 turn = mix(fromTurn, toTurn, x);
+    vec2 ahead = turn.xy / max(length(turn.xy), 1e-3), back = vec2(0.0);
     vec2 off = thrown.xy * thrown.z * c;
-    if (look.z < 0.5) {
+    above = thrown.z * c;
+    if (look.z > 1.5) {
+      z = thrown.z * y * (0.35 + 0.65 * (1.0 - exp(-1.6 * t)));
+      above = z;
+      off = thrown.xy * (0.4 + y) * aside(t);
+    } else if (look.z < 0.5) {
       z = thrown.z * y * t - 31.0 * t * t;
       above = z;
       wet = smoothstep(0.0, 0.3, t);
       z = max(z, 0.2);
-      off = thrown.xy * (pow(y, 1.6) + 0.1) * aside(t);
+      // (the higher it is flung, the more the wind of the craft leaves it behind)
+      back = -ahead * 34.0 * y * y;
+      off = thrown.xy * (pow(y, 1.6) + 0.1) * aside(t) + back * aside(t);
     }
     vec3 p = vec3(at.xy + off, at.z + z), away = p - cameraPosition;
     float far = length(away);
     wet *= smoothstep(3.0, 18.0, far);
     // (which way the sheet faces here: it curves over, so each height has its own)
-    vec3 rises = vec3(thrown.xy * 1.6 * pow(max(y, 0.02), 0.6) * aside(t), thrown.z * t) + vec3(0.0, 0.0, 1e-3);
-    // (how the sheet runs on along the way, taken from its neighbours too, or each piece would shine as a pane of its own)
-    vec4 turn = mix(fromTurn, toTurn, x);
+    vec3 rises = vec3((thrown.xy * 1.6 * pow(max(y, 0.02), 0.6) + back * 2.0 / max(y, 0.02)) * aside(t), thrown.z * t) + vec3(0.0, 0.0, 1e-3);
     vec3 along = vec3(turn.xy + thrown.xy * (pow(y, 1.6) + 0.1) * exp(-1.5 * t) * turn.z, turn.w * y * t + (thrown.z * y - 62.0 * t) * turn.z);
     vec3 face = cross(along, rises);
     vFace = face / max(length(face), 1e-6);
@@ -88,26 +102,35 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
     return (1.0 - smoothstep(0.0, size, length(p - i - 0.5 - (vec2(k, l * 1.8 - 0.8) - 0.5) * 0.56))) * smoothstep(0.45, 0.6, l); }
   void main() {
     float a = vPlace.x, y = vPlace.y, t = vPlace.z, seed = vLook.y, thick, light = 1.0;
-    if (vLook.x < 0.5) {
-      // (each jet leans its own way, so none runs beside the next)
-      float s = a + (wisp(vec2(a * 0.1, y + seed)) - 0.5) * 8.0 * y + (turned(vec2(a * 0.4, y * 2.0 + seed)) - 0.5) * 2.0;
-      float old = t / 1.15, top = wisp(vec2(s * 0.22, y * 1.5 + seed + 7.0)) * 0.42 + 0.56, h = y / top;
-      float torn = turned(vec2(s * 0.3, h * 1.9 + seed)) * 0.5 + turned(vec2(s * 0.7, h * 4.5 - t * 2.0)) * 0.3 + turned(vec2(h * 9.0 + seed, s * 1.5)) * 0.2;
-      float need = 0.2 + 0.36 * h + 0.24 * old;
-      float sheet = smoothstep(need, need + 0.4, torn) * (1.0 - 0.55 * h);
-      float drops = drop(vec2(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(vAway.xyz)));
-      float mist = (0.22 + 0.24 * wisp(vec2(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
-      thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.2, y);
+    if (vLook.x > 1.5) {
+      // mist: soft and even, gone before anything could hide in it
+      float old = t / 2.8, soft = turned(vec2(a * 0.05 + seed, y * 1.3 - t * 0.15)) * 0.6 + turned(vec2(a * 0.13 + t * 0.2, y * 2.6 + seed)) * 0.4;
+      thick = smoothstep(0.22, 0.75, soft) * smoothstep(0.0, 0.25, y) * (1.0 - y) * (1.0 - y * y) * 1.6 * smoothstep(0.1, 0.7, t) * (1.0 - old) * smoothstep(10.0, 50.0, length(vAway.xyz));
+      thick *= smoothstep(0.03, 0.3, abs(dot(vFace, vAway.xyz)) / max(length(vFace) * length(vAway.xyz), 1e-4));
+      light = 0.96 + vLook.z;
+    } else if (vLook.x < 0.5) {
+      // (its lumps are as long as they are high, and each is drawn out along the way it flies)
+      float old = t / 1.8, s = a + (turned(vec2(a * 0.09, y * 2.0 + seed)) - 0.5) * 12.0 * y, high = y * 26.0;
+      float top = wisp(vec2(s * 0.13, seed + 7.0)) * 0.42 + 0.56, h = y / top;
+      float torn = turned(vec2(s * 0.16 + seed, high * 0.15)) * 0.5 + turned(vec2(s * 0.41, high * 0.36 + seed)) * 0.3 + turned(vec2(s * 1.05 + seed, high * 0.8)) * 0.2;
+      // (a sheet at first; it tears as it goes, and comes down as drops)
+      float need = 0.16 + 0.3 * h + 0.34 * old;
+      float sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h);
+      float drops = (drop(vec2(s * 0.95 + seed, high * 0.8)) + 0.7 * drop(vec2(s * 1.9, high * 1.55 + seed))) * smoothstep(need - 0.26, need + 0.06, torn) * vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(vAway.xyz)));
+      float mist = (0.16 + 0.2 * turned(vec2(s * 0.12, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.5 * old);
+      thick = (0.72 * sheet + 0.75 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old * old) * smoothstep(0.0, 0.16, y);
       // (seen from its edge all of a sheet would lie in one bright line)
       thick *= smoothstep(0.06, 0.5, abs(dot(vFace, vAway.xyz)) / max(length(vFace) * length(vAway.xyz), 1e-4));
       // (no line where it goes into the water, and none where it passes through the view)
       thick *= smoothstep(0.0, 2.5, vAway.w) * smoothstep(4.0, 22.0, length(vAway.xyz));
       light = 0.92 + 0.12 * torn + 0.1 * drops + vLook.z * (1.0 - 0.6 * sheet);
     } else {
-      float c = abs(y * 2.0 - 1.0), old = t / 3.4;
-      float torn = wisp(vec2(a * 0.35, y * 3.0 + seed)) * 0.5 + wisp(vec2(a * 0.95, y * 7.0 - seed)) * 0.3 + wisp(vec2(a * 2.6, y * 17.0)) * 0.2;
-      float need = 0.12 + 0.42 * old + 0.2 * c;
-      thick = smoothstep(need, need + 0.38, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
+      // (units across it are used, so that its lumps are as wide as they are long; stretched, they lay across it as bars)
+      float old = t / 3.4, over = vAway.w, c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2(a * 0.08 - seed, y * 1.5 + seed))));
+      float torn = turned(vec2(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2(a * 0.7 + seed, over * 0.95)) * 0.22;
+      float need = 0.12 + 0.4 * old + 0.5 * c;
+      // (white and closed where it was just churned, which leaves nothing there to mirror the craft)
+      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 + 0.9 * exp(-2.2 * t));
     }
     gl_FragColor = vec4(tint * light, clamp(thick * vPlace.w, 0.0, 0.78)); }`;
 
@@ -169,6 +192,18 @@ export class WaterWake {
     if (!before || before.isEnd || way - before.way >= (isOwn ? EVERY.own : EVERY.other)) strip.points.push({ ...point, number: strip.number++ });
   }
 
+  // Whether `unit` is seen from behind over water it has just churned white: that mirrors nothing, where its broken image
+  // showed as a brown smudge in its wake. (Once so, until it is well clear of that, or the image would come and go.)
+  hides(unit, eye) {
+    const strip = this.strips.get(unit),
+      last = strip?.last;
+    if (!last || this.now - strip.seen > PAUSE) return false;
+    const x = last.x - eye.x,
+      y = last.y - eye.y,
+      straight = (x * last.cos + y * last.sin) / (Math.hypot(x, y) || 1);
+    return (strip.isHidden = last.share > (strip.isHidden ? 0.25 : 0.4) && straight > (strip.isHidden ? 0.8 : 0.88));
+  }
+
   step(seconds) {
     this.count = 0;
     this.now += seconds;
@@ -183,12 +218,16 @@ export class WaterWake {
       const isGoing = this.now - strip.seen < Math.max(seconds * 1.5, PAUSE) && !points.at(-1).isEnd,
         known = isGoing ? [...points, { ...strip.last, number: 0 }] : points,
         end = known.at(-1).way,
-        all = known.map(point => ({ ...point, full: point.full * clamp((end - point.way) / ENDS) }));
+        all = known.map(point => ({ ...point, full: point.full * clamp((end - point.way) / ENDS) })),
+        fewer = all.filter(({ number, isEnd, way }) => isEnd || way === end || number % EVERY.foam === 0),
+        young = all.filter(point => this.now - point.time < LIFE.spray),
+        misty = fewer.filter(point => this.now - point.time < LIFE.mist);
       for (const side of [-1, 1]) {
-        for (const sheet of SHEETS) this.strip(all.filter(point => this.now - point.time < LIFE.spray), point => this.thrown(point, sheet, side), 0, strip.seed + side * 3 + sheet.out);
-        this.strip(all.filter(({ number, isEnd, way }) => isEnd || way === end || number % EVERY.foam === 0), point => this.foam(point, side), 1, strip.seed + side * 5);
+        for (const sheet of SHEETS) this.strip(young, point => this.thrown(point, sheet, side), 0, strip.seed + side * 3 + sheet.out);
+        for (const mist of MIST) this.strip(misty, point => this.mist(point, mist, side), 2, strip.seed + side * 7 + mist.out);
+        this.strip(fewer, point => this.foam(point, side), 1, strip.seed + side * 5);
       }
-      this.strip(all.filter(({ number, isEnd, way }) => isEnd || way === end || number % EVERY.foam === 0), point => this.foam(point, 0), 1, strip.seed);
+      this.strip(fewer, point => this.foam(point, 0), 1, strip.seed);
     }
     this.finish();
   }
@@ -207,16 +246,23 @@ export class WaterWake {
     };
   }
 
+  mist({ x, y, z, cos, sin, speed, high, lead, share, full, size, time, tall }, { beside, out, high: rises, thick }, side) {
+    const age = this.now - time,
+      onward = (Math.min(speed * 0.3, 60) * (1 - Math.exp(-DRAG * age))) / DRAG - size * 0.8 - high * lead,
+      aside = side * size * beside;
+    return { at: [x + cos * onward - sin * aside, y + sin * onward + cos * aside, z, age], thrown: [-sin * side * out, cos * side * out, rises * tall, thick * share * full] };
+  }
+
   // side 0: the patch in the middle
   foam({ x, y, z, cos, sin, high, lead, share, full, size, time, tall, way }, side) {
     const age = this.now - time,
       { wide, more, thick } = side ? FOAM : PATCH,
-      beside = side * (size * FOAM.beside + (FOAM.out * (1 - Math.exp(-0.7 * age))) / 0.7 + (swell(way * 0.11 + side * 9) - 0.5) * 2.5),
+      beside = side * (size * FOAM.beside + (FOAM.out * (1 - Math.exp(-0.7 * age))) / 0.7 + (swell(way * 0.11 + side * 9) - 0.5) * 3 + (swell(way * 0.031 + side * 4) - 0.5) * 5 * clamp(age)),
       back = size * 0.3 + high * lead;
     return { at: [x - cos * back - sin * beside, y - sin * back + cos * beside, z, age], thrown: [-sin, cos, ((side ? wide : size * wide) + more * age) * (1.6 * tall - 0.5), thick * share * full] };
   }
 
-  strip(points, place, isFoam, seed) {
+  strip(points, place, kind, seed) {
     const [froms, tos, fromThrows, toThrows, looks, fromTurns, toTurns] = this.fields;
     const all = points.map(point => ({ ...place(point), point })),
       turn = i => {
@@ -240,7 +286,7 @@ export class WaterWake {
       tos.setXYZW(i, ...now.at);
       fromThrows.setXYZW(i, ...before.thrown);
       toThrows.setXYZW(i, ...now.thrown);
-      looks.setXYZW(i, start, start + now.point.way - before.point.way, isFoam, seed);
+      looks.setXYZW(i, start, start + now.point.way - before.point.way, kind, seed);
       fromTurns.setXYZW(i, ...turn(next - 1));
       toTurns.setXYZW(i, ...turn(next));
     }

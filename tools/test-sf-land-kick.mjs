@@ -80,15 +80,37 @@ const thrown = (kind, speed) => {
   const u = { id: 1, isFighter: true, x: 0, y: 0, z: 14, heading: 0, roll: 0, speed, visualRadius: 10, obj: { visible: false } };
   for (let i = 0; i < 200; i++) kick.fly({ units: [u], possessedEntityId: 2 }, 1 / 60, { x: 0, y: 0, z: 40 });
   assert(kick.puffs.every(p => p.x <= 1e-6), 'none in front');
-  const mean = k => kick.puffs.reduce((a, p) => a + Math.abs(p[k]), 0) / kick.puffs.length;
-  return { size: mean('size'), wide: mean('vy') };
+  const puffs = kick.puffs.filter(p => !p.bit),
+    mean = k => puffs.reduce((a, p) => a + Math.abs(p[k]), 0) / puffs.length;
+  return { size: mean('size'), wide: mean('vy'), most: Math.max(...puffs.map(p => p.size)) };
 };
 for (const speed of [170, 240]) {
   const snow = thrown('snow', speed),
     dust = thrown('dust', speed);
   assert(snow.size > dust.size * 1.25 && snow.wide > dust.wide * 1.25, `snow is fuller at cruise (${speed})`);
 }
-assert(Math.abs(thrown('snow', 400).size - thrown('dust', 400).size) < 1e-6, 'and at boost as it was');
+assert(Math.abs(thrown('snow', 400).most - thrown('dust', 400).most) < 1e-6, 'and at boost as it was');
+// From loose ground onto hard the dust thins out: it doesn't end at the edge. Its grains lie low and are soon down.
+{
+  const loose = { kind: 'dust', colour: [1, 1, 1] },
+    hard = { kind: 'paved', colour: [0, 0, 0] },
+    kick = new LandKick({ water: null, surfaceAt: () => 0 }, [1, 1, 1]),
+    u = { id: 1, isFighter: true, x: -200, y: 0, z: 12, heading: 0, roll: 0, speed: 200, visualRadius: 10, obj: { visible: false } },
+    share = secs => {
+      kick.puffs = [];
+      for (let i = 0; i < secs * 60; i++) (u.x += 200 / 60), kick.fly({ units: [u], possessedEntityId: 1 }, 1 / 60, { x: u.x - 60, y: 0, z: 40 });
+      return kick.puffs.filter(p => !p.bit && p.G === loose).length / kick.puffs.filter(p => !p.bit).length;
+    };
+  kick.at = x => (x < 0 ? loose : hard);
+  assert.equal(share(0.5), 1);
+  assert(kick.puffs.some(p => p.bare) && kick.puffs.every(p => !p.bare || p.z + p.vz ** 2 / (2 * p.falls) < 4), 'grains, and low ones');
+  u.x = 1;
+  const first = share(0.2),
+    then = share(0.4);
+  assert(first > then && then > 0.05 && first > 0.6, `it thins out (${first.toFixed(2)}, ${then.toFixed(2)})`);
+  share(0.3);
+  assert.equal(share(0.5), 0);
+}
 // The colour of dust: earth over green ground, grey over grey, and never green, pink or violet.
 {
   const WHITE = [1, 1, 1],

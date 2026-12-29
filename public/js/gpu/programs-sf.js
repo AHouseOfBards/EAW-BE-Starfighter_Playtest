@@ -1330,17 +1330,23 @@ fn aside(t: f32) -> f32 { return (1.0 - exp(-1.5 * t)) / 1.5; }
   var o: VOut;
   let x = i.position.x; let y = i.position.y; let at = mix(i.start, i.end, x); let thrown = mix(i.startThrow, i.endThrow, x);
   let t = at.w; var z = 0.45; let c = y * 2.0 - 1.0; var wet = 1.0; var above = 0.0; var off = thrown.xy * thrown.z * c;
-  if (i.look.z < 0.5) {
+  let turn = mix(i.startTurn, i.endTurn, x); let ahead = turn.xy / max(length(turn.xy), 1e-3); var back = vec2f(0.0);
+  above = thrown.z * c;
+  if (i.look.z > 1.5) {
+    z = thrown.z * y * (0.35 + 0.65 * (1.0 - exp(-1.6 * t)));
+    above = z;
+    off = thrown.xy * (0.4 + y) * aside(t);
+  } else if (i.look.z < 0.5) {
     z = thrown.z * y * t - 31.0 * t * t;
     above = z;
     wet = smoothstep(0.0, 0.3, t);
     z = max(z, 0.2);
-    off = thrown.xy * (pow(y, 1.6) + 0.1) * aside(t);
+    back = -ahead * 34.0 * y * y;
+    off = thrown.xy * (pow(y, 1.6) + 0.1) * aside(t) + back * aside(t);
   }
   let p = vec3f(at.xy + off, at.z + z); let away = p - P.cameraPosition; let far = length(away);
   wet *= smoothstep(3.0, 18.0, far);
-  let rises = vec3f(thrown.xy * 1.6 * pow(max(y, 0.02), 0.6) * aside(t), thrown.z * t) + vec3f(0.0, 0.0, 1e-3);
-  let turn = mix(i.startTurn, i.endTurn, x);
+  let rises = vec3f((thrown.xy * 1.6 * pow(max(y, 0.02), 0.6) + back * 2.0 / max(y, 0.02)) * aside(t), thrown.z * t) + vec3f(0.0, 0.0, 1e-3);
   let along = vec3f(turn.xy + thrown.xy * (pow(y, 1.6) + 0.1) * exp(-1.5 * t) * turn.z, turn.w * y * t + (thrown.z * y - 62.0 * t) * turn.z);
   let face = cross(along, rises);
   o.vFace = face / max(length(face), 1e-6); o.vAway = vec4f(away, above);
@@ -1365,23 +1371,28 @@ fn drop(p: vec2f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let a = v.vPlace.x; let y = v.vPlace.y; let t = v.vPlace.z; let seed = v.vLook.y; var thick = 0.0; var light = 1.0;
-  if (v.vLook.x < 0.5) {
-    let s = a + (wisp(vec2f(a * 0.1, y + seed)) - 0.5) * 8.0 * y + (turned(vec2f(a * 0.4, y * 2.0 + seed)) - 0.5) * 2.0;
-    let old = t / 1.15; let top = wisp(vec2f(s * 0.22, y * 1.5 + seed + 7.0)) * 0.42 + 0.56; let h = y / top;
-    let torn = turned(vec2f(s * 0.3, h * 1.9 + seed)) * 0.5 + turned(vec2f(s * 0.7, h * 4.5 - t * 2.0)) * 0.3 + turned(vec2f(h * 9.0 + seed, s * 1.5)) * 0.2;
-    let need = 0.2 + 0.36 * h + 0.24 * old;
-    let sheet = smoothstep(need, need + 0.4, torn) * (1.0 - 0.55 * h);
-    let drops = drop(vec2f(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * v.vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(v.vAway.xyz)));
-    let mist = (0.22 + 0.24 * wisp(vec2f(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
-    thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.2, y);
+  if (v.vLook.x > 1.5) {
+    let old = t / 2.8; let soft = turned(vec2f(a * 0.05 + seed, y * 1.3 - t * 0.15)) * 0.6 + turned(vec2f(a * 0.13 + t * 0.2, y * 2.6 + seed)) * 0.4;
+    thick = smoothstep(0.22, 0.75, soft) * smoothstep(0.0, 0.25, y) * (1.0 - y) * (1.0 - y * y) * 1.6 * smoothstep(0.1, 0.7, t) * (1.0 - old) * smoothstep(10.0, 50.0, length(v.vAway.xyz));
+    thick *= smoothstep(0.03, 0.3, abs(dot(v.vFace, v.vAway.xyz)) / max(length(v.vFace) * length(v.vAway.xyz), 1e-4));
+    light = 0.96 + v.vLook.z;
+  } else if (v.vLook.x < 0.5) {
+    let old = t / 1.8; let s = a + (turned(vec2f(a * 0.09, y * 2.0 + seed)) - 0.5) * 12.0 * y; let high = y * 26.0;
+    let top = wisp(vec2f(s * 0.13, seed + 7.0)) * 0.42 + 0.56; let h = y / top;
+    let torn = turned(vec2f(s * 0.16 + seed, high * 0.15)) * 0.5 + turned(vec2f(s * 0.41, high * 0.36 + seed)) * 0.3 + turned(vec2f(s * 1.05 + seed, high * 0.8)) * 0.2;
+    let need = 0.16 + 0.3 * h + 0.34 * old;
+    let sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h);
+    let drops = (drop(vec2f(s * 0.95 + seed, high * 0.8)) + 0.7 * drop(vec2f(s * 1.9, high * 1.55 + seed))) * smoothstep(need - 0.26, need + 0.06, torn) * v.vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(v.vAway.xyz)));
+    let mist = (0.16 + 0.2 * turned(vec2f(s * 0.12, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.5 * old);
+    thick = (0.72 * sheet + 0.75 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old * old) * smoothstep(0.0, 0.16, y);
     thick *= smoothstep(0.06, 0.5, abs(dot(v.vFace, v.vAway.xyz)) / max(length(v.vFace) * length(v.vAway.xyz), 1e-4));
     thick *= smoothstep(0.0, 2.5, v.vAway.w) * smoothstep(4.0, 22.0, length(v.vAway.xyz));
     light = 0.92 + 0.12 * torn + 0.1 * drops + v.vLook.z * (1.0 - 0.6 * sheet);
   } else {
-    let c = abs(y * 2.0 - 1.0); let old = t / 3.4;
-    let torn = wisp(vec2f(a * 0.35, y * 3.0 + seed)) * 0.5 + wisp(vec2f(a * 0.95, y * 7.0 - seed)) * 0.3 + wisp(vec2f(a * 2.6, y * 17.0)) * 0.2;
-    let need = 0.12 + 0.42 * old + 0.2 * c;
-    thick = smoothstep(need, need + 0.38, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t);
+    let old = t / 3.4; let over = v.vAway.w; let c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2f(a * 0.08 - seed, y * 1.5 + seed))));
+    let torn = turned(vec2f(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2f(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2f(a * 0.7 + seed, over * 0.95)) * 0.22;
+    let need = 0.12 + 0.4 * old + 0.5 * c;
+    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 + 0.9 * exp(-2.2 * t));
   }
   return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
 }`
