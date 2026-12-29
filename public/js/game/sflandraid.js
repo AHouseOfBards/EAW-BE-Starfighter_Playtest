@@ -52,14 +52,8 @@ export const RAID = {
     1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 60 } }
   },
   // The raids whose attackers have their whole pool again with each phase they win: the pool, in place of a row above
-  // (sfdeepstrike.js dsPool)
-  pools: {
-    base: {
-      REBELLION: { EMPIRE: 37, ZANN: 21 },
-      EMPIRE: { REBELLION: 28, ZANN: 24 },
-      ZANN: { REBELLION: 23, EMPIRE: 42 }
-    }
-  },
+  // (sfdeepstrike.js dsPool). The base game's is one number for all its sides: with it the attackers win about six in ten.
+  pools: { base: { any: 45 } },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
   tough: {
