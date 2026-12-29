@@ -264,6 +264,8 @@ function unevenOn(land, shape, o) {
     { gap, sunk } = fitOf({ heightAt: (x, y) => H[at(y) * n + at(x)] }, shape, placed({ ...o, x: o.map[0], y: o.map[1], z: o.map[2], lean: null, long: 1 }).m);
   return Math.max(0, gap + sunk - footOf(shape).flat * o.scale);
 }
+// Whether `o` is a small thing of a map of our own (a seat, a stall): there are thousands, only looked at.
+export const isBit = o => /^SF_CO_BIT/i.test(o.name || o.file);
 // Whether thing `o` of land.things.list is something made, which stands on the ground.
 export const isMade = o => {
   const name = o.type.name + ' ' + o.file;
@@ -396,7 +398,7 @@ export function standThings(land, modelOf) {
     const g = land.heightAt(o.x, o.y),
       t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own, held: o.held };
     if (!wreck) list.push(t);
-    if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
+    if (!shape || (!wreck && (SOFT.test(o.name) || isBit(o) || t.tall < LEAST))) return;
     solid.push(t);
     t.solid = true;
     if (wreck && (land.opts.city || t.tall <= LOW)) land.keepOver(t);

@@ -70,8 +70,11 @@ export function blocksOf(kinds, wide = BLOCK) {
 }
 
 export class CityCrowd {
-  // `groups`: propsOf's, whose plain solid pieces are taken over from them.
-  constructor(land, groups) {
+  // `groups`: propsOf's, whose plain solid pieces are taken over from them (`wide`: by blocks of
+  // that width; `light`: those that only add light too;
+  // `seen`(block, eye): whether a block may be seen at all).
+  constructor(land, groups, wide = BLOCK, light = false, seen = null) {
+    this.seen = seen;
     this.level = land.water;
     this.root = new THREE.Group();
     this.wide = new THREE.PerspectiveCamera();
@@ -84,7 +87,13 @@ export class CityCrowd {
         t.meshes = t.meshes.filter(o => {
           const m = o.material,
             from = o.geometry;
-          if (o.userData.tuft || o.userData.leaves || m.transparent || Object.values(from.attributes).some(a => a.isInstancedBufferAttribute && a !== from.attributes.instanceTint)) return true;
+          if (
+            o.userData.tuft ||
+            o.userData.leaves ||
+            (m.transparent && !light) ||
+            Object.values(from.attributes).some(a => a.isInstancedBufferAttribute && a !== from.attributes.instanceTint)
+          )
+            return true;
           // (a tile was drawn when any of it was near enough: as far as that, all of them)
           const more = t.wide * 0.7,
             near = t.near === undefined ? 0 : t.near + more,
@@ -92,7 +101,7 @@ export class CityCrowd {
             key = [group.id, near, far, m.id].join('|'),
             by = kinds.get(from.attributes.position) || kinds.set(from.attributes.position, new Map()).get(from.attributes.position);
           let k = by.get(key);
-          if (!k) by.set(key, (k = { from, material: m, near, far, m: [], tint: [], ball: [] }));
+          if (!k) by.set(key, (k = { from, material: m, near, far, order: o.renderOrder, m: [], tint: [], ball: [] }));
           if (!from.boundingSphere) from.computeBoundingSphere();
           for (let i = 0; i < o.count; i++) {
             o.getMatrixAt(i, _m);
@@ -105,7 +114,7 @@ export class CityCrowd {
           return false;
         });
     this.kinds = [...kinds.values()].flatMap(by => [...by.values()]);
-    this.blocks = blocksOf(this.kinds);
+    this.blocks = blocksOf(this.kinds, wide);
     for (const k of this.kinds) {
       const n = k.ball.length / 4,
         g = new THREE.BufferGeometry();
@@ -114,6 +123,7 @@ export class CityCrowd {
       g.setAttribute('instanceTint', (k.tints = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)));
       k.mesh = new THREE.InstancedMesh(g, k.material, n);
       k.mesh.frustumCulled = k.mesh.matrixAutoUpdate = k.mesh.visible = false;
+      k.mesh.renderOrder = k.order;
       this.root.add(k.mesh);
     }
   }
@@ -146,7 +156,9 @@ export class CityCrowd {
       };
     for (const b of this.blocks) {
       b.d = Math.hypot(b.x - at.x, b.y - at.y);
-      b.on = sees(b.x, b.y, b.z, b.r + STEP) || (level !== null && sees(b.x, b.y, 2 * level - b.z, b.r + STEP));
+      b.on =
+        (!this.seen || this.seen(b, at)) &&
+        (sees(b.x, b.y, b.z, b.r + STEP) || (level !== null && sees(b.x, b.y, 2 * level - b.z, b.r + STEP)));
     }
     for (const k of this.kinds) {
       const { parts, m, tint, near, far } = k,

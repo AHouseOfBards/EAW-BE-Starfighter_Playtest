@@ -212,8 +212,8 @@ export class SunShadows {
     this.still.push({ mesh, ball });
   }
 
-  // `tiles` of what stands on the ground throw one too, all but those lower than `low`.
-  stand(tiles, low = LOW) {
+  // `tiles` of what stands on the ground throw one too, all but those lower than `low` (`many`: each kind as one draw).
+  stand(tiles, low = LOW, many = !!this.land.city) {
     for (const t of tiles) {
       if (t.tall < low) continue;
       for (const o of t.shade || t.meshes) {
@@ -223,7 +223,7 @@ export class SunShadows {
         const faint = m.transparent && !m.alphaTest && m.depthWrite === false;
         if (faint && !(t.tree && t.shade && m.uniforms?.alphaRef)) continue;
         // (leaves keep their holes: only a solid one has a plain twin)
-        if (this.land.city) {
+        if (many) {
           this.gather(o, depthMaterial(m) || m);
           continue;
         }

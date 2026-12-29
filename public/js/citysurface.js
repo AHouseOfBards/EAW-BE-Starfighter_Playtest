@@ -33,14 +33,16 @@ vec3 cityMirror(vec3 r, float rough, float lit, float deep) {
   return c + sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
 // (a roof is dull with dust: under a high sun what lies level shines less)
+// (and by night, lit from its windows and streets, it is dark; lamps.x: how many windows are lit)
+uniform vec4 lamps;
 float cityLevel(vec3 n) { return 1.0 - 0.65 * smoothstep(0.85, 0.97, n.z) * smoothstep(0.25, 0.5, normalize(sunDir).z); }
+float cityNight(vec3 n) { return 1.0 - 0.6 * smoothstep(0.75, 0.95, n.z) * smoothstep(0.42, 0.68, lamps.x); }
 vec3 citySurface(vec3 albedo, vec3 light, vec3 st, vec3 n, vec3 v, float lit, float deep, float far) {
   float rough = clamp(1.0 - st.g + far, 0.03, 1.0), nv = clamp(dot(n, v), 0.0, 1.0);
   float f = st.r + max(0.0, max(st.g, st.r) * 0.92 - st.r) * pow(1.0 - nv, 5.0);
   vec3 own = mix(vec3(1.0), min(albedo * 3.2, vec3(1.25)), st.b);
-  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit * cityLevel(n), deep) * f * own;
+  return (albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit * cityLevel(n), deep) * f * own) * cityNight(n);
 }
-uniform vec4 lamps;
 vec3 cityTone(vec4 c) { return c.a > 1.5 ? vec3(0.45) : c.rgb; }
 // (a window's own tint is in the picture: cityHue takes it out of its dark glass)
 // (what is darker than plain glass there is shade in a room, and stays dimmer)
@@ -79,11 +81,12 @@ fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
   return c + P.sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
 fn cityLevel(n: vec3f) -> f32 { return 1.0 - 0.65 * smoothstep(0.85, 0.97, n.z) * smoothstep(0.25, 0.5, normalize(P.sunDir).z); }
+fn cityNight(n: vec3f) -> f32 { return 1.0 - 0.6 * smoothstep(0.75, 0.95, n.z) * smoothstep(0.42, 0.68, P.lamps.x); }
 fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: f32, deep: f32, far: f32) -> vec3f {
   let rough = clamp(1.0 - st.g + far, 0.03, 1.0); let nv = clamp(dot(n, v), 0.0, 1.0);
   let f = st.r + max(0.0, max(st.g, st.r) * 0.92 - st.r) * pow(1.0 - nv, 5.0);
   let own = mix(vec3f(1.0), min(albedo * 3.2, vec3f(1.25)), st.b);
-  return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit * cityLevel(n), deep) * f * own;
+  return (albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit * cityLevel(n), deep) * f * own) * cityNight(n);
 }
 fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.45), c.a > 1.5); }
 fn cityHue(base: vec3f) -> vec3f { let m = max(max(base.r, base.g), max(base.b, 0.004)); return base / m * min(1.0, m * m / 0.0361); }
