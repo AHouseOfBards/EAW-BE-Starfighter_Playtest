@@ -196,6 +196,14 @@ guest.send(0, hello);
 await heard();
 assert.equal(answers.at(-1).k, 'sf-sides');
 assert.equal(admitted, 1);
+// (the AI pilot whose seat it is has a squadron out, on every page)
+const before = thread.net.freeSeat(H.starfighterMode.teams[1]),
+  out = H.squads.find(q => !q.dead && !q.player.human && q.player.team === before.team && host.w.squads.some(h => h.id === q.id));
+assert.ok(out, 'a squadron to hand over');
+for (const w of [H, host.w]) {
+  const q = w.squads.find(x => x.id === out.id);
+  for (const o of [q, ...q.fighters]) o.player = w.players.find(p => p.id === before.id);
+}
 guest.send(0, { k: 'sf-side', team: 1 });
 await heard();
 const start = answers.at(-1);
@@ -208,6 +216,8 @@ await heard();
 assert.ok(other.net.ready && other.net.me === other.me.id, 'the pilot who joined has the battle');
 assert.ok(said.some(t => t.startsWith('Guest joined')), 'and the host is told');
 assert.deepEqual(live(other.w), live(H));
+for (let k = 0; k < 3; k++) await step();
+for (const w of [host.w, other.w]) assert.equal(w.squads.find(q => q.id === out.id)?.player.id, out.player.id, 'every page knows whose the squadron is now');
 pilots.push(other);
 pick(other);
 let worst = 0;
