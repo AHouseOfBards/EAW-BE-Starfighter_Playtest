@@ -144,7 +144,9 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
       float broken = smoothstep(0.36, 0.7, turned(vec2(a * 0.05 + seed, seed * 1.7 + over * 0.05))), need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken;
       // (it lies in patches of unequal length, or a pale line runs on like one painted on the water;
       // white and closed where it was just churned, which leaves nothing there to mirror the craft)
-      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t));
+      // (open like lace, or a patch would be one smooth white shape)
+      float lace = 1.0 - abs(2.0 * turned(vec2(a * 0.8 + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2(a * 2.3, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
+      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace));
     }
     gl_FragColor = vec4(tint * light, clamp(thick * vPlace.w, 0.0, 0.78)); }`;
 

@@ -1399,7 +1399,9 @@ fn drop(p: vec2f) -> f32 {
     let torn = turned(vec2f(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2f(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2f(a * 0.7 + seed, over * 0.95)) * 0.22;
     let broken = smoothstep(0.36, 0.7, turned(vec2f(a * 0.05 + seed, seed * 1.7 + over * 0.05)));
     let need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken;
-    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t));
+    // (open like lace, or a patch would be one smooth white shape)
+    let lace = 1.0 - abs(2.0 * turned(vec2f(a * 0.8 + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2f(a * 2.3, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
+    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace));
   }
   return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
 }`
