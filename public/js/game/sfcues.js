@@ -8,7 +8,7 @@ import { SF_PREFS } from './sfprefs.js';
 // Which sound of sfherosound.js each one is, how loud (the first two times SF_PREFS.passSound, 0.5 unless changed), and by how much (dB) the rest of the battle makes way for it.
 export const CUES = {
   bolt: { sound: 'passBolt', level: 1.5, room: 2 },
-  heavy: { sound: 'passHeavy', level: 1.75, room: 2.5 },
+  heavy: { sound: 'passHeavy', level: 1.47, room: 2.5 },
   empty: { sound: 'tubesEmpty', level: 0.72, room: 3 },
   ready: { sound: 'tubesReady', level: 0.4, room: 3 }
 };
