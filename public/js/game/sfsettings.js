@@ -91,7 +91,7 @@ export const SETTINGS = [
     ]
   },
   { id: 'hud', title: 'HUD', rows: [flip('minimap', 1, 'Minimap'), flip('safeMarkers', 0, 'Colourblind-safe markers', 'Blue for your side, orange for the enemy')] },
-  { id: 'sound', title: 'Sound', rows: [share('hitSound', 0.5, 'Hit sound'), share('passSound', 0.5, 'Near misses')] }
+  { id: 'sound', title: 'Flight Sounds', rows: [share('hitSound', 0.5, 'Hit sound'), share('passSound', 0.5, 'Near misses')] }
 ];
 
 // Gives flight action `id` the key `k`, `add`ed to the ones it has or in their place. An action that had it takes the one

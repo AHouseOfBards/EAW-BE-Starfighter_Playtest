@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
 import { dotsOf } from './sflandsky.js';
+import { SHADE_GLSL } from './sfclouds.js';
 import { hazeSun } from './sflandtex.js';
 import { landWind } from './sfweather.js';
 
@@ -454,6 +455,7 @@ const FRAG = `
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
   varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
+  ${SHADE_GLSL}
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
@@ -484,6 +486,7 @@ const FRAG = `
     float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
     vec3 c = t.rgb * mix(vec3(1.0), look.w * vOwn.rgb, vLeaf.w);
     c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.w * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
+    c *= overcast(vWorld.xy);
     // (where the sun is not warm the sky is grey, and leaves are not as green under it: they glowed in the rain)
     float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
     c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
@@ -501,7 +504,7 @@ const FRAG = `
 // that is cut out at, `gain` how much lighter its leaves are. `tree`: a tree, which bends far less than a
 // bush; null: a stone, which does not.
 export function plantLook(from, picture, cut, gain, tree) {
-  const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn } = lighting,
+  const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt } = lighting,
     of = k => from.uniforms[k]?.value,
     // (a bush in the game's files is drawn as bright as its picture, whatever the light)
     unlit = !!from.defines?.UNLIT || !of('diffuse')?.isColor;
@@ -518,7 +521,7 @@ export function plantLook(from, picture, cut, gain, tree) {
       emissive: { value: unlit || !of('emissive')?.isColor ? new THREE.Color(0, 0, 0) : of('emissive').clone() },
       hazeSun,
       ...SWAY,
-      ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn }
+      ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt }
     }
   });
 }

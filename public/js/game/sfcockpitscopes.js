@@ -902,7 +902,7 @@ export const SCOPES = {
     }
   },
   // Humanity's Retaliation (Halo). The UNSC's screens are green-on-black or blue-on-black tactical displays; the
-  // Covenant's are holograms in their script.
+  // Covenant's are holograms of plain shapes.
   //
   // The Sabre's: two curved brackets either side of the aim, as its own screen has them, closing as the nose comes on
   halo_sabre: {
@@ -974,7 +974,7 @@ export const SCOPES = {
       if (sol.on) (g.lineWidth = 5), g.strokeRect(-30, -30, 60, 60);
     }
   },
-  // The Banshee's: three glyphs that turn about the aim and meet when the shot is good
+  // The Banshee's: three triangles that turn about the aim and meet when the shot is good
   halo_banshee: {
     col: '#d46cff',
     target: '#ffe4ff',
@@ -998,7 +998,7 @@ export const SCOPES = {
       text(g, range(sol), 0, C - 5, 16);
     }
   },
-  // The Seraph's: rings of script about the aim, the inner ones lit as the range closes
+  // The Seraph's: broken rings about the aim, the inner ones lit as the range closes
   halo_seraph: {
     col: '#8a7dff',
     target: '#eef0ff',

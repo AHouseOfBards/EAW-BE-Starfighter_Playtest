@@ -177,7 +177,7 @@ the text in that tool, and run it.
 | Slave I | Mandalorian | The letters were first drawn for this very cockpit, in *Attack of the Clones* |
 | Hutts | Outer Rim Basic | The letters on Hutt and Tatooine signs, often just called Huttese. Craft: ${cabinsIn('huttese').join(', ')} |
 | UNSC (Halo) | English | They are humans from Earth |
-| Covenant, Yuuzhan Vong, Zonama Sekot | their own | Signs that are part of the drawing. They stand for no letters; nobody has a chart of them |
+| Covenant, Yuuzhan Vong, Zonama Sekot | none | Nobody has a chart of their letters, so nothing is written in their cabins, and no pattern in them may look like writing |
 
 ## The signs
 
