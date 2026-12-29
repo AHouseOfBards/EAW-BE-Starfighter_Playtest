@@ -884,6 +884,8 @@ export async function layLandView(renderer, world) {
     clouds,
     air,
     counts: props.userData.counts,
+    lit: 1, // (how much of the sun's light there is now)
+    sunny: 1,
     small,
     // All of it drawn, behind the loading screen, wherever it is: its shaders are compiled, and its shapes and pictures are
     // on the graphics card, when the battle is first seen. (Buildings and trees came a moment after the ground they stand on.)
@@ -955,6 +957,12 @@ export async function layLandView(renderer, world) {
       dress.frame(dt, r);
       clouds.frame(dt, dress.flash.light?.strength || 0);
       look.shaded(clouds.shadow);
+      // (deep in cloud the sun is gone from the hull and the cabin, and the land that would lose it too is not to be seen)
+      const sunny = clouds.sunFor(lead, dt),
+        lit = 0.12 + 0.88 * sunny;
+      for (const c of [lighting.sunColor, lighting.sunSpecular]) c.value.multiplyScalar(lit / this.lit);
+      this.lit = lit;
+      this.sunny = sunny;
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
       // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)

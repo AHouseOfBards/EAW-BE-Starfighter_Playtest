@@ -199,7 +199,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   updateSfBackdrop(world, dt, r) {
     if (this.disposed) return; // (a battle left while it loads)
     if (this.sfLandView?.world === world) this.sfLandView.frame(dt, r);
-    if (world?.starfighterMode) this.sunHidden = 1 - watchSun(world, this.camera.position, this.sunPoint(this.camera));
+    if (world?.starfighterMode) this.sunHidden = 1 - watchSun(world, this.camera.position, this.sunPoint(this.camera)) * (this.sfLandView?.sunny ?? 1);
     const mode = world?.starfighterMode;
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;
