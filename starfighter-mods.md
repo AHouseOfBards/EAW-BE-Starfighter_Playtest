@@ -1482,8 +1482,9 @@ sent, and `sfnet.js` joins them.
 - The host checks everything a joined page sends: type, size, rate, range, owner and timing. A send must never throw
   into the simulation.
 
-A solo battle uses the same path: it runs on its own thread and the page holds a copy. So a field that isn't sent is
-missing in solo battles too, and `?nosfthread` hides the mistake.
+A battle on this PC uses the same path, solo or hosted: it runs on its own thread and the page holds a copy. So a field
+that isn't sent is missing there too, and `?nosfthread` hides the mistake. In a hosted battle the page keeps the players'
+connections and passes their messages on (`sfroomline.js`), so the battle goes on while the host's window is hidden.
 
 ### New materials, workers and files
 
