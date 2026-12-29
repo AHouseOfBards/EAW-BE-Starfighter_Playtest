@@ -40,7 +40,7 @@ export const MADE = {
         // (the city lights the haze that lies over it)
         sky: { haze: [0.25, 0.19, 0.18], warm: [0.01, 0.015, 0.03] },
         low: [0.00042, 600, [0.4, 0.27, 0.17]],
-        lamps: { windows: 0.7, strength: 1.5, signs: 1.15, glow: 1.6, streets: 1.15 },
+        lamps: { windows: 0.7, strength: 1.2, signs: 1.15, glow: 1.6, streets: 1.15 },
         depths: { from: -40, to: -640, haze: [0.03, 0.06, 0.08], shade: [0.15, 0.2, 0.27] }
       }
     },
@@ -112,7 +112,9 @@ export const MADE = {
       // the freight on the second level of the Long Cut, and on the third
       { p: [[-5300, -635], [5300, -635]], z: -705, speed: 58, gap: 110 },
       { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
-      { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 }
+      { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 },
+      // down the Long Cut, in at the storm drain, through under the Flats and out up Temple Reach
+      { p: [[9000, -545, -300], [-2790, -545, -320], [-2950, -260, -372], [-3200, 250, -335], [-3100, 750, -300], [-2500, 600, -285], [-1800, 850, -262], [-1560, 930, -250], [-3833, 7100, -230]], r: 200, side: 30, speed: 66, gap: 120 }
     ]
   }
 };

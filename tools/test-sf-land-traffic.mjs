@@ -8,7 +8,9 @@ const lanes = [
     ...MADE['SF_CO_CORUSCANT.TED'].lanes,
     // (straight, and with a bend)
     { p: [[500, 4000], [500, -4000]], z: 400, speed: 60, gap: 60 },
-    { p: [[-3000, 900], [0, 900], [0, 3000]], r: 200, z: 700, speed: 60, gap: 60 }
+    { p: [[-3000, 900], [0, 900], [0, 3000]], r: 200, z: 700, speed: 60, gap: 60 },
+    // (beside its line, and down and up again)
+    { p: [[-3000, 5000, 300], [0, 5000, 100], [0, 8000, 500]], r: 200, side: -25, speed: 60, gap: 60 }
   ],
   [T, other] = [trafficOf(lanes), trafficOf(lanes)],
   n = { x: 0, y: 0, z: 0 };
@@ -36,8 +38,9 @@ for (const l of T.lanes) l.cars.forEach((c, k) => k && assert.ok(c.at - l.cars[k
 // a lane as AI pilots see it: met from outside, not from within, and not beside it
 const at = (l, along) => {
   const p = l.parts.find(p => p.from + p.d >= along),
-    u = along - p.from;
-  return (aside, z) => [p.x + p.c * u - p.s * aside, p.y + p.s * u + p.c * aside, l.z + z];
+    u = along - p.from,
+    side = l.side || 0;
+  return (aside, z) => [p.x + p.c * u - p.s * (aside + side), p.y + p.s * u + p.c * (aside + side), p.z + p.rise * u + z];
 };
 for (const l of T.lanes)
   for (let s = 40; s < l.long - 40; s += 37) {

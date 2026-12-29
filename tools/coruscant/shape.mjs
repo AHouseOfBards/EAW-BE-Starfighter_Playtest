@@ -208,7 +208,7 @@ export const HOUSES = [
   [[0.52, 0.49, 0.47], [0.86, 0.72, 0.52]]
 ];
 const MATERIALS = {
-  ...Object.fromEntries(DRESSED.map(k => [k, () => sheet('SF_CO_' + k.toUpperCase(), [1, 0.75, 0.48], [1, 1, 1])])),
+  ...Object.fromEntries(DRESSED.map(k => [k, () => sheet('SF_CO_' + k.toUpperCase(), [1, 0.68, 0.36], [1, 1, 1])])),
   // (walls by use, and roof covering, in each of the coats)
   ...Object.fromEntries(HOUSES.flatMap(([tone, lit], i) => [['clad' + i, () => sheet('SF_CO_CLAD', lit, tone)], ['top' + i, () => sheet('SF_CO_TOP', lit, tone.map(v => v * 0.8 + 0.12))]])),
   city: (glow, tint) => [

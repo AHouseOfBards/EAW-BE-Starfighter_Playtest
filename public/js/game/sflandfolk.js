@@ -8,6 +8,7 @@ import { fetchText } from '../vfs.js';
 import { rand } from './sflandmade.js';
 
 export const REACH = 1150, // (from here on none is drawn; they are four dots high there, and have sunk away over the last FADE units)
+  PLAIN = 260, // (from here on each is made of three pieces: it is under twenty dots high)
   FADE = 160,
   PARTS = 9; // (the most pieces one is made of)
 const SPEED = 2.1, // (units a second: 1.25 m)
@@ -108,7 +109,7 @@ const _at = {},
   _across = new THREE.Vector3(0, 1, 0);
 
 // Puts the pieces of `f` at the time `t` into `m` (matrices) and `tint` from piece `n` on, sunk by `size` (0 to 1); gives how many there are then.
-export function pose(f, t, size, m, tint, n) {
+export function pose(f, t, size, m, tint, n, plain = false) {
   const o = placeOf(f, t, _at),
     H = f.tall,
     W = H * f.wide,
@@ -133,6 +134,13 @@ export function pose(f, t, size, m, tint, n) {
     n++;
   };
   const bob = 0.012 * Math.abs(swing);
+  // (from afar three pieces will do)
+  if (plain) {
+    put(f.legs, 0, 0, 0.5, -0.5, 0.13, 0.2);
+    put(f.coat, 0, 0, 0.845, f.long ? -0.6 : -0.42, 0.2, 0.3);
+    put(f.hood ? f.coat : f.skin, 0, 0, 0.84, 0.17, 0.14, 0.13);
+    return n;
+  }
   for (const e of [1, -1]) put(f.legs, 0, 0.055 * e, 0.5 - bob, -(0.5 - bob), 0.115, 0.105, -0.42 * swing * e);
   put(f.coat, 0, 0, f.long ? 0.22 : 0.42, f.long ? 0.42 : 0.2, f.long ? 0.22 : 0.18, f.long ? 0.27 : 0.23);
   put(f.coat, 0, 0, 0.845 - bob, -0.33, 0.175, 0.27); // (the chest: wide at the shoulders)
@@ -176,7 +184,7 @@ export async function folkView() {
         if (Math.abs(x - eye.x) > REACH + 200 || Math.abs(y - eye.y) > REACH + 200) continue;
         const o = placeOf(f, shown, _at),
           d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z);
-        if (d < REACH) n = pose(f, shown, Math.min(1, (REACH - d) / FADE), root.instanceMatrix.array, tint.array, n);
+        if (d < REACH) n = pose(f, shown, Math.min(1, (REACH - d) / FADE), root.instanceMatrix.array, tint.array, n, d > PLAIN);
       }
       root.visible = n > 0;
       root.count = n;
