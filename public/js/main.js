@@ -955,7 +955,10 @@ class Game {
         dropLoadScreen();
         Game.loading = null;
         window.game = this;
-        stageStart({ ...this.setup, sfThread: false });
+        // (a hosted one in its room, which the others are in: it cannot be set aside for a new page)
+        this.sfThread.stop();
+        if (this.setup.sfNet) this.setup.sfNet.relaunch({ ...this.setup, sfThread: false });
+        else stageStart({ ...this.setup, sfThread: false });
         return;
       }
     }
