@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { ...Object.fromEntries(DRESSED.map(k => [k, { v: [], idx: [] }])), ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, lit: { v: [], idx: [] }, haze: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { ...Object.fromEntries([...DRESSED, 'bplant'].map(k => [k, { v: [], idx: [] }])), ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, lit: { v: [], idx: [] }, haze: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -196,9 +196,9 @@ const sheet = (name, glow, tint) => [
   picture('SpecularTexture', name + '_S.dds')
 ];
 const skyOf = name => [chunk(0x10101, text('Skydome.fx')), four('Emissive', [1, 1, 1, 1]), four('Diffuse', [0, 0, 0, 1]), picture('BaseTexture', name), picture('CloudTexture', 'SF_CO_NONE.dds')];
-// the six pictures of the houses and towers (buildings/paint.py): the tone of a face, and how warm its windows are (over 1.5: it
+// the pictures of the houses and towers (buildings/paint.py) and of what stands about them: the tone of a face, and how warm its windows are (over 1.5: it
 // shines in that colour itself), go with its corners
-const DRESSED = ['bhull', 'bdeck', 'blane', 'bshaft', 'bsign', 'bleaf'];
+const DRESSED = ['bprop', 'bhull', 'bdeck', 'blane', 'bshaft', 'bsign', 'bleaf'];
 const COOL = [0.52, 0.74, 0.84];
 // the coats a house can have: a warm pale stone, a cool grey, a tan, a dark bronze; and the light in its windows
 export const HOUSES = [
@@ -209,6 +209,14 @@ export const HOUSES = [
 ];
 const MATERIALS = {
   ...Object.fromEntries(DRESSED.map(k => [k, () => sheet('SF_CO_' + k.toUpperCase(), [1, 0.68, 0.36], [1, 1, 1])])),
+  // (leaves, with holes; the light runs round the whole crown: their directions are those of the crown)
+  bplant: () => [
+    chunk(0x10101, text('Tree.fx')),
+    four('Emissive', [0, 0, 0, 1]),
+    four('Diffuse', [1, 1, 1, 1]),
+    four('Specular', [0, 0, 0, 1]),
+    picture('BaseTexture', 'SF_CO_BPLANT.dds')
+  ],
   // (walls by use, and roof covering, in each of the coats)
   ...Object.fromEntries(HOUSES.flatMap(([tone, lit], i) => [['clad' + i, () => sheet('SF_CO_CLAD', lit, tone)], ['top' + i, () => sheet('SF_CO_TOP', lit, tone.map(v => v * 0.8 + 0.12))]])),
   city: (glow, tint) => [

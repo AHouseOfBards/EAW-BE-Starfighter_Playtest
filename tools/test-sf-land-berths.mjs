@@ -1,0 +1,65 @@
+// The craft that wait on the landing places of a remade land map (public/js/game/sflandberths.js): the same on every page,
+// the usual shuttles of the running game and no hero's, on their deck and no larger than it. Needs no game files.
+import assert from 'node:assert/strict';
+import { Berths, berthsOf, craftOf, REACH, standOf } from '../public/js/game/sflandberths.js';
+
+const company = craft => ({ str: tag => (tag === 'Company_Transport_Unit' ? craft : '') }),
+  many = (craft, n) => Array.from({ length: n }, () => company(craft));
+assert.deepEqual(
+  craftOf([...many('Own_Ship', 2), ...many('Shuttle_B', 5), ...many('Shuttle_A', 9), ...many('', 20)]),
+  ['Shuttle_A', 'Shuttle_B'],
+  "a hero's own ship does not wait here"
+);
+assert.equal(craftOf('ABCDEFGH'.split('').flatMap(k => many(k, 6))).length, 5);
+assert.deepEqual(craftOf([]), []);
+
+const places = Array.from({ length: 200 }, (_, i) => [i * 100, 0, 12, 90, 30]),
+  berths = berthsOf(places, 3);
+assert.deepEqual(berths, berthsOf(places, 3), 'two pages have other craft');
+assert(berths.length > 120 && berths.length < 170, `${berths.length} of 200 places are taken`);
+for (const kind of [0, 1, 2]) assert(berths.filter(b => b.kind === kind).length > 20, 'every kind is seen');
+assert.equal(berthsOf(places, 0).length, 0, 'a game without shuttles leaves them empty');
+
+// lengthwise along the place, whichever side of the model is the longer one
+for (const [w, d] of [
+  [80, 50],
+  [70, 110]
+]) {
+  const s = standOf({ min: { x: -10, y: -20, z: -39 }, max: { x: w - 10, y: d - 20, z: 50 } }, 30);
+  assert(Math.abs(Math.max(w, d) * s.size - 30) < 1e-6);
+  assert.equal(s.turn !== 0, d > w);
+  assert.deepEqual([s.x, s.y, s.z], [w / 2 - 10, d / 2 - 20, -39], 'its feet are on the deck and its middle over the place');
+}
+
+// models are made only where the eye comes, and go along with it
+const row = berthsOf(places, 1),
+  set = new Berths(row, () => ({}));
+const fly = async x => {
+  for (let i = 0; i < 40; i++) {
+    set.look(
+      { x, y: 0, z: 12 },
+      (m, b) => (m.at = b),
+      m => (m.at = null)
+    );
+    await null;
+    await null;
+  }
+};
+const shown = x => row.filter(b => Math.abs(b.x - x) < REACH).every(b => b.model?.at === b);
+await fly(0);
+const first = set.made;
+assert(shown(0) && first < 25, 'those near the start have theirs, and no others');
+await fly(10000);
+assert(shown(10000) && row[0].model === null, 'the ones left behind are gone');
+const most = set.made;
+await fly(0);
+await fly(10000);
+assert(shown(10000) && set.made === most, 'nothing new is made for a place seen before');
+const slow = new Berths(berthsOf(places, 1), () => ({}));
+slow.look(
+  { x: 0, y: 0, z: 12 },
+  () => {},
+  () => {}
+);
+assert.equal(slow.made, 3, 'a look makes three at most');
+console.log('waiting craft ok');

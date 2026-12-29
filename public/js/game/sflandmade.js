@@ -6,7 +6,8 @@ import { db, ObjType } from '../gamedata.js';
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
 // 1/e, its colour, and from what height that counts (`foot`). `depths`: another haze and shade further down
 // (grounddepths.js). `ceiling`: over the highest ground. `threes`: the
-// CUT pieces that come in three (_F, _G: plainer, as plain as they get), and how far off those are drawn.
+// CUT pieces that come in three (_F, _G: plainer, as plain as they get; all KIT pieces do), and how far off those are drawn;
+// `bits`: from where its BIT pieces, small things nothing hits, are plainer, and from where they are not drawn at all.
 // `kinds`: its pieces.
 export const MADE = {
   'SF_CO_CORUSCANT.TED': {
@@ -21,7 +22,7 @@ export const MADE = {
     // (height 0: the plates the low city stands on; the deepest place lies this far under them)
     deepest: -1122,
     ceiling: 1900,
-    haze: [1500, 9000],
+    haze: [1500, 12000],
     low: [0.00026, 1000, [0.31, 0.26, 0.24]],
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
     // (the haze far off and at the foot of its sky, and what more of it there is toward the sun)
@@ -45,7 +46,7 @@ export const MADE = {
       }
     },
     foot: -1120,
-    threes: { at: [1000, 2800], of: [730, 731, 212, 213, 214, 215, 216, 241, 242, 732, 243, 244, 265, 266, 733, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315] },
+    threes: { at: [1000, 2800], bits: [320, 1300], of: [730, 731, 212, 213, 214, 215, 216, 241, 242, 732, 243, 244, 265, 266, 733, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315] },
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
     around: [[2650, 150], [2650, 550], [2550, 900], [2150, 920], [2950, 350]],
@@ -89,7 +90,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 800, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 1000, KIT: 480, BIT: 60, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).
@@ -103,18 +104,29 @@ export const MADE = {
     others: { SPEEDER: 3 },
     // (people at two of its places, sflandfolk.js: SF_CO_FOLK.JSON says where)
     folk: true,
+    // (what its works blow off, sflandvents.js: SF_CO_VENTS.JSON says where)
+    vents: true,
+    // (craft on its landing places, sflandberths.js: SF_CO_BERTHS.JSON says where)
+    berths: true,
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach
-      { p: [[-9000, -620], [-1130, -620], [-1000, -400], [-3820, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
+      { p: [[-18000, -620], [-1130, -620], [-1000, -400], [-3820, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
       // from the Senate through the Portal, out by the Long Cut (over the mouth of a way under the city on the right)
-      { p: [[-790, -7200, -120], [571, -1500, -120], [838, -380, -215], [-9000, -380, -215]], r: 260, speed: 74, gap: 90 },
+      { p: [[-790, -7200, -120], [571, -1500, -120], [838, -380, -215], [-18000, -380, -215]], r: 260, speed: 74, gap: 90 },
       // the freight on the second level of the Long Cut, and on the third
       { p: [[-5300, -635], [5300, -635]], z: -705, speed: 58, gap: 110 },
       { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
       { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 },
       // down the Long Cut high over the decks (past the mouths of the ways under the city: whoever flies in or out has them free)
-      { p: [[9000, -545, -240], [1700, -545, -240], [900, -545, -312], [-2790, -545, -312], [-3900, -545, -276], [-9000, -545, -276]], r: 200, side: 41, speed: 66, gap: 120 }
+      { p: [[18000, -545, -240], [1700, -545, -240], [900, -545, -312], [-2790, -545, -312], [-3900, -545, -276], [-18000, -545, -276]], r: 200, side: 41, speed: 66, gap: 120 },
+      // high and far out, layer over layer toward the horizon, between the outer towers; each runs on past where anyone can fly
+      { p: [[-18000, -8300], [18000, -8300]], z: 420, speed: 92, gap: 230, far: 11000 },
+      { p: [[18000, 7850], [-18000, 7850]], z: 420, speed: 92, gap: 230, far: 11000 },
+      { p: [[-7400, 18000], [-7400, -18000]], z: 560, speed: 84, gap: 260, far: 11000 },
+      { p: [[7600, -18000], [7600, 18000]], z: 560, speed: 84, gap: 260, far: 11000 },
+      { p: [[18000, -7400], [-18000, -7400]], z: 700, speed: 98, gap: 290, far: 11000 },
+      { p: [[-18000, 7150], [18000, 7150]], z: 700, speed: 98, gap: 290, far: 11000 }
     ]
   }
 };

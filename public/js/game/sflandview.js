@@ -3,6 +3,8 @@
 // material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
 import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
+import { ventView } from './sflandvents.js';
+import { berthView } from './sflandberths.js';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -16,7 +18,7 @@ import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { layFloors, lit, shadeThings } from './sflandfloor.js';
-import { isMade } from './sflandthings.js';
+import { isBit, isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { CityCrowd } from './sflandcrowd.js';
 import { calmWalls } from './sflandpave.js';
@@ -366,7 +368,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     if (!kinds.has(o.file)) heavy.set(o.file, partsOf(inst).reduce((n, q) => n + (q.geometry.index?.count || 0) / 3, 0) > HEAVY);
     if (!kinds.has(o.file)) kinds.set(o.file, { plant: more || (!land.city && PLANT.test(o.type.name + o.file)), stone: more && !PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i.test(o.type.name + o.file) });
     if (!(await isDrawn(o, () => flowers(inst), snow))) continue;
-    const wide = heavy.get(o.file) && !reach ? TILE / 2 : TILE,
+    const wide = heavy.get(o.file) && !reach && !isKit(o) && !isBit(o) ? TILE / 2 : TILE,
       ix = Math.floor(o.x / wide),
       iy = Math.floor(o.y / wide),
       key = `${o.file}|${ix}|${iy}`;
@@ -519,9 +521,17 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
   return group;
 }
 
-// The speeders of `traffic` (sflandtraffic.js), those within REACH of the eye.
+// Whether `o` is a piece of a map of our own that stands all over it, at any angle: a house, a stretch of a wall.
+const isKit = o => /^SF_CO_KIT/i.test(o.file),
+  KIT_TILE = 400,
+  // (its floor lies under this: on a level below the streets)
+  BELOW = -600;
+
+// The speeders of `traffic` (sflandtraffic.js), those within REACH of the eye (or as far off as their lane says, `far`).
+// From DOT on they are drawn larger the farther they are, so they stay the same small dot.
 async function trafficView(traffic) {
   const REACH = 3600,
+    DOT = 3000,
     root = new THREE.Group(),
     kinds = [];
   for (let k = 0; k < 3; k++) {
@@ -542,6 +552,7 @@ async function trafficView(traffic) {
   }
   const m = new THREE.Matrix4(),
     w = new THREE.Matrix4(),
+    big = new THREE.Vector3(),
     at = {};
   let shown = null;
   return {
@@ -551,10 +562,13 @@ async function trafficView(traffic) {
       shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
       const n = [0, 0, 0];
       for (const l of traffic.lanes) {
+        const reach = l.far || REACH;
         l.cars.forEach((c, k) => {
           traffic.place(l, k, shown, at);
-          if (Math.abs(at.x - eye.x) > REACH || Math.abs(at.y - eye.y) > REACH) return;
-          m.makeRotationZ(Math.atan2(at.s, at.c)).setPosition(at.x, at.y, at.z);
+          if (Math.abs(at.x - eye.x) > reach || Math.abs(at.y - eye.y) > reach) return;
+          m.makeRotationZ(Math.atan2(at.s, at.c));
+          if (l.far) m.scale(big.setScalar(Math.max(1, Math.hypot(at.x - eye.x, at.y - eye.y) / DOT)));
+          m.setPosition(at.x, at.y, at.z);
           for (const [im, own] of kinds[c.kind]) im.setMatrixAt(n[c.kind], w.multiplyMatrices(m, own));
           n[c.kind]++;
         });
@@ -862,7 +876,13 @@ export async function layLandView(renderer, world) {
   await dress.ready();
   const showy = await showyOnes,
     // (`tile`: a map with many kinds of things, a few of each about, draws them in larger pieces)
-    props = await propsOf(land, leaves, under, land.things.list, land.opts.tile || 1600);
+    props = await propsOf(
+      land,
+      leaves,
+      under,
+      own ? land.things.list.filter(o => !isKit(o) && !isBit(o)) : land.things.list,
+      land.opts.tile || 1600
+    );
   soon(props);
   const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
   if (glow) root.add(glow);
@@ -893,7 +913,44 @@ export async function layLandView(renderer, world) {
       plainer.push(g);
     }
   }
-  const small = await propsOf(land, leaves, under, land.city || own ? [] : undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
+  // (what stands there many times over: each kind one draw, the same three ways, and its middle one throws the shadows; and
+  // the small things about: two ways, then nothing)
+  // (`kit`: those the sky is over; `cellars`: those of the levels below, only where one can look into them)
+  const kit = [],
+    cellars = [];
+  if (own?.threes) {
+    const { at, bits } = own.threes,
+      isLow = o => o.bottom < BELOW;
+    for (const [is, steps, ends] of [
+      [isKit, [...at, 14000], ['', '_F', '_G']],
+      [isBit, bits, ['', '_F']]
+    ]) {
+      const many = land.things.list.filter(is);
+      for (const [into, low] of [
+        [kit, false],
+        [cellars, true]
+      ])
+        for (const [k, end] of many.length ? ends.entries() : []) {
+          const come = many.filter(o => isLow(o) === low).map(o => ({ ...o, file: o.file.replace(/\.ALO$/i, end + '.ALO') })),
+            g = await propsOf(land, leaves, under, come, KIT_TILE);
+          for (const t of g.userData.tiles) {
+            t.near = k ? steps[k - 1] : -KIT_TILE;
+            t.far = steps[k];
+          }
+          soon(g);
+          into.push(g);
+        }
+    }
+  }
+  const small = await propsOf(
+    land,
+    leaves,
+    under,
+    land.city || own ? [] : undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }),
+    1600,
+    0,
+    true
+  );
   soon(small);
   const sway = new Sway(land);
   // (a city's towers, thousands of them, are plainer from a way off)
@@ -923,6 +980,7 @@ export async function layLandView(renderer, world) {
       this.updateShadows(w, r);
     }
   };
+  if (kit.length) sunlight.stand(kit[1].userData.tiles, undefined, true);
   // (its dust: the haze's colour, a little darker)
   land.dust = lighting.fogTint.value.toArray().map(c => c * 0.8);
   // (what is thrown up off it, as bright as the land is lit)
@@ -961,6 +1019,7 @@ export async function layLandView(renderer, world) {
   kick.draw = function (w, fx, dt, eye) {
     drawn.call(this, w, fx, dt, eye);
     dress.burning(fx, eye);
+    vents?.draw(fx, w.time, eye);
     air.draw(fx, eye);
   };
   // (a city's streets, clear of that)
@@ -977,8 +1036,15 @@ export async function layLandView(renderer, world) {
       fight.burns = [...(fight.burns || []), ...streets.fires.map(f => [f.x, f.y, 40])];
     }
   }
-  const crowd = land.city ? new CityCrowd(land, [props, plain, street, skyline].filter(Boolean)) : null;
-  if (crowd) root.add(crowd.root);
+  const crowd = land.city
+    ? new CityCrowd(land, [props, plain, street, skyline].filter(Boolean))
+    : kit.length
+      ? new CityCrowd(land, kit, KIT_TILE, true)
+      : null;
+  const below = cellars.length
+    ? new CityCrowd(land, cellars, KIT_TILE, true, (b, eye) => deepSeen(land, { x: b.x, y: b.y, wide: KIT_TILE, lower: b.z < -700 }, eye))
+    : null;
+  for (const c of [crowd, below]) if (c) root.add(c.root);
   const cloud = diveCloud(renderer.scene),
     black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:51;opacity:0;display:none';
@@ -1006,6 +1072,10 @@ export async function layLandView(renderer, world) {
   if (traffic) root.add(traffic.root);
   const folk = land.opts.folk ? await folkView() : null;
   if (folk) root.add(folk.root);
+  // (steam, sparks and falling water of the works, as bright as the land is lit)
+  const vents = land.opts.vents ? await ventView(['r', 'g', 'b'].map(k => Math.min(1, all[k] + lighting.fillColor.value[k] + sun[k] * 0.5))) : null;
+  const berths = land.opts.berths ? await berthView() : null;
+  if (berths) root.add(berths.root);
   let ridden = 0,
     late = 0,
     way = null,
@@ -1129,8 +1199,10 @@ export async function layLandView(renderer, world) {
         }
       }
       crowd?.frame(renderer.camera);
+      below?.frame(renderer.camera);
       traffic?.frame(world.time, dt, eye);
       folk?.frame(world.time, dt, eye);
+      berths?.frame(dt, eye);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;
