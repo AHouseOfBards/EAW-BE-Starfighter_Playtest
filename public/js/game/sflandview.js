@@ -20,6 +20,7 @@ import { drawOnce } from './sfwarm.js';
 import { landWater } from './sflandwater.js';
 import { brookKind, brookTick, shaftLight } from './sflandbrook.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
+import { farWoods } from './sffarwoods.js';
 import { PLANT, isDrawn } from './sflandthings.js';
 import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
@@ -377,7 +378,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     t.inst.root.updateMatrixWorld(true);
     t.meshes = [];
     // (a plant as it is seen, and its model's own for its shadow)
-    const plant = plants.get(t.file);
+    const plant = (t.plantOf = plants.get(t.file));
     // (each is gone, sunk into the ground, before its tile is: some sooner than others)
     const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
     if (plant) {
@@ -795,7 +796,10 @@ export async function layLandView(renderer, world) {
     for (const t of lite.userData.tiles) if (t.lists) t.lists[2].array.forEach((v, i, a) => (a[i] = v + 2 * SWAPS));
     props.userData.tiles.push(...lite.userData.tiles);
   }
-  const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
+  // (and the lamps a map of our own has, as bright on the ground as the hour lets them be)
+  const { lamps = [], glow: byHour } = land.made || {},
+    lights = [...(props.userData.lights || []), ...lamps],
+    glow = lights.length ? landGlow(land, lights, land.opts.glow ?? byHour?.[land.source.environment?.name] ?? 0.3) : null;
   if (glow) {
     root.add(glow);
     ticks.push(glow.userData.tick);
@@ -816,6 +820,9 @@ export async function layLandView(renderer, world) {
   const far = land.things.skyline,
     skyline = !far.length ? null : land.city ? await propsOf(land, leaves, under, far, 5000, 17000) : await propsOf(land, leaves, under, far, 2400);
   if (skyline) soon(skyline);
+  // (and trees some way off are pictures of themselves)
+  const woods = land.city || gfx.farWoods === false ? null : await farWoods(land, [...props.userData.tiles, ...(skyline?.userData.tiles || [])].filter(t => !t.full), LAND.haze.to, grown.Leaves);
+  if (woods) soon(woods);
   for (const o of await floors) soon(o);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
@@ -894,6 +901,7 @@ export async function layLandView(renderer, world) {
     shine.free();
     water?.userData.dispose?.();
     glow?.userData.dispose();
+    woods?.userData.dispose();
     return dispose.apply(this, a);
   };
   let ridden = 0,
@@ -906,6 +914,7 @@ export async function layLandView(renderer, world) {
     root,
     props,
     skyline,
+    woods,
     water,
     shadows,
     sunlight,
@@ -1003,10 +1012,12 @@ export async function layLandView(renderer, world) {
         }
         if (renderer.chase) renderer.chase.baseNear = near;
       }
+      woods?.userData.frame(eye);
       let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = this.whole || (d < Math.min(t.far, hidden) && d >= (t.near ?? -Infinity));
+          up = t.pictured ? Math.max(0, Math.abs(eye.z - (t.foot ??= land.heightAt(t.x, t.y))) - 200) : 0,
+          on = this.whole || (Math.hypot(Math.max(0, d), up) < Math.min(t.far, hidden) && d >= (t.near ?? -Infinity));
         // (a few tiles a frame, and only those the eye has gone some way past)
         if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
           nearestFirst(t, eye.x, eye.y);

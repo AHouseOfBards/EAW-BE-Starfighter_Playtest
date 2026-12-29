@@ -1,4 +1,5 @@
 // The leaves of a crown in WebGPU, the twin of game/sfcrown.js: change both together.
+import { FADES, SWAPS } from '../game/sflandplant.js';
 import { swaying } from './swaying.js';
 
 export const sfCrown = swaying({
@@ -23,7 +24,7 @@ export const sfCrown = swaying({
   ],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) middle: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vOwn: vec3f, @location(4) vLit: vec3f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vOwn: vec3f, @location(4) vLit: vec4f }
 fn unlike(p: vec3f, one: f32, half_: f32) -> vec4f {
   let q = p / half_ * 2.6 + one * vec3f(41.0, 67.0, 53.0); let s = sin(q.yzx + 0.7 * sin(q.zxy * 1.3));
   return vec4f(s * vec3f(0.24, 0.24, 0.16) * half_, smoothstep(-0.82, -0.62, sin(q.x * 1.1 + 1.7) * sin(q.y * 1.2) + 0.5 * sin(q.z * 1.4 + 0.6)));
@@ -31,7 +32,9 @@ fn unlike(p: vec3f, one: f32, half_: f32) -> vec4f {
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz; let size = length(i.im0.xyz);
-  let k = select(1.0, 1.0 - smoothstep(0.82 * i.seen, i.seen, distance(P.cameraPosition.xy, foot.xy)), i.seen > 0.0);
+  let ends = i.seen >= ${SWAPS}.0; let until = select(i.seen, i.seen - ${4 * SWAPS}.0, ends);
+  let gone = select(0.0, smoothstep(${FADES} * until, until, distance(P.cameraPosition, foot.xyz)), until > 0.0);
+  let k = select(1.0 - gone, step(gone, 0.999), ends);
   let keep = clamp(pow(D.look.y / max(distance(P.cameraPosition, foot), 1.0), 0.9), 0.1, 1.0); let rank = floor(i.middle.w) / 1024.0; let phase = fract(i.middle.w);
   let wide = min(2.4, inverseSqrt(keep)) * (1.0 - smoothstep(0.8 * keep, keep, rank * 0.999));
   let other = unlike(i.middle.xyz, i.own.x, D.look.w);
@@ -40,7 +43,7 @@ fn unlike(p: vec3f, one: f32, half_: f32) -> vec4f {
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, 1.0, D.look.z * (0.2 + 0.8 * out));
   at.z += out * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.5 * sin(S.wind.w * (2.3 + phase) + (phase + i.own.x) * 6.283);
   let sun = vec3f(dot(i.im0.xyz, P.sunDir), dot(i.im1.xyz, P.sunDir), dot(i.im2.xyz, P.sunDir)) / size;
-  o.vLit = vec3f(clamp(1.3 * (i.light.w + dot(i.light.xyz, sun)), 0.0, 1.0), clamp(i.light.w + 0.5 * i.light.z, 0.0, 1.0), size * D.look.w);
+  o.vLit = vec4f(clamp(1.3 * (i.light.w + dot(i.light.xyz, sun)), 0.0, 1.0), clamp(i.light.w + 0.5 * i.light.z, 0.0, 1.0), size * D.look.w, select(0.0, gone, ends));
   o.vUv = i.uv; o.vWorld = at; o.vOwn = i.own.yzw * (0.8 + 0.4 * phase); o.vNormal = (im * vec4f(i.normal, 0.0)).xyz / size;
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
@@ -53,7 +56,9 @@ fn sunlit(wp: vec3f) -> f32 {
   return mix(1.0, mix(max(P.shadowOn - 1.0, 0.0), 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
-  let t = textureSample(mapT, mapS, i.vUv); let to = i.vWorld - P.cameraPosition; let far = length(to); let v = to / far;
+  let t = textureSample(mapT, mapS, i.vUv);
+  if (i.vLit.w > fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2f(0.06711056, 0.00583715))))) { discard; }
+  let to = i.vWorld - P.cameraPosition; let far = length(to); let v = to / far;
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), v)); let off = smoothstep(350.0, 900.0, far);
   let board = 1.0 - smoothstep(mix(0.1, 0.02, off), mix(0.2, 0.06, off), turned);
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(to, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);

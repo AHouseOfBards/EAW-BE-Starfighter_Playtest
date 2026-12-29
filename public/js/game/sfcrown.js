@@ -5,7 +5,7 @@ import { loadDDS } from '../dds.js';
 import { lighting } from '../model.js';
 import { crownsOf } from './plantcrown.js';
 import { noise } from './sfland.js';
-import { SWAY, SWAY_GLSL, piecesOf } from './sflandplant.js';
+import { FADES, SWAPS, SWAY, SWAY_GLSL, piecesOf } from './sflandplant.js';
 import { forWork, hazeSun, work } from './sflandtex.js';
 
 const CUT = 0.4;
@@ -187,7 +187,7 @@ export async function sprigPicture(map, u, made, sharp = 1024, to = null) {
 const VERT = `
   attribute vec4 middle; attribute vec4 light; attribute vec4 own; attribute float seen;
   uniform vec4 look; uniform vec3 sunDir;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vOwn; varying vec3 vLit;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vOwn; varying vec4 vLit;
   ${SWAY_GLSL}
   // (no two trees of a kind are alike: its masses lie elsewhere in each, by up to a quarter of its width, and some are not there)
   vec4 unlike(vec3 p, float one, float half_) {
@@ -196,7 +196,9 @@ const VERT = `
   }
   void main() {
     vec3 foot = instanceMatrix[3].xyz; float size = length(instanceMatrix[0].xyz);
-    float k = seen > 0.0 ? 1.0 - smoothstep(0.82 * seen, seen, distance(cameraPosition.xy, foot.xy)) : 1.0;
+    // (one that a picture takes the place of goes dot by dot: sffarwoods.js. Else it sinks)
+    float ends = step(${SWAPS}.0, seen), until = seen - 4.0 * ends * ${SWAPS}.0, gone = until > 0.0 ? smoothstep(${FADES} * until, until, distance(cameraPosition, foot.xyz)) : 0.0;
+    float k = ends > 0.5 ? step(gone, 0.999) : 1.0 - gone;
     // (fewer sprigs from further off, and each larger, so it hides as much; one that goes shrinks away)
     float keep = clamp(pow(look.y / max(distance(cameraPosition, foot), 1.0), 0.9), 0.1, 1.0), rank = floor(middle.w) / 1024.0, phase = fract(middle.w);
     float wide = min(2.4, inversesqrt(keep)) * (1.0 - smoothstep(0.8 * keep, keep, rank * 0.999));
@@ -207,7 +209,7 @@ const VERT = `
     at.z += out_ * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.5 * sin(wind.w * (2.3 + phase) + (phase + own.x) * 6.283);
     // how much of the sun and of the sky the rest of its crown lets through to here
     vec3 sun = vec3(dot(instanceMatrix[0].xyz, sunDir), dot(instanceMatrix[1].xyz, sunDir), dot(instanceMatrix[2].xyz, sunDir)) / size;
-    vLit = vec3(clamp(1.3 * (light.w + dot(light.xyz, sun)), 0.0, 1.0), clamp(light.w + 0.5 * light.z, 0.0, 1.0), size * look.w);
+    vLit = vec4(clamp(1.3 * (light.w + dot(light.xyz, sun)), 0.0, 1.0), clamp(light.w + 0.5 * light.z, 0.0, 1.0), size * look.w, ends * gone);
     vUv = uv; vWorld = at; vOwn = own.yzw * (0.8 + 0.4 * phase); vNormal = mat3(instanceMatrix) * normal / size;
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
@@ -215,7 +217,7 @@ const FRAG = `
   uniform sampler2D map; uniform vec4 look, watch; uniform vec3 hazeSun;
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vOwn; varying vec3 vLit;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vOwn; varying vec4 vLit;
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
@@ -224,6 +226,7 @@ const FRAG = `
     return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   void main() {
+    if (vLit.w > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < vLit.w) discard;
     vec4 t = texture2D(map, vUv);
     vec3 to = vWorld - cameraPosition; float far = length(to); vec3 v = to / far;
     // (one seen from its edge goes leaf by leaf: it was a plank)

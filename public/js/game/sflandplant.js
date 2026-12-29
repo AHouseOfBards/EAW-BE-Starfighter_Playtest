@@ -458,11 +458,14 @@ export async function plantOf(meshes, tree, own = false) {
     });
 }
 
-// What a plant's `seen` has more of where it takes turns with a plainer one: once this, and the plainer one twice.
+// What a plant's `seen` has more of where it takes turns with a plainer one: once this, and the plainer one twice. Four times
+// this besides where a picture of it takes its place at the end of what is said there (sffarwoods.js).
 export const SWAPS = 100000;
 
 // ---- how it is drawn (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
+// From where on, as a share of how far it is drawn, a plant goes.
+export const FADES = 0.82;
 const VERT = `
   attribute vec4 leaf; attribute vec4 own; attribute float seen;
   uniform vec4 look;
@@ -471,10 +474,13 @@ const VERT = `
   void main() {
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, foot = instanceMatrix[3].xyz;
     // (one of two that take turns: near by this one, past that a plainer one. How far it is gone: under 0 for the plainer)
-    float turns = floor(seen / ${SWAPS}.0), until = seen - turns * ${SWAPS}.0, off = distance(cameraPosition.xy, foot.xy), swap = smoothstep(370.0, 460.0, off);
+    float turns = floor(seen / ${SWAPS}.0), until = seen - turns * ${SWAPS}.0, off = distance(cameraPosition, foot.xyz), swap = smoothstep(370.0, 460.0, off);
+    // (one that a picture takes the place of at its end goes dot by dot: sffarwoods.js)
+    float ends = step(3.5, turns), gone = until > 0.0 ? smoothstep(${FADES} * until, until, off) : 0.0; turns -= 4.0 * ends;
     vSwap = turns < 0.5 ? 0.0 : turns < 1.5 ? swap : swap - 1.0;
+    if (ends > 0.5 && gone > 0.0) vSwap = gone;
     // (far off it is let down into the ground, and gone before its tile is)
-    float k = until > 0.0 ? 1.0 - smoothstep(0.82 * until, until, off) : 1.0;
+    float k = 1.0 - gone * (1.0 - ends);
     if (abs(vSwap) > 0.999) k = 0.0;
     at = mix(foot, at, k);
     float size = length(instanceMatrix[0].xyz), h = max(0.0, at.z - foot.z), turn = fract(leaf.z), phase = turn + own.x;
@@ -486,50 +492,17 @@ const VERT = `
     vLeaf.z = leaf.z < 1.5 ? 0.0 : smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(cameraPosition, foot) - ${THIN[0]}.0) / ${THIN[1] - THIN[0]}.0, 0.0, 1.0)); vNormal = normalize(mat3(instanceMatrix) * normal); vOwn = vec4(own.yzw, h);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
-const FRAG = `
-  uniform sampler2D map; uniform vec4 look, watch; uniform float rough; uniform vec3 diffuse, emissive, hazeSun;
-  uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
-  uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap;
-  ${ROOF_GLSL}
-  float sunlit(vec3 wp) {
+// The light a plant is in, for all that draws one (sffarwoods.js has the far ones). SUNLIT: whether the sun gets to a place;
+// PLANT_LIGHT: from its picture `t`, its way `n`, the look at it `v` and how far off it is (`far`) to what is seen of it, by
+// vLeaf (y: how light it lies in its crown, w: is it leaf), vOwn (its own colour, and how high over its foot) and `look`.
+export const SUNLIT = `float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     vec2 e = min(p.xy, 1.0 - p.xy);
     return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
-  }
-  void main() {
-    // (the two have each other's gaps)
-    if (vSwap != 0.0) { float h = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
-    vec4 t = texture2D(map, vUv);
-    float far = distance(cameraPosition, vWorld);
-    // (from far off a dot of its picture is a mean of leaf and gaps: a little less is cut away there. Much less, and
-    // crowns were solid shapes: the picture's smaller copies keep as much leaf as the first, sflandtexwork.js)
-    // (and one that was added goes leaf by leaf, as does one seen along its board from close by: it was a plank)
-    float turned = abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)), off = smoothstep(350.0, 800.0, far);
-    // (from any way off one seen from its very edge is a row of dots in the air)
-    float board = vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
-    // (none hangs between the eye and the craft it follows: less and less of each leaf is left, the nearer it is to that line)
-    vec3 to0 = watch.xyz - cameraPosition; float along = clamp(dot(vWorld - cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0), wide = mix(16.0, watch.w, along);
-    float hides = watch.w * vLeaf.w > 0.0 ? 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(vWorld, cameraPosition + to0 * along)) : 0.0;
-    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board)))) discard;
-    vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
-    if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
-    // (the furrows of its bark, dark in the picture as they are deep: the light goes over them)
-    vec2 gx = dFdx(vUv), gy = dFdy(vUv);
-    vec3 wx = dFdx(vWorld), wy = dFdy(vWorld);
-    if (rough > 0.0 && vLeaf.w < 0.5) {
-      const vec3 Y = vec3(0.3, 0.59, 0.11);
-      vec3 a = cross(wy, n), b = cross(n, wx);
-      float d = dot(wx, a), y0 = dot(t.rgb, Y);
-      n = normalize(abs(d) * n - sign(d) * rough * ((dot(textureGrad(map, vUv + gx, gx, gy).rgb, Y) - y0) * a + (dot(textureGrad(map, vUv + gy, gx, gy).rgb, Y) - y0) * b));
-      // (moss, on what faces up, about the foot, and on the side away from the sun)
-      float low = exp(-vOwn.w / 34.0), away = 0.5 - 0.5 * dot(n.xy, sunDir.xy) / max(length(sunDir.xy), 0.01), patches = sin(vWorld.x * 0.19 + 2.0 * sin(vWorld.z * 0.11)) * sin(vWorld.y * 0.23 + 1.7 * sin(vWorld.z * 0.083 + vWorld.x * 0.05));
-      float moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
-      t.rgb = mix(t.rgb, vec3(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
-    }
-    // (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
+  }`;
+export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
     // is splashed up its foot, and rain has made it darker)
     vec4 over = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, wet = 0.0, bushy = step(1.3, look.y);
     if (deep.y > 0.0) {
@@ -562,7 +535,46 @@ const FRAG = `
     vec2 to = vWorld.xy - cameraPosition.xy;
     float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    gl_FragColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear * (1.0 - mist)), 1.0);
+    gl_FragColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear * (1.0 - mist)), 1.0);`;
+
+const FRAG = `
+  uniform sampler2D map; uniform vec4 look, watch; uniform float rough; uniform vec3 diffuse, emissive, hazeSun;
+  uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
+  uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap;
+  ${ROOF_GLSL}
+  ${SUNLIT}
+  void main() {
+    // (the two have each other's gaps)
+    if (vSwap != 0.0) { float h = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
+    vec4 t = texture2D(map, vUv);
+    float far = distance(cameraPosition, vWorld);
+    // (from far off a dot of its picture is a mean of leaf and gaps: a little less is cut away there. Much less, and
+    // crowns were solid shapes: the picture's smaller copies keep as much leaf as the first, sflandtexwork.js)
+    // (and one that was added goes leaf by leaf, as does one seen along its board from close by: it was a plank)
+    float turned = abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)), off = smoothstep(350.0, 800.0, far);
+    // (from any way off one seen from its very edge is a row of dots in the air)
+    float board = vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
+    // (none hangs between the eye and the craft it follows: less and less of each leaf is left, the nearer it is to that line)
+    vec3 to0 = watch.xyz - cameraPosition; float along = clamp(dot(vWorld - cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0), wide = mix(16.0, watch.w, along);
+    float hides = watch.w * vLeaf.w > 0.0 ? 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(vWorld, cameraPosition + to0 * along)) : 0.0;
+    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board)))) discard;
+    vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
+    if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
+    // (the furrows of its bark, dark in the picture as they are deep: the light goes over them)
+    vec2 gx = dFdx(vUv), gy = dFdy(vUv);
+    vec3 wx = dFdx(vWorld), wy = dFdy(vWorld);
+    if (rough > 0.0 && vLeaf.w < 0.5) {
+      const vec3 Y = vec3(0.3, 0.59, 0.11);
+      vec3 a = cross(wy, n), b = cross(n, wx);
+      float d = dot(wx, a), y0 = dot(t.rgb, Y);
+      n = normalize(abs(d) * n - sign(d) * rough * ((dot(textureGrad(map, vUv + gx, gx, gy).rgb, Y) - y0) * a + (dot(textureGrad(map, vUv + gy, gx, gy).rgb, Y) - y0) * b));
+      // (moss, on what faces up, about the foot, and on the side away from the sun)
+      float low = exp(-vOwn.w / 34.0), away = 0.5 - 0.5 * dot(n.xy, sunDir.xy) / max(length(sunDir.xy), 0.01), patches = sin(vWorld.x * 0.19 + 2.0 * sin(vWorld.z * 0.11)) * sin(vWorld.y * 0.23 + 1.7 * sin(vWorld.z * 0.083 + vWorld.x * 0.05));
+      float moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
+      t.rgb = mix(t.rgb, vec3(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
+    }
+    ${PLANT_LIGHT}
   }`;
 
 // What a plant is drawn with: `from` its model's own material, `picture` the uniform that has its picture, `cut` the alpha

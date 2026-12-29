@@ -4,6 +4,7 @@
 import { decodeDXT } from '../ddsdecode.js';
 import { blocksOf } from './sflandblocks.js';
 import { colorsOf, nearer, sprigsOf } from './plantsprig.js';
+import { bakeTree } from './farbake.js';
 import { aboutPicture, floorPicture, footPicture } from './sflandfloorwork.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
@@ -1087,7 +1088,17 @@ export function sprigPictureOf({ mips, kind, n, cut, to }) {
   return leafOf({ mips: [{ data: sprigsOf({ n, colors }), width: n, height: n }], kind: 0, cut, most: n });
 }
 
-export const WORK = { sprigs: sprigPictureOf, picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
+// A tree as far off (farbake.js), whose leaves may be of such a picture.
+function treeOf({ parts, to }) {
+  const made = new Map(),
+    sprigs = ({ picture }) => {
+      if (!made.has(picture)) made.set(picture, { kind: 0, mips: [{ width: 256, height: 256, data: sprigsOf({ n: 256, colors: nearer(colorsOf(picture ? rgbaOf(picture.mips[0], picture.kind) : new Uint8Array(0)), to) }) }] });
+      return made.get(picture);
+    };
+  return bakeTree({ parts: parts.map(part => (part.sprigs ? { ...part, picture: sprigs(part) } : part)) });
+}
+
+export const WORK = { tree: treeOf, sprigs: sprigPictureOf, picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {

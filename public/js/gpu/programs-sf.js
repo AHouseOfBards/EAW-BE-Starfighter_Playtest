@@ -3,6 +3,8 @@
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 import { sfHaze } from './programs-sfhaze.js';
 import { swaying } from './swaying.js';
+import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
+import { sfFarWoods } from './programs-farwoods.js';
 import { DETAILS } from '../game/sflandtexwork.js';
 import { BEDS_WGSL } from '../game/sfrock.js';
 import { sfCarpet } from './programs-carpet.js';
@@ -304,21 +306,6 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 }`
 });
 
-// game/sflandroof.js: what is over a place in a wood, its mist, and what a wet face shows of the sky. `of`: the block that has `deep`.
-const roofWgsl = of => `
-fn skyAt(at: vec2f) -> vec4f { return textureSampleLevel(roofT, roofS, at * ${of}.deep.w + 0.5, 0.0); }
-fn skyOver(r: vec4f, n: vec3f, h: f32) -> f32 {
-  let high = smoothstep(30.0, 300.0, h);
-  return mix(1.0, mix(0.34 + 0.8 * r.r, 1.0, high) * clamp(1.0 + 1.1 * (1.0 - high) * dot(n.xy, r.gb * 2.0 - 1.0), 0.45, 1.7), ${of}.deep.y);
-}
-fn mistAt(r: vec4f, h: f32, far: f32) -> f32 { let q = far / 720.0; return ${of}.deep.z * (1.0 - exp(-q * q)) * exp(-h / (60.0 + 190.0 * r.a)) * (0.3 + 0.7 * r.a); }
-fn wetOf(n: vec3f, v: vec3f, sky: vec3f) -> vec3f {
-  let r = reflect(v, n);
-  let edge = 1.0 - max(dot(n, -v), 0.0); let f = 0.03 + 0.97 * edge * edge * edge * edge * edge; var top = max(dot(n, normalize(vec3f(0.0, 0.0, 1.0) - v)), 0.0);
-  top *= top; top *= top; top *= top; top *= top;
-  return sky * (0.6 * f * smoothstep(-0.25, 0.5, r.z) + 0.2 * top);
-}
-`;
 
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
 const sfPlant = swaying({
@@ -350,9 +337,11 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
-  let turns = floor(i.seen / 100000.0); let until = i.seen - turns * 100000.0; let gone = distance(P.cameraPosition.xy, foot.xy); let swap = smoothstep(370.0, 460.0, gone);
-  o.vSwap = select(select(swap - 1.0, swap, turns < 1.5), 0.0, turns < 0.5);
-  var k = select(1.0, 1.0 - smoothstep(0.82 * until, until, gone), until > 0.0);
+  let turns = floor(i.seen / 100000.0); let until = i.seen - turns * 100000.0; let gone = distance(P.cameraPosition, foot.xyz); let swap = smoothstep(370.0, 460.0, gone);
+  let ends = turns > 3.5; let going = select(0.0, smoothstep(0.82 * until, until, gone), until > 0.0); let turn0 = select(turns, turns - 4.0, ends);
+  o.vSwap = select(select(swap - 1.0, swap, turn0 < 1.5), 0.0, turn0 < 0.5);
+  if (ends && going > 0.0) { o.vSwap = going; }
+  var k = select(1.0 - going, 1.0, ends);
   if (abs(o.vSwap) > 0.999) { k = 0.0; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
   let size = length(i.im0.xyz); let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
@@ -362,13 +351,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
 }
-fn sunlit(wp: vec3f) -> f32 {
-  if (P.shadowOn < 0.5) { return 1.0; }
-  let p = (P.shadowMatrix * vec4f(wp, 1.0)).xyz;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
-  let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(max(P.shadowOn - 1.0, 0.0), 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
-}
+${SUNLIT_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
@@ -391,31 +374,7 @@ fn sunlit(wp: vec3f) -> f32 {
       let moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
       bark = mix(bark, vec3f(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
   }
-  var over = vec4f(1.0, 0.5, 0.5, 0.0); var sky = 1.0; var mist = 0.0; var wet = 0.0; let bushy = step(1.3, D.look.y);
-  if (D.deep.y > 0.0) {
-    over = skyAt(i.vWorld.xy); sky = skyOver(over, n, i.vOwn.w) * (1.0 - D.deep.y * mix(0.72 * exp(-i.vOwn.w / 5.0), 0.6 * exp(-i.vOwn.w / 3.0) * bushy, i.vLeaf.w)); mist = mistAt(over, i.vOwn.w, far);
-    let grey0 = dot(bark, vec3f(0.3, 0.59, 0.11));
-    bark = mix(bark, vec3f(0.2, 0.14, 0.09) * (0.5 + 2.0 * grey0), 0.75 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.w / 2.6));
-    wet = D.deep.x * mix(0.6, 1.0, max(over.r, smoothstep(60.0, 260.0, i.vOwn.w)));
-    bark = max(mix(vec3f(dot(bark, vec3f(0.3, 0.59, 0.11))), bark, 1.0 + 0.3 * wet), vec3f(0.0)) * (1.0 - wet * mix(0.26, 0.12, i.vLeaf.w));
-  }
-  let up = n.z; let open = sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);
-  var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
-  soft = mix(soft, vec3f(dot(soft, vec3f(0.3, 0.59, 0.11))) * 1.12, 0.45 * i.vLeaf.w);
-  let above = (P.ambient + P.fillColor) * sky; soft *= sky;
-  let sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), i.vLeaf.w); let through = pow(max(dot(v, P.sunDir), 0.0), 5.0) * i.vLeaf.w * 0.7;
-  var c = bark * mix(vec3f(1.0), D.look.w * i.vOwn.rgb, i.vLeaf.w);
-  c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.w * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
-  c += bark * D.look.w * i.vOwn.rgb * above * vec3f(0.16, 0.18, 0.08) * (D.deep.y * bushy * i.vLeaf.w * i.vLeaf.y);
-  let grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - P.sunColor.b / max(P.sunColor.r, 0.01));
-  c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.36 * grey * i.vLeaf.w * (1.0 - 0.5 * D.deep.y));
-  let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
-  let most = mix(mix(0.34, 0.44, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11)))), 0.5, D.deep.y);
-  if (much > most) { c = mix(c, mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), i.vLeaf.w); }
-  if (wet > 0.0) { c += wetOf(n, v, above) * wet * mix(0.55 + 0.45 * smoothstep(0.1, 0.4, dot(bark, vec3f(1.0))), 0.4 * smoothstep(0.35, 0.8, dot(bark, vec3f(1.0)) * D.look.w), i.vLeaf.w); }
-  let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  let to = i.vWorld.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
-  return vec4f(mix(P.fogTint + D.hazeSun * side * side * side, c, clear * (1.0 - mist)), 1.0);
+  ${PLANT_LIGHT_WGSL}
 }`
 });
 
@@ -1681,6 +1640,18 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 }`
 });
 
+// game/sflandshadow.js: the shadow map of what stands still, laid into the one of this frame. (It is the pass's own shadow
+// map while that is drawn.)
+const sfShadeCopy = simple({
+  name: 'sfShadeCopy',
+  match: m => m.isShaderMaterial && m.name === 'sfShadeCopy',
+  vertex: () => [['position', 3, 0]],
+  code: () => `
+struct FOut { @builtin(frag_depth) depth: f32, @location(0) color: vec4f }
+@vertex fn vs(@location(0) position: vec3f) -> @builtin(position) vec4f { return vec4f(position.xy, 0.5, 1.0); }
+@fragment fn fs(@builtin(position) at: vec4f) -> FOut { return FOut(textureLoad(shadowMap, vec2i(at.xy), 0), vec4f(1.0)); }`
+});
+
 // game/sflanddress.js: the land game's marks on the ground, which there have no haze: ours go with the air before them.
 for (const name of ['decals', 'coloredDecals']) {
   const f = families.find(f => f.name === name);
@@ -1717,4 +1688,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
-families.push(sfHaze, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfBrook, sfCrown, sfCarpet, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfHaze, sfSoot, sfGround, sfSky, sfFx, sfShade, sfShadeCopy, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfBrook, sfCrown, sfFarWoods, sfCarpet, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
