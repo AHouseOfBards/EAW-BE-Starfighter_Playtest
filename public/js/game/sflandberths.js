@@ -45,7 +45,13 @@ export function berthsOf(places, n) {
 export function standOf(box, long) {
   const w = box.max.x - box.min.x,
     d = box.max.y - box.min.y;
-  return { size: long / Math.max(w, d, 0.001), turn: d > w ? -Math.PI / 2 : 0, x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: box.min.z };
+  return {
+    size: long / Math.max(w, d, 0.001),
+    turn: d > w ? -Math.PI / 2 : 0,
+    x: (box.min.x + box.max.x) / 2,
+    y: (box.min.y + box.max.y) / 2,
+    z: box.min.z
+  };
 }
 
 const modelOf = async name => {

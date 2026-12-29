@@ -36,7 +36,11 @@ const row = berthsOf(places, 1),
   set = new Berths(row, () => ({}));
 const fly = async x => {
   for (let i = 0; i < 40; i++) {
-    set.look({ x, y: 0, z: 12 }, (m, b) => (m.at = b), m => (m.at = null));
+    set.look(
+      { x, y: 0, z: 12 },
+      (m, b) => (m.at = b),
+      m => (m.at = null)
+    );
     await null;
     await null;
   }
@@ -52,6 +56,10 @@ await fly(0);
 await fly(10000);
 assert(shown(10000) && set.made === most, 'nothing new is made for a place seen before');
 const slow = new Berths(berthsOf(places, 1), () => ({}));
-slow.look({ x: 0, y: 0, z: 12 }, () => {}, () => {});
+slow.look(
+  { x: 0, y: 0, z: 12 },
+  () => {},
+  () => {}
+);
 assert.equal(slow.made, 3, 'a look makes three at most');
 console.log('waiting craft ok');
