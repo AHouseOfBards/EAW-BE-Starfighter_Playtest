@@ -100,6 +100,21 @@ const kinds = [...part(A, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ fo
 assert.deepEqual(kinds, ['fair', 'rain', 'snow', 'sand']);
 const by = readdirSync(js + 'game').filter(f => /\.js$/.test(f) && /from '\.\/sfclouds\.js'/.test(read('game/' + f)));
 assert.deepEqual(by.sort(), ['sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of the clouds');
+// beside a cloud, as far as its heaps are pushed out, the heights have no steps: a heap would end at an upright cut
+{
+  const n = 1024,
+    d = cloudOf({ n, much: 0.5, single: true }).mips[1].data;
+  let steep = 0,
+    all = 0;
+  for (let o = 0; o < n * (n - 1); o++) {
+    const off = (d[o * 4 + 3] / 255) * 2000;
+    if (off < 150 || off > 350 || o % n === n - 1) continue;
+    all++;
+    if (Math.abs(d[o * 4 + 1] - d[o * 4 + 5]) > 10 || Math.abs(d[o * 4 + 1] - d[(o + n) * 4 + 1]) > 10) steep++;
+  }
+  assert(all > 50000 && steep < all / 1000, `${steep} steps in ${all}`);
+  console.log('ok: heights go evenly from one cloud to the next');
+}
 const over = new Function(part(A, 'const COVER', '\nconst FAR').replace('export ', '') + '; return coverOver;')();
 const shares = Array.from({ length: 200 }, (_, s) => over('FOREST', s * 7919) / over('FOREST', 0));
 // (seed 0 has the least there is: 0.7 of the kind's share, and the most is 1.3)
