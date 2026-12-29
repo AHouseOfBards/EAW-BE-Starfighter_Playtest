@@ -37,7 +37,7 @@ export const PAD_ACTIONS = [
   { id: 'FLIGHT_INVERT', label: 'Invert Pitch', pad: ['MOD+X'] },
   { id: 'FLIGHT_HUD', label: 'Hide / Show HUD', short: 'Toggle HUD', pad: ['MOD+Y'] },
   { id: 'FLIGHT_CONTROLS', label: 'Show Controls', short: 'Controls', pad: ['VIEW'] },
-  { id: 'PAUSE', label: 'Pause (online: hold for scores)', short: 'Pause', pad: ['MENU'] },
+  { id: 'PAUSE', label: 'Pause (hold for scores online)', short: 'Pause', pad: ['MENU'] },
   { id: 'PAD_SCORES', label: 'Scoreboard (hold)', short: 'Scoreboard', pad: ['MOD+VIEW'], hold: true },
   { id: 'PAD_MENU', label: 'Options Menu', pad: ['MOD+MENU'], keep: true }
 ];
@@ -46,9 +46,9 @@ const BY_ID = new Map(PAD_ACTIONS.map(a => [a.id, a]));
 // The stick layouts. `aim`: the stick that pitches (and, with the modifier held, looks around); the other one works the
 // throttle. `yaw`: the stick that turns; the other one rolls.
 export const PAD_STICKS = [
-  { id: 'RIGHT', label: 'Aim: Right Stick', aim: 'RIGHT', yaw: 'RIGHT' },
-  { id: 'LEFT', label: 'Aim: Left Stick', aim: 'LEFT', yaw: 'LEFT' },
-  { id: 'FLIGHT', label: 'Pitch and Roll: Right Stick', aim: 'RIGHT', yaw: 'LEFT' }
+  { id: 'RIGHT', label: 'Aim on the right', aim: 'RIGHT', yaw: 'RIGHT' },
+  { id: 'LEFT', label: 'Aim on the left', aim: 'LEFT', yaw: 'LEFT' },
+  { id: 'FLIGHT', label: 'Pitch and roll on the right', aim: 'RIGHT', yaw: 'LEFT' }
 ];
 
 export const padDefaults = () => ({ sticks: 'RIGHT', ...Object.fromEntries(PAD_ACTIONS.map(a => [a.id, a.pad.slice()])) });

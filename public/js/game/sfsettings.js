@@ -59,7 +59,7 @@ export const SETTINGS = [
     title: 'Flight',
     rows: [
       sens('mouse', 'Mouse sensitivity'),
-      sens('centre', 'Stick centring', 'How fast the mouse stick springs back'),
+      sens('centre', 'Stick centring', 'How soon a turn stops after the mouse'),
       choice(() => +inverted(), v => setInverted(!!v), 0, 'Invert pitch', '', ON)
     ]
   },
@@ -91,7 +91,7 @@ export const SETTINGS = [
     ]
   },
   { id: 'hud', title: 'HUD', rows: [flip('minimap', 1, 'Minimap'), flip('safeMarkers', 0, 'Colourblind-safe markers', 'Blue for your side, orange for the enemy')] },
-  { id: 'sound', title: 'Flight Sounds', rows: [share('hitSound', 0.5, 'Hit sound'), share('passSound', 0.5, 'Near misses')] }
+  { id: 'sound', title: 'Flight Sounds', rows: [share('hitSound', 0.5, 'Hits'), share('passSound', 0.5, 'Near misses')] }
 ];
 
 // Gives flight action `id` the key `k`, `add`ed to the ones it has or in their place. An action that had it takes the one
@@ -119,7 +119,7 @@ export function resetGroup(group) {
 // Opens it. `options`: opens the screen its corner button (`optionsLabel`) names, or null for no button; `onClose` after Back.
 // The Options screen (sfgameoptions.js) is this one with groups of its own.
 const last = {}; // each screen's group shown last
-export function openSettings({ id = 'sf-settings', title = 'Flight Settings', groups = SETTINGS, options = null, optionsLabel = 'Sound and Video Options', onClose } = {}) {
+export function openSettings({ id = 'sf-settings', title = 'Flight Settings', groups = SETTINGS, options = null, optionsLabel = 'Options', onClose } = {}) {
   let group = groups.find(g => g.id === last[id]) || groups[0],
     wait = null; // the action being given a key or a button: { id, add, stop }
   const keep = sel => screen.$(sel)?.focus();
@@ -177,8 +177,8 @@ export function openSettings({ id = 'sf-settings', title = 'Flight Settings', gr
       if (!k) return;
       const from = padOwner(work, k, id);
       let text = '';
-      if (k === modifier && id !== PAD_MODIFIER) text = `${padBindingName(k, work)} is the modifier: change that first`;
-      else if (from?.keep && !work[id].length) text = `${padActionLabel(from.id)} always needs a button: change that first`;
+      if (k === modifier && id !== PAD_MODIFIER) text = `${padBindingName(k, work)} is the modifier. Change that first.`;
+      else if (from?.keep && !work[id].length) text = `${padActionLabel(from.id)} needs a button. Give it another one first.`;
       else {
         bindPad(work, id, k);
         setPadBindings(work);
@@ -260,7 +260,7 @@ export function openSettings({ id = 'sf-settings', title = 'Flight Settings', gr
     const pad = group.binds === 'pad',
       work = pad ? padBindings() : bindings(),
       list = pad ? PAD_ACTIONS : FLIGHT_KEYS;
-    return `<div class="dim ask">${pad ? 'Choose an action, then press its new button' : 'Choose an action, then press its new key'}</div><div class="binds">${list
+    return `<div class="dim ask">${wait ? (list.find(a => a.id === wait.id).keep ? 'Escape keeps the old one' : 'Escape keeps the old one, Backspace clears it') : `Choose an action, then press its new ${pad ? 'button' : 'key'}`}</div><div class="binds">${list
       .map(a => {
         const on = wait?.id === a.id,
           has = pad ? padBindingsName(work[a.id], work) : keyNames(work[a.id], true);

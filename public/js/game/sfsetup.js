@@ -26,8 +26,8 @@ export function setupRows(st, { sides = ['', ''], map = null, raids = !!raidMaps
     rows = [];
   if (st.mode === 'bf2_fleet_battle')
     rows.push(
-      { title: 'Squadrons per side', list: [...SF_MODES[st.mode].sizes].reverse().map(n => [String(n), sfSquadsPerSide(st.mode, { squads: st.fbSquadrons }) === n, () => (st.fbSquadrons = n)]) },
-      one('Capital ships per side', 'fbMoreShips', [
+      { title: 'Squadrons a side', list: [...SF_MODES[st.mode].sizes].reverse().map(n => [String(n), sfSquadsPerSide(st.mode, { squads: st.fbSquadrons }) === n, () => (st.fbSquadrons = n)]) },
+      one('Capital ships a side', 'fbMoreShips', [
         [false, '30'],
         [true, '60']
       ]),
@@ -59,7 +59,7 @@ export function setupRows(st, { sides = ['', ''], map = null, raids = !!raidMaps
     if (ground && map?.weather?.length) rows.push({ ...has('dsWeather', [['', 'Random'], ['none', 'Clear'], ...map.weather.map(k => [k, WEATHER[k].label])]), title: 'Weather' });
   }
   if (!ground)
-    rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Small moons and planets', 'mapScenery')] });
+    rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae and ion storms', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Small moons and planets', 'mapScenery')] });
   rows.push(one('Difficulty', 'level', [...LEVELS.filter(k => k !== 'hardcore').map(k => [k, DIFFICULTY[k].name || k[0].toUpperCase() + k.slice(1)]), ['hardcore', hardcoreLabel().replace(/ AI$/, '')]]));
   return rows;
 }
@@ -105,7 +105,7 @@ const invite = host => {
   return `<div class="pl pad host"><div class="row"><h2>Invite friends</h2><span class="sp"></span><span class="dim say" aria-live="polite"></span></div>
     <div class="row"><div class="code">Join code: <b>${host.id}</b></div><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
     <div class="fields">${box('name', 'Your name', host.name, 'maxlength="24"')}${box('title', 'Battle name', host.title, `maxlength="48" placeholder="${esc(`${host.name}'s battle`)}"`)}${box('password', 'Password', '', 'type="password" maxlength="24" autocomplete="new-password" placeholder="None"')}</div>
-    ${locals ? `<button class="pl sfb${listLocalPref() ? ' on' : ''}" aria-pressed="${listLocalPref()}" data-do="locals"><span>Name my local mods on the game list</span></button>` : ''}</div>`;
+    ${locals ? `<button class="pl sfb${listLocalPref() ? ' on' : ''}" aria-pressed="${listLocalPref()}" data-do="locals"><span>Show my local mods by name in the game list</span></button>` : ''}</div>`;
 };
 
 // Opens it. `maps`: the space maps this game has; `init`: { teamFactions, credits, popCap, players } as the lobby's;
