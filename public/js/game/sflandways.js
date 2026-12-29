@@ -14,6 +14,7 @@ const STEP = 10, // units between two points of a line
   OUT = 520, // how far past an open end its line goes on, turned along the canyon there...
   RISE = 230, // ...and how far up it leads by then
   CLEAR = 130, // over the buildings beside a street
+  WIDEST = 48, // half the room the widest bomber wants on its way in and out
   BRAKE = 20, // units a second it is slower after each second of braking, a heavy one
   CORNER = 170, // how round the corner is that a craft flies from one tunnel into the next
   SLOWS = 700, // how far ahead it slows down for a bend
@@ -112,9 +113,12 @@ function tail(land, end, before) {
       let bad = Math.abs(k);
       for (let i = 3; i < L.length; i += 3) {
         const [u, v] = [L[i - 3], L[i]],
-          c = ((v[0] - u[0]) / 3 / STEP) * 26,
-          s = ((v[1] - u[1]) / 3 / STEP) * 26;
-        for (const [x, y, z] of [[0, 0, -18], [-s, c, 0], [s, -c, 0]]) if (land.hit(u[0] + x, u[1] + y, u[2] + z, v[0] + x, v[1] + y, v[2] + z) >= 0 || (x || y ? land.hit(v[0], v[1], v[2], v[0] + x, v[1] + y, v[2]) >= 0 : false)) bad += 40;
+          c = (v[0] - u[0]) / 3 / STEP,
+          s = (v[1] - u[1]) / 3 / STEP;
+        // (clear for a small craft, and rather where the widest has room as well)
+        for (const [side, cost] of [[26, 40], [WIDEST, 6]])
+          for (const [x, y, z] of [[0, 0, -18], [-s * side, c * side, 0], [s * side, -c * side, 0]])
+            if (land.hit(u[0] + x, u[1] + y, u[2] + z, v[0] + x, v[1] + y, v[2] + z) >= 0 || (x || y ? land.hit(v[0], v[1], v[2], v[0] + x, v[1] + y, v[2]) >= 0 : false)) bad += cost;
       }
       if (bad < least) [least, best] = [bad, L];
     }
@@ -142,6 +146,20 @@ function bendsAhead(L, i, dir, step, far, turn) {
     if (b > 1e-4) most = Math.min(most, Math.sqrt((turn / b) ** 2 + 2 * BRAKE * on));
   }
   return most;
+}
+
+// How high craft u aims for at `g`, a place on the line `L` ahead of it, on its way down into a mouth: a straight line there
+// passes over the bow of its way, and a craft that is late on that hits the edge over the mouth. So the lowest that any
+// point from `i` to `g` asks for.
+function downTo(u, L, i, dir, g) {
+  const d = Math.hypot(g[0] - u.x, g[1] - u.y),
+    z = u.z || 0;
+  let low = g[2];
+  for (let k = i; L[k] && L[k] !== g && (k - i) * dir < 40; k += dir) {
+    const e = Math.hypot(L[k][0] - u.x, L[k][1] - u.y);
+    if (e > d * 0.4 && e < d && L[k][2] < z) low = Math.min(low, z + ((L[k][2] - z) * d) / e);
+  }
+  return low;
 }
 
 // Through the well at the end of tunnel W, flown toward `dir`: into the one the other `took`, or the one that lies
@@ -397,6 +415,9 @@ export function followWays(world, u, foe, mate, top, order) {
   const turning = skill.wayPace * wayTurn(u, skill);
   let g = null,
     mouth = false,
+    line = null,
+    from = 0,
+    toward = 1,
     most = Infinity,
     bend = 0;
   // (up out of the lowest level: now it is on the one above, and goes on along that to its next way up)
@@ -434,6 +455,7 @@ export function followWays(world, u, foe, mate, top, order) {
     // (close behind it, and no faster than it, where that leads to a tunnel's mouth)
     if (!a || a.way.wide) for (let i = k; i < k + 24 && !mouth; i++) mouth = !!t[i]?.[3] && !t[i][3].wide;
     g = t[openTo(land, u, t, k, Math.min(t.length - 1, k + Math.round((mouth ? look * 0.7 : look) / LANE)))];
+    if (mouth) [line, from] = [t, k];
     if (mouth && g[3] && !g[3].wide) g = onLine(g);
     if (!a && !t.slice(k, k + 40).some(p => p[3])) {
       st.inWay = null;
@@ -485,6 +507,10 @@ export function followWays(world, u, foe, mate, top, order) {
     }
     const M = way.line;
     if (!g) g = M[clamp(j, 0, M.length - 1)];
+    // (on its way out, level to the end of the cover: not up at the edge over the mouth)
+    const mouthAt = dir > 0 ? W.to : W.from;
+    if (way === W && !W.wide && !well && !F.leaves && (F.i - mouthAt) * dir < 0 && (j - mouthAt) * dir > 0) g = [g[0], g[1], Math.min(g[2], L[mouthAt][2])];
+    if (!a && way === W) [line, from, toward] = [L, F.i, dir];
     // how sharp the line gets on the way there and a little after, for the throttle
     bend = Math.max(bend, sharp(F.way.line, F.i, F.dir, v * 1.7), way !== W ? sharp(M, dir > 0 ? 0 : M.length - 1, dir, v) : 0);
     // out at the far end of its line: its own pilot has it back
@@ -506,6 +532,7 @@ export function followWays(world, u, foe, mate, top, order) {
     const j = openTo(land, u, t, i, Math.min(t.length - 1, i + Math.round(look / LANE)));
     g = t[j];
     most = bendsAhead(t, i, 1, LANE, SLOWS, turning);
+    [line, from] = [t, i];
     // (its line once in or before the mouth, not where the other brushed the wall)
     if (g[3] && !g[3].wide) g = onLine(g);
   }
@@ -516,7 +543,7 @@ export function followWays(world, u, foe, mate, top, order) {
     off = Math.abs(turnOf(h - u.heading));
   order.gx = g[0] - Math.sin(h) * s;
   order.gy = g[1] + Math.cos(h) * s;
-  order.gz = g[2] + z;
+  order.gz = (line ? downTo(u, line, from, toward, g) : g[2]) + z;
   // as fast as it can still turn there
   const need = Math.max(bend, (2 * Math.sin(Math.min(1.5, off))) / Math.max(40, Math.hypot(g[0] - u.x, g[1] - u.y)));
   order.want = Math.max(60, Math.min(top, most, need > 1e-4 ? turning / need : top));
