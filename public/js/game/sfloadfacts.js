@@ -49,12 +49,13 @@ export function loadFacts(dlg, setup) {
   const block = document.createElement('div');
   block.className = 'sf-load-facts';
   block.style.cssText =
-    "position:absolute;display:flex;align-items:center;justify-content:center;gap:2vh;padding:2vh 0 1vh;box-sizing:border-box;z-index:2;pointer-events:none;text-align:center;color:#fff;font:2.5vh/1.15 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,.1vh .1vh .2vh #000";
+    "position:absolute;display:grid;grid-template:1fr auto 1fr/minmax(0,1fr) auto minmax(0,1fr);gap:0 2vh;padding:2vh 0 1vh;box-sizing:border-box;z-index:2;pointer-events:none;text-align:center;color:#fff;font:2.5vh/1.15 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,.1vh .1vh .2vh #000";
   const squads = facts[2] && `${parseInt(facts[2][1])} squadrons`,
-    small = (text, css) => `<div style="font-size:1.8vh;color:#ffe08a;${css}">${esc(text)}</div>`;
+    at = (row, i, text, css = '') => `<div style="grid-area:${row}/${2 * i + 1};${css}">${esc(text)}</div>`,
+    small = 'font-size:1.8vh;color:#ffe08a;';
   block.innerHTML = facts
     .slice(0, 2)
-    .map(([head, side], i) => `<div style="flex:1;min-width:0;order:${2 * i}">${small(head, 'margin-bottom:.5vh')}${esc(side)}${small(squads, 'margin-top:1.2vh')}</div>`)
+    .map(([head, side], i) => at(1, i, head, small + 'align-self:end;margin-bottom:.5vh') + at(2, i, side, 'align-self:center') + at(3, i, squads, small + 'margin-top:1.2vh'))
     .join('');
   dlg.veil.append(block);
   const fit = () => {
@@ -79,7 +80,7 @@ export function loadFacts(dlg, setup) {
   return url => {
     const picture = document.createElement('div');
     picture.style.cssText =
-      'flex:none;order:1;width:var(--map);height:var(--map);box-sizing:border-box;border:max(1px,.18vh) solid #ffffff80;background:#000 center / contain no-repeat';
+      'grid-area:1/2/4;align-self:center;width:var(--map);height:var(--map);box-sizing:border-box;border:max(1px,.18vh) solid #ffffff80;background:#000 center / contain no-repeat';
     picture.style.backgroundImage = `url(${url})`;
     block.append(picture);
   };
