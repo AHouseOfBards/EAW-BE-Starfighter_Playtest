@@ -83,5 +83,47 @@ assert.equal(craftVoice({ name: 'X', str: () => 'Unit_Select_X' }, 'SFXEvent_Sel
   assert.equal(at(500, 'Unit_Ion_Fire', true), 1, 'a craft keeps its own');
   assert.equal(sfGunPitch(null, 'Unit_Turbo_Fire'), 1);
 }
+
+// A crowded battle: of the others' guns and of blasts only the nearest few are heard, whatever their events allow; the
+// pilot's own are not counted, and get a little softer in a long burst.
+{
+  const { Audio } = await import('../public/js/audio.js'),
+    { ObjType } = await import('../public/js/gamedata.js'),
+    { SF_CROWD } = await import('../public/js/game/sfvoice.js'),
+    { burstLevel } = await import('../public/js/game/sfguns.js');
+  const near = new Audio();
+  near.ctx = { currentTime: 0, state: 'running' };
+  near.buffer = () => new Promise(() => {});
+  near.listener = { x: 0, y: 0, dist: 1500 };
+  near.falloff = 1;
+  const ev = (name, most) => {
+    const e = new ObjType('SFXEvent', name);
+    for (const [k, v] of Object.entries({ samples: 'a.wav', is_3d: 'Yes', max_instances: most, volume_saturation_distance: 1e5, min_volume: 100, max_volume: 100 })) e.props.set(k, [String(v)]);
+    db.sfx.set(name.toUpperCase(), e);
+  };
+  for (let i = 0; i < 5; i++) ev('Gun_' + i, 4);
+  ev('Big_Explosion', 20);
+  const shoot = (n, from, more) => { for (let i = 0; i < n; i++) near.play('Gun_' + (i % 5), from + i * 10, 0, undefined, { z: 0, reach: 1, ...more }); },
+    of = kind => [...near.positional].filter(i => i.kind === kind);
+  shoot(15, 500, { kind: 'shot' });
+  assert.equal(near.positional.size, 15, 'outside our modes nothing is capped');
+  for (const i of [...near.positional]) near.stopInstance(i);
+  near.crowd = SF_CROWD;
+  shoot(15, 500, { kind: 'shot' });
+  assert.equal(of('shot').length, SF_CROWD.most.shot);
+  near.play('Gun_4', 90, 0, undefined, { z: 0, kind: 'shot' });
+  assert.equal(of('shot').length, SF_CROWD.most.shot);
+  assert(of('shot').some(i => i.x === 90) && Math.max(...of('shot').map(i => i.x)) < 560, 'the farthest makes room for a near one');
+  near.play('Gun_0', 5, 0, undefined, { z: 0 });
+  assert(of('').some(i => i.x === 5), "the pilot's own are always heard");
+  for (let i = 0; i < 12; i++) near.play('Big_Explosion', 300 - i, 0);
+  assert.equal(of('blast').length, SF_CROWD.most.blast, 'blasts have a number of their own');
+  near.reset();
+  assert.equal(near.crowd, null, 'and it ends with the battle');
+  const own = {},
+    burst = [...Array(20)].map((_, i) => burstLevel(own, 10 + i * 0.2));
+  assert(burst[0] === 1 && burst[3] === 1 && burst[19] === 0.75 && burst.every((v, i) => !i || v <= burst[i - 1]));
+  assert.equal(burstLevel(own, 15), 1, 'at full again after a rest');
+}
 console.log('sf sound: ok (fade-in, Hero themes after the opening and once each, calls for every faction, end lines, voices, gun pitch)');
 process.exit(0);

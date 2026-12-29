@@ -970,7 +970,7 @@ export const clientMethods = {
           def
         );
         if (sfx) {
-          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx) });
+          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx), kind: 'shot' });
         }
       }
     }
