@@ -146,10 +146,19 @@ const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n
       }
       return note.call(this, u, kind, d);
     };
+    // (at point-blank range a shot lands in the very step it is fired, and is gone again when the step ends)
+    const fired = [],
+      launch = w.launch;
+    w.launch = function (...a) {
+      const n = w.projectiles.length,
+        out = launch.apply(this, a);
+      fired.push(...w.projectiles.slice(n));
+      return out;
+    };
     let had = null;
     return () => {
       const lead = flying(w);
-      for (const p of w.projectiles) {
+      for (const p of [...fired.splice(0), ...w.projectiles]) {
         if (known.has(p)) continue;
         known.add(p);
         if (p.from?.player === me && (p.from === lead || p.from === had)) mine.shots++;
