@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { env } from './env.js';
 import { MAX_TEXTURES } from '../d3d9/limits.js';
 import { CITY_FAR, CITY_WGSL } from '../citysurface.js';
+import { MIST_WGSL } from '../game/grounddepths.js';
 
 export const PASS_WGSL = `
 struct Pass {
@@ -21,6 +22,7 @@ struct Pass {
   boltTint: array<vec4f, 16>,
   shadowTint: vec3f, revNear: f32,
   depths: vec4f, deepHaze: vec4f, deepShade: vec4f, hazeWarm: vec4f, lamps: vec4f,
+  mistAt: vec4f, mistWide: vec4f, mistThick: vec4f, mistTint: mat4x4f,
 }
 @group(0) @binding(0) var<uniform> P: Pass;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -107,6 +109,10 @@ const LIGHTING_KEYS = [
   'deepShade',
   'hazeWarm',
   'lamps',
+  'mistAt',
+  'mistWide',
+  'mistThick',
+  'mistTint',
   'fowMap',
   'fowSide'
 ];
@@ -252,6 +258,7 @@ fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), max(underAll(
 // (a map with a low haze has the haze far off light up toward its sun)
 ${SUN_HAZE}
 // (a haze that lies low: lighting.lowFog)
+${MIST_WGSL}
 fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
   if (P.lowFog.x <= 0.0) { return c; }
   let dz = at.z - P.cameraPosition.z;
@@ -344,7 +351,7 @@ fn rock(p: vec3f) -> f32 {
         ? 'return vec4f(col * oc.a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
         : on('ADDITIVE')
           ? 'return vec4f(col * a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
-          : 'return vec4f(lowHaze(mix(hazeOff(v.vWorldPos), col, haze(v.vWorldPos)), v.vWorldPos), a * D.opacity);'
+          : 'return vec4f(lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos), a * D.opacity);'
   }
 }`);
     return L.join('');
@@ -418,7 +425,7 @@ fn rock(p: vec3f) -> f32 {
   if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
   if (D.dissolve > 0.0 && bayer4(fc) < D.dissolve) { discard; }
   ${on('FOW_DIM') ? 'if (P.fowSide > 0.0) { col *= mix(0.3, 1.0, textureSample(fowMap, fowS, v.vWorldPos.xy / P.fowSide).r); }' : ''}
-  col = lowHaze(mix(hazeOff(v.vWorldPos), col, haze(v.vWorldPos)), v.vWorldPos);
+  col = lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos);
   if (mapShadow) { col *= mix(P.shadowTint, vec3f(1.0), shadowLit); }
   ${on('ALPHA') ? 'if (base.a * D.opacity <= D.alphaRef) { discard; }\n  return vec4f(col, base.a * D.opacity * ls.a);' : 'return vec4f(col, D.opacity * ls.a);'}
 }`);

@@ -6,7 +6,7 @@ import { dropDisposeHandlers } from '../rendererrelease.js';
 
 const SLOT = 256;
 const SLOTS = 4096;
-const PASS = 1024;
+const PASS = 1280;
 const PASSES = 64;
 const BONES = 1536;
 // persistent slots changed this many apart or nearer are sent in one write (sendSlots)
@@ -1206,13 +1206,19 @@ export class GPURenderer {
     if (L.shadowTint) v3(220, L.shadowTint.value);
     else f[o + 220] = f[o + 221] = f[o + 222] = -1;
     f[o + 223] = this.rev ? camera.near : 0;
-    f.fill(0, o + 224, o + 244);
+    f.fill(0, o + 224, o + 272);
     if (L.depths) {
       L.depths.value.toArray(f, o + 224);
       L.deepHaze.value.toArray(f, o + 228);
       L.deepShade.value.toArray(f, o + 232);
       if (L.hazeWarm) v3(236, L.hazeWarm.value);
       if (L.lamps) L.lamps.value.toArray(f, o + 240);
+      if (L.mistThick) {
+        L.mistAt.value.toArray(f, o + 244);
+        L.mistWide.value.toArray(f, o + 248);
+        L.mistThick.value.toArray(f, o + 252);
+        L.mistTint.value.toArray(f, o + 256);
+      }
     }
     const B = env.bolts,
       bn = B && L === this.lighting ? B.boltN.value : 0;
