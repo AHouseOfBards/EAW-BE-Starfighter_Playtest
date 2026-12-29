@@ -29,6 +29,15 @@ const SF_LASER_TURRET_EVERY = 0.8;
 // How far, at least, the pilot hears their own guns at full volume (the base game's fighter guns' Volume_Saturation_Distance).
 const OWN_GUN_REACH = 300;
 
+// How loud the pilot's own next shot is at `time`: in a long burst they get up to about 2.5 dB softer, one by one, so that
+// the rest of the fight is heard behind them, and are full again after a short rest.
+export function burstLevel(audio, time) {
+  const b = (audio.ownBurst ||= { at: -9, n: 0 });
+  b.n = time - b.at < 0.6 && time >= b.at ? b.n + 1 : 0;
+  b.at = time;
+  return Math.max(0.75, 1 - 0.03 * Math.max(0, b.n - 3));
+}
+
 // The cone an AI craft whose guns are hardpoints (a mod's) fires them in: its type's, as the base game's craft fire in
 // theirs (20 degrees each side for most, 45 for the TIE Interceptor), and never wider than the widest of those.
 const CRAFT_CONE_MOST = Math.PI / 4;
@@ -734,9 +743,10 @@ export const gunMethods = ({ leadOf }) => ({
       // (a mod's may fade within a few lengths of the craft).
       if (u.id === this.possessedEntityId) {
         const sat = db.sfx.get(sfx.trim().toUpperCase())?.num('Volume_Saturation_Distance', OWN_GUN_REACH) || OWN_GUN_REACH;
+        this.audio.boostNext = burstLevel(this.audio, this.time);
         this.audio.playHigh(sfx, x, y, u.z, Math.max(1, OWN_GUN_REACH / sat));
       } else {
-        this.audio.play(sfx, x, y, undefined, { z: u.z, reach: sfGunReach(sfx) });
+        this.audio.play(sfx, x, y, undefined, { z: u.z, reach: sfGunReach(sfx), kind: 'shot' });
       }
     }
     return true;

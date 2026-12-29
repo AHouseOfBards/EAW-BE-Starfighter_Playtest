@@ -290,7 +290,7 @@ export function gunStep(world, u) {
   const { x, y, z } = _a;
   if (world.launch(W.proj, u, t, null, x, y, z, W.damageType, null, { range: reach, damage: GUN.damage, speedMult: GUN.speed / Math.max(1, gunSpeed(u, W.proj) * 30), forward: yaw, aimDir }) !== false && first && world.viewerSees(u)) {
     const sound = sfGunSound(fireSound(u.type, W.proj), W.proj);
-    if (sound) world.audio?.play?.(sound, x, y, undefined, { z, reach: sfGunReach(sound), pitch: sfGunPitch(u, sound) });
+    if (sound) world.audio?.play?.(sound, x, y, undefined, { z, reach: sfGunReach(sound), pitch: sfGunPitch(u, sound), kind: 'shot' });
   }
   G.wait = --G.left > 0 ? W.pulseDelay : (W.recharge * (u.mods?.weaponDelay ?? 1)) / (u.bonus?.fireRate || 1);
 }
