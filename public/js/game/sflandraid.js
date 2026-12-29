@@ -47,13 +47,16 @@ export const RAID = {
     // Remake
     1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 21, ZANN: 26 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
     // Awakening of the Rebellion
-    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
-    // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 60 } }
+    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } }
   },
   // The raids whose attackers have their whole pool again with each phase they win: the pool, in place of a row above
-  // (sfdeepstrike.js dsPool). The base game's is one number for all its sides: with it the attackers win about six in ten.
-  pools: { base: { any: 45 } },
+  // (sfdeepstrike.js dsPool). A game's is one number for all its sides: with the base game's the attackers win about six
+  // in ten.
+  pools: {
+    base: { any: 45 },
+    // Humanity's Retaliation
+    1886416517: { any: 65 }
+  },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
   tough: {
