@@ -434,9 +434,6 @@ export function pilotOf(B, u) {
     hemmedAt: -9,
     hemmedX: 0,
     hemmedY: 0,
-    clearTill: 0, // the way it last found clear (foresight.js)
-    clearTo: 0,
-    clearUp: 0,
     // Its state and evasion as the step began (beginStep).
     stateWas: undefined,
     evadeWas: undefined,

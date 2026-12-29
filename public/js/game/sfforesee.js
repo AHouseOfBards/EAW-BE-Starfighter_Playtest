@@ -4,7 +4,7 @@
 import { F, MoveScene, flyRow } from './fighterflight.js';
 import { hullPoints } from './sflandhit.js';
 
-const STEP = 0.15, // seconds of flight worked out at a time...
+const STEP = 0.1, // seconds of flight worked out at a time...
   LEG = 2, // ...and as many of them tried against what stands there in one go
   CLOSE = 0.3, // for so long it wants no more room than its hull takes, and all it wants as long again after that
   LINES = [0, 1, -1],
