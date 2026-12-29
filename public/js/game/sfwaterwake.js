@@ -7,7 +7,10 @@ const MOST = { craft: 10, pieces: 4400 };
 const LIFE = { spray: 1.15, foam: 3.4 }; // seconds
 const EVERY = { own: 4, other: 8, foam: 3 }; // units of its way between two points of a strip; the foam takes one in three of them
 const BREAK = 90; // a jump of so many units begins a new strip
+const AGAIN = 16384; // units of the way after which the pattern begins again, which cuts across the strip
 const COMES = 30; // units of the way in which a strip grows to its full thickness
+const ENDS = 12; // units before its newest end in which it thins to nothing, or that end is a straight cut
+const PAUSE = 0.1; // seconds without a word of the craft in which its strip still goes on
 const DRAG = 1.9; // how soon the wind of the craft lets go of the spray, a second
 // The sheets on each side: how far beside the middle and behind the craft they begin (in its sizes), how fast they go aside and up, how thick they are.
 const SHEETS = [
@@ -33,31 +36,37 @@ const swell = at => {
   return chance(first) + (chance(first + 1) - chance(first)) * share * share * (3 - 2 * share);
 };
 
-const FIELDS = ['from', 'to', 'fromThrow', 'toThrow', 'look'];
+const FIELDS = ['from', 'to', 'fromThrow', 'toThrow', 'look', 'fromTurn', 'toTurn'];
 // from and to: where a piece begins and ends on the water, and how long ago that was thrown up. fromThrow and toThrow: for a
 // sheet how fast it goes aside (x and y) and up, for foam the way across it and half its width; and how thick it is there.
-// look: how far along the way the ends are, 1 for foam, and a number of its own.
-const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow; attribute vec4 toThrow; attribute vec4 look;
-  uniform vec4 own; uniform vec4 sun; varying vec4 vPlace; varying vec4 vLook;
+// look: how far along the way the ends are, 1 for foam, and a number of its own. fromTurn and toTurn: how much the place
+// on the water (x and y), its age and the speed upwards change there with each unit of the way.
+const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow; attribute vec4 toThrow; attribute vec4 look; attribute vec4 fromTurn; attribute vec4 toTurn;
+  uniform vec4 own; uniform vec4 sun; varying vec4 vPlace; varying vec4 vLook; varying vec3 vFace; varying vec4 vAway;
+  float aside(float t) { return (1.0 - exp(-1.5 * t)) / 1.5; }
   void main() {
     float x = position.x, y = position.y;
     vec4 at = mix(from, to, x), thrown = mix(fromThrow, toThrow, x);
-    float t = at.w, z = 0.45, c = y * 2.0 - 1.0, wet = 1.0;
+    float t = at.w, z = 0.45, c = y * 2.0 - 1.0, wet = 1.0, above = 0.0;
     vec2 off = thrown.xy * thrown.z * c;
     if (look.z < 0.5) {
       z = thrown.z * y * t - 31.0 * t * t;
-      wet = smoothstep(-0.9, 0.3, z) * smoothstep(0.0, 0.3, t);
+      above = z;
+      wet = smoothstep(0.0, 0.3, t);
       z = max(z, 0.2);
-      off = thrown.xy * (pow(y, 1.6) + 0.1) * (1.0 - exp(-1.5 * t)) / 1.5;
+      off = thrown.xy * (pow(y, 1.6) + 0.1) * aside(t);
     }
     vec3 p = vec3(at.xy + off, at.z + z), away = p - cameraPosition;
     float far = length(away);
     wet *= smoothstep(3.0, 18.0, far);
-    if (look.z < 0.5) {
-      // (seen from its edge all of a sheet would lie in one bright line)
-      vec3 out3 = cross(to.xyz - from.xyz + vec3(1e-3), thrown.xyz);
-      wet *= mix(0.08, 1.0, smoothstep(0.05, 0.55, abs(dot(out3, away)) / max(length(out3) * far, 1e-4)));
-    }
+    // (which way the sheet faces here: it curves over, so each height has its own)
+    vec3 rises = vec3(thrown.xy * 1.6 * pow(max(y, 0.02), 0.6) * aside(t), thrown.z * t) + vec3(0.0, 0.0, 1e-3);
+    // (how the sheet runs on along the way, taken from its neighbours too, or each piece would shine as a pane of its own)
+    vec4 turn = mix(fromTurn, toTurn, x);
+    vec3 along = vec3(turn.xy + thrown.xy * (pow(y, 1.6) + 0.1) * exp(-1.5 * t) * turn.z, turn.w * y * t + (thrown.z * y - 62.0 * t) * turn.z);
+    vec3 face = cross(along, rises);
+    vFace = face / max(length(face), 1e-6);
+    vAway = vec4(away, above);
     if (own.w > 0.0) {
       vec3 line = own.xyz - cameraPosition;
       float k = dot(away, line) / max(dot(line, line), 1e-3);
@@ -66,7 +75,7 @@ const VERTEX = `attribute vec4 from; attribute vec4 to; attribute vec4 fromThrow
     vPlace = vec4(mix(look.x, look.y, x), y, t, thrown.w * wet);
     vLook = vec4(look.z, look.w, sun.w * pow(max(dot(away / max(far, 1e-3), sun.xyz), 0.0), 5.0), 1.0 - smoothstep(120.0, 700.0, far));
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`;
-const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook;
+const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; varying vec3 vFace; varying vec4 vAway;
   float hash(vec2 p) { vec2 q = fract(p * vec2(0.1031, 0.1137)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.x); }
   float wisp(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -82,13 +91,17 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook;
     if (vLook.x < 0.5) {
       // (each jet leans its own way, so none runs beside the next)
       float s = a + (wisp(vec2(a * 0.1, y + seed)) - 0.5) * 8.0 * y + (turned(vec2(a * 0.4, y * 2.0 + seed)) - 0.5) * 2.0;
-      float old = t / 1.15, top = wisp(vec2(s * 0.22, y * 1.5 + seed + 7.0)) * 0.45 + 0.6, h = y / top;
+      float old = t / 1.15, top = wisp(vec2(s * 0.22, y * 1.5 + seed + 7.0)) * 0.42 + 0.56, h = y / top;
       float torn = turned(vec2(s * 0.3, h * 1.9 + seed)) * 0.5 + turned(vec2(s * 0.7, h * 4.5 - t * 2.0)) * 0.3 + turned(vec2(h * 9.0 + seed, s * 1.5)) * 0.2;
       float need = 0.2 + 0.36 * h + 0.24 * old;
       float sheet = smoothstep(need, need + 0.4, torn) * (1.0 - 0.55 * h);
       float drops = drop(vec2(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * vLook.w;
       float mist = (0.22 + 0.24 * wisp(vec2(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
-      thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.14, y + 0.03);
+      thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.2, y);
+      // (seen from its edge all of a sheet would lie in one bright line)
+      thick *= smoothstep(0.06, 0.5, abs(dot(vFace, vAway.xyz)) / max(length(vFace) * length(vAway.xyz), 1e-4));
+      // (no line where it goes into the water, and none where it passes through the view)
+      thick *= smoothstep(0.0, 2.5, vAway.w) * smoothstep(4.0, 22.0, length(vAway.xyz));
       light = 0.92 + 0.12 * torn + 0.1 * drops + vLook.z * (1.0 - 0.6 * sheet);
     } else {
       float c = abs(y * 2.0 - 1.0), old = t / 3.4;
@@ -149,7 +162,7 @@ export class WaterWake {
       strip.way += moved;
     }
     const { way, begins, seed } = strip,
-      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share: share * clamp((way - begins) / COMES), size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed) };
+      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share, full: clamp((way - begins) / COMES), size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed) };
     strip.last = point;
     strip.seen = this.now;
     const before = strip.points.at(-1);
@@ -167,24 +180,26 @@ export class WaterWake {
         continue;
       }
       // (up to where the craft is now, while it is low)
-      const isGoing = this.now - strip.seen < seconds * 1.5 + 1e-4 && !points.at(-1).isEnd,
-        all = isGoing ? [...points, { ...strip.last, time: this.now, number: 0 }] : points;
+      const isGoing = this.now - strip.seen < Math.max(seconds * 1.5, PAUSE) && !points.at(-1).isEnd,
+        known = isGoing ? [...points, { ...strip.last, number: 0 }] : points,
+        end = known.at(-1).way,
+        all = known.map(point => ({ ...point, full: point.full * clamp((end - point.way) / ENDS) }));
       for (const side of [-1, 1]) {
         for (const sheet of SHEETS) this.strip(all.filter(point => this.now - point.time < LIFE.spray), point => this.thrown(point, sheet, side), 0, strip.seed + side * 3 + sheet.out);
-        this.strip(all.filter(({ number, isEnd }) => isEnd || number % EVERY.foam === 0), point => this.foam(point, side), 1, strip.seed + side * 5);
+        this.strip(all.filter(({ number, isEnd, way }) => isEnd || way === end || number % EVERY.foam === 0), point => this.foam(point, side), 1, strip.seed + side * 5);
       }
-      this.strip(all.filter(({ number, isEnd }) => isEnd || number % EVERY.foam === 0), point => this.foam(point, 0), 1, strip.seed);
+      this.strip(all.filter(({ number, isEnd, way }) => isEnd || way === end || number % EVERY.foam === 0), point => this.foam(point, 0), 1, strip.seed);
     }
     this.finish();
   }
 
   // One point of a sheet: where its foot is, how old it is and how it was thrown.
-  thrown({ x, y, z, cos, sin, speed, high, lead, lean, share, size, time, tall, way }, sheet, side) {
+  thrown({ x, y, z, cos, sin, speed, high, lead, lean, share, full, size, time, tall, way }, sheet, side) {
     const age = this.now - time,
       onward = ((speed - Math.min(speed * BEHIND.share, BEHIND.most)) * (1 - Math.exp(-DRAG * age))) / DRAG - size * sheet.back - high * lead,
       beside = side * size * (sheet.beside + 0.3 * (swell(way * 0.08 + sheet.up + side * 7) - 0.5)),
       // (more off the wing that is down)
-      part = clamp(1 - 0.8 * lean * side) * share,
+      part = clamp(1 - 0.8 * lean * side) * share * full,
       strong = 0.55 + 0.45 * share;
     return {
       at: [x + cos * onward - sin * beside, y + sin * onward + cos * beside, z, age],
@@ -193,29 +208,41 @@ export class WaterWake {
   }
 
   // side 0: the patch in the middle
-  foam({ x, y, z, cos, sin, high, lead, share, size, time, tall, way }, side) {
+  foam({ x, y, z, cos, sin, high, lead, share, full, size, time, tall, way }, side) {
     const age = this.now - time,
       { wide, more, thick } = side ? FOAM : PATCH,
       beside = side * (size * FOAM.beside + (FOAM.out * (1 - Math.exp(-0.7 * age))) / 0.7 + (swell(way * 0.11 + side * 9) - 0.5) * 2.5),
       back = size * 0.3 + high * lead;
-    return { at: [x - cos * back - sin * beside, y - sin * back + cos * beside, z, age], thrown: [-sin, cos, ((side ? wide : size * wide) + more * age) * (1.6 * tall - 0.5), thick * share] };
+    return { at: [x - cos * back - sin * beside, y - sin * back + cos * beside, z, age], thrown: [-sin, cos, ((side ? wide : size * wide) + more * age) * (1.6 * tall - 0.5), thick * share * full] };
   }
 
   strip(points, place, isFoam, seed) {
-    const [froms, tos, fromThrows, toThrows, looks] = this.fields;
-    let before = null;
-    for (const point of points) {
-      const now = place(point);
-      if (before && !before.point.isEnd && this.count < MOST.pieces && (before.thrown[3] > 0.01 || now.thrown[3] > 0.01)) {
-        const i = this.count++,
-          start = before.point.way % 512;
-        froms.setXYZW(i, ...before.at);
-        tos.setXYZW(i, ...now.at);
-        fromThrows.setXYZW(i, ...before.thrown);
-        toThrows.setXYZW(i, ...now.thrown);
-        looks.setXYZW(i, start, start + point.way - before.point.way, isFoam, seed);
-      }
-      before = { ...now, point };
+    const [froms, tos, fromThrows, toThrows, looks, fromTurns, toTurns] = this.fields;
+    const all = points.map(point => ({ ...place(point), point })),
+      turn = i => {
+        const before = all[i - 1] && !all[i - 1].point.isEnd ? all[i - 1] : all[i],
+          after = all[i + 1] && !all[i].point.isEnd ? all[i + 1] : all[i],
+          long = Math.max(after.point.way - before.point.way, 0.01);
+        return [
+          (after.at[0] - before.at[0]) / long,
+          (after.at[1] - before.at[1]) / long,
+          (after.at[3] - before.at[3]) / long,
+          (after.thrown[2] - before.thrown[2]) / long
+        ];
+      };
+    for (let next = 1; next < all.length; next++) {
+      const before = all[next - 1],
+        now = all[next];
+      if (before.point.isEnd || this.count >= MOST.pieces || (before.thrown[3] <= 0.01 && now.thrown[3] <= 0.01)) continue;
+      const i = this.count++,
+        start = before.point.way % AGAIN;
+      froms.setXYZW(i, ...before.at);
+      tos.setXYZW(i, ...now.at);
+      fromThrows.setXYZW(i, ...before.thrown);
+      toThrows.setXYZW(i, ...now.thrown);
+      looks.setXYZW(i, start, start + now.point.way - before.point.way, isFoam, seed);
+      fromTurns.setXYZW(i, ...turn(next - 1));
+      toTurns.setXYZW(i, ...turn(next));
     }
   }
 
