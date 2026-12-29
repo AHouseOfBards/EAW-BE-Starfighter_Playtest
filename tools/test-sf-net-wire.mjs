@@ -128,7 +128,7 @@ console.warn = (...a) => warned.push(a.join(' '));
     player: ['sfCommander'],
     world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery', 'sfFarBolts', 'sfLand', 'sfAhead'],
     page: [
-      'sfCutscene', 'sfDeathCam', 'sfWatch', 'sfLateFor', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet',
+      'sfCutscene', 'sfDeathCam', 'sfWatch', 'sfLateFor', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet', 'sfNets',
       'sfNotices', 'sfWasHyper', 'sfRide', 'sfSettle', 'sfSlipped', 'sfArrival', 'sfFlewOut', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy', 'sfCockpitWarm',
       'sfFlownIn', 'sfExpected', 'sfPickedOut', 'sfPickedAt', 'sfPointedAt', 'sfMenu', 'sfToldReturn', 'sfPick'
     ],
