@@ -46,6 +46,7 @@ const HANGAR_CSS = `
 #sbf-hangar-picker .hg-go:disabled{visibility:visible;cursor:default;--f:#1b1912;color:var(--dim)}
 #sbf-hangar-picker .hg-keys{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(.6 * var(--u)) calc(2 * var(--u));font-size:calc(1.75 * var(--u));color:var(--dim)}
 body.sf-hangar-up #messages { z-index: 53; }
+body:has(#sf-pause) #sbf-hangar-picker .hg{visibility:hidden}
 @media (max-width: 640px) {
   #sbf-hangar-picker{--u:min(100vh / 108,100vw / 66)}
   #sbf-hangar-picker .hg{width:calc(63 * var(--u))}

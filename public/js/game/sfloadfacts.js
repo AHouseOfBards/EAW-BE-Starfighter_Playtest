@@ -71,7 +71,7 @@ export function loadFacts(dlg, setup) {
       height: low - top + 'px'
     });
     // (in a narrow window the sides' names need the room)
-    block.style.setProperty('--map', Math.min(low - top - innerHeight * 0.03, block.offsetWidth * 0.4) + 'px');
+    block.style.setProperty('--map', Math.min(low - top - innerHeight * 0.03, block.offsetWidth - innerHeight * 0.38) + 'px');
   };
   const refit = () => requestAnimationFrame(fit); // (after the dialog has laid itself out again)
   addEventListener('resize', refit);

@@ -3,7 +3,7 @@
 import { openSettings } from './sfsettings.js';
 import { esc, openScreen } from './sfscreen.js';
 
-// Opens it for `menus` (menus.js), which pauses the battle and keeps it in its stack: returns what that keeps, { veil, close }.
+// Opens it for `menus` (menus.js), which pauses the battle and keeps it in its stack: returns what that keeps, { veil, close, back }.
 // `quit` leaves the battle.
 export function openPause(menus, quit) {
   const g = menus.game,
@@ -45,5 +45,6 @@ export function openPause(menus, quit) {
   screen.el.classList.add('open');
   screen.el.addEventListener('pointerover', e => e.target.closest('.mi')?.focus());
   focus(0);
-  return { veil: screen.el, close: screen.close };
+  // (back: a dialog over it is closed)
+  return { veil: screen.el, close: screen.close, back: () => focus(at) };
 }

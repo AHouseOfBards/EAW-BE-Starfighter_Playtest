@@ -365,8 +365,10 @@ export class Menus {
     const dlg = this.stack.pop();
     if (dlg) dlg.close();
     const below = this.stack[this.stack.length - 1];
-    if (below) below.veil.style.display = '';
-    else this.releasePause();
+    if (below) {
+      below.veil.style.display = '';
+      below.back?.();
+    } else this.releasePause();
   }
 
   closeAll() {
