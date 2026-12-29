@@ -9,7 +9,7 @@ const take = (v, i, t, room) => {
   assert.equal(n, out.length);
   return out;
 };
-for (const kind of ['steam', 'low', 'sparks', 'water']) {
+for (const kind of ['steam', 'low', 'sparks', 'flame', 'water']) {
   let seen = 0,
     lo = Infinity,
     hi = -Infinity;

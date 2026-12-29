@@ -526,9 +526,11 @@ const isKit = o => /^SF_CO_KIT/i.test(o.file),
   // (its floor lies under this: on a level below the streets)
   BELOW = -600;
 
-// The speeders of `traffic` (sflandtraffic.js), those within REACH of the eye.
+// The speeders of `traffic` (sflandtraffic.js), those within REACH of the eye (or as far off as their lane says, `far`).
+// From DOT on they are drawn larger the farther they are, so they stay the same small dot.
 async function trafficView(traffic) {
   const REACH = 3600,
+    DOT = 3000,
     root = new THREE.Group(),
     kinds = [];
   for (let k = 0; k < 3; k++) {
@@ -549,6 +551,7 @@ async function trafficView(traffic) {
   }
   const m = new THREE.Matrix4(),
     w = new THREE.Matrix4(),
+    big = new THREE.Vector3(),
     at = {};
   let shown = null;
   return {
@@ -558,10 +561,13 @@ async function trafficView(traffic) {
       shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
       const n = [0, 0, 0];
       for (const l of traffic.lanes) {
+        const reach = l.far || REACH;
         l.cars.forEach((c, k) => {
           traffic.place(l, k, shown, at);
-          if (Math.abs(at.x - eye.x) > REACH || Math.abs(at.y - eye.y) > REACH) return;
-          m.makeRotationZ(Math.atan2(at.s, at.c)).setPosition(at.x, at.y, at.z);
+          if (Math.abs(at.x - eye.x) > reach || Math.abs(at.y - eye.y) > reach) return;
+          m.makeRotationZ(Math.atan2(at.s, at.c));
+          if (l.far) m.scale(big.setScalar(Math.max(1, Math.hypot(at.x - eye.x, at.y - eye.y) / DOT)));
+          m.setPosition(at.x, at.y, at.z);
           for (const [im, own] of kinds[c.kind]) im.setMatrixAt(n[c.kind], w.multiplyMatrices(m, own));
           n[c.kind]++;
         });

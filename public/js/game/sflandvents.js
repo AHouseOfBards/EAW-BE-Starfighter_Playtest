@@ -1,5 +1,5 @@
 // What the works of a city of our own give off: steam from their stacks, warm mist over grilles in the floor, sparks before
-// a furnace, and water that falls off a deck into the levels below. Where each stands comes with the map
+// a furnace, the flame on a burning stack, and water that falls off a deck into the levels below. Where each stands comes with the map
 // (SF_CO_VENTS.JSON: [x, y, z, kind] each). Drawing only, and all of it from the clock: nothing is kept between frames.
 import { fetchText } from '../vfs.js';
 import { CELL } from './sffxcells.js';
@@ -10,9 +10,11 @@ const KINDS = {
   steam: { n: 9, life: 3.6, up: 52, from: 2.6, to: 17, thick: 0.4, bend: 15, far: 1900, rest: 0.45 },
   low: { n: 5, life: 4.4, up: 15, from: 5, to: 14, thick: 0.2, bend: 6, far: 900, rest: 0 },
   sparks: { n: 12, life: 1.1, up: 9, from: 0.35, to: 0.2, thick: 1, bend: 2, far: 700, rest: 0.6 },
+  flame: { n: 8, life: 0.8, up: 24, from: 9, to: 3, thick: 0.85, bend: 5, far: 3200, rest: 0 },
   water: { n: 16, life: 3, up: -190, from: 5, to: 15, thick: 0.34, bend: 2, far: 1700, rest: 0 }
 };
 const SPARK = [2, 0.8, 0.2],
+  FIRE = [1.7, 0.75, 0.25],
   WIND = [0.8, 0.6],
   MOST = 420; // puffs at once, the nearest places first
 
@@ -44,15 +46,16 @@ export function blow(smoke, v, i, time, light, dim = 1, room = Infinity) {
     const r1 = chance(i + k * 7, born) - 0.5,
       r2 = chance(i + k * 13, born + 5) - 0.5,
       spark = v[3] === 'sparks',
+      fire = v[3] === 'flame',
       wet = v[3] === 'water',
       rise = wet ? K.up * a * a : spark ? K.up * (2.4 * a - 3.6 * a * a) : K.up * (1 - (1 - a) ** 1.7),
       bend = K.bend * a * a,
-      wide = spark ? 13 * a : wet ? 10 : 4 + 8 * a,
+      wide = spark ? 13 * a : wet ? 10 : fire ? 3 : 4 + 8 * a,
       size = K.from + (K.to - K.from) * (wet ? a : Math.sqrt(a)),
       alpha = K.thick * on * Math.min(1, a * (wet ? 14 : 9)) * (1 - a) ** (wet ? 0.7 : 1.4);
     if (alpha < 0.008) continue;
-    const [r, g, b] = spark ? SPARK : light;
-    smoke.add(v[0] + r1 * wide + WIND[0] * bend, v[1] + r2 * wide + WIND[1] * bend, v[2] + rise, size, r, g, b, alpha, spark ? CELL.spark : CELL.smoke + ((k + born) & 3), r1 * 6 + a * r2 * 2, wet ? 2.2 : 1, spark ? 0 : 0.9);
+    const [r, g, b] = spark ? SPARK : fire ? FIRE : light;
+    smoke.add(v[0] + r1 * wide + WIND[0] * bend, v[1] + r2 * wide + WIND[1] * bend, v[2] + rise, size, r, g, b, alpha, spark ? CELL.spark : (fire ? CELL.flame : CELL.smoke) + ((k + born) & 3), fire ? r1 * 0.5 : r1 * 6 + a * r2 * 2, wet ? 2.2 : fire ? 1.5 : 1, spark || fire ? 0 : 0.9);
     n++;
   }
   return n;
