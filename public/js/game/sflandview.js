@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
+import { berthView } from './sflandberths.js';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -1073,6 +1074,8 @@ export async function layLandView(renderer, world) {
   if (folk) root.add(folk.root);
   // (steam, sparks and falling water of the works, as bright as the land is lit)
   const vents = land.opts.vents ? await ventView(['r', 'g', 'b'].map(k => Math.min(1, all[k] + lighting.fillColor.value[k] + sun[k] * 0.5))) : null;
+  const berths = land.opts.berths ? await berthView() : null;
+  if (berths) root.add(berths.root);
   let ridden = 0,
     late = 0,
     way = null,
@@ -1199,6 +1202,7 @@ export async function layLandView(renderer, world) {
       below?.frame(renderer.camera);
       traffic?.frame(world.time, dt, eye);
       folk?.frame(world.time, dt, eye);
+      berths?.frame(dt, eye);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;

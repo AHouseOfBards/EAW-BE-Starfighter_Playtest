@@ -106,6 +106,8 @@ export const MADE = {
     folk: true,
     // (what its works blow off, sflandvents.js: SF_CO_VENTS.JSON says where)
     vents: true,
+    // (craft on its landing places, sflandberths.js: SF_CO_BERTHS.JSON says where)
+    berths: true,
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach
