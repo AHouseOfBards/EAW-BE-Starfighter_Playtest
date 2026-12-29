@@ -457,7 +457,7 @@ export class EngineLight {
     // (the pilot's own is seen from right behind, where a flame is hardly longer: its halo and its heart tell the afterburner)
     const heat = clamp((own ? 0.5 * thr ** 1.8 : 0.12 + 0.43 * thr) + (own ? 0.5 : 0.45) * b + 0.2 * flare),
       wide = (own ? 0.68 + 0.32 * thr ** 1.5 : 0.8 + 0.2 * thr) + (own ? 0.16 : 0.06) * b,
-      strip = (kit.strip || kit.bar) && this.strip(u, kit, (0.5 + 0.5 * thr ** 1.2 + 0.5 * b) * burn * (o / whole), heat, burn),
+      strip = (kit.strip || kit.bar) && this.strip(u, kit, (0.7 + 0.3 * thr ** 1.2 + 0.5 * b) * burn * (o / whole), heat, burn),
       power = kit.craft ? clamp(((u.maxSpeed || FAST) / FAST) ** 1.3, 0.7, 1.3) : 1,
       halo = F.halo * (own ? 0.75 + 0.4 * thr ** 2 + 2.65 * b : 1 + (0.4 + (F.kick || 0)) * b),
       len = thr ** 1.15 * (1 - b),
@@ -535,7 +535,7 @@ export class EngineLight {
     s.paint.color.setRGB(...kit.color.map(c => Math.min(1, (c ** deep * (1 - white) + white) * lit)));
     s.paint.opacity = 0.96 * Math.min(1, seen) * (u.cloaked ? 0.3 : 1);
     if (s.core) {
-      // (hardly there at rest, plain to see from half speed on)
+      // (plain to see at rest already, and brighter with speed)
       const k = clamp(lit - 0.45, 0, 1) * 1.5 + 0.1;
       s.core.color.setRGB(...kit.color.map(c => (c * 0.45 + 0.55) * k));
       s.core.opacity = s.paint.opacity;

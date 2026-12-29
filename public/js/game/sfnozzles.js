@@ -2,7 +2,8 @@
 // glow over several engines, lights that are none, places left out. By model and its length in its own units (mods reuse the
 // file names for other models): [to its left, up, wide, tall] each, in those units; one that is not on the middle line has its
 // match on the other side, and one with no fourth number is round. With a fifth, it is
-// alone (the B-wings, whose hulls lie to one side).
+// alone (the B-wings, whose hulls lie to one side). A sixth is how far ahead it lies, where that part of the hull is one that is
+// also there to be hit, which sfengines.js does not look at.
 export const NOZZLES_AT = {
   'acclamator_patrol 750.0': [[69.076, -23.945, 28.387], [30.28, -26.784, 42.581]],
   'arc-170_starfighter 23.7': [[-1.934, 0.225, 1.06]],
@@ -36,7 +37,7 @@ export const NOZZLES_AT = {
   'empire_ton_falk_carrier 258.6': [[0, -5.366, 22.614], [16.6, -14.267, 12.991]],
   'empire_xg1_starwing 6.6': [[0.636, 0.004, 0.385, 0.266]],
   'ev_a9_vigilance 8.7': [[3.736, -2.208, 0.584]],
-  'ev_acclamator 327.8': [[29.396, -19.071, 12.598], [13.018, -19.911, 18.478]],
+  'ev_acclamator 327.8': [[29.2, -10.9, 12.6, 12.6, false, -86.5], [13.3, -16.1, 18.5, 18.5, false, -113]],
   'ev_acclamator_assault_ship 531.9': [[22.072, 10.228, 28.48], [48.416, 15.212, 15.664]],
   'ev_acclamator_i_legions 750.0': [[68.13, -23.945, 28.387], [29.334, -26.784, 43.527]],
   'ev_acclamator_ii 750.0': [[69.076, -23.945, 28.387], [30.28, -26.784, 42.581]],
@@ -119,7 +120,7 @@ export const NOZZLES_AT = {
   'rv_z-95 29.9': [[3.197, 1.296, 1.802]],
   'rv_z-95 7.4': [[0.548, -0.026, 0.365, 0.565]],
   'rvo_y_wing 37.4': [[8.0, -0.325, 2.638]],
-  'sev_lucrehulk_battleship 596.0': [[78.493, -14.151, 37.251, 11.974], [129.048, -14.151, 25.277, 11.974]],
+  'sev_lucrehulk_battleship 596.0': [[0, -12.8, 50, 50, false, -346], [61.2, -12.8, 50, 50, false, -346], [99.6, -12.8, 17, 17, false, -328], [30.5, 10.3, 17, 17, false, -328], [30.5, -36.5, 17, 17, false, -328]],
   'sev_patrol_frigate 544.6': [[22.489, 0.684, 18.234]],
   'sev_subjugator 2010.0': [[53.847, 14.788, 32.517], [56.974, -21.481, 32.517], [85.739, -35.863, 22.512], [21.33, -32.111, 35.018], [24.457, 0.406, 22.512], [60.726, -50.246, 23.762], [17.578, -64.628, 23.762]],
   'szajin-class_cruiser 883.9': [[65.641, 40.339, 28.643], [31.03, 40.339, 28.643], [97.865, 9.309, 28.643], [65.641, 9.309, 28.643], [31.03, 9.309, 28.643]],

@@ -708,9 +708,9 @@ function listedNozzles(data, model) {
     rows = NOZZLES_AT[`${model.toLowerCase().replace(/\.alo$/, '')} ${(e.hull?.size || 1).toFixed(1)}`];
   if (!rows) return null;
   const view = (e.view ??= fromBehind(data));
-  return rows.flatMap(([y, z, wide, tall = wide, alone]) => {
+  return rows.flatMap(([y, z, wide, tall = wide, alone, x = null]) => {
     const back = view.at(y, z),
-      n = { x: Number.isFinite(back) ? back : rearOf(e.hull, y, z), y, z, wide, tall, slot: Math.max(wide / tall, tall / wide) > SLOT, from: 'list' };
+      n = { x: x ?? (Number.isFinite(back) ? back : rearOf(e.hull, y, z)), y, z, wide, tall, slot: Math.max(wide / tall, tall / wide) > SLOT, from: 'list' };
     return (y && !alone ? [y, -y] : [y]).map(y => ({ ...n, y, points: [] }));
   });
 }
