@@ -22,6 +22,22 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **A new front end:** Starfighter Command has its own menu, logo and loading screen. Mode, faction, craft and battle are
+  chosen on one set-up screen, and every flying setting is in **Flight Settings**.
+- **Free Flight:** pick any craft and any map and fly alone, with no enemies, no clock and no score.
+- **Weather over Ground Base:** rain, snow and sandstorms run over your cockpit glass, hide computer pilots from each
+  other, and shorten torpedo locks and the reach of anti-aircraft guns. The host picks the weather or leaves it to chance.
+- **Clouds you can fly through:** land maps have real cloud layers above the battle. They hide craft from sight.
+- **Computer pilots fly low:** they use canyons, streets and valleys to get past the guns, and handle them better on Hard.
+- **Ground Base raids:** attackers have 45 tickets in the base game and 65 in Humanity's Retaliation, and get them all
+  back with each phase they win. In the base game, nine small guns now guard the generators and the command center.
+- **Land maps look better:** contrast is back, steep cliffs show rock, and Umbara has its dark colors. Remake 5.0's three
+  land maps are in.
+- **Halo Flagships** have engines and a MAC gun to destroy in Humanity's Retaliation.
+- **Hero Stealth** shakes off torpedoes and ship guns that were already on you.
+- **Louder, clearer sound:** the loudest moments of a battle no longer crackle, alarms are heard over the music, and you
+  hear shots that just miss you.
+- **Smoother flying:** hyperspace ends without a jump, and the chase camera eases back when you boost.
 - **Steady camera under trees:** in Ground Base the view stays behind your craft when you fly under trees, and a cinematic
   camera no longer breaks the picture there.
 - **Clearer combat screen:** warnings and distances stay readable over snow and bright skies, enemy Heroes have a double
@@ -60,7 +76,7 @@ own copy of the game.
 - **Squadrons fly in pairs:** computer squadrons spread out as pairs on their way to a fight, not as one group.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
 
-Still in work: weather, city maps, and remade Endor, Hoth and Coruscant.
+Still in work: more city maps, and remade Endor, Hoth and Coruscant.
 
 **New in 0.4.0:**
 
