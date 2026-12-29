@@ -14,6 +14,9 @@ const STEP = 10, // units between two points of a line
   OUT = 520, // how far past an open end its line goes on, turned along the canyon there...
   RISE = 230, // ...and how far up it leads by then
   CLEAR = 130, // over the buildings beside a street
+  BRAKE = 20, // units a second it is slower after each second of braking, a heavy one
+  CORNER = 170, // how round the corner is that a craft flies from one tunnel into the next
+  SLOWS = 700, // how far ahead it slows down for a bend
   EARLY = 30; // points before the middle of an opening overhead where the climb through it begins
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
@@ -126,6 +129,46 @@ function sharp(L, i, dir, far) {
   const way = k => Math.atan2(L[k + dir * 4][1] - L[k][1], L[k + dir * 4][0] - L[k][0]);
   for (let k = i, n = Math.ceil(far / STEP / 3); n-- && L[k] && L[k + dir * 8]; k += dir * 3) most = Math.max(most, Math.abs(turnOf(way(k + dir * 4) - way(k))) / (4 * STEP));
   return most;
+}
+
+// The fastest craft u may be at now to be slow enough for every bend within `far` units of point i of the line `L`, whose
+// points are `step` apart: it needs time to brake, a heavy one much of it.
+function bendsAhead(L, i, dir, step, far, turn) {
+  const n = Math.max(2, Math.round(40 / step)),
+    way = k => Math.atan2(L[k + dir * n][1] - L[k][1], L[k + dir * n][0] - L[k][0]);
+  let most = Infinity;
+  for (let k = i, on = 0; on < far && L[k] && L[k + dir * n * 2]; k += dir * n, on += n * step) {
+    const b = Math.abs(turnOf(way(k + dir * n) - way(k))) / (n * step);
+    if (b > 1e-4) most = Math.min(most, Math.sqrt((turn / b) ** 2 + 2 * BRAKE * on));
+  }
+  return most;
+}
+
+// Through the well at the end of tunnel W, flown toward `dir`: into the one the other `took`, or the one that lies
+// straightest ahead. How far that turns, in `turn`.
+function onward(land, W, dir, took) {
+  const L = W.line,
+    last = dir > 0 ? L.length - 1 : 0,
+    E = L[last],
+    B = L[last - dir * 4],
+    h = Math.atan2(E[1] - B[1], E[0] - B[0]),
+    next = { way: W, dir, turn: 0 };
+  let least = Infinity;
+  for (const X of waysOf(land)) {
+    if (X === W) continue;
+    for (const e of [1, -1]) {
+      const S = e > 0 ? X.line[0] : X.line.at(-1),
+        N = e > 0 ? X.line[6] : X.line.at(-7);
+      if (!(e > 0 ? X.wellStart : X.wellEnd) || !at(S, E)) continue;
+      const c = Math.abs(turnOf(Math.atan2(N[1] - S[1], N[0] - S[0]) - h)),
+        bad = c - (X === took ? 9 : 0);
+      if (bad < least) {
+        least = bad;
+        Object.assign(next, { way: X, dir: e, turn: c });
+      }
+    }
+  }
+  return next;
 }
 
 // Which tunnel (x, y, z) is in, under its cover: { way, i } in `at`, or null.
@@ -351,8 +394,10 @@ export function followWays(world, u, foe, mate, top, order) {
     t = F.of && land.trails.get(F.of);
   if (t) t.held = true;
   const a = inside(land, u.x, u.y, u.z || 0);
+  const turning = skill.wayPace * wayTurn(u, skill);
   let g = null,
     mouth = false,
+    most = Infinity,
     bend = 0;
   // (up out of the lowest level: now it is on the one above, and goes on along that to its next way up)
   if (F.leaves && a?.way.wide && !a.way.sky && a.way.line[a.i][2] > F.under.line[0][2] + 100 && Math.abs(a.way.line[a.i][2] - (u.z || 0)) < 150) {
@@ -417,27 +462,17 @@ export function followWays(world, u, foe, mate, top, order) {
       Object.assign(F, { leaves: true, under: W, way: { line: up, w: W.w, h: W.h, from: 0, to: 0 }, dir: 1, i: 0 });
       g = up[Math.min(up.length - 1, Math.round(look / STEP))];
     }
+    most = bendsAhead(L, F.i, dir, STEP, SLOWS, turning);
+    const left = (last - F.i) * dir * STEP,
+      next = well && left < SLOWS ? onward(land, W, dir, t ? t.slice(Math.max(0, nearest(t, u, 0, 400))).find(p => p[3] && p[3] !== W)?.[3] : null) : null;
+    if (next?.turn > 0.1) most = Math.min(most, Math.sqrt(((turning * CORNER) / next.turn) ** 2 + 2 * BRAKE * Math.max(0, left)));
     if (well && (j - last) * dir >= 0) {
-      // through the well, into the tunnel the other took, or the one that lies straightest ahead
-      const E = L[last],
-        B = L[last - dir * 4],
-        h = Math.atan2(E[1] - B[1], E[0] - B[0]),
-        took = t ? t.slice(Math.max(0, nearest(t, u, 0, 400))).find(p => p[3] && p[3] !== W)?.[3] : null;
-      let least = Infinity,
-        turn = 0;
-      for (const X of waysOf(land)) {
-        if (X === W) continue;
-        for (const e of [1, -1]) {
-          const S = e > 0 ? X.line[0] : X.line.at(-1),
-            N = e > 0 ? X.line[6] : X.line.at(-7);
-          if (!(e > 0 ? X.wellStart : X.wellEnd) || !at(S, E)) continue;
-          const c = Math.abs(turnOf(Math.atan2(N[1] - S[1], N[0] - S[0]) - h)),
-            bad = c - (X === took ? 9 : 0);
-          if (bad < least) [least, way, dir, turn] = [bad, X, e, c];
-        }
-      }
+      // through the well, into the next
+      const turn = next.turn;
+      way = next.way;
+      dir = next.dir;
       // (the corner between the two, as a bend)
-      if (way !== W) bend = turn / 170;
+      if (way !== W) bend = turn / CORNER;
       if (way !== W) {
         const over = (j - last) * F.dir;
         j = dir > 0 ? over : way.line.length - 1 - over;
@@ -470,6 +505,7 @@ export function followWays(world, u, foe, mate, top, order) {
     F.at = t.gone + i;
     const j = openTo(land, u, t, i, Math.min(t.length - 1, i + Math.round(look / LANE)));
     g = t[j];
+    most = bendsAhead(t, i, 1, LANE, SLOWS, turning);
     // (its line once in or before the mouth, not where the other brushed the wall)
     if (g[3] && !g[3].wide) g = onLine(g);
   }
@@ -483,7 +519,7 @@ export function followWays(world, u, foe, mate, top, order) {
   order.gz = g[2] + z;
   // as fast as it can still turn there
   const need = Math.max(bend, (2 * Math.sin(Math.min(1.5, off))) / Math.max(40, Math.hypot(g[0] - u.x, g[1] - u.y)));
-  order.want = Math.min(top, need > 1e-4 ? (skill.wayPace * wayTurn(u, skill)) / need : top);
+  order.want = Math.max(60, Math.min(top, most, need > 1e-4 ? turning / need : top));
   // (behind the other, not into it or past it: its guns are in front)
   if (F.of && !F.of.dead && t) {
     const d = Math.hypot(F.of.x - u.x, F.of.y - u.y, (F.of.z || 0) - (u.z || 0));
