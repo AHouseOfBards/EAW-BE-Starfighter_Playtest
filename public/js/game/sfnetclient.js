@@ -8,6 +8,7 @@ import { Player, HYPER, LOGIC_FPS, directState, projectileEffects } from './sim.
 import { slipRate } from './sfslip.js';
 import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
+import { showFlak } from './sfbarrage.js';
 import { heroSync, showSeismic } from './sfheroabilities.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { sfGunPitch, sfGunReach, sfGunSound, sfOrdnanceSound, sfShipSound } from './sfvoice.js';
@@ -17,8 +18,10 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
+import { fitEngines, openSystems } from './sfsystems.js';
 import { holdBeside, placeBeside } from './sflandhand.js';
 import { flyAsTold } from './sflandraid.js';
+import { rideAsTold } from './sfwingin.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // How much of the change in the squadmates' shift (pose) is taken each step.
@@ -66,7 +69,9 @@ function keepBeside(B, u, lead, now, whole = false) {
   const t = Math.min(1, Math.max(0, (now - B.at - BESIDE.all) / (BESIDE.gone - BESIDE.all))),
     k = whole ? 1 : 1 - t * t * (3 - 2 * t);
   if (B.x === undefined || !lead || lead.dead || k <= 0) return false;
-  holdBeside(B, u, lead, k, 1 / LOGIC_FPS);
+  // (which goes as its jump does, for one that is out of the tunnel before it: sfwingin.js)
+  const f = lead.hyper && !lead.hyper.fly ? Math.min(HYPER.frames - 1, Math.floor(lead.hyper.f)) : null;
+  holdBeside(B, u, lead, k, 1 / LOGIC_FPS, f === null ? undefined : HYPER.gone[f + 1] - HYPER.gone[f]);
   return true;
 }
 
@@ -663,6 +668,7 @@ export const clientMethods = {
         return void (this.overDue ??= data || {});
       }
       if (ev[1] === 'sfSeismic') return void (data && showSeismic(w, data));
+      if (ev[1] === 'sfFlak') return void (data && showFlak(w, data));
       // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
       if (ev[1] === 'sfOpening') this.openingDue = data;
       // (one this page took when it came in: claimSquad)
@@ -710,9 +716,9 @@ export const clientMethods = {
     for (const [id, f] of list) {
       const u = this.byId.get(id);
       if (!u) continue;
+      if (f.sfSystems) fitEngines(u);
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
-      // (key systems can be shot, whatever the mod says of them: sfdeepstrike.js markSystems)
-      if (Array.isArray(f.sfSystems)) for (const h of u.sfSystems) if (h) h.destroyable = h.targetable = true;
+      if (f.sfSystems) openSystems(u, u.sfSystems || []);
     }
   },
 
@@ -853,7 +859,10 @@ export const clientMethods = {
     // (over a planet it is a dive, or a flight away: sflandraid.js)
     if (u.hyper && this.world.sfLand) flyAsTold(u, u.hyper, s, s.hf);
     // (the jump itself is flat: only the host knows how high it is)
-    else if (u.hyper) u.z = s.z;
+    else if (u.hyper) {
+      u.z = s.z;
+      rideAsTold(u, u.hyper);
+    }
     // (held as long as the host's is, and this.delay more; one held with no end in sight, a moment at a time)
     if (u.hyper) u.hyper.holdUntil = s.fl & 4 ? this.world.time + (s.hl > 0 ? s.hl + this.delay : 0.3) : 0;
   },
@@ -932,6 +941,7 @@ export const clientMethods = {
       b: D.b,
       missile: !!(fl & 2),
       laneBolt: !!(fl & 64),
+      harmless: !!(fl & 128),
       life: D.life,
       end: D.end,
       age: 0,
@@ -960,7 +970,7 @@ export const clientMethods = {
           def
         );
         if (sfx) {
-          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx) });
+          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx), kind: 'shot' });
         }
       }
     }
@@ -1095,7 +1105,7 @@ export const clientMethods = {
       }
       if (u.hyper || w.isPossessed(u)) {
         // (one that flies in beside this page's pilot over land goes on from its place there: besidePilot)
-        T.beside = u.hyper?.fly && !u.hyper.out && u.squad === mates ? { at: 0 } : null;
+        T.beside = (u.hyper?.fly || u.hyper?.slot) && !u.hyper.out && u.squad === mates ? { at: 0 } : null;
         T.posed = null;
         continue;
       }

@@ -61,6 +61,7 @@ export const ANG = 32767 / Math.PI;
 // `killed` and `died` are not among them: a page's copy raises those itself when the host's kill reaches it.
 export const FORWARD = new Set([
   'sfSeismic',
+  'sfFlak',
   'sfPhaseBanner',
   'sfVictoryNear',
   'sfPlayerSpawned',
@@ -80,7 +81,7 @@ export const FORWARD = new Set([
 // (mapSolidList and evenShare are worked out once by the host: the map's solids, and a small side's share of craft)
 // (rear, openingPilots and bf2CommandIds are the opening's: a page gets the command ships' ids with the sfOpening event)
 // (wrecks, the Fleet Battle's wrecks in order: a joined page has each wreck as a neutral ship)
-export const MODE_SKIP = new Set(['world', 'wrecks', 'wreckFallNext', 'options', 'lanes', 'hullCache', 'obstacleList', 'mapBlockList', 'mapFloorList', 'bf2Taken', 'bf2Dealt', 'story', 'pushAt', 'pushNow', 'pushMet', 'fliers', 'flierAt', 'dsCourse', 'dsLead', 'dsBack', 'lastTicketsTo', 'sectorCount', 'sectorPoints', 'rear', 'openingPilots', 'bf2CommandIds', 'mapSolidList', 'evenShare', 'dsNews']);
+export const MODE_SKIP = new Set(['world', 'wrecks', 'wreckFallNext', 'options', 'lanes', 'hullCache', 'obstacleList', 'mapBlockList', 'mapFloorList', 'bf2Taken', 'bf2Dealt', 'story', 'pushAt', 'pushNow', 'pushMet', 'fliers', 'flierAt', 'dsCourse', 'dsLead', 'dsBack', 'lastTicketsTo', 'sectorCount', 'sectorPoints', 'rear', 'openingPilots', 'bf2CommandIds', 'mapSolidList', 'evenShare', 'dsNews', 'barrageAt']);
 // A field bigger than this is working state of the host's, not something a page shows.
 export const BIG = 16384;
 // A still ship is sent this many times before a page is taken to have it, and every still ship again after this
@@ -408,7 +409,8 @@ export const SENT = {
   side: new Set([
     'aiBombers', 'aiFighters', 'aiHeroCooldown', 'aiPilots', 'aiWaveSeq', 'anchor', 'attacking', 'base', 'capitals',
     'cmdNext', 'cmdStage', 'corvetteRespawnTimer', 'escorts', 'flagEscortRespawns', 'flagship', 'fleet', 'frigates',
-    'ground', 'hangarShip', 'heightSeq', 'heroActives', 'heroCooldown', 'index', 'launchSeq', 'midAnchor', 'owner', 'raider',
+    'ground', 'hangarShip', 'heightSeq', 'heroActives', 'heroCooldown', 'index', 'laneTypes', 'launchSeq', 'midAnchor', 'owner',
+    'raider',
     'roamerTimer', 'roamers', 'score', 'sectorSeq', 'stageAnchor', 'strikeHeld', 'target',
     'team', 'ticketDebt', 'tickets', 'tier', 'transports', 'waveZSeq'
   ]),
@@ -452,6 +454,8 @@ export function modeFlat(mode, share = 0, shares = 1) {
             if (types.length) out.set(k + '|' + mk + '|laneTypes', JSON.stringify(types));
           }
           if (MODE_SKIP.has(f)) continue;
+          // (a page that took over as the host still has the old host's laneTypes: its own lanes go before them)
+          if (f === 'laneTypes' && out.has(k + '|' + mk + '|laneTypes')) continue;
           if (!list.has(f)) {
             tell(`the ${k === 'teamState' ? 'side' : 'pilot'}'s field ${f} is on no list (sfnetwire.js SENT): not sent`);
             continue;

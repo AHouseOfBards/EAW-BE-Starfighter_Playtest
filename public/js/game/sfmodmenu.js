@@ -5,29 +5,11 @@ import { ACTIONS } from './keybinds.js';
 // first one, and nothing of the RTS (its modes, saved games, keys and settings) is offered. As a site of its own, the build
 // keeps the game's whole menu and none of this applies.
 
-// The first screen: Starfighter Command's, with Options and the game and mod page under its entries, and Back to the host.
-export async function openModMenu(front) {
+// The first screen: Starfighter Command's own menu, with Options and the game and mod page in it, and Back to the host.
+export function openModMenu(front) {
   // (back from Flight Academy: this is that screen)
   sessionStorage.removeItem('swr-menu-at');
-  const under = front.menus.stack.length;
-  await front.starfighterMenu();
-  const dlg = front.menus.stack[under];
-  if (!dlg) return false;
-  // (everything above Back moves up two steps: Back stays where the game put it, on the screen in every mod)
-  const back = dlg.ctl('IDC_OK_MAIN'),
-    top = el => parseFloat(el?.style.top) || 0,
-    step = top(back) - top(dlg.ctl('IDC_SF_PILOT_STATS') || dlg.ctl('IDC_MAIN_OPTIONS_NETWORK'));
-  for (const el of back?.parentNode.children || [])
-    if (el.dataset.id && el.dataset.id !== 'IDC_MENU_PETRO_LOGO' && top(el) < top(back)) el.style.top = top(el) - step * 2 + 'px';
-  const add = (up, id, label, fn) => {
-    if (!dlg.clone('IDC_OK_MAIN', id, null, top(back) - step * up)) return;
-    dlg.setText(id, label);
-    dlg.on(id, fn);
-  };
-  add(2, 'IDC_SF_OPTIONS', 'Options', () => front.options());
-  add(1, 'IDC_SF_GAME_AND_MODS', 'Game and Mods', () => front.leave('index.html'));
-  dlg.setText('IDC_OK_MAIN', 'Back');
-  dlg.on('IDC_OK_MAIN', () => front.leave());
+  front.starfighterMenu({ host: true });
   return true;
 }
 
@@ -42,31 +24,24 @@ export function modParams(params) {
   return params;
 }
 
-// The Keyboard screen's actions and first page. In a mod folder: flying, and the two other keys a Starfighter battle reads.
-export const FLIGHT_PAGE = 6;
-export const KEY_ACTIONS = !hostMenu()
-  ? ACTIONS
-  : [
-      ...ACTIONS.filter(a => a.page === FLIGHT_PAGE),
-      ...['PAUSE', 'INITIATE_CHAT'].map((id, col) => ({
-        ...ACTIONS.find(a => a.id === id),
-        page: FLIGHT_PAGE,
-        edit: undefined,
-        extra: { col, row: 13 },
-        label: col ? 'Chat' : 'Pause'
-      }))
-    ];
-export const KEY_PAGE = hostMenu() ? FLIGHT_PAGE : 0;
+// The keys our modes read, listed in Flight Settings, and the rest, on the game's Keyboard screen. In a mod folder that screen
+// is not offered, and the two other keys a Starfighter battle reads are with ours.
+const isFlight = a => a.id.startsWith('FLIGHT_');
+export const FLIGHT_KEYS = [...ACTIONS.filter(isFlight), ...(hostMenu() ? [['PAUSE', 'Pause'], ['INITIATE_CHAT', 'Chat']].map(([id, label]) => ({ ...ACTIONS.find(a => a.id === id), label })) : [])];
+export const KEY_ACTIONS = ACTIONS.filter(a => !isFlight(a));
 export const keyDefaults = () => Object.fromEntries(KEY_ACTIONS.map(a => [a.id, a.keys.slice()]));
+export function modOptions(dlg) {
+  if (hostMenu()) for (const id of ['IDC_IN_GAME_OPTIONS_KEYBOARD', 'IDC_MAIN_OPTIONS_KEYBOARD']) if (dlg.ctl(id)) dlg.enable(id, false);
+}
 
 // The Tweaks pages. In a mod folder: the settings our modes read.
-const TWEAKS = ['PARTICLE_COUNT', 'DISCORD', 'SF_MOUSE', 'SF_PAD', 'SF_CENTRE', 'SF_VIBRATION', 'SF_SHAKE', 'SF_FLASH', 'SF_COLOURS', 'SF_MINIMAP', 'SF_HIT_SOUND', 'SF_PASS_SOUND', 'SF_WATER'].map(id => 'IDC_TWEAK_' + id);
+const TWEAKS = ['IDC_TWEAK_PARTICLE_COUNT', 'IDC_TWEAK_DISCORD'];
 export function modTweaks(pages) {
   if (!hostMenu()) return pages;
   return pages
     .map(page => ({
       ...page,
-      notes: page.own ? page.notes : [],
+      notes: [],
       groups: page.groups
         .map(group => ({ title: group.title.replace(' and recording', ''), settings: group.settings.filter(s => TWEAKS.includes(s.id)) }))
         .filter(group => group.settings.length)

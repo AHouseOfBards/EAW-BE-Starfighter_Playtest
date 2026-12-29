@@ -9,6 +9,7 @@ import { useHeroAbility, heroAbilityStep, aimSpoil } from './sfheroabilities.js'
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed, stockOrdnance } from './sfordnance.js';
 import { playerPhysicsForShip } from './sfplayerflight.js';
 import { sfGunSound, sfGunReach, sfOrdnanceSound } from './sfvoice.js';
+import { lockRange } from './sfweather.js';
 import { simRandom } from './simrandom.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { wrapAngle } from './fighterflight.js';
@@ -27,6 +28,15 @@ export const SF_ION_TURRET_EVERY = 8;
 const SF_LASER_TURRET_EVERY = 0.8;
 // How far, at least, the pilot hears their own guns at full volume (the base game's fighter guns' Volume_Saturation_Distance).
 const OWN_GUN_REACH = 300;
+
+// How loud the pilot's own next shot is at `time`: in a long burst they get up to about 2.5 dB softer, one by one, so that
+// the rest of the fight is heard behind them, and are full again after a short rest.
+export function burstLevel(audio, time) {
+  const b = (audio.ownBurst ||= { at: -9, n: 0 });
+  b.n = time - b.at < 0.6 && time >= b.at ? b.n + 1 : 0;
+  b.at = time;
+  return Math.max(0.75, 1 - 0.03 * Math.max(0, b.n - 3));
+}
 
 // The cone an AI craft whose guns are hardpoints (a mod's) fires them in: its type's, as the base game's craft fire in
 // theirs (20 degrees each side for most, 45 for the TIE Interceptor), and never wider than the widest of those.
@@ -195,7 +205,8 @@ export const gunMethods = ({ leadOf }) => ({
             // (a strike against a hull so big that its bombers turn away from it before its middle is in range:
             // they fire from that much further out, as far as its hull box's corners)
             const past = (u.sfLoad !== undefined || u.sfEventBomber) && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, Math.hypot(tgt.hitA || 0, tgt.hitB || 0)) + 525 - 1650) : 0,
-              far = 1650 + past;
+              // (in bad weather its torpedoes lock on from nearer, but still before such a hull turns it away)
+              far = isMissileShip ? 1650 + past : Math.max(lockRange(this, 1650), past ? 1650 + past : 0);
             if (canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far)) {
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip
@@ -215,7 +226,10 @@ export const gunMethods = ({ leadOf }) => ({
                 const aiOpts = isMissileShip
                   ? { range: 2100 + past, damage: dmg, dumbfire: true, minSpeed: 460 }
                   : { range: 2100 + past, damage: dmg };
+                const wide = this.starfighterMode?.strikeWide?.(u, tgt, tx, ty, tz);
+                if (wide) Object.assign(aiOpts, { dumbfire: true, forward: u.heading, aimDir: wide });
                 if (this.launch(torpProj, u, tgt, hp, tx, ty, tz, torpProj.str('Damage_Type'), null, aiOpts)) {
+                  if (wide) u.sfLoad = Math.max(0, u.sfLoad - u.sfLoadHit); // (that much of its strike's work is lost)
                   const baseReload = (phys.torpReload || 8.0) * (remakeTorp && tgt.isFighter ? 1.8 : 1.0);
                   const diffCd = sk.torpCooldownScale;
                   const conserveMult = isBomber && tgt.isFighter ? 2.5 : 1.0;
@@ -729,9 +743,10 @@ export const gunMethods = ({ leadOf }) => ({
       // (a mod's may fade within a few lengths of the craft).
       if (u.id === this.possessedEntityId) {
         const sat = db.sfx.get(sfx.trim().toUpperCase())?.num('Volume_Saturation_Distance', OWN_GUN_REACH) || OWN_GUN_REACH;
+        this.audio.boostNext = burstLevel(this.audio, this.time);
         this.audio.playHigh(sfx, x, y, u.z, Math.max(1, OWN_GUN_REACH / sat));
       } else {
-        this.audio.play(sfx, x, y, undefined, { z: u.z, reach: sfGunReach(sfx) });
+        this.audio.play(sfx, x, y, undefined, { z: u.z, reach: sfGunReach(sfx), kind: 'shot' });
       }
     }
     return true;

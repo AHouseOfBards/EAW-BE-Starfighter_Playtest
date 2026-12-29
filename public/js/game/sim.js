@@ -12,6 +12,7 @@ export const lightCheck = { steps: 0, used: 0 };
 import { isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
 import { flyStep } from './sflandraid.js';
+import { rideStep } from './sfwingin.js';
 import { crashAI } from './sfcrash.js';
 import { ALT_FIRE } from './sfaltfire.js';
 import { topUpSpaceCredits, battlePopulationLifted, liftSpacePopulationCaps } from './cheats.js';
@@ -19,7 +20,7 @@ import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
 import { FighterDecisions } from './fighterdecisions.js';
 import { startFlight, playFlight, predictFlight } from './spaceflight.js';
-import { evaluateFotGFlightAI, beginDecisions, endDecisions, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
+import { evaluateFotGFlightAI, beginDecisions, endDecisions, turnShare, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
 import { craftVoice, sfGunPitch, sfGunReach, sfGunSound, sfShipSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
@@ -987,6 +988,13 @@ export function isFighterFlight(type) {
   return isSquadronType(type) || type.behaviors().has('FIGHTER_LOCOMOTOR') || !!createdTeam(type);
 }
 
+// The model's up in the frame of its turret `bone` at rest, for a bone whose own z lies flat; null for one that stands.
+function uprightTurn(inst, bone) {
+  const turned = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bone.getWorldQuaternion(new THREE.Quaternion())).invert(),
+    up = new THREE.Vector3(0, 0, 1).applyQuaternion(turned);
+  return Math.abs(up.z) > 0.5 ? null : up;
+}
+
 export class Unit {
   constructor(world, type, player, x, y, heading, unitEra = null) {
     this.world = world;
@@ -1816,6 +1824,8 @@ export class Unit {
         yaw: 0,
         hp,
         speed: speed(def),
+        // (a mode's own gun whose bone does not stand up turns about the model's up all the same)
+        turn: sfTurret && !hp ? uprightTurn(inst, bone) : null,
         tilt,
         tiltRest: tilt.quaternion.clone(),
         axis,
@@ -4764,6 +4774,7 @@ export class World {
     if (this.starfighterMode) slipLevel(u, dt);
     const h = u.hyper;
     // A mission can bring one ship in while the arriving fleet waits for Resume_Hyperspace_In.
+    if (h.slot && !h.fly) return rideStep(this, u, dt); // (beside a Starfighter pilot: sfwingin.js)
     if ((this.holdHyperspace && !h.resumes) || (h.holdUntil && this.time < h.holdUntil)) return;
     // (over a land map a starfighter flies in and away: sflandraid.js)
     if (h.fly) return flyStep(this, u, dt);
@@ -5924,7 +5935,7 @@ export class World {
   seekTake(o, i) {
     const sk = _seek,
       p = sk.p;
-    if (o.dead || inJump(o) || !o.targetableUnit || o.player.id < 0 || o.player.team === p.team) return;
+    if (o.dead || inJump(o) || !o.targetableUnit || o.player.id < 0 || o.player.team === p.team || (this.starfighterMode && o.cloaked)) return;
     const d2 = (o.x - p.x) ** 2 + (o.y - p.y) ** 2 + (o.z - p.z) ** 2;
     if ((d2 < sk.bd || (d2 === sk.bd && sk.best && i < sk.bi)) && !this.jammed(o)) {
       sk.bd = d2;
@@ -6688,7 +6699,7 @@ export class World {
     const sound = this.starfighterMode ? sfGunSound(fireSound(unit.type, projectile), projectile) : fireSound(unit.type, projectile);
     // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
     if (sound && weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit))
-      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound) } : unit.z);
+      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound), kind: 'shot' } : unit.z);
   }
 
   canShoot(u, w) {
@@ -6913,7 +6924,7 @@ export class World {
       return null;
     const set = setOf(u),
       rank = o => (set ? priorityOf(set, o.type) : 1);
-    const had = hp.target && !hp.target.dead && hp.target !== ord && this.canBear(u, hp, hp.target) ? hp.target : null;
+    const had = hp.target && !hp.target.dead && hp.target !== ord && !(this.starfighterMode && this.sfHidden(hp.target)) && this.canBear(u, hp, hp.target) ? hp.target : null;
     if (had && (rank(had) === 1 || this.time < (hp.lookAt || 0))) return had;
     if (this.time < (hp.lookAt || 0)) return null;
     hp.lookAt = this.time + 0.5;
@@ -7165,7 +7176,8 @@ export class World {
     // An AI pilot's gun shot at anyone but a human pilot (theirs are spread below) misjudges how far its target will
     // move by up to its skill's leadError (a share of the lead), and so misses a crossing target more than one ahead.
     if (this.starfighterMode && shooter.isFighter && cat !== CAT.MISSILE && isGun(proj) && !this.isPossessed(shooter) && !this.isPossessed(target)) {
-      const e = skillOf(this, shooter).leadError || 0;
+      const sk = skillOf(this, shooter),
+        e = (this.sfLand && target.sfEventBomber && sk.leadStrike) || sk.leadError || 0;
       if (e > 0) {
         const k = 1 + e * (simRandom() + simRandom() - 1) * 2;
         lead.x = tp.x + (lead.x - tp.x) * k;
@@ -7254,7 +7266,8 @@ export class World {
       damage: shotDamage(proj, opts && opts.damage) * mult,
       mult,
       blastRange: proj.num('Projectile_Blast_Area_Range', 0),
-      blastDamage: proj.num('Projectile_Blast_Area_Damage', 0),
+      blastDamage: opts?.harmless ? 0 : proj.num('Projectile_Blast_Area_Damage', 0),
+      harmless: !!opts?.harmless,
       ion: opts ? opts.ion || 0 : 0,
       ionSpeed: opts && opts.ionSpeed,
       ionDelay: opts && opts.ionDelay,
@@ -7754,7 +7767,7 @@ export class World {
         } else store.release(row);
         continue;
       }
-      if (p.homing && (!t || t.dead || inJump(t))) {
+      if (p.homing && (!t || t.dead || inJump(t) || (this.starfighterMode && t.cloaked && t.player !== p.owner))) { // (a Hero's stealth shakes off what is already flying at it)
         p.target = p.targetHp = null;
         if (p.scan > 0) {
           p.target = this.seekTarget(p);
@@ -7883,6 +7896,7 @@ export class World {
   // `shot`, when given, is the shot: one homing on a fighter must pass closer (sfordnance.js), and one from a pilot on
   // another page is tested against where they saw the fighters (sfhits.js).
   shotStrike(team, x0, y0, z0, x1, y1, z1, step, from = null, shot = null) {
+    if (shot?.harmless) return -1;
     let hit = -1,
       hitPart = null,
       ht = 2;
@@ -9459,7 +9473,7 @@ export class World {
       // craft at the speed it flies (fightermoves.js flies it at that rate), whatever the game's own turn rate for it.
       // (never more of it than the pilot's skill gives, whatever share of the game's turn rate a state asks for)
       if (sfAi && fg.turnFactor !== undefined)
-        k = Math.min(skillOf(this, u).turnSkill ?? 1, fg.turnFactor / clamp(shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.1, 0.74));
+        k = turnShare(this, u, fg.turnFactor);
       fireAt = fg.fireAt;
       loopAllowed = fg.loopAllowed;
       modeTag = fg.modeTag;
@@ -9743,7 +9757,7 @@ export class World {
       }
       this.sfFireWeapons(u, dt);
     }
-    if (this.sfLand) this.starfighterMode?.keepPlaces?.(moved);
+    this.starfighterMode?.keepPlaces?.(moved);
     // Keep every live squadron's RTS icon/position synced with its actual fighters (friendly & enemy alike), with flight
     // on (a plain RTS battle keeps its squadrons' centres as centerSquad sets them).
     if (this.squads && (this.starfighterMode || this.fotgAI)) {

@@ -229,6 +229,9 @@ const SCAR_FIRES = 24, // the most fires round one place
   SCAR_FROM = 0.1, // how far they reach at first (a share of the ship's half length)
   SCAR_SPREAD = 0.025, // how much further each second
   SCAR_MOST = 0.8; // and at most
+// Where a Deep Strike target lost a key system (sfsystems.js): only that place burns, or its other systems would seem lost too.
+const LOST_FIRES = 7,
+  LOST_FROM = 0.05;
 function drawScars(u, time, now, dt, eye, R) {
   const S = u.sfScar,
     mesh = (u.rawModel && solidOf(u.rawModel)) || u.coll,
@@ -236,7 +239,8 @@ function drawScars(u, time, now, dt, eye, R) {
     A = u.hitA || 100;
   if (!e || !mesh) return;
   const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
-    base = Math.max(7, Math.min(84, A * 0.033)),
+    // (a lost key system's fires are small: its attackers fly through the smoke)
+    base = Math.max(7, Math.min(84, A * 0.033)) * (u.sfOpened ? 0.45 : 1),
     least = far * PX * LEAST_PX;
   if (base * 2 < least) return;
   const k = 1 / (u.scale || 1);
@@ -244,15 +248,19 @@ function drawScars(u, time, now, dt, eye, R) {
     const key = S.slice(s, s + 5).join(',');
     let F = u.sfScarFires?.[key];
     if (!F) {
-      const N = new Float32Array(1200),
-        all = hullPlaces(mesh, S[s + 4] * 31 + s, 400, N);
+      const n = u.sfOpened ? 6000 : 400,
+        // (a target that lost its engines burns at every nozzle: one lot of places serves them all)
+        kept = (u.sfOpened && u.sfLostPlaces) || { N: new Float32Array(n * 3) },
+        { N } = kept,
+        all = (kept.all ||= hullPlaces(mesh, S[s + 4] * 31 + s, n, N));
       if (!all) continue;
+      if (u.sfOpened) u.sfLostPlaces = kept;
       const near = [];
-      for (let i = 0; i < 400; i++) near.push([Math.hypot(all[i * 3] - S[s], all[i * 3 + 1] - S[s + 1], all[i * 3 + 2] - S[s + 2]), all[i * 3], all[i * 3 + 1], all[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]);
+      for (let i = 0; i < n; i++) near.push([Math.hypot(all[i * 3] - S[s], all[i * 3 + 1] - S[s + 1], all[i * 3 + 2] - S[s + 2]), all[i * 3], all[i * 3 + 1], all[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]);
       near.sort((a, b) => a[0] - b[0]);
-      F = (u.sfScarFires ||= {})[key] = near.slice(0, SCAR_FIRES);
+      F = (u.sfScarFires ||= {})[key] = near.slice(0, u.sfOpened ? LOST_FIRES : SCAR_FIRES);
     }
-    const reach = Math.min(SCAR_MOST, SCAR_FROM + SCAR_SPREAD * Math.max(0, time - S[s + 3])) * A * k;
+    const reach = (u.sfOpened ? LOST_FROM : Math.min(SCAR_MOST, SCAR_FROM + SCAR_SPREAD * Math.max(0, time - S[s + 3]))) * A * k;
     for (let i = 0; i < F.length; i++) {
       const [d, x0, y0, z0, m0, m1, m2] = F[i];
       if (i > 2 && d > reach) break;
@@ -269,12 +277,39 @@ function drawScars(u, time, now, dt, eye, R) {
   }
 }
 
+// The dead nozzles of a Deep Strike target whose own damage effect there is not drawn (sfsystems.js): fires in each,
+// blowing aft.
+const NOZZLE_FIRES = 3;
+function drawNozzles(u, now, eye, R) {
+  const e = u.obj?.matrix?.elements,
+    A = u.hitA || 100,
+    far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
+    base = Math.max(7, Math.min(84, A * 0.033)),
+    out = base / (u.scale || 1);
+  if (!e || base < far * PX * LEAST_PX) return;
+  u.sfNozzleFires.forEach(([x0, y0, z0], n) => {
+    for (let i = 0; i < NOZZLE_FIRES; i++) {
+      const p = share(u.id, 3000 + n * NOZZLE_FIRES + i),
+        a = (i / NOZZLE_FIRES + p * 0.2) * Math.PI * 2,
+        mx = x0 + Math.cos(a) * out,
+        mz = z0 + Math.sin(a) * out,
+        x = e[0] * mx + e[4] * y0 + e[8] * mz + e[12],
+        y = e[1] * mx + e[5] * y0 + e[9] * mz + e[13],
+        z = e[2] * mx + e[6] * y0 + e[10] * mz + e[14],
+        size = base * (0.8 + 0.6 * p);
+      flame(u, x, y, z, size, p, now, size / Math.max(1e-6, far * PX), R.sfFx, e, 0, 1, 0);
+    }
+  });
+}
+
 // Draws ship u's fires. `time` is the battle's clock (the host's, on a joined page), `now` the page's own, which the
 // flames flicker by. `eye` is the camera's place, R the renderer (its flames and smoke, sffx.js, and its blasts).
 export function drawWear(u, time, now, dt, eye, R) {
   const solid = (u.rawModel && solidOf(u.rawModel)) || u.coll;
   if (!solid || (u.hyper && !slipOf(u))) return;
   if (u.sfScar) drawScars(u, time, now, dt, eye, R);
+  if (u.sfNozzleFires) drawNozzles(u, now, eye, R);
+  if (u.sfWear === undefined) return;
   const wear = wearOf(u, time);
   if (wear <= 0) return;
   let F = u.sfFires;

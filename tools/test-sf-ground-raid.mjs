@@ -38,9 +38,12 @@ const { patchesOf } = await import('../public/js/game/sflandshape.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
+const { dsPool } = await import('../public/js/game/sfdeepstrike.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
+const { gunReach, landWind, lockRange, weatherHides, weatherTime } = await import('../public/js/game/sfweather.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
-const { smaller } = await import('../public/js/game/sflandtex.js');
+const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
+const { forWork } = await import('../public/js/game/sflandtex.js');
 const { encodeDXT } = await import('../public/js/ddsmips.js');
 const { decodeDXT } = await import('../public/js/ddsdecode.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
@@ -51,27 +54,79 @@ const { lighting, getModelData } = await import('../public/js/model.js');
 const MAPS = await findRaidMaps();
 assert.equal(MAPS.length, 6, 'every map of the base game');
 
-// a mod's ground picture with no smaller copies is drawn as itself, not as plain grey
+// a mod's ground picture with no smaller copies is drawn as itself, not as plain grey, whatever size it is wanted at
 {
   const w = 1024,
     rgba = new Uint8Array(w * w * 4).map((_, i) => [200, 160, 40, 255][i & 3]),
-    one = { compressed: true, format: THREE.RGBA_S3TC_DXT1_Format, width: w, height: w, mipmaps: [{ data: encodeDXT(rgba, w, w, 1), width: w, height: w }] },
-    made = smaller(one, 512);
-  assert.equal(made.length, 10, 'a copy of every size from 512 down');
-  made.forEach((d, k) => assert.equal(d.length, Math.max(1, (512 >> k) >> 2) ** 2 * 16));
-  for (const k of [0, 9]) decodeDXT(made[k], Math.max(4, 512 >> k), Math.max(4, 512 >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
-  assert.equal(smaller({ ...one, mipmaps: [one.mipmaps[0], { data: new Uint8Array(0), width: 512, height: 512 }] }, 512), null, 'one that has them is left alone');
-  // DXT3, which the ground does not read, with its smaller copies or without, and under the ground's size
+    mips = [{ data: encodeDXT(rgba, w, w, 1), width: w, height: w }];
+  for (const size of [512, 1024, 2048]) {
+    const { mips: made, mean } = pictureOf({ mips, kind: 1, size }),
+      n = Math.log2(size);
+    assert.equal(made.length, n + 1, 'a copy of every size from the largest down');
+    made.forEach((d, k) => assert.equal(d.length, Math.max(1, (size >> k) >> 2) ** 2 * 16));
+    for (const k of [0, n]) decodeDXT(made[k], Math.max(4, size >> k), Math.max(4, size >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
+    mean.forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9));
+  }
+  // DXT3, with its smaller copies or without, and under the size wanted
   const three = w => {
     const d = encodeDXT(rgba.subarray(0, w * w * 4), w, w, 5);
     for (let i = 0; i < d.length; i += 16) d.fill(255, i, i + 8);
     return { data: d, width: w, height: w };
   };
   for (const sizes of [[1024, 512, 256], [1024], [512, 256], [256, 128]]) {
-    const got = smaller({ ...one, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) }, 512);
-    assert.equal(got?.length, 10, `DXT3 at ${sizes}`);
+    const file = forWork({ compressed: true, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) });
+    assert.equal(file?.kind, 3, 'read as DXT3');
+    const { mips: got } = pictureOf({ ...file, size: 512 });
+    assert.equal(got.length, 10, `DXT3 at ${sizes}`);
     decodeDXT(got[0], 512, 512, 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
   }
+}
+
+// a plant keeps as much of itself in every smaller copy as it has near by, and no edge has the colour hidden beside it
+{
+  const w = 64,
+    rgba = new Uint8Array(w * w * 4);
+  for (let i = 0; i < w * w; i++) rgba.set((i % w) % 6 < 2 && ((i / w) | 0) % 5 < 3 ? [30, 120, 20, 255] : [255, 255, 255, 0], i * 4);
+  const { mips } = leafOf({ mips: [{ data: rgba, width: w, height: w }], kind: 0, cut: 0.5, most: 1024 }),
+    seen = mips.slice(0, 5).map(m => {
+      const px = decodeDXT(m.data, m.width, m.height, 5);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        assert.ok(px[i] < 60, 'no white beside a leaf');
+        if (px[i + 3] > 127) n++;
+      }
+      return n / (px.length / 4);
+    });
+  assert.equal(mips[0].width, 256, 'a small one is enlarged');
+  for (const n of seen) assert.ok(Math.abs(n - seen[0]) < 0.12, 'as much of it in each: ' + seen);
+}
+
+// bark is found in a tree's picture by itself, with the way its grain runs, and a stem a dot wide and half clear stays whole
+{
+  const w = 128,
+    rgba = new Uint8Array(w * w * 4);
+  for (let y = 0; y < w; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (x < 30 && y < 80) rgba.fill(60 + 90 * ((x >> 1) & 1), i, i + 3), (rgba[i + 3] = 255);
+      else rgba.set([40, 110, 30, x === 80 ? 115 : x > 90 && x < 100 && y % 12 < 6 ? 255 : 0], i);
+    }
+  const [box, ...more] = barkOf(rgba, w, w, 0.5);
+  assert.equal(more.length, 0);
+  assert.ok(Math.abs(box[2] - 30) < 3 && Math.abs(box[3] - 80) < 3 && box[4] === 1, 'bark: ' + box);
+  const top = leafOf({ mips: [{ data: rgba, width: w, height: w }], kind: 0, cut: 0.5, most: 1024 }).mips[0],
+    px = decodeDXT(top.data, top.width, top.height, 5),
+    k = top.width / w;
+  for (let y = 4 * k; y < top.height - 4 * k; y++) assert.ok([...Array(3 * k).keys()].some(i => px[(y * top.width + 79 * k + i) * 4 + 3] > 127), 'the stem has no gap');
+}
+
+// the ground's fine detail neither lightens nor darkens it, and is the same for every player
+for (const name of DETAILS) {
+  const { data } = detailOf({ name, n: 64 }),
+    sum = [0, 0, 0, 0];
+  data.forEach((v, i) => (sum[i & 3] += v));
+  sum.forEach(v => assert.ok(Math.abs(v / 4096 - 128) < 3, name));
+  assert.deepEqual(detailOf({ name, n: 64 }).data, data);
 }
 
 const STEP = 1 / 30,
@@ -84,9 +139,9 @@ const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
 for (const terrainType of ['TEMPERATE', 'SNOW', 'DESERT', 'URBAN', 'VOLCANIC', 'SWAMP', 'FOREST', ''])
   for (const t of db.types.values()) if (t.has?.('Land_Model_Name')) assert.equal(landModelOf(t, { terrainType }), landModelName(t, { terrainType }), t.name);
 
-async function lay(file, seed = 7, attackerTeam = 0) {
+async function lay(file, seed = 7, attackerTeam = 0, more = null) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
-    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file } };
+    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file, ...more } };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
 }
@@ -104,7 +159,7 @@ for (const file of MAPS) {
   }
   const D = land.dome;
   land.standing.forEach((a, i) => {
-    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${file}: its targets are apart`);
+    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > (a.stage === 4 ? 180 : RAID.apart * 0.8), `${file}: its targets are apart, and its small guns`);
     assert.ok(Math.min(land.halfX - Math.abs(a.x), land.halfY - Math.abs(a.y)) > 900, `${file}: and off the edges`);
     if (a.stage < 3) assert.ok(Math.hypot(a.x - D.x, a.y - D.y) > D.r + 300, `${file}: and outside the shield`);
   });
@@ -136,14 +191,16 @@ for (const file of MAPS)
     const { land } = await lay(file, 7, attackerTeam),
       { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
     if (!attackerTeam) {
-      const bare = makeLand(await loadMap(file)).grid.h,
+      const cliffs = land.opts.cliffs || 0,
+        bare = makeLand(await loadMap(file), { cliffs }).grid.h,
+        most = Math.max(1.5, cliffs + 0.05),
         W = land.water;
       let peaks = 0;
       for (let j = 3; j < ny - 3; j++)
         for (let i = 3; i < nx - 3; i++) {
           const k = j * nx + i;
           if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
-          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
+          assert.ok(Math.abs(bare[k + 1] - bare[k]) < most * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < most * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
           if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
           let round = -Infinity;
           for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
@@ -268,6 +325,7 @@ const start = (map, options, human) => {
   return w;
 };
 
+const craftOf = w => w.units.find(u => u.isFighter);
 const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   H = start(map, setup.sfOptions),
   mode = H.starfighterMode,
@@ -275,9 +333,39 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   base = [...mode.teamState.values()].find(s => s.ground),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
-assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
-assert.equal(centre.maxHealth, RAID.stages[3].hull * RAID.tough.base.REBELLION.any, 'the base is as tough as it is set to be for them');
+assert.equal(mode.tickets, 45, 'the attackers have the pool set for a ground base');
+for (const atk of ['REBELLION', 'EMPIRE', 'ZANN'])
+  for (const def of ['REBELLION', 'EMPIRE', 'ZANN']) if (atk !== def) assert.equal(dsPool('ground', { fleet: { identity: atk } }, { fleet: { identity: def } }), 45, 'the same for every two sides');
+assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
+// The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from
+// the start. And a strike's torpedoes sometimes come down beside their target, the more the easier the battle.
+{
+  const small = base.ground[4];
+  assert.equal(small.length, 9);
+  for (const u of small) {
+    assert.ok(Math.min(...[...base.ground[2], centre].map(b => Math.hypot(b.x - u.x, b.y - u.y))) < 900, 'a small gun is by what it guards');
+    assert.ok(!mode.deepStrikeShips().includes(u) && mode.closedTarget(u) && !(u.sfHullFloor > 0) && u.gunPose !== null, 'no target, but it can be destroyed');
+  }
+  assert.ok(mode.groundMarks(true).every(m => small.every(u => u.x !== m.x)), 'and it has no mark');
+  assert.ok(Math.abs(mode.deepStrikeHitScale(craftOf(H), small[0]) / mode.deepStrikeHitScale(craftOf(H), base.ground[1][0]) - RAID.stages[4].guns) < 1e-9, 'its shots do less');
+  const t = base.ground[1][0],
+    share = level => {
+      const was = H.players.map(p => p.difficulty);
+      let n = 0;
+      for (const p of H.players) p.difficulty = level;
+      for (let k = 0; k < 4000; k++) {
+        const way = mode.strikeWide({ player: H.players[0], squad: null, sfLoad: 1 }, t, t.x - 900, t.y, t.z + 300);
+        if (!way) continue;
+        n++;
+        const l = Math.hypot(way.x + (-900), way.y);
+        assert.ok(l > t.hitRadius && Math.abs(land.heightAt(t.x - 900 + way.x, t.y + way.y) - (t.z + 300 + way.z)) < 1e-6, 'into the ground beside it');
+      }
+      H.players.forEach((p, i) => (p.difficulty = was[i]));
+      return n / 4000;
+    };
+  for (const [level, k] of [['easy', 0.25], ['medium', 0.05], ['hard', 0]]) assert.ok(Math.abs(share(level) - k) < 0.025, `${level}: ${share(level)} go wide`);
+}
 {
   // (a strike comes in nearer than its squadrons do, and still from the ground raid's own places)
   const atk = [...mode.teamState.values()].find(s => s.attacking);
@@ -417,13 +505,15 @@ class Link {
     }
   }
 }
-async function join(id) {
+async function join(id, w = H, sent = setup) {
   const link = new Link(id),
-    host = new SfNet({ world: H, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: setup.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => H.time * 1000 });
+    host = new SfNet({ world: w, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: sent.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => w.time * 1000 });
   host.start();
-  const { map: own } = await lay('_MP_LAND_DANTOOINE.TED'),
-    C = world(own, setup.sfOptions),
-    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: setup.sfOptions }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => H.time * 1000 });
+  // (its set-up is the host's, as it comes over the network)
+  const { sfOptions: got } = JSON.parse(JSON.stringify(sent)),
+    { map: own } = await lay('_MP_LAND_DANTOOINE.TED', 7, 0, got),
+    C = world(own, got),
+    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: got }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => w.time * 1000 });
   host.peerOf(id, 'Joiner');
   link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
   link.client.send(0, { k: 'sf-side', team: 0 });
@@ -432,9 +522,9 @@ async function join(id) {
   link.pump();
   return { C, net, host, link, land: own.sfLand };
 }
-const run = (pages, secs) => {
+const run = (pages, secs, w = H) => {
   for (let k = 0; k < secs / STEP; k++) {
-    H.update(STEP);
+    w.update(STEP);
     for (const p of pages) {
       p.link.pump();
       p.link.pump();
@@ -448,7 +538,7 @@ const early = await join(1);
 run([early], 6);
 assert.deepEqual(early.land.standing.map(s => !!s.unit && !s.gone), land.standing.map(s => !s.gone), 'a joined page has the base as it is');
 assert.ok(early.land.dome.up, 'and its shield');
-const follows = () => early.land.standing.every(s => s.stage !== 1 || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
+const follows = () => early.land.standing.every(s => (s.stage !== 1 && s.stage !== 4) || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
 // (word of a gun's new target is a moment on its way)
 for (let k = 0; k < 30 && !follows(); k++) run([early], STEP);
 assert.ok(follows(), 'and knows what its guns follow');
@@ -467,6 +557,34 @@ assert.ok(!late.land.dome.up, 'a page that joins after that has no shield either
 centre.sfHullFloor = 0;
 assert.ok(hurt() > 0, 'and the command center can be hurt');
 assert.ok(!flyAt([D.x - 320, D.y, top - 25], [D.x + 320, D.y, top - 25]).dead, 'and craft fly through where it was');
+
+// ---- in the rain: one that joins early and one that joins late have the host's weather, wind and limits of sight
+{
+  const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED', 22, 0, { dsWeather: 'rain' }),
+    w = start(map, setup.sfOptions),
+    soon = await join(3, w, setup),
+    same = (p, name) => {
+      assert.equal(land.weather.kind, 'rain');
+      assert.deepEqual(p.land.weather, land.weather, `${name}: the weather and its limits`);
+      const off = weatherTime(p.C) - weatherTime(w);
+      assert.ok(Math.abs(off) < 0.5, `${name}: its weather is ${off.toFixed(2)} s off the host's`);
+      const [a, b] = [landWind(p.land, weatherTime(p.C)), landWind(land, weatherTime(w))];
+      assert.deepEqual([a.x, a.y], [b.x, b.y], `${name}: the wind's way`);
+      assert.ok(Math.abs(a.speed - b.speed) < 4, `${name}: how fast it blows, ${a.speed} for ${b.speed}`);
+      assert.deepEqual([lockRange(p.C, 1000), gunReach(p.C, 1000)], [lockRange(w, 1000), gunReach(w, 1000)], `${name}: torpedoes and guns`);
+      for (const x of [land.weather.sight - 5, land.weather.sight + 5]) {
+        const b = { isFighter: true, x, y: 0, z: 0 };
+        assert.equal(weatherHides(p.C, { x: 0, y: 0, z: 0 }, b), weatherHides(w, { x: 0, y: 0, z: 0 }, b), `${name}: how far one sees`);
+      }
+    };
+  run([soon], 3, w);
+  same(soon, 'an early page');
+  run([soon], 20, w);
+  const after = await join(4, w, setup);
+  run([soon, after], 3, w);
+  same(soon, 'the early page later on');
+  same(after, 'a late page');
+}
 
 console.log(`ground raid ok: ${MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
 process.exit(0);

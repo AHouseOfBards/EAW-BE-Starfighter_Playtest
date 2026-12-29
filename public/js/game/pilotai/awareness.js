@@ -359,7 +359,7 @@ export function dragPartner(B, u, threat) {
     if (sq.dead || sq.team !== team) continue;
     for (const f of sq.fighters) {
       if (f === u || f.dead || f.jumping || f === threat || evading(f.fg)) continue;
-      if (B.starfighter && f.role.role === SHIP_ROLE.BOMBER) continue; // (it would not take the shot)
+      if (B.starfighter && f.role?.role === SHIP_ROLE.BOMBER) continue; // (it would not take the shot)
       const dx = f.x - u.x,
         dy = f.y - u.y,
         d2 = dx * dx + dy * dy + (f.z - u.z) ** 2;

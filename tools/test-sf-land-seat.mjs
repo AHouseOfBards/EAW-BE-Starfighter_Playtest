@@ -26,10 +26,10 @@ await loadGameData();
 const { getModelData } = await import('../public/js/model.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
-const { crowdedBy, fitOf, footOf } = await import('../public/js/game/sflandseat.js');
+const { crowdedBy, fitOf, footOf, stonesOf } = await import('../public/js/game/sflandseat.js');
 const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
 const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
-const { ownBase } = await import('../public/js/game/sflandbase.js');
+const { isGunStage, ownBase } = await import('../public/js/game/sflandbase.js');
 const { partsOf } = await import('../public/js/game/sflandguns.js');
 const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
 // each of its sides defends once
@@ -73,6 +73,13 @@ for (const file of maps)
         continue;
       }
       assert.ok(gap < 1, `${at} hangs ${gap.toFixed(1)} over the ground`);
+      // (and each stone of a heap by itself: the higher ones hung in the air)
+      if (ROCK.test(t.type.name + ' ' + t.file) && !PLANT.test(t.type.name + ' ' + t.file) && !/crystal/i.test(t.type.name + ' ' + t.file))
+        for (const c of stonesOf(t.shape) || []) {
+          const m = t.m,
+            air = Math.max(...c.ring.map(([x, y, z]) => m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13])));
+          assert.ok(air < 1, `a stone of ${at} hangs ${air.toFixed(1)} over the ground`);
+        }
       if (land.water !== null && land.heightAt(t.x, t.y) < land.water) continue;
       const [kind, , bears] = LEAST.find(([, is]) => is.test(t.type.name + ' ' + t.file));
       assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
@@ -127,7 +134,7 @@ for (const file of maps)
       // a building's whole foot is on its floor, but for one on concrete the map has already or with a foot of its own
       const o = land.footings.find(f => f.stage === s.stage && f.m[12] === s.x && f.m[13] === s.y);
       assert.ok(o, `${name}: ${s.type.name} has a foot`);
-      if (s.stage > 1 && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
+      if (!isGunStage(s.stage) && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
         assert.equal(!!o.slab, !(o.look?.none?.includes(s.stage) || ownBase(sides[1])?.grown), `${name}: ${s.type.name} has a floor`);
         for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) {
           const x = o.x + 0.8 * (o.c * u * o.hu - o.s * v * o.hv),

@@ -10,7 +10,8 @@ import { cos, exp, len, sin } from './sfquickmath.js';
 import { SF_PREFS } from './sfprefs.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
-  SHEET = SIDE * 4;
+  SHEET = SIDE * 4,
+  ROWS = 5;
 
 // A number from 0 to 1, always the same for the same three whole numbers.
 const grain = (x, y, s) => {
@@ -80,6 +81,27 @@ export function paint(c, x, y, out = [0, 0]) {
   } else if (c === CELL.scorch) {
     out[1] = step(0, 0.6, 1 - r - 0.55 * cloud(x * 3 + 3, y * 3 + 3, s)) * step(1, 0.8, r);
     out[0] = 0.15;
+  } else if (c === CELL.spray || c === CELL.spray + 1) {
+    // water thrown up from the foot of the cell: threads of it that fan out, and break into drops toward their tips
+    const up = (y + 1) / 2,
+      fan = Math.atan2(x, y + 2.6) * 3.1,
+      far = len(x, y + 2.6) / 3.6,
+      thread = cloud(fan * 9 + 30, far * 1.7 + 4, s, 3),
+      drops = noise(fan * 44 + 60, far * 40, s + 5) * noise(fan * 17 + 20, far * 12, s + 8),
+      reach = 0.45 + 0.5 * cloud(fan * 3 + 12, 2, s + 2),
+      in1 = step(1, 0.2, Math.abs(fan) / 1.05) * step(0, 0.3, up + 0.25 * (thread - 0.5)) * step(1.05, 0.55, up / (reach + 0.1));
+    const sheet = step(0.42, 0.75, thread) * step(0.95, 0.2, up),
+      fleck = step(0.3, 0.55, drops) * step(0.05, 0.4, up);
+    out[1] = in1 * Math.max(sheet * 0.85, fleck);
+    out[0] = unit(0.5 + 0.5 * thread + 0.3 * fleck);
+  } else if (c >= CELL.mist && c < CELL.mist + 2) {
+    // its mist: torn wisps with light between them
+    const bx = x + (cloud(x * 1.8 + 9, y * 1.8, s) - 0.5) * 0.6,
+      by = y + (cloud(x * 1.8, y * 1.8 + 9, s) - 0.5) * 0.6,
+      wisp = cloud(bx * 2.6 + 30, by * 2.6 + 30, s + 7),
+      fine = cloud(x * 11 + 50, y * 11 + 50, s + 3, 3);
+    out[1] = step(0.3, 0.75, wisp) * (0.35 + 0.65 * step(0.3, 0.7, fine)) * step(0, 0.75, 1 - r - 0.35 * cloud(x * 3 + 40, y * 3, s + 2)) * step(1, 0.75, r);
+    out[0] = unit(0.55 + 0.45 * wisp + 0.15 * y);
   } else {
     // a blast's thin front
     // (torn, and not quite round: a perfect circle looks like a mark on the lens)
@@ -87,6 +109,9 @@ export function paint(c, x, y, out = [0, 0]) {
     out[1] = step(0.16, 0, w) * step(0.3, 0.72, cloud(x * 2.6 + 5, y * 2.6 + 5, s)) * step(1, 0.9, r);
     out[0] = out[1];
   }
+  // (nothing of any at its edge: drawn small or turned, a cell shows a little of the ones beside it, and the bright foot of a
+  // flame stood at the end of a puff of smoke as a thin line)
+  out[1] *= step(1, 0.9, Math.max(Math.abs(x), Math.abs(y)));
   return out;
 }
 
@@ -94,9 +119,9 @@ let sheetMade = null;
 // (one picture for every batch)
 const sheet = () => (sheetMade ||= paintSheet());
 function paintSheet() {
-  const data = new Uint8Array(SHEET * SHEET * 4),
+  const data = new Uint8Array(SHEET * SIDE * ROWS * 4),
     p = [0, 0];
-  for (let c = 0; c < 16; c++)
+  for (let c = 0; c < 4 * ROWS; c++)
     for (let j = 0; j < SIDE; j++)
       for (let i = 0; i < SIDE; i++) {
         paint(c, ((i + 0.5) / SIDE) * 2 - 1, ((j + 0.5) / SIDE) * 2 - 1, p);
@@ -105,7 +130,7 @@ function paintSheet() {
         data[o + 1] = p[1] * 255;
         data[o + 3] = 255;
       }
-  const t = new THREE.DataTexture(data, SHEET, SHEET, THREE.RGBAFormat);
+  const t = new THREE.DataTexture(data, SHEET, SIDE * ROWS, THREE.RGBAFormat);
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
@@ -117,7 +142,7 @@ function paintSheet() {
 const VERT = `attribute vec4 fxAt; attribute vec4 fxTint; attribute vec4 fxShape; attribute vec4 fxAxis;
   varying vec2 vUv; varying vec4 vTint; varying float vSolid;
   void main() {
-    vUv = (vec2(mod(fxShape.y, 4.0), floor(fxShape.y / 4.0)) + position.xy * 0.49 + 0.5) * 0.25;
+    vUv = (vec2(mod(fxShape.y, 4.0), floor(fxShape.y / 4.0)) + position.xy * 0.49 + 0.5) * vec2(0.25, 0.2);
     vTint = fxTint; vSolid = fxShape.w;
     vec2 q = position.xy * fxAt.w * vec2(1.0, fxShape.z);
     float c = cos(fxShape.x), s = sin(fxShape.x);
@@ -220,11 +245,13 @@ const TAU = Math.PI * 2,
   BURSTS = 60, // the most torpedo bursts,
   SCARS = 90, // and the most scorches they leave,
   SCAR_SECS = 45, // each for this long, fading over the last of it
-  SCAR_HOT = 5, // and glowing for this long at first
+  SCAR_HOT = 5, // and glowing for this long at first,
+  SCAR_RIM = 14, // its rim for this long
   GRAZES = 96, // and the most hits on the shields of craft
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
+const FLAK = { size: 92, life: 3.2, most: 90, view: 0.16 }; // a heavy gun's burst among a raid: its size, how long its smoke hangs, and the most at once, and the most of its distance from the eye it is wide
 // The most of its distance from the eye a strike is wide: a big ship's shot on the pilot's own craft bursts right before
 // the camera, and must not hide the battle. A strike on a hull far off is as large as its shot makes it.
 const strikeCap = far => far * (0.12 + 0.13 * step(150, 900, far));
@@ -279,6 +306,7 @@ export class SfFx {
     this.scene = scene;
     this.blasts = [];
     this.strikes = [];
+    this.flaks = [];
     this.bursts = [];
     this.scars = [];
     this.grazes = []; // (kept and used again, the oldest first)
@@ -343,6 +371,59 @@ export class SfFx {
     }
     this.bursts.length = n;
     for (const b of this.grazes) if (b.u) this.drawGraze(b, dt, eye);
+    n = 0;
+    for (const b of this.flaks) {
+      b.age += dt;
+      if (b.age >= FLAK.life) continue;
+      this.flaks[n++] = b;
+      if (b.age > 0) this.drawFlak(b, eye);
+    }
+    this.flaks.length = n;
+  }
+  // A heavy gun's shot going off among the raiders at (x, y, z), `wait` seconds from now (sfbarrage.js).
+  flak(x, y, z, wait) {
+    if (this.flaks.length >= FLAK.most) this.flaks.shift();
+    this.flaks.push({ x, y, z, age: -wait, size: FLAK.size * (0.8 + Math.random() * 0.5), seed: (Math.random() * 1e6) | 0 });
+  }
+  // A hard flash, and a grey ragged puff that swells at once, hangs and thins out.
+  drawFlak(b, eye) {
+    const { x, y, z, seed, age } = b,
+      far = len(x - eye.x, y - eye.y, z - eye.z),
+      size = Math.min(b.size, far * FLAK.view),
+      px = size / Math.max(1, far * PX);
+    if (px < 1) return;
+    const { fire, smoke } = this,
+      near = Math.min(1, Math.max(0, far / b.size - 0.6)), // (no wall of smoke before a pilot who flies through it)
+      t = age / FLAK.life,
+      spin = grain(1, 1, seed) * TAU,
+      out = 1 - exp(-age * 9),
+      hot = 1 - step(0.08, 0.75, age),
+      thick = 0.8 * step(0.03, 0.12, age) * (1 - step(0.35, 1, t)) * near,
+      n = px > 10 ? 7 : 3;
+    if (age < 0.12) fire.add(x, y, z, size * 1.4, 1.3, 1, 0.65, (1 - age / 0.12) * near, CELL.ball + (seed & 3), spin);
+    for (let i = 0; i < n; i++) {
+      const a = grain(i, 2, seed) * TAU,
+        u = grain(i, 3, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u),
+        r = size * 0.42 * grain(i, 4, seed) * out,
+        s = size * (0.4 + 0.3 * grain(i, 5, seed)) * (0.5 + 0.5 * out + 0.35 * t),
+        dark = 0.2 + 0.18 * grain(i, 6, seed) + 0.25 * hot, // (lit by its own fire, then grey enough to be seen on black space)
+        qx = x + cos(a) * w * r,
+        qy = y + sin(a) * w * r,
+        qz = z + u * r;
+      if (thick > 0.01) smoke.add(qx, qy, qz, s, dark * 1.1, dark, dark * 0.95, thick, CELL.smoke + ((i + seed) & 3), spin + i, 1, 0.9);
+      if (hot > 0.01) fire.add(qx, qy, qz, s * 0.7, 1, 0.45, 0.14, 0.8 * hot * near, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, 0.8);
+    }
+    if (px < 8 || age > 0.5) return;
+    for (let i = 0; i < 8; i++) {
+      const a = grain(i, 7, seed) * TAU,
+        u = grain(i, 8, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u),
+        dx = cos(a) * w,
+        dy = sin(a) * w,
+        r = size * (0.7 + 0.9 * grain(i, 9, seed)) * out;
+      fire.add(x + dx * r, y + dy * r, z + u * r, size * 0.022, 1, 0.65, 0.3, 1.3 * (1 - age / 0.5) * near, CELL.spark, 0, 6, 0, 1, dx, dy, u);
+    }
   }
   // A craft's torpedo landing at (x, y, z), as its mod's hit says (sffactions.js hitFlashes `burst`: its `size` and
   // `secs`, its `color` hot and `cool` as it dies): the brightest thing in view for a moment, then a splash that runs
@@ -465,6 +546,11 @@ export class SfFx {
     ny /= l;
     nz /= l;
     this.smoke.add(x + nx * off, y + ny * off, z + nz * off, size * 0.34, 0.03, 0.028, 0.03, 0.92 * left, CELL.scorch, seed, 1, 1, 2, nx, ny, nz);
+    // (its torn rim glows on after the middle, so that it shows on a dark hull as well)
+    if (age < SCAR_RIM) {
+      const k = (1 - age / SCAR_RIM) ** 1.6;
+      this.fire.add(x + nx * off * 1.3, y + ny * off * 1.3, z + nz * off * 1.3, size * 0.27, 1, 0.2 + 0.35 * k, 0.05 + 0.15 * k * k, 0.85 * k, CELL.ring, seed, 1, -1, 2, nx, ny, nz);
+    }
     if (age < SCAR_HOT) {
       const k = (1 - age / SCAR_HOT) ** 2;
       this.fire.add(x + nx * off * 1.5, y + ny * off * 1.5, z + nz * off * 1.5, size * 0.13, mix(cool[0], look.color[0], k), mix(cool[1], look.color[1], k), mix(cool[2], look.color[2], k), 0.9 * k, CELL.ball + (seed & 3), seed, 1, -1, 2, nx, ny, nz);

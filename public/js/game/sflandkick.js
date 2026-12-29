@@ -1,7 +1,7 @@
 // What craft, shots and blasts throw up off the ground of a land map (sfland.js): dust, snow, grit, bits of leaf or
 // spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind and to both
-// sides, never in front. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
-import { loadTextureCanvas } from '../dds.js';
+// sides, never in front; from its own cockpit the pilot sees a few small bits go by on both sides. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
+import { smallsOf } from './sflandtex.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
 import { enginePlaces } from './sfhyperstreaks.js';
@@ -22,8 +22,14 @@ const KINDS = {
   grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
-  water: { life: 1.3, grow: 14, thick: 1.3, up: 30, out: 22, pale: 0, bits: 0.6 }
+  water: { life: 1, grow: 12, thick: 1, up: 34, out: 22, pale: 0, bits: 1 }
 };
+// Thrown water is mostly sheets of drops (`sheets` of its puffs), up at once and soon down, by `fall` units a second each
+// second; the rest is mist, this thick, that shows what is behind it.
+const SPLASH = { sheets: 0.6, thick: 0.6, size: [0.32, 0.4], fall: 62, life: 0.55, mist: 0.36 };
+// What rises off green ground is the earth between the blades: of the ground's own brightness, with this much of its green.
+const EARTH = [1.16, 0.98, 0.74],
+  GREEN = 0.14;
 // Which kind a ground texture is, by its name, then its bump map's; one that says nothing goes by its colour.
 const NAMES = [
   [/snow|ice/i, 'snow'],
@@ -41,17 +47,35 @@ const FOAM = [0.98, 1.05, 1.09],
   SNOW = [1.09, 1.14, 1.2],
   EMBER = [2, 0.7, 0.15];
 
+// The most a bit is across from a cockpit, as a share of how far off it is.
+const FLECK = 0.009;
+// What the pilot sees of their own craft's from its cockpit: a few small bits a second (`many`, over water `wet`) that stream
+// past to both sides. They come into view `aside` units out and that times `ahead` before the eye, so never less than some 23
+// degrees off the nose (just outside a canopy's front struts), and about as high as the eye: lower, the cockpit's own sill hides them.
+const PAST = { many: 18, wet: 26, aside: [12, 26], ahead: [1.5, 2.3], fleck: 0.015 };
+
+// The colour of what ground of `kind` and colour `c` throws up under `light`. It pales in the air. Over green ground it is
+// earth; and none of it is ever greener than the middle of its red and its blue, or a yellow sun would make a green smoke
+// of it. Grey stays grey, and a blue world's dust blue.
+export function dustColour(kind, c, light) {
+  // (powder in the air is white, whatever the sun makes of the snow it came off)
+  if (kind === 'snow') return SNOW.map(v => v * (0.37 + 0.63 * Math.min(1, Math.max(...light))));
+  const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+    green = kind === 'grass' || (c[1] > c[0] * 1.04 && c[1] > c[2] * 1.04),
+    d = c.map((v, k) => {
+      const lit = Math.min(1, (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k]);
+      return lit + (Math.min(1, light[k]) - lit) * KINDS[kind].pale;
+    });
+  d[2] = Math.max(d[2], Math.min(d[0], d[1]) * 0.62);
+  d[1] = Math.min(d[1], (d[0] + d[2]) / 2 + 0.03);
+  return d;
+}
+
 // The mean colour of a ground texture (0 to 1 each), or null.
 async function meanColour(name) {
-  const cv = await loadTextureCanvas(name).catch(() => null);
-  if (!cv) return null;
-  const small = document.createElement('canvas');
-  small.width = small.height = 8;
-  const g = small.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(cv, 0, 0, 8, 8);
-  const d = g.getImageData(0, 0, 8, 8).data,
-    sum = [0, 0, 0];
+  const d = (await smallsOf(name))?.high8;
+  if (!d) return null;
+  const sum = [0, 0, 0];
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k] / 255 / 64;
   return sum;
 }
@@ -90,6 +114,8 @@ export class LandKick {
   async ready() {
     const t = this.land.source.terrain,
       seen = new Map();
+    // (all asked for at once)
+    for (const i of new Set(t.layerIndex)) smallsOf(t.layers[i]?.texture || '');
     for (const i of new Set(t.layerIndex)) {
       const L = t.layers[i];
       if (!L) continue;
@@ -98,15 +124,11 @@ export class LandKick {
         most = Math.max(...c),
         // (nothing known by name: green ground is grass, bright grey is snow, the rest dust)
         kind = kindOf(L) || (c[1] === most && c[1] > c[0] * 1.08 ? 'grass' : Math.min(...c) > 0.62 ? 'snow' : 'dust');
-      this.ground[i] = { kind, colour: c.map((v, k) => {
-        const lit = Math.min(1, v * 1.7 * this.light[k]);
-        // (powder in the air is white, whatever the sun makes of the snow it came off)
-        if (kind === 'snow') return SNOW[k] * (0.37 + 0.63 * Math.min(1, Math.max(...this.light)));
-        return lit + (Math.min(1, this.light[k]) - lit) * KINDS[kind].pale;
-      }) };
+      // (`blade`: the bits of grass torn off, in its own colour)
+      this.ground[i] = { kind, blade: kind === 'grass' && c.map((v, k) => Math.min(1, v * 1.7 * this.light[k])), colour: dustColour(kind, c, this.light) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
-    const wet = FOAM.map((v, k) => v * (0.35 + 0.65 * Math.min(1, Math.max(...this.light))));
+    const wet = FOAM.map((v, k) => v * (0.55 + 0.45 * Math.min(1, Math.max(...this.light))));
     this.water = { 2: { kind: 'lava', colour: [0.2, 0.16, 0.15] }, 3: { kind: 'snow', colour: wet } }[t.water?.mode] || { kind: 'water', colour: wet };
   }
   // What lies at (x, y).
@@ -118,12 +140,17 @@ export class LandKick {
   puff(G, x, y, z, vx, vy, vz, size, strength) {
     if (this.puffs.length >= PUFFS) return;
     const K = KINDS[G.kind];
+    if (G.kind === 'water') {
+      const sheet = Math.random() < SPLASH.sheets;
+      this.puffs.push({ G, x, y, z, vx, vy, vz: vz * (sheet ? 0.9 : 0.6), size: size * (sheet ? SPLASH.size[0] + SPLASH.size[1] * Math.random() : 0.9), thick: strength * (sheet ? SPLASH.thick : SPLASH.mist), grow: sheet ? size * 0.7 : K.grow * (0.7 + 0.6 * Math.random()), life: (sheet ? SPLASH.life : K.life) * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.6, cell: (sheet ? CELL.spray : CELL.mist) + ((Math.random() * 2) | 0), bit: 0, tall: sheet ? 0.7 + 0.7 * Math.random() : 0, shade: 0.95 + 0.2 * Math.random() });
+      return;
+    }
     this.puffs.push({ G, x, y, z, vx, vy, vz, size, thick: K.thick * strength, grow: K.grow * (0.7 + 0.6 * Math.random()), life: K.life * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.9, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 0, shade: 0.9 + 0.2 * Math.random() });
   }
   bit(G, x, y, z, vx, vy, vz) {
     if (this.puffs.length >= PUFFS) return;
     const wet = G.kind === 'water';
-    this.puffs.push({ G, x, y, z, vx, vy, vz, size: wet ? 0.35 + 0.5 * Math.random() : 0.3 + 0.35 * Math.random(), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade: 0.8 + 0.4 * Math.random() });
+    this.puffs.push({ G, x, y, z, vx, vy, vz, size: wet ? 0.18 + 0.32 * Math.random() : 0.3 + 0.35 * Math.random(), thick: 0.9, grow: 0, life: 0.6 + 0.7 * Math.random(), age: 0, spin: Math.random() * 6.3, turn: rnd() * 14, cell: wet ? CELL.smoke : CELL.shard, bit: 1, shade: 0.8 + 0.4 * Math.random() });
   }
   // Something of `size` across meets the ground at (x, y): a shot, a crash, a blast.
   burst(x, y, size, strength = 1) {
@@ -167,6 +194,7 @@ export class LandKick {
     const land = this.land;
     land.under = null;
     this.own = null;
+    this.inside = false;
     for (const u of world.units) {
       if (!u.isFighter || u.dead || !((u.speed || 0) > KICK.slow) || (u.hyper && !u.hyper.shown)) continue;
       const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z);
@@ -196,7 +224,9 @@ export class LandKick {
         inside = own && !m && far < 60,
         ux = m ? m[12] : inside ? eye.x : u.x,
         uy = m ? m[13] : inside ? eye.y : u.y;
+      this.inside ||= inside;
       if (own && m) this.own = { x: ux, y: uy, z: m[14], r: Math.max(5, Math.min(24, u.visualRadius || 10)) };
+      if (inside) this.past(u, s, dt, eye, g);
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
@@ -217,6 +247,24 @@ export class LandKick {
       }
     }
   }
+  // The few bits of the pilot's own spray that go by its canopy, from `g` (the ground) up to a little under the eye.
+  past(u, s, dt, eye, g) {
+    const c = Math.cos(u.heading),
+      q = Math.sin(u.heading);
+    this.way = [c, q, Math.sin(u.pitch || 0)];
+    this.passing = (this.passing || 0) + dt * s * (this.at(u.x, u.y).kind === 'water' ? PAST.wet : PAST.many);
+    for (; this.passing >= 1; this.passing--) {
+      if (this.puffs.length >= PUFFS) return;
+      const side = Math.random() < 0.5 ? -1 : 1,
+        between = ([a, b]) => a + (b - a) * Math.random(),
+        aside = between(PAST.aside),
+        ahead = aside * between(PAST.ahead),
+        G = this.at(eye.x + c * ahead - q * aside * side, eye.y + q * ahead + c * aside * side);
+      // (it goes by with the canopy, `by`: ahead, aside and up from the eye. Left to fly on its own it would cross the nose
+      // whenever the craft turns)
+      this.puffs.push({ G, x: eye.x, y: eye.y, z: eye.z, by: [ahead, aside * side, Math.max(g + 1 - eye.z, 5 * Math.random() - 4)], vx: -(40 + 35 * Math.random()), vy: side * (6 + 8 * Math.random()), vz: 6 + 8 * Math.random(), size: 0.2 + 0.2 * Math.random(), thick: 0.95, grow: 0, life: 0.55, age: 0, spin: 0, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 3, shade: 0.95 + 0.25 * Math.random() });
+    }
+  }
   draw(world, fx, dt, eye) {
     if (!this.water) return;
     if (dt > 0) this.fly(world, Math.min(dt, 0.1), eye);
@@ -228,7 +276,7 @@ export class LandKick {
       if (p.age >= p.life) continue;
       this.puffs[n++] = p;
       const t = p.age / p.life,
-        [r, g, b] = p.bit === 1 && p.G.kind === 'lava' ? EMBER : p.G.colour;
+        [r, g, b] = p.bit === 1 ? (p.G.kind === 'lava' ? EMBER : p.G.blade || p.G.colour) : p.G.colour;
       if (p.bit === 2) {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -239,21 +287,44 @@ export class LandKick {
         wet = p.G.kind === 'water';
       p.vx *= slow;
       p.vy *= slow;
-      p.vz = p.bit || wet ? p.vz - 34 * dt : p.vz * slow - 1.2 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
+      p.vz = wet && !p.bit ? p.vz - (p.tall ? SPLASH.fall : 26) * dt : p.bit ? p.vz - 34 * dt : p.vz * slow - 1.2 * dt;
+      if (p.by) {
+        if (!this.inside) p.age = p.life;
+        const [c, q, up] = this.way,
+          [ahead, aside, high] = (p.by = [p.by[0] + p.vx * dt, p.by[1] + p.vy * dt, p.by[2] + p.vz * dt]);
+        p.x = eye.x + c * ahead - q * aside;
+        p.y = eye.y + q * ahead + c * aside;
+        p.z = eye.z + high + up * ahead;
+      } else {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+      }
       const low = land.surfaceAt(p.x, p.y) + (p.bit ? 0.2 : 0.6);
       if (p.z < low) {
         if (p.bit) p.age = p.life;
         p.z = low;
         p.vz = 0;
       }
-      const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 3),
-        // (none of it right against the view)
-        near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size * 0.6 - 3) / 14),
+      const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z),
+        // (from a cockpit no bit is ever more than a fleck, whoever threw it up)
+        size = p.bit ? (this.inside ? Math.min(p.size, away * (p.bit === 3 ? PAST.fleck : FLECK)) : p.size) : p.size + p.grow * (1 - (1 - t) ** 3),
+        // (none of it right against the view; the pilot's own view has all of it clear a little farther out)
+        near = p.bit === 3 ? clamp((away - 4) / 8) : clamp((away - size * 0.6 - (this.inside ? 7 : 3)) / (this.inside ? 34 : 14)),
         a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, p.age * 25) * (1 - t) ** 1.3) * (p.bit ? 1 : clearOf(this.own, eye, p, size));
       if (a < 0.008) continue;
+      // (those that go by the pilot's own canopy are drawn out along its way)
+      if (p.bit === 3) {
+        smoke.add(p.x, p.y, p.z, size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, 0, 3.2, 0.92, 1, this.way[0], this.way[1], 0);
+        continue;
+      }
+      // (a sheet of water stands on its foot, and leans the way it is thrown)
+      if (p.tall) {
+        const l = Math.hypot(p.vx, p.vy) || 1,
+          lean = 0.45 * Math.min(1, l / 40);
+        smoke.add(p.x, p.y, p.z + size * p.tall * 0.8, size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, 0, p.tall, 0.92, 1, (p.vx / l) * lean, (p.vy / l) * lean, 1);
+        continue;
+      }
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);
     }
     this.puffs.length = n;

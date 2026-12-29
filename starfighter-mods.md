@@ -73,7 +73,7 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | More maps for Ground Base, from the mod's own planets | `MORE_MAPS` in `sfland.js`, and a planet's name in `LAND_NAMES` | Should, if the mod has good ones |
 | Light and sky for a land map with none | `AIR` in `sfland.js` | If the ground or sky is black |
 | Rocks, plants and wrecks for a bare land map | `SOWN` in `sflandsown.js` | If the map is empty |
-| Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
+| Ground Base's balance | `RAID.attackers` or `RAID.pools`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
 | Each Hero's abilities | The mod's list in `sfherokits.js` | Must |
 | A cockpit for every craft | `CRAFT` in `sfcockpitvariants.js` | Must |
 | Music | `SF_THEMES`, `SF_OPENING` and `SF_HERO_THEMES` in `sfmusic.js` | Must for a new row |
@@ -398,6 +398,8 @@ An entry in `crafts` can also have:
 | `size` | Craft in the squadron, in place of the archetype's |
 | `tweak` | A small, visible difference: any fields of `STARFIGHTER_PROFILES` |
 | `missiles: n` | `n` concussion missiles for a craft its archetype gives none |
+| `torpedoes: n` | `n` proton torpedoes for a craft its archetype gives missiles |
+| `flownAs` | How AI pilots fly it (`fighter`, `interceptor` or `bomber`), where its name says otherwise. The AI goes by the name: "StarViper" and "Z-95" are interceptors to it. |
 | `profile` | Another profile to fly on, by its key in `STARFIGHTER_PROFILES` |
 | `as` | For `heroAce`: the class it flies as (`multirole`, `interceptor`, `heavy` or `bomber`, `HERO_ACE_CLASS`) |
 | `foils: false` | The mod gives the craft the S-foil ability (`SPOILER_LOCK`), but its model has no `_deploy_` animation: no S-foils in its cockpit, and no key for them |
@@ -685,8 +687,11 @@ from the slowest Hangar craft.
 ### Torpedoes and missiles
 
 - **The profile decides what a craft carries**, not the mod's hardpoints. FotR's Tri-fighter has a launcher and
-  carries nothing, because the base interceptor carries nothing. Give ordnance with an archetype, a `tweak` or
-  `missiles: n`. A profile with `canTorp` and `torpMax` 0 carries six. An ion-only craft carries none.
+  carries nothing, because the base interceptor carries nothing. Give ordnance with an archetype, a `tweak`,
+  `missiles: n` or `torpedoes: n`. A profile with `canTorp` and `torpMax` 0 carries six. An ion-only craft carries none.
+- **A craft with a launcher in the mod carries the same kind here.** Torpedoes home in, and AI pilots fire missiles
+  straight, so the wrong kind on a slow craft halves its kills. **Check:** compare each craft's `Fire_Projectile_Type`
+  with its row. Exceptions are in the stand-ins table of `starfighter-factions.md`; leave those as they are.
 - **The shot comes from the mod** where a hardpoint fires one of the right kind, by its name (`TORPEDO` or `MISSILE`),
   and otherwise from the base game. A mod that replaces the base game's units may not have its stock shots (Remake
   doesn't). Name one of the mod's own in `stockOrdnance()` in `sfordnance.js`, or those craft never fire.
@@ -1039,6 +1044,8 @@ raided instead.
   for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
   units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
 - The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
+- A raid with a row in `DS_POOLS` (a Flagship) or `RAID.pools` (a Ground Base) gives the attackers that many tickets at
+  the start and again with each phase they win. A raid with none starts with its `tickets` and gets 10 more a phase.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
@@ -1057,7 +1064,9 @@ offers those it has.
   model, not the type's name. Where a side has no gun of its own that turns, use the nearest thing it has.
 - **Mods with their own land maps need some added to `LAND_MAPS`.** Pick maps about 5,000 units or more from the middle
   to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
-  units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
+  units tall. AI pilots look ahead and fly round, over or between what stands there. They also find low ways through a
+  map by themselves, from its ground and buildings, so a new map needs no work for that. Play each map you add and watch
+  for craft that hit something.
 
 - **Check every faction as the defender.** Look at which gun, generator and command center it has. A mod that keeps the
   base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel base.
@@ -1071,8 +1080,10 @@ offers those it has.
   | `wide` | The least width of a stage's buildings, instead of the raid's. 0 keeps the size you gave them. |
   | `sink` | How deep a stage's buildings stand in the ground, to hide a floor that comes with the model |
   | `gun`, `shot` | What the gun's type lacks (its barrel's bone, its sound) and what it fires |
+  | `small` | Its small gun's type, and what that lacks |
   | `fields` | The vehicles that fight round the base, each with its shot |
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
+  | `paints` | Its own pictures in other paint, by the picture's name: `gain`, how much of its red, green and blue there is, `base`, the color where it is black, and `flat`, without its relief |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
   | `grown` | The base is alive: its buildings stand on bare ground, with no slabs, crates or cables |
@@ -1112,13 +1123,19 @@ offers those it has.
   bones on the barrel. A gun without them never fires, and `test-sf-land-seat.mjs` fails for it. Watch one follow a
   craft that circles it, and one that flies low. A living gun with no turret gets `gun: { SF_Mouth: 'Yes' }` and spits
   from its top (AoL's Vong).
+- **Nine small guns stand round the generators and the command center** (`SMALL_GUN` in `sflandbase.js`, its numbers in
+  `RAID.stages`), so the base still shoots once its anti-aircraft guns are gone. They are never a target of the raid, have
+  no mark, and can be destroyed at any time. `SMALL` picks a side's own by the model of its anti-aircraft gun: a mod with
+  another gun model needs a row there. A side with an `OWN` row names its small gun in `small`, with the same extra
+  fields as `gun`, and `SF_Tip` for a model whose muzzle bone has a name of its own.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
   `sflandraid.js`).
 - **The shield over the command center** is as large as the building needs, up to `RAID.dome.most` (a larger building is
   drawn smaller to fit), and uses the textures of the mod's own base
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
 - **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
-  tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
+  tickets: `RAID.attackers` (or `RAID.pools`, given again with each phase won) can give each pair of factions its own, so each attacker
+  wins about half its raids. Its keys
   are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number. Give every measured raid its own seed: a
   seed that favours one side does so on every map. Count from the tickets a raid starts with, not the 20 it earns.
 - **If an attacker's fair number of tickets is far from the others', change its buildings.** `RAID.tough` makes them
@@ -1186,6 +1203,10 @@ mod's bases and maps have to be flown.
 - **Key systems.** `markSystems()` uses destroyable hardpoints: shield generators and engines on a flagship, shield
   generators and fighter bays on a Starbase. If there are fewer than two, it adds the toughest weapon hardpoints until
   there are two.
+- **A mod that lets nothing be shot away** (Humanity's Retaliation) has three or four of each target's own hardpoints
+  opened for the raid: `sfsystems.js`. It puts each on the visible hull.
+- **Their names.** `systemName()` says what each mark is, by the hardpoint's kind, its name and its shot. In a new mod look
+  for a gun that falls back to `GUN`, and for a name that is wrong for its faction.
 - **Every system must be reachable.** It needs health, a marker and a place on the visible hull. A missing bone can
   put it at the ship's centre. Check that bombers hit each one and that it can be destroyed.
   `node tools/test-sf-ds-systems.mjs <ID>` destroys each in turn on every Flagship and Starbase and checks that phase
@@ -1197,9 +1218,10 @@ mod's bases and maps have to be flown.
 - **Living ships.** The mod may mark every part of a ship as impossible to destroy, as AoL does for the Yuuzhan Vong.
   Name the side in `living`: up to four of its weapon and coralskipper organs then become its key systems.
   Its ships also get 1.6 times the hull (`LIVING_HULL` in `sfstats.js`), because other ships' shields hold and recover
-  that much. A strike's hit does no more to one than to a middling hardpoint (`LIVING_HIT` in `sfshipguns.js`): other
-  ships lose a hardpoint to each torpedo, and a living ship has none to lose. Check that its Flash Action ships take as
-  many torpedoes as the other side's.
+  that much. Check that its Flash Action ships take as many torpedoes as the other side's.
+- **Ships with no hardpoints to lose** (living ships, most corvettes, every ship of some mods): a Flash Action strike's
+  hit does no more to one than to a middling hardpoint (`BARE_HULL_HIT` in `sfshipguns.js`). Other ships lose a
+  hardpoint to each torpedo.
 - **A system with no mesh of its own** still takes hits that land within 150 units of it (`DS_NEAR_SYSTEM`).
 
 ### Balance

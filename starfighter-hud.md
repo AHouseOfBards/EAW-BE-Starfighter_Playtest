@@ -40,6 +40,8 @@ Some things are not messages:
 - **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`. Their words are always on a dark
   plate. Aim marks have a dark edge. Both must read over snow and a bright sky. An enemy Hero's mark
   has a second outline.
+  Names, ranges and feed lines have a dark outline instead. Bombers that fly close together share one mark, with the
+  distance of the nearest. The Flagship and the Starbase have a larger mark than craft do.
 
 Rules:
 
@@ -57,6 +59,7 @@ Rules:
 9. No mark is drawn behind the banner. One that would be has its words just under the banner, with a point up to it.
 10. What a phase is about can be found from anywhere: an arrow at the screen's edge points to a cruiser to protect, a key
     system or the last target while it is out of view. Of several key systems out of view, only the nearest has one.
+11. On the small map in a Ground Base raid, the phase's targets have a bright ring and every other building is faint.
 
 ## Loading screens
 
@@ -68,6 +71,8 @@ one twice running.
 - Name a side only as an adjective before a noun: `{An enemy} convoy` becomes "An Imperial convoy" or "A Rebel convoy".
   Each new faction needs an entry in `SF_ADJECTIVES`.
 - Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet.
+- Next to it are the pilot's side and the enemy's, the squadrons a side and the map's picture (`sfloadfacts.js`), where the
+  game tells of the planet's weather, terrain and people. A mod whose screen has no such places shows the title alone.
 
 ## Flight Academy cards
 
@@ -96,6 +101,9 @@ A lesson is a title and one line of text, in capitals like the rest of the fligh
 9. **Only tell players what they can act on.** Say what to do and what is at stake. Leave out how the mode is built
    or what will not happen: a briefing should not say that the targets will not shoot back or that the craft cannot be
    destroyed.
+10. **Cut what is implied.** On a menu or set-up screen a line is there only if the player needs it to choose or to act.
+    Leave out what the screen already shows, what follows from the name, and what only reassures. A label with no line
+    under it is the normal case.
 
 ### Words
 
@@ -105,7 +113,7 @@ Use one word for each thing, everywhere.
 | --- | --- | --- |
 | FRIENDLY / ENEMY | allied, hostile | The two sides, when they are not named. `HOSTILE` is only for a craft with no name. |
 | OUR / THEIR, WE / THEY | friendly, enemy | The two sides in a banner about how the battle has changed, or its result: `WE LOST OUR SHIELDS` for one side, `THEIR SHIELDS ARE DOWN` for the other. Don't write `PHASE`. |
-| PROTECT | escort, guard, defend | Keeping a ship or craft alive. `DEFEND` is for a side's whole fleet, its target or a place. |
+| PROTECT | escort, guard, defend | Keeping a ship or craft alive. `DEFEND` is for a side's whole fleet, its target or a place, but a convoy is ships, so it is `PROTECT` in its titles too. |
 | ATTACK / DEFEND, then DESTROY / DEFEND | press on, push | A new phase's title is an order, one for each side: `ATTACK THE STARBASE SYSTEMS` and `DEFEND THE STARBASE SYSTEMS`. The last target is `DESTROY THE STARBASE`. What was lost goes in the subtitle. |
 | INTERCEPT | stop, hunt | Attacking an enemy bomber strike |
 | DESTROYED | eliminated, neutralised | Ships and hardpoints. Fighters in the feed are a `KILL`. |
@@ -117,6 +125,7 @@ Use one word for each thing, everywhere.
 | OFFENSE / DEFENSE | assault phase, push | The two sides' roles in Flash Action |
 | BP | credits, points | Battle Points: write them in full once in the Hangar, then use `BP` |
 | LEFT | remaining | Time and counts |
+| BACK TO n TICKETS | refilled, restored, reset | The attackers of a raid have all their tickets again. The defenders read `THEY ARE BACK TO n TICKETS`. |
 | K/D | kills per loss, kill ratio | A pilot's kills for each death, in Pilot Stats: `2.40`. With no deaths it is the kills. Say `deaths`, not craft lost. |
 | accuracy | hit rate, aim | The share of a pilot's blaster shots that hit. An auto-turret's kills are the pilot's, but its shots and hits are not in this: it aims itself. |
 | Elite, Hero | ace, special | The two kinds of craft that cost BP |
@@ -176,6 +185,7 @@ These are real changes made when this guide was written.
 | `REBEL LIGHT FRIGATES WARPING IN` | `REBEL ALLIANCE LIGHT FRIGATES` (under `REINFORCEMENTS ARRIVING`) |
 | `THE RAID HAS BEEN BEATEN` | `RAID DEFEATED` |
 | `DESTROY FOR -15 ENEMY TICKETS` | `DESTROY THEM · 15 TICKETS EACH` |
+| `AI fills the rest`, under a team's open places | (nothing) |
 | "Asymmetric raid in three phases on a small map." | "A three-phase raid on a lone capital ship or starbase." |
 
 ## Before adding a message

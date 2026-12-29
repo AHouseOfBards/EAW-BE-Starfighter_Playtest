@@ -40,6 +40,9 @@ export const DIFFICULTY = {
     clearSixRange: 450,
     // Thinking (the starfighter modes)
     lowClear: 70, // units it keeps from all that is round it when it flies low over a land map, after a target or away from a pursuer
+    foresight: 1, // seconds it sees something in its way over a land map before it has to turn (pilotai/foresight.js),
+    lookEvery: 0.2, // how often it looks,
+    looksAt: 16, // and how many ways round it thinks of
     cover: 0.2, // 0..1: how often it thinks of cover there when it is chased
     judgement: 0.2, // 0..1: how far its choice of defence follows the two craft (speed, turning, role, damage), not habit
     adaptTime: 4.5, // seconds a defence may go on failing (still tailed, still hit, the range not opening) before it tries another
@@ -47,6 +50,9 @@ export const DIFFICULTY = {
     runWeave: 0.4, // how far its course swings while it runs, as a share of the widest...
     runTurnEvery: 2.4, // ...and about how many seconds apart the swings are
     extendCurve: 0, // radians a second it keeps turning through the break after a pass
+    lowOften: 0.48, // 0..1: how often it takes a low way by itself (pilotai/lowflight.js),
+    wayRoom: 55, // the room it wants to each side of its middle there,
+    wayPace: 0.74, // and the most of its top speed it flies there
     breakHelix: 0, // units of corkscrew a craft weaves into a break or a missile dodge (0: a clean turn)
     // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
     humanPace: 0.6, // share of its top speed it flies at (a Tri-fighter, 235, then flies well under an ARC-170's 180)...
@@ -81,6 +87,8 @@ export const DIFFICULTY = {
     // How far it misjudges where its gun target will be: up to this share of the lead, at anyone but a human pilot
     // (scatterVsPlayer is theirs).
     leadError: 1.4,
+    leadStrike: 0.4, // leadError in a ground raid, at the bombers of a strike
+    strikeMiss: 0.25, // there, how many of a strike's torpedoes come down beside the building they were sent at
     leadFrac: 0.6, // share of the target's motion its shots lead, against a human pilot
     scatterVsPlayer: 1.4, // spread of fighter shots at a human pilot
     flakVsPlayer: 1.3, // spread of capital ship and turret shots at a human pilot
@@ -123,6 +131,9 @@ export const DIFFICULTY = {
     missileEvadeTurn: 1.15,
     clearSixRange: 760,
     lowClear: 45,
+    foresight: 1.3,
+    lookEvery: 0.13,
+    looksAt: 28,
     cover: 0.5,
     judgement: 0.6,
     adaptTime: 2.2,
@@ -130,6 +141,9 @@ export const DIFFICULTY = {
     runWeave: 0.75,
     runTurnEvery: 1.6,
     extendCurve: 0.05,
+    lowOften: 0.62,
+    wayRoom: 40,
+    wayPace: 0.88,
     breakHelix: 15,
     // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
     humanPace: 0.72, // share of its top speed it flies at...
@@ -160,6 +174,7 @@ export const DIFFICULTY = {
     fireScale: 0.65,
     dualFire: true,
     leadError: 1.0,
+    strikeMiss: 0.05,
     leadFrac: 0.75,
     scatterVsPlayer: 1.05,
     flakVsPlayer: 1.0,
@@ -200,6 +215,9 @@ export const DIFFICULTY = {
     missileEvadeTurn: 1.48,
     clearSixRange: 1050,
     lowClear: 28,
+    foresight: 1.6,
+    lookEvery: 0.07,
+    looksAt: 44,
     cover: 0.9,
     judgement: 1,
     adaptTime: 1.1,
@@ -207,6 +225,9 @@ export const DIFFICULTY = {
     runWeave: 1,
     runTurnEvery: 0.75,
     extendCurve: 0.6,
+    lowOften: 0.8,
+    wayRoom: 26,
+    wayPace: 1,
     breakHelix: 75,
     // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
     humanPace: 1, // share of its top speed it flies at (unchanged)...
@@ -227,6 +248,7 @@ export const DIFFICULTY = {
     fireScale: 0.5,
     dualFire: true,
     leadError: 0.6,
+    strikeMiss: 0,
     leadFrac: 1,
     scatterVsPlayer: 0.36,
     flakVsPlayer: 0.8,
@@ -262,6 +284,7 @@ DIFFICULTY.hardcore = {
   missileReactDist: 1000,
   missileEvadeChance: 1,
   missileEvadeTurn: 1.6,
+  lowOften: 0.86,
   commandEvery: 1.5,
   lowClear: 24,
   cover: 1

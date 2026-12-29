@@ -8,12 +8,15 @@
 //   {six} {two}     how many transports and escorts a convoy has
 
 import { db } from '../gamedata.js';
+import { keysText } from './keybinds.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { layRaid } from './sflandraid.js';
-import { LAND_NAMES, isLandSite } from './sfland.js';
+import { weatherLine } from './sfweather.js';
+import { ownSpaceName } from './sfmapnames.js';
+import { LAND_NAMES, isLandSite, wantsLand } from './sfland.js';
 import { academyPart } from './sfacademyparts.js';
-import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
+import { DS_ESCORTS, DS_TRANSPORTS, dsPool } from './sfdeepstrike.js';
 
 export const SF_ADJECTIVES = {
   REBELLION: 'Rebel',
@@ -36,7 +39,7 @@ export const SF_ADJECTIVES = {
   VONG: 'Yuuzhan Vong'
 };
 
-const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy' };
+const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy', free_flight: 'Free Flight' };
 
 export const BRIEFINGS = {
   // (Flight Academy's texts and title name no place: where the lessons are flown does not matter to them)
@@ -107,6 +110,7 @@ const article = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
 // `map` is the battle's map, loaded: a raid on a ground base lays its ground under it (sflandraid.js layRaid), which takes a
 // while, so what this returns is waited for.
 export async function chooseVariant(setup, map = null) {
+  if (wantsLand(setup) && setup.starfighterMode === 'free_flight') return map ? layRaid(map, setup) : undefined;
   if (sfModeKey(setup.starfighterMode) !== 'deep_strike') return;
   const o = setup.sfOptions || {};
   const raids = raidMapsKnown() || (await findRaidMaps());
@@ -133,7 +137,7 @@ export async function chooseVariant(setup, map = null) {
 }
 
 // The team the viewer flies for (the first, for an observer).
-function viewerTeam(setup) {
+export function viewerTeam(setup) {
   const net = setup.net || setup.sfNet;
   const rows = (setup.sfNet && setup.sfNetPlayers) || setup.players || [];
   const me = rows.find(p => p.human && (!net || p.peer === net.me || p.peers?.includes(net.me)));
@@ -170,6 +174,15 @@ export function fillBriefing(text, setup, place, on = 'on') {
   });
 }
 
+// What a raid's loading screen says of its tickets, where each objective completed gives the attackers all of them back.
+function poolLine(setup) {
+  const o = setup.sfOptions || {},
+    first = o.attackerTeam === 1 ? 1 : 0,
+    side = i => ({ fleet: { identity: sfIdentity(setup.teamFactions?.[i]) } });
+  if (sfModeKey(setup.starfighterMode) !== 'deep_strike' || !dsPool(o.variant, side(first), side(1 - first))) return '';
+  return viewerTeam(setup) === first ? 'Each objective we complete gives us all our tickets back.' : 'Each objective they complete gives them all their tickets back.';
+}
+
 // The loading screen's title and text. `place` is the planet's name, if the map has one; else the title has the
 // map's own name, which may not be a place ("near Asteroid Rush"), so the text leaves it out. The text is never the one
 // this kind of battle had last time.
@@ -180,12 +193,15 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   // (a raid's map with a name of our giving goes by that, whatever planet its file has)
   const own = setup.sfOptions?.variant === 'ground' && LAND_NAMES[String(setup.sfOptions.landMap || '').toUpperCase()];
   if (own) place = own;
+  // (nor a space map whose name is ours)
+  else if (ownSpaceName(setup.mapFile)) [place, mapName] = ['', ownSpaceName(setup.mapFile)];
   const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
   const where = (place || mapName).replace(/^The /, 'the ');
   // (Flight Academy's part has its own name, and one line on what it teaches)
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
   const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` ${setup.sfOptions?.variant === 'ground' ? on : 'at'} ${where}` : '');
+  if (mode === 'free_flight') return { title, text: `Pick a craft in the Hangar. In flight, hold ${keysText('FLIGHT_HANGAR')} to return to it.` };
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;
@@ -199,5 +215,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     sessionStorage.setItem(at, String(pick));
   } catch {}
-  return { title, text: fillBriefing(texts[pick], setup, place, on) };
+  // (and the weather over a ground base: sfweather.js)
+  const sky = setup.sfOptions?.variant === 'ground' ? weatherLine(setup.sfOptions.weatherNow) : '';
+  return { title, text: [fillBriefing(texts[pick], setup, place, on), poolLine(setup), sky].filter(Boolean).join(' ') };
 }

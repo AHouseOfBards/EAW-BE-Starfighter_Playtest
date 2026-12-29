@@ -1,7 +1,7 @@
 // What a low craft throws up off the ground or water in the Starfighter modes (sflandkick.js) rises behind it, most of
 // it from its engines: at every speed, height, bank and size, and however far the drawn craft is behind the battle's.
 import assert from 'node:assert/strict';
-import { LandKick, clearOf } from '../public/js/game/sflandkick.js';
+import { LandKick, clearOf, dustColour } from '../public/js/game/sflandkick.js';
 
 const land = { water: 0, heightAt: () => -20, surfaceAt: () => 0 };
 let n = 0,
@@ -24,6 +24,11 @@ for (const speed of [70, 200, 500])
             const u = { id: 7, isFighter: true, x: 100, y: 50, z, heading, roll, speed, visualRadius: size, obj: { visible: lag < 2, matrix: { elements: m } } },
               world = { units: [u], possessedEntityId: 7 };
             for (let i = 0; i < 40; i++) kick.fly(world, 1 / 60, lag < 2 ? { x: 0, y: 0, z: 40 } : { x: at[0], y: at[1], z: z + 1 });
+            // (from its cockpit a few small bits go by the canopy's sides: none near the nose, none large, never many)
+            const past = kick.puffs.filter(p => p.bit === 3);
+            assert(lag === 2 || !past.length, 'only from the cockpit');
+            assert(past.length <= 28, `a few (${past.length})`);
+            kick.puffs = kick.puffs.filter(p => p.bit !== 3);
             const back = kick.puffs.map(p => (at[0] - p.x) * c + (at[1] - p.y) * s),
               lost = kick.puffs.map(p => speed - (p.vx * c + p.vy * s));
             assert(back.length > 0, `it throws something up (${speed}, ${z}, ${size})`);
@@ -32,6 +37,32 @@ for (const speed of [70, 200, 500])
             assert(Math.min(...lost) > speed * 0.15, 'and it falls behind the craft');
             n += back.length;
           }
+{
+  const kick = new LandKick(land, [1, 1, 1]),
+    u = { id: 7, isFighter: true, x: 0, y: 0, z: 12, heading: 0, roll: 0, speed: 200, visualRadius: 10, obj: { visible: false } };
+  kick.water = { kind: 'water', colour: [1, 1, 1] };
+  // (in a hard turn, over land lower than it: a bit that flew on by itself would cross the nose)
+  const ids = new Set();
+  for (let i = 0; i < 300; i++) {
+    u.heading += 1.2 / 60;
+    const c = Math.cos(u.heading),
+      s = Math.sin(u.heading);
+    u.x += (c * u.speed) / 60;
+    u.y += (s * u.speed) / 60;
+    const eye = { x: u.x, y: u.y, z: 13 },
+      add = (x, y, z, size, r, g, b, a, cell, spin, tall, solid, how) => {
+        if (how !== 1 || tall !== 3.2) return;
+        const ahead = (x - eye.x) * c + (y - eye.y) * s,
+          aside = Math.abs((y - eye.y) * c - (x - eye.x) * s);
+        assert(aside > 0.43 * ahead && aside >= 11.5, `well off the nose (${ahead.toFixed(1)} ahead, ${aside.toFixed(1)} aside)`);
+        assert(size < 0.45 && z < 17, `small, and hardly higher than the eye (${size.toFixed(2)}, ${z.toFixed(1)})`);
+      };
+    kick.draw({ units: [u], possessedEntityId: 7 }, { smoke: { add } }, 1 / 60, eye);
+    for (const p of kick.puffs) if (p.bit === 3) ids.add(p);
+  }
+  const seen = ids.size;
+  assert(seen > 50 && seen < 150, `some of it seen from the cockpit (${seen} in 5 s)`);
+}
 // The pilot's own craft is never hidden behind its spray: thin between the view and it, whole beside, below and past it.
 const own = { x: 50, y: 0, z: 0, r: 10 },
   eye = { x: 0, y: 0, z: 0 };
@@ -58,4 +89,23 @@ for (const speed of [170, 240]) {
   assert(snow.size > dust.size * 1.25 && snow.wide > dust.wide * 1.25, `snow is fuller at cruise (${speed})`);
 }
 assert(Math.abs(thrown('snow', 400).size - thrown('dust', 400).size) < 1e-6, 'and at boost as it was');
+// The colour of dust: earth over green ground, grey over grey, and never green, pink or violet.
+{
+  const WHITE = [1, 1, 1],
+    SUN = [1, 0.95, 0.55],
+    BLUE = [0.45, 0.65, 1];
+  for (const g of [0.2, 0.5, 0.9]) {
+    const [r, gr, b] = dustColour('grit', [g, g, g], WHITE);
+    assert(Math.max(r, gr, b) - Math.min(r, gr, b) < 0.01, `grey ground, grey dust (${[r, gr, b]})`);
+  }
+  for (const [kind, c] of [['grass', [0.25, 0.42, 0.14]], ['dust', [0.5, 0.52, 0.2]], ['grit', [0.3, 0.45, 0.3]]])
+    for (const light of [WHITE, SUN]) {
+      const [r, g, b] = dustColour(kind, c, light);
+      assert(g <= r + 0.005 && g < (r + b) / 2 + 0.04, `green ground, no green dust (${[r, g, b]})`);
+    }
+  for (const c of [[0.5, 0.5, 0.5], [0.3, 0.42, 0.5]]) {
+    const [r, g, b] = dustColour('dust', c, BLUE);
+    assert(b > g && g > r && g > (r + b) / 2 - 0.08, `blue light, blue dust and no violet (${[r, g, b]})`);
+  }
+}
 console.log(`sf land kick: ok (${n} puffs)`);

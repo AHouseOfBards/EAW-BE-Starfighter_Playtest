@@ -136,6 +136,7 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
     ctx.stroke();
   }
 
+  let plate = true; // (where its words are, if it has any)
   if (label) {
     const w = 250 * scale,
       h = 36 * scale,
@@ -146,6 +147,7 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
     for (const s of u.statuses) if (s.kind === 'ENGINES_OFF' || s.kind === 'ION') total = Math.max(total, s.dur);
     ctx.fillStyle = 'rgba(6, 22, 48, 0.9)'; // (the words and the plate stay; the edge pulses)
     ctx.fillRect(x, y, w, h);
+    plate = { x, y, w, h };
     ctx.strokeStyle = `rgba(95, 185, 255, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 1.4;
     ctx.strokeRect(x, y, w, h);
@@ -157,5 +159,5 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
     ctx.fillRect(x + 8 * scale, y + h - 9 * scale, (w - 16 * scale) * Math.min(1, left / total), 4 * scale);
   }
   ctx.restore();
-  return true;
+  return plate;
 }

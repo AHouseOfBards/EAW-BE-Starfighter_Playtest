@@ -1480,7 +1480,7 @@ export const SF_FACTIONS = {
           { key: 'XJ3_Squadron_NR', kind: 'multirole', name: 'XJ3 X-Wing', role: 'Fighter', desc: 'Late X-Wing: blue quad blasters and 6 proton torpedoes.', bp: 0 },
           { key: 'A_Wing_Squadron_NR', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turns, light shields and 6 concussion missiles.', bp: 0 },
           { key: 'YWingBTLS3bomber_Squadron_NR', kind: 'bomber', name: 'BTL-S3 Y-Wing', role: 'Bomber', desc: 'Shielded bomber with 12 proton torpedoes and a dorsal turret.', bp: 0 },
-          { key: 'E_Wing_Squadron_NR', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded escort fighter with heavy triple blasters.', bp: ELITE_BP_COST, elite: true },
+          { key: 'E_Wing_Squadron_NR', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded escort fighter with heavy triple blasters and 6 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'K_Wing_Squadron_NR', kind: 'bomber', name: 'K-Wing', role: 'Heavy Bomber', desc: 'Slow and heavily shielded, with four blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Saber_Squadron', kind: 'hero', name: 'Saber Squadron', role: 'Hero', desc: 'Luke Skywalker, Mara Jade and their Jedi pilots in XJ3 X-Wings.', bp: HERO_BP_COST, hero: true },
           { key: 'Millennium_Falcon_30_ABY', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Han and Leia Solo in their armored freighter, with quad turrets and concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
@@ -1491,7 +1491,7 @@ export const SF_FACTIONS = {
           A_Wing_Squadron_NR: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           YWingBTLS3bomber_Squadron_NR: { arch: 'bomber' },
           B_Wing_Squadron_NR: { arch: 'bomber' },
-          E_Wing_Squadron_NR: { arch: 'interceptor' },
+          E_Wing_Squadron_NR: { arch: 'interceptor', torpedoes: 6 },
           K_Wing_Squadron_NR: { arch: 'heavyBomber' },
           Saber_Squadron: { arch: 'heroAce', as: 'multirole' },
           Millennium_Falcon_30_ABY: { arch: 'heroFreighter' }
@@ -1859,7 +1859,7 @@ export const SF_FACTIONS = {
         aiBombers: ['M12L_Kimogila_Squadron_Mandalorians'],
         roster: [
           { key: 'Cabur_Squadron_Mandalorians', kind: 'multirole', name: 'Cabur', role: 'Fighter', desc: 'Mandalorian line fighter with twin laser cannons, shields and 6 proton torpedoes.', bp: 0 },
-          { key: 'Starviper_Squadron_Mandalorians', kind: 'multirole', name: 'StarViper', role: 'Fighter', desc: 'MandalMotors heavy fighter with twin laser cannons and 6 concussion missiles.', bp: 0 },
+          { key: 'Starviper_Squadron_Mandalorians', kind: 'multirole', name: 'StarViper', role: 'Fighter', desc: 'MandalMotors heavy fighter with twin laser cannons and 6 proton torpedoes.', bp: 0 },
           { key: 'Davaab_Squadron_Mandalorians', kind: 'interceptor', name: 'Davaab', role: 'Interceptor', desc: 'Small, quick fighter with light shields and 6 concussion missiles.', bp: 0 },
           { key: 'M12L_Kimogila_Squadron_Mandalorians', kind: 'bomber', name: 'M12-L Kimogila', role: 'Bomber', desc: 'Heavily armed snub fighter with 12 proton torpedoes.', bp: 0 },
           { key: 'Besuliik_Squadron_Mandalorians', kind: 'interceptor', name: "Bes'uliik", role: 'Interceptor', desc: 'Beskar-hulled fighter: fast, and tougher than it has a right to be.', bp: ELITE_BP_COST, elite: true },
@@ -1869,7 +1869,8 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           Cabur_Squadron_Mandalorians: { arch: 'multirole' },
-          Starviper_Squadron_Mandalorians: { arch: 'multirole', missiles: 6 },
+          // (by its name the AI would fly it as an interceptor, too softly for a line fighter to bring its guns to bear)
+          Starviper_Squadron_Mandalorians: { arch: 'multirole', flownAs: 'fighter' },
           Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
           Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },
@@ -2481,11 +2482,13 @@ export const SF_SOURCES = {
         {
           parts: ['Vong_Turret', 'ShripShpaSeed', 'Yorik_Et_Base', ['SF_Vong_Pod', 'SF_Vong_Spore']],
           made: {
+            SF_Vong_Spitter: ['Vong_Turret', { Scale_Factor: 0.25 }], // (a young one)
             SF_Vong_Pod: ['Yorik_Et_Base', { Land_Model_Name: 'VB_HEALING_POD.ALO', Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
             SF_Vong_Spore: ['Yorik_Et_Base', { Land_Model_Name: 'VV_SPORE_SHIP.ALO', Scale_Factor: 1.7, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }]
           },
           grown: true,
           gun: { SF_Mouth: 'Yes' },
+          small: { type: 'SF_Vong_Spitter', SF_Mouth: 'Yes' },
           shield: [0.8, 0.16, 0.3]
         }
       ],
@@ -2569,6 +2572,11 @@ export const SF_SOURCES = {
     // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
     // (sfshipguns.js craftShotAtShip)
     ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
+    // raidGun: the gun that is one of a Deep Strike Flagship's key systems before a second hangar is, and raidEngines: a
+    // Flagship whose model has an engine block but whose data has no engine hardpoint, and the mod's own hardpoint for a
+    // block of that name (sfsystems.js)
+    raidGun: /(^|_)MAC(?=_|$)/i,
+    raidEngines: { UNSC_VALIANT: 'UNSC_VINDICATION_ENGINES' },
     // icons: an Icon_Name the mod has no picture for, or a picture of something else, and the mod's own picture of the craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
@@ -3159,4 +3167,11 @@ export function fleetGunColours(name) {
       }
     }
   return [...votes].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
+
+// With submods on, for the set-up screen: whose Starfighter set-up is played, and why the submods' own factions are missing.
+export function submodNote() {
+  const subs = sfSubmods(),
+    parent = SF_SOURCES[sfSource()]?.label;
+  return subs.length && parent ? `${subs.join(', ')}: only ${parent}'s factions are offered` : '';
 }

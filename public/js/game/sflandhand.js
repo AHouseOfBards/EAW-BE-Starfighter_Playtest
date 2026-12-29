@@ -1,6 +1,6 @@
-// Each pilot's own hand on the way in to a ground raid (sflandraid.js): no two craft of a squadron keep quite the same
-// place, level out at the same moment or bank and climb in step. All of it goes by the battle's seed and the craft's
-// number, so every page has the same, and no two arrivals are alike. None of it is random as it is asked for: it is a
+// Each pilot's own hand on the way in to a battle, down over a planet (sflandraid.js) or out of hyperspace (sfwingin.js), and
+// in a formation: no two craft of a squadron keep quite the same place, arrive at the same moment or bank and climb in
+// step. All of it goes by the battle's seed and the craft's number, so every page has the same, and no two are alike. None of it is random as it is asked for: it is a
 // smooth curve of the time, and dies away once the craft is its pilot's.
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const roll = (seed, k) => {
@@ -62,15 +62,30 @@ export function handOf(u, h = null) {
     // (the gusts in the cloud, each on its own time)
     rock: [2 + 0.9 * r(50), r(51) * 6.283, 1.1 + 0.5 * r(52), r(53) * 6.283, 0.09 + 0.05 * r(54)],
     // how long after the pilot it is out of the cloud (seconds)
-    lag: 0.12 + 0.14 * turn + 0.08 * r(55)
+    lag: 0.12 + 0.14 * turn + 0.08 * r(55),
+    // when it is out of hyperspace, against its pilot (seconds): the first of them before, the others after
+    exit: u.world?.sfLand || !k ? 0 : exitAt(turn, n, r(56)),
+    // how much nearer its pilot's line it is in the tunnel, whose walls are close (sfwingin.js placeOf: its place)
+    tuck: u.world?.sfLand || !k ? 0 : side * (10 + Math.min(pair, 3) * 26) * 0.34
   };
   hands.set(u, hand);
   return hand;
 }
 
+// (one that is out early is ahead of its pilot by then, and lets them come up)
+function exitAt(turn, n, part) {
+  const early = Math.floor(n / 2),
+    late = n - early,
+    t = turn < early ? -0.2 - (0.3 * turn) / Math.max(2, early) : 0.34 + Math.min(0.28, 0.6 / late) * (turn - early);
+  return t + (part - 0.5) * 0.08;
+}
+export const exitOf = (u, h) => handOf(u, h)?.exit || 0;
+
 const wave = ([a, p, b, q], t) => 0.65 * Math.sin(a * t + p) + 0.35 * Math.sin(b * t + q);
 // How much of it there is `t` seconds after the craft is its pilot's (below 0: before).
 const ease = v => v * v * (3 - 2 * v);
+// (with no start or stop to its push either: it banks for that)
+const slowly = v => v * v * v * (10 - 15 * v + 6 * v * v);
 export const HAND_GONE = 9;
 const much = t => 1 - ease(clamp((t - 3) / (HAND_GONE - 3), 0, 1));
 
@@ -79,8 +94,10 @@ function place(H, t, out) {
     s = clamp((t - H.from) / (H.to - H.from), 0, 1),
     b = Math.sin(Math.PI * s) ** 2;
   out.x = m * (H.x + H.free * 0.12 * wave(H.waves[0], t));
+  if (H.exit < 0) out.x += H.free * 2.2 * ease(clamp((t + 0.3) / 0.7, 0, 1)) * (1 - ease(clamp((t - 0.4) / 3, 0, 1)));
   out.y = m * (H.y + H.free * 0.15 * wave(H.waves[1], t));
   out.z = m * (H.z + H.dip * b + H.free * 0.12 * wave(H.waves[2], t));
+  if (H.tuck) out.y -= H.tuck * (1 - slowly(clamp(t / 4, 0, 1)));
   return out;
 }
 const _a = {},
@@ -113,7 +130,7 @@ const _hand = {};
 // How far craft `u` still is from its place beside its pilot, after flying in with them, or null. Its flight takes a while
 // to follow, so it is asked for where that is a little later (`ahead`, seconds).
 export function handLeft(u, ahead = 0) {
-  const t = (u.world?.time ?? 0) - (u.hyperEnd ?? -1e9);
+  const t = u.hyper ? (u.hyper.f - 150) / 30 : (u.world?.time ?? 0) - (u.hyperEnd ?? -1e9);
   if (t > HAND_GONE) return null;
   const H = handOf(u);
   return H && handAt(H, t + ahead, _hand);
@@ -133,10 +150,9 @@ export function placeBeside(B, u, lead) {
 
 const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 // Puts `u` the share `k` of the way to its place `B` beside `lead`, with its own hand in it, where `lead` will be `ahead`
-// seconds from now.
-export function holdBeside(B, u, lead, k, ahead = 0) {
+// seconds from now (`on`: how much further on that is, units).
+export function holdBeside(B, u, lead, k, ahead = 0, on = (lead.speed || 0) * ahead) {
   const own = handLeft(u, ahead),
-    on = (lead.speed || 0) * ahead,
     c = Math.cos(lead.heading),
     s = Math.sin(lead.heading),
     cp = Math.cos(lead.pitch || 0),
@@ -153,4 +169,25 @@ export function holdBeside(B, u, lead, k, ahead = 0) {
   u.heading = turnTo(u.heading, lead.heading + Math.atan2(own?.vy || 0, v), k);
   u.pitch = turnTo(u.pitch || 0, (lead.pitch || 0) + Math.atan2(own?.vz || 0, v), k);
   u.roll = turnTo(u.roll || 0, (lead.roll || 0) * 0.45 + (own?.roll || 0), k);
+}
+
+// Keeping formation, a wingman is never quite still: craft `u` drifts a little about its place, slowly, on its own time.
+// `gap` is how far apart the formation has its craft (units): it goes by a small part of that, so the shape stays. Written
+// into `out`: `x`, `y` and `z` as above (units), and `roll`.
+const drifts = new WeakMap();
+export function driftAt(u, t, gap, out = {}) {
+  let D = drifts.get(u);
+  if (!D) {
+    const own = Math.imul(u.id + 11, 0x85ebca6b),
+      r = i => roll(own, i),
+      slow = i => [6.283 / (5 + 3.5 * r(i)), 6.283 * r(i + 1), 6.283 / (9 + 6 * r(i + 2)), 6.283 * r(i + 3)];
+    D = { x: slow(1), y: slow(5), z: slow(9), roll: slow(13), at: [r(17) - 0.5, r(18) - 0.5, r(19) - 0.5] };
+    drifts.set(u, D);
+  }
+  const far = Math.min(11, gap * 0.1);
+  out.x = far * (0.8 * wave(D.x, t) + 0.6 * D.at[0]);
+  out.y = far * (0.8 * wave(D.y, t) + 0.6 * D.at[1]);
+  out.z = far * (wave(D.z, t) + 0.6 * D.at[2]);
+  out.roll = 0.1 * wave(D.roll, t);
+  return out;
 }

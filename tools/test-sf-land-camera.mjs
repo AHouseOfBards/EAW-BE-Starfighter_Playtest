@@ -37,7 +37,7 @@ const { ownBase } = await import('../public/js/game/sflandbase.js');
 const { SF_SOURCES, sfFactionOffer, sfSource } = await import('../public/js/game/sffactions.js');
 const { frameShot, stylesFor } = await import('../public/js/game/sfcinema.js');
 const { clientMethods } = await import('../public/js/game/sfnetclient.js');
-const { ClearView, ownCraft } = await import('../public/js/game/sflandcam.js');
+const { ClearView, overTrees, ownCraft } = await import('../public/js/game/sflandcam.js');
 globalThis.document ||= { addEventListener() {}, removeEventListener() {}, pointerLockElement: null };
 const { ChaseView } = await import('../public/js/game/chaseview.js');
 
@@ -117,22 +117,33 @@ function underTrees(land, name) {
         let up = null,
           turned = null, // the height it last turned back from, and which way it goes
           way = 0,
-          turns = 0;
+          turns = 0,
+          moved = null,
+          behind = 0;
         for (let t = 0; t < 4; t += 1 / 60) {
           u.x = x + c * SPEED * t;
           u.y = y + s * SPEED * t;
           u.z = Math.max(z, land.surfaceAt(u.x, u.y) + 18);
           frameShot(cam, shot, t);
           const was = up,
-            from = cam.position.z;
+            from = cam.position.clone(),
+            before = moved;
           view.step(cam, 1 / 60);
-          up = cam.position.z - from;
+          const q = cam.position;
+          moved = q.clone().sub(from);
+          up = moved.z;
+          // (it stays with the craft under the trees: none hides it for long, and it is never far over it)
+          behind = land.things.hit(u.x, u.y, u.z, q.x, q.y, q.z) >= 0 && land.things.met.plant ? behind + 1 : 0;
+          assert.ok(behind < 24, `${what} has a tree in front of it for ${(behind / 60).toFixed(1)} s, ${t.toFixed(2)} s in`);
+          cam.getWorldDirection(_d);
+          const off = _d.angleTo(from.set(u.x, u.y, u.z).sub(q));
+          assert.ok(off < 0.13, `${what} leaves the craft ${off.toFixed(2)} from the middle of the picture, ${t.toFixed(2)} s in`);
           if (was === null) {
             turned = up;
             continue;
           }
-          shotJump = Math.max(shotJump, Math.abs(up - was));
-          assert.ok(Math.abs(up - was) < 9, `${what} jumps by ${(up - was).toFixed(0)}, ${t.toFixed(2)} s in`);
+          shotJump = Math.max(shotJump, moved.distanceTo(before));
+          assert.ok(moved.distanceTo(before) < 9, `${what} jumps by ${moved.distanceTo(before).toFixed(0)}, ${t.toFixed(2)} s in`);
           if (way * (up - turned) >= 0 && way) turned = up;
           else if (Math.abs(up - turned) > 6) {
             if (way) turns++;
@@ -152,7 +163,7 @@ for (const file of maps)
       name = `${file}, ${def} defending`,
       subjects = [];
     if (def === sidesOf[0]) underTrees(land, name);
-    assert.equal(land.standing.length, 7, `${name}: four guns, two generators and a command center`);
+    assert.equal(land.standing.length, 7 + 9, `${name}: four guns, two generators, a command center and nine small guns`);
     for (const s of land.standing) {
       const shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
         k = s.type.num('Scale_Factor', 1),
@@ -256,8 +267,9 @@ for (const file of maps)
             assert.ok(p.z > land.surfaceAt(p.x, p.y) + 8, `${what}, ${t.toFixed(1)} s in, is ${(land.surfaceAt(p.x, p.y) - p.z).toFixed(0)} under the ground or water`);
             // (the first frame of each shot sees what it is of, whichever hill is about)
             if (t === 0 && u.sfGround) assert.ok(land.hitGround(p.x, p.y, p.z, p.x + (of.x - p.x) * 0.9, p.y + (of.y - p.y) * 0.9, p.z + (of.z - p.z) * 0.9 + 4) < 0, `${what} has a hill in front of it`);
+            if (t === 0 && u.sfGround) assert.ok(p.z > overTrees(land, p.x, p.y, of) - 0.1, `${what} looks into the trees before it`);
             cam.getWorldDirection(_d);
-            assert.ok(_d.dot(at.sub(p).normalize()) > 0.99, `${what} looks away from it`);
+            assert.ok(_d.dot((u.isFighter ? of : at).sub(p).normalize()) > 0.99, `${what} looks away from it`);
           }
         }
   }

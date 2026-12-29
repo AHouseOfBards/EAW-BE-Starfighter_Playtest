@@ -5,83 +5,26 @@
 // Only a page that draws has any.
 import * as THREE from 'three';
 import { boltLights, lighting, programSources } from '../model.js';
-import { loadTextureCanvas } from '../dds.js';
 import { noise } from './sfland.js';
-import { cornerOf, footprint, onFloor, ROUND, SLAB, slabUnder, THICK } from './sflandslab.js';
+import { shadeMaterial } from './sflandshadow.js';
+import { cornerOf, footprint, onFloor, ROUND, SLAB, THICK } from './sflandslab.js';
+import { BANK, bareFrom, DEEP, FINE, LIP, muchAt, overAt, PAD, randoms, riseAt, topAt, WALK } from './sflandfloorwork.js';
+import { lieOf, smallsOf, work } from './sflandtex.js';
+import { WORK } from './sflandtexwork.js';
 
-const DEEP = 8, // how far a floor's sides go down (units), from its top
-  REACH = 26, // how far from a gun's foot the ground is darker
-  WALK = 84, // and how far from a floor it is trodden
-  DOTS = 1300, // a floor's picture is no wider than this
-  PAD = 4,
-  LIP = 28; // the rows of it for its sides
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const REACH = 26, // how far from a gun's foot the ground is darker
+  LET_IN = 0.55, // a gun's plates lie in the ground all round: how much of it is up against them at least (muchAt)
+  DOTS = 1300; // a floor's picture is no wider than this
+const BOX = [6, 8, 6.5], // a gun's power box: along the cables, across them and up
+  SOCKET = 2.4; // and how high its cables go in
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
+  smooth = v => ((v = clamp(v, 0, 1)), v * v * (3 - 2 * v));
 
-function randoms(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// Smooth noise from -1 to 1 off a table, which repeats every 256 of it.
-const TABLE = new Float32Array(65536);
-{
-  const r = randoms(77);
-  for (let i = 0; i < 65536; i++) TABLE[i] = r() * 2 - 1;
-}
-function rough(x, y) {
-  const ix = Math.floor(x),
-    iy = Math.floor(y),
-    fx = x - ix,
-    fy = y - iy,
-    u = fx * fx * (3 - 2 * fx),
-    v = fy * fy * (3 - 2 * fy),
-    a = (iy & 255) << 8,
-    b = ((iy + 1) & 255) << 8,
-    c = ix & 255,
-    d = (ix + 1) & 255;
-  return (TABLE[a + c] * (1 - u) + TABLE[a + d] * u) * (1 - v) + (TABLE[b + c] * (1 - u) + TABLE[b + d] * u) * v;
-}
-
-// A field of numbers `w` by `h`, spread out by `r` dots each way, three times over (nearly a bell curve).
-function spread(F, w, h, r) {
-  let a = Float32Array.from(F),
-    b = new Float32Array(F.length);
-  r = Math.max(1, Math.round(r / 1.7));
-  const line = (from, to, at, step, n) => {
-    let s = 0;
-    for (let i = -r; i <= r; i++) s += i >= 0 && i < n ? from[at + i * step] : 0;
-    for (let i = 0; i < n; i++) {
-      to[at + i * step] = s / (2 * r + 1);
-      s += (i + r + 1 < n ? from[at + (i + r + 1) * step] : 0) - (i - r >= 0 ? from[at + (i - r) * step] : 0);
-    }
-  };
-  for (let k = 0; k < 3; k++) {
-    for (let y = 0; y < h; y++) line(a, b, y * w, 1, w);
-    for (let x = 0; x < w; x++) line(b, a, x, w, h);
-  }
-  return a;
-}
-
-
-// How much darker each dot is for what stands by it: strongest right at the foot and in corners, less far out under what
-// hangs over.
-// (`vehicle`: one that hovers lets light in under it, so only what of it touches the ground counts as its foot)
-function shadeOf(f, vehicle = false) {
-  const many = F => F.reduce((n, v) => n + v, 0),
-    touch = vehicle && f.touching(2),
-    low = touch && many(touch) < 0.5 * many(f.low) ? touch : f.low;
-  const near = spread(low, f.w, f.h, 3.2 * f.per),
-    wide = spread(low, f.w, f.h, 13 * f.per),
-    over = spread(f.all, f.w, f.h, 5 * f.per),
-    out = new Float32Array(near.length);
-  for (let i = 0; i < out.length; i++) out[i] = 1 - (1 - 0.62 * Math.min(1, near[i] * 1.25)) * (1 - 0.42 * wide[i]) * (1 - 0.34 * over[i]);
-  return out;
-}
+// The pictures are made off the page's thread (sflandfloorwork.js), or here where that cannot be.
+const done = async (what, job) => (await work(what, job)) || WORK[what](job);
+// (a floor and a foot as they can be sent there. `vehicle`: one that hovers, with what of it touches the ground)
+const flat = S => ({ nx: S.nx, ny: S.ny, ox: S.ox, oy: S.oy, round: S.round, on: Uint8Array.from({ length: S.nx * S.ny }, (_, k) => +S.is(k % S.nx, (k / S.nx) | 0)) }),
+  bare = ({ low, all, w, h, x0, y0, per, touching }, vehicle = false) => ({ low, all, w, h, x0, y0, per, touch: vehicle ? touching(2) : null });
 
 // A round corner, from one of its edges to the other: how far along each from the corner.
 const ARC = Array.from({ length: 9 }, (_, i) => (i / 8) * (Math.PI / 2)).map(t => [ROUND * (1 - Math.sin(t)), ROUND * (1 - Math.cos(t))]);
@@ -199,83 +142,6 @@ function slabMesh(s, rnd, uv, plates = false, rim = null) {
   return g;
 }
 
-// Marks on the floor as a field, 1 where it is clean: oil, and cracks.
-// `soil`: for the ground outside instead, the ways trodden off it from the building's front (its -y), wide and soft.
-function marksOf(f, W, H, per, ox, oy, rnd, soil = false) {
-  const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const g = cv.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, W, H);
-  g.scale(per, per);
-  g.translate(-ox, -oy);
-  const x0 = f.x0,
-    x1 = f.x0 + f.w / f.per,
-    y0 = f.y0,
-    y1 = f.y0 + f.h / f.per,
-    cx = (x0 + x1) / 2,
-    cy = (y0 + y1) / 2;
-  g.lineCap = 'butt';
-  const track = (points, dark) => {
-    for (const side of [-7, 7, 0])
-      for (const [wide, k] of side
-        ? [[7, 0.5], [4, 0.7]]
-        : [[34, 0.3], [24, 0.35]]) {
-        g.strokeStyle = `rgba(0,0,0,${dark * k})`;
-        g.lineWidth = wide;
-        g.beginPath();
-        points.forEach(([x, y], i) => {
-          const [px, py] = points[Math.max(0, i - 1)],
-            [qx, qy] = points[Math.min(points.length - 1, i + 1)],
-            l = Math.hypot(qx - px, qy - py) || 1,
-            a = x - ((qy - py) / l) * side,
-            b = y + ((qx - px) / l) * side;
-          i ? g.lineTo(a, b) : g.moveTo(a, b);
-        });
-        g.stroke();
-      }
-  };
-  const curve = (ax, ay, bx, by, cx2, cy2) => Array.from({ length: 25 }, (_, i) => i / 24).map(t => [(1 - t) ** 2 * ax + 2 * t * (1 - t) * bx + t * t * cx2, (1 - t) ** 2 * ay + 2 * t * (1 - t) * by + t * t * cy2]);
-  for (let i = 0; i < 4 && soil; i++) {
-    const at = cx + (rnd() - 0.5) * (x1 - x0) * 0.3,
-      to = at + (rnd() - 0.5) * 90;
-    track(curve(at, cy, at, y0 + 30, to, y0 - 60), 2 * (0.3 + 0.16 * rnd()));
-  }
-  // oil, in the lee of the walls and where things stop
-  for (let i = 0; i < 26 && !soil; i++) {
-    const x = x0 + rnd() * (x1 - x0),
-      y = y0 + rnd() * (y1 - y0),
-      r = 1.5 + 7 * rnd() ** 2;
-    for (let k = 0; k < 5; k++) {
-      g.fillStyle = `rgba(0,0,0,${0.05 + 0.07 * rnd()})`;
-      g.beginPath();
-      g.ellipse(x + (rnd() - 0.5) * r, y + (rnd() - 0.5) * r, r * (0.4 + 0.6 * rnd()), r * (0.3 + 0.5 * rnd()), rnd() * 3, 0, 7);
-      g.fill();
-    }
-  }
-  for (let i = 0; i < 15 && !soil; i++) {
-    let x = x0 + rnd() * (x1 - x0),
-      y = y0 + rnd() * (y1 - y0),
-      a = rnd() * 6.3;
-    g.strokeStyle = 'rgba(0,0,0,0.5)';
-    g.lineWidth = 0.5;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 6 + rnd() * 9; k++) {
-      a += (rnd() - 0.5) * 1.3;
-      x += Math.cos(a) * 3.2;
-      y += Math.sin(a) * 3.2;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  const px = g.getImageData(0, 0, W, H).data,
-    out = new Float32Array(W * H);
-  for (let i = 0; i < out.length; i++) out[i] = px[i * 4] / 255;
-  return out;
-}
-
 function pictureFrom(data, w, h) {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.generateMipmaps = true;
@@ -318,26 +184,9 @@ function lit(map, normalMap) {
   return m;
 }
 
-// The metal of a floor of `plates` at (x, y) from its middle: rings about the building, cut into long curved plates, each a
-// little lighter or darker than the next. In `out`: how light, how far from its seam (units), and which way its sheen is.
-function plateAt(x, y, seed, out) {
-  const r = Math.hypot(x, y) + 9 * Math.sin(3 * Math.atan2(y, x) + seed),
-    ring = Math.floor(r / 46),
-    n = Math.max(3, Math.round(ring * 1.5) + 2),
-    turn = (Math.atan2(y, x) / (2 * Math.PI) + 1 + ((ring * 0.37 + seed * 0.013) % 1)) * n,
-    part = Math.floor(turn) % n,
-    t = r / 46 - ring,
-    u = turn - Math.floor(turn),
-    id = TABLE[(ring * 131 + part * 17 + (seed & 1023)) & 65535];
-  out.seam = Math.min(t * 46, (1 - t) * 46, (Math.min(u, 1 - u) * 2 * Math.PI * Math.max(8, r)) / n);
-  out.k = 1 + 0.11 * id + 0.1 * (t - 0.5);
-  out.blue = 0.5 + 0.5 * id;
-  return out;
-}
-
 // A floor for footprint `f` in the colours `stone` and `soil`. `look`: a side's own (sflandbase.js OWN's `floor`), smooth
 // plates of its colour and not poured concrete; the lines of its edge then go into `rim`.
-function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift = null, vehicle = false) {
+async function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift = null, vehicle = false) {
   const rnd = randoms(seed),
     wide = s.nx * SLAB,
     long = s.ny * SLAB,
@@ -346,163 +195,17 @@ function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift 
     H = Math.ceil(long * per),
     tall = H + LIP,
     geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [(y * per) / W, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall]), !!look, rim),
-    marks = look ? null : marksOf(f, W, H, per, s.ox, s.oy, rnd),
-    shade = shadeOf(f, vehicle),
-    data = new Uint8Array(W * tall * 4),
-    high = new Float32Array(W * H),
-    // (how far a dot is from the floor's own edge, near enough: by which of the slabs about its own there are)
-    edgeAt = (i, j, u, v) => {
-      let d = 99;
-      if (!s.is(i - 1, j)) d = Math.min(d, u);
-      if (!s.is(i + 1, j)) d = Math.min(d, SLAB - u);
-      if (!s.is(i, j - 1)) d = Math.min(d, v);
-      if (!s.is(i, j + 1)) d = Math.min(d, SLAB - v);
-      return d;
-    };
-  // How it was poured: by this floor's own way of it, and in larger fields where vehicles come and go, along its front.
-  const way = Math.floor(rnd() * 4),
-    apron = f.y0 - s.oy + 40 + 2 * SLAB,
-    tones = new Map(),
-    // (now and then one was broken out and poured anew, lighter; or has sunk full of oil)
-    toneOf = id => {
-      if (!tones.has(id)) {
-        const r = rnd();
-        tones.set(id, { k: (1 + (rnd() - 0.5) * 0.15) * (r < 0.07 ? 1.24 : r > 0.93 ? 0.8 : 1), warm: r < 0.07 ? 0 : (rnd() - 0.5) * 0.07, fresh: r < 0.07 });
-      }
-      return tones.get(id);
-    },
-    big = new Uint8Array(s.nx * s.ny).map(() => (rnd() < 0.42 ? 1 : 0)),
-    B = 2 * SLAB;
-  const pour = { u: 0, v: 0, w: SLAB, h: SLAB, id: 0 };
-  const pourAt = (X, Y) => {
-    let w = SLAB,
-      h = SLAB,
-      off = 0;
-    const I = Math.floor(X / B),
-      J = Math.floor(Y / B),
-      row = Math.floor(Y / SLAB);
-    if (Y < Math.floor(apron / B) * B) w = h = B;
-    else if (way === 0) off = row % 2 ? SLAB / 2 : 0;
-    else if (way === 1) (w = B), (off = row % 2 ? SLAB : 0);
-    else if (way === 2 && big[(J * s.nx + I) % big.length]) w = h = B;
-    else if (way === 3) (w = 1.5 * SLAB), (h = B), (off = J % 2 ? 0.75 * SLAB : 0);
-    const i = Math.floor((X + off) / w),
-      j = Math.floor(Y / h);
-    pour.u = X + off - i * w;
-    pour.v = Y - j * h;
-    pour.w = w;
-    pour.h = h;
-    pour.id = (i + 1) * 4096 + j * 4 + (w > SLAB ? 1 : 0) + (h > SLAB ? 2 : 0);
-    return pour;
-  };
-  // (`inner`: 0.5 at the floor's edge, 1 well inside; `line`: half as wide as a seam, never less than a dot)
-  const plate = {},
-    line = Math.max(0.5, 1.1 / per),
-    inner = look ? spread(shapeOf(s, 0), wide, long, 6) : null,
-    shadeAt = (X, Y) => {
-      const fx = Math.floor((X + s.ox - f.x0) * f.per),
-        fy = Math.floor((Y + s.oy - f.y0) * f.per);
-      return fx >= 0 && fy >= 0 && fx < f.w && fy < f.h ? shade[fy * f.w + fx] : 0;
-    };
-  for (let y = 0; y < (look ? H : 0); y++)
-    for (let x = 0; x < W; x++) {
-      const p = y * W + x,
-        X = x / per,
-        Y = y / per,
-        P = plateAt(X - wide / 2, Y - long / 2, seed, plate),
-        blot = rough(X / 60 + 9, Y / 60),
-        k = P.k * (1 + 0.07 * blot + 0.02 * rough(X * 1.7, Y * 1.7)) * (1 - 0.42 * clamp(1.5 - P.seam / line, 0, 1)),
-        // (a little of the ground blown in over its edge)
-        d = clamp(0.8 + 0.5 * rough(X / 13, Y / 13 + 5) - 1.3 * inner[Math.floor(Y) * wide + Math.floor(X)], 0, 1) * 0.5,
-        dark = shadeAt(X, Y),
-        q = p * 4;
-      for (let c = 0; c < 3; c++) data[q + c] = clamp((look.color[c] * k * (1 + (c === 2 ? 0.12 : c ? 0.02 : -0.08) * (P.blue - 0.5)) * (1 - d) + soil[c] * d) * (1 - dark) * 255, 0, 255);
-      data[q + 3] = 255;
-      high[p] = -0.4 * clamp(1.5 - P.seam / line, 0, 1);
-    }
-  for (let y = 0; y < (look ? 0 : H); y++)
-    for (let x = 0; x < W; x++) {
-      const p = y * W + x,
-        X = x / per,
-        Y = y / per,
-        i = Math.min(s.nx - 1, Math.floor(X / SLAB)),
-        j = Math.min(s.ny - 1, Math.floor(Y / SLAB)),
-        u = X - i * SLAB,
-        v = Y - j * SLAB,
-        P = pourAt(X, Y),
-        joint = Math.min(P.u, P.v, P.w - P.u, P.h - P.v),
-        T = toneOf(P.id),
-        edge = s.is(i, j) ? edgeAt(i, j, u, v) : 0,
-        blot = rough(X / 46 + 9, Y / 46),
-        mottle = rough(X / 9, Y / 9 + 31),
-        grain = rough(X * 2.3, Y * 2.3) + 0.6 * rough(x * 0.77, y * 0.77),
-        grit = rough(X * 0.55 + 70, Y * 0.55);
-      let k = T.k * (1 + 0.1 * blot + 0.07 * mottle + 0.06 * grain + 0.05 * grit);
-      // rain runs dirt into the joints, and their edges are chipped
-      const gap = 0.42 + 0.3 * Math.max(0, grit),
-        lines = joint < gap ? 0.42 : joint < 2.6 ? 0.88 + 0.045 * joint : 1;
-      k *= lines * (1 - (1 - marks[p]) * (0.75 + 0.5 * mottle) * (T.fresh ? 0.4 : 1));
-      // soil trodden and blown in over its edge, and into the joints there
-      // (and thin all along where the ground is banked over it: `drift`, how far in that comes)
-      const over = drift && edge < 34 ? drift(s.ox + X, s.oy + Y) : 0,
-        thin = drift ? 0.85 * clamp((over + 8 + 5 * mottle - edge) / 9, 0, 1) : 0;
-      const dust = thin + clamp((9 + 9 * rough(X / 13, Y / 13 + 5) + 3 * grit - edge) / 9, 0, 1) * 0.72 + (joint < gap + 0.5 ? 0.25 : 0) + clamp(blot * 1.4 + mottle * 0.5 - 0.55, 0, 0.35);
-      const dark = shadeAt(X, Y),
-        q = p * 4,
-        d = Math.min(0.92, dust);
-      for (let c = 0; c < 3; c++) data[q + c] = clamp((stone[c] * k * (1 + T.warm * (1 - c)) * (1 - d) + soil[c] * (0.92 + 0.16 * mottle + 0.1 * grain) * d) * (1 - dark) * 255, 0, 255);
-      data[q + 3] = 255;
-      high[p] = (joint < gap ? -0.55 : joint < 1 ? -0.12 : 0) + 0.1 * grain + 0.12 * grit;
-    }
-  // its sides: the raw face of the pour, worn at the top, wet and dirty towards the soil
-  for (let y = H; y < tall; y++)
-    for (let x = 0; x < W; x++) {
-      const q = (y * W + x) * 4,
-        d = (Math.max(0, y - H - PAD) * DEEP) / (LIP - PAD - 1),
-        run = rough(x / per / 2.4 + 3, d * 0.35),
-        k = (d < 0.35 ? 1.02 : 0.8 - 0.05 * d) * (1 + 0.16 * run + 0.1 * rough(x / per, d * 2)) * (Math.abs(d - 1.5) < 0.16 ? 0.8 : 1),
-        e = clamp((d - 1.2 + 0.9 * run) / 2.6, 0, 0.8);
-      for (let c = 0; c < 3; c++) data[q + c] = clamp((look ? look.color[c] * (d < 0.35 ? 1.3 : 0.72) * (1 - 0.4 * e) + soil[c] * 0.24 * e : stone[c] * k * (1 - e) + soil[c] * 0.6 * e) * 255, 0, 255);
-      data[q + 3] = 255;
-    }
+    made = await done('floor', { f: bare(f, vehicle), S: flat(s), W, H, per, tall, state: rnd.state(), stone, soil, seed, look: look && { color: look.color }, drift });
   // (a side longer than the picture is wide goes on in it from its end back)
   const picture = data => {
     const t = pictureFrom(data, W, tall);
     t.wrapS = THREE.MirroredRepeatWrapping;
     return t;
   };
-  const bump = new Uint8Array(W * tall * 4);
-  for (let y = 0; y < tall; y++)
-    for (let x = 0; x < W; x++) {
-      const p = y * W + x,
-        q = p * 4,
-        on = x > 0 && y > 0 && x < W - 1 && y < H - 1,
-        dx = on ? (high[p - 1] - high[p + 1]) * per * 0.42 : 0,
-        dy = on ? (high[p - W] - high[p + W]) * per * 0.42 : 0,
-        l = Math.hypot(dx, dy, 1);
-      bump[q] = 128 + (127 * dx) / l;
-      bump[q + 1] = 128 + (127 * dy) / l;
-      bump[q + 2] = 128 + 127 / l;
-      bump[q + 3] = look ? 120 : 38; // (its gloss)
-    }
-  return new THREE.Mesh(geo, lit(picture(data), picture(bump)));
+  return new THREE.Mesh(geo, lit(picture(made.data), picture(made.bump)));
 }
 
 // The dark on the ground about something, `dark` of 0 to 1 over a field: a picture that takes light off what is under it.
-const shadeMaterial = map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-// (`trod`, 0 to 1 over the same field, colours it too: how much of each colour it leaves where it is 1, in `tint`)
-function shadePicture(dark, w, h, trod = null, tint = null) {
-  const data = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    // (nothing at its own border, whatever is there)
-    const x = i % w,
-      y = (i / w) | 0,
-      e = Math.min(1, Math.min(x, y, w - 1 - x, h - 1 - y) / (0.06 * Math.min(w, h)));
-    for (let c = 0; c < 3; c++) data[i * 4 + c] = clamp((1 - (1 - dark[i]) * (trod ? 1 - trod[i] * (1 - tint[c]) : 1)) * e, 0, 1) * 255;
-    data[i * 4 + 3] = 255;
-  }
-  return { data, w, h };
-}
 // `parts`, each a sheet with its picture ({ map, pos, uv, idx }), as one mesh with all the pictures side by side on one: one
 // call to draw them all.
 function sheetOf(parts, name) {
@@ -539,27 +242,11 @@ function sheetOf(parts, name) {
   g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H)));
+  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   m.matrixAutoUpdate = false;
   m.renderOrder = 1;
   root.add(m);
   return root;
-}
-// Where the ground about a field `F` (1 where something stands) is trodden, 0 to 1: close to it, unevenly, and along the
-// ways `tracks` that lead off it.
-function troddenBy(F, w, h, wide, tracks, seed) {
-  const near = spread(F, w, h, wide),
-    far = tracks && spread(F, w, h, WALK * 0.8),
-    out = new Float32Array(w * h);
-  for (let i = 0; i < out.length; i++) {
-    const x = (i % w) + seed * 31,
-      y = ((i / w) | 0) + seed * 17,
-      n = rough(x / 31, y / 31) + 0.55 * rough(x / 11, y / 11) + 0.25 * rough(x / 3.7, y / 3.7);
-    let t = clamp(near[i] * 3 - 0.45 + 0.5 * n, 0, 1);
-    if (tracks) t = Math.max(t, Math.min(1, 1.7 * (1 - tracks[i])) * clamp(far[i] * 4 - 0.12, 0, 1) * clamp(1 + 0.45 * n, 0.35, 1));
-    out[i] = t;
-  }
-  return out;
 }
 // The same laid over the ground of `land` about (x, y), which looks along `c`, `s`: from (x0, y0), `w` by `h` units.
 function shadeSheet(land, map, x, y, c, s, x0, y0, w, h, lift) {
@@ -586,57 +273,129 @@ function shadeSheet(land, map, x, y, c, s, x0, y0, w, h, lift) {
 
 // The mean colour of ground layer `l`, as it is lit.
 async function colourOf(l) {
-  const cv = l?.texture && (await loadTextureCanvas(l.texture).catch(() => null));
-  if (!cv?.width) return null;
-  const small = document.createElement('canvas');
-  small.width = small.height = 16;
-  const g = small.getContext('2d', { willReadFrequently: true });
-  g.drawImage(cv, 0, 0, 16, 16);
-  const px = g.getImageData(0, 0, 16, 16).data,
-    sum = [0, 0, 0];
+  const px = l?.texture && (await smallsOf(l.texture))?.plain16;
+  if (!px) return null;
+  const sum = [0, 0, 0];
   for (let i = 0; i < 1024; i += 4) for (let c = 0; c < 3; c++) sum[c] += px[i + c] / 255 / 256;
   return sum.map((v, c) => clamp(v * (l.diffuse?.[c] ?? 1), 0.02, 0.95));
 }
 
-// Cables on the ground from the guns to what stands by them, over a gun's floor and what is banked up against that (`banked`:
-// how high those are over the ground at a place, a function for each floor).
+// Cables on the ground from the guns to a box of their power by what stands about them, a group for each gun
+// (`userData.gun`: its place), over a gun's floor and what is banked up against that (`banked`: how high those are over the
+// ground at a place, a function for each floor).
 function cablesOf(land, seed, banked) {
   const rnd = randoms(seed),
-    parts = [],
     upAt = (x, y) => banked.reduce((n, f) => Math.max(n, f(x, y)), 0),
     // (at the edge of a floor it is as high as the floor a little before it, so it goes round that and not through it)
-    top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0);
+    top = (x, y) => land.heightAt(x, y) + [0, 1, 2, 3, 4].reduce((n, k) => Math.max(n, k ? upAt(x + (k < 3 ? 3 - 2 * k : 0) * 1.6, y + (k > 2 ? 7 - 2 * k : 0) * 1.6) : upAt(x, y)), 0),
+    [deep, wide, high] = BOX,
+    out = [];
   for (const o of land.stores || []) {
     if (!o.from) continue;
+    const [x, y] = o.from,
+      gap = Math.hypot(o.x - x, o.y - y),
+      cx = (o.x - x) / gap,
+      cy = (o.y - y) / gap,
+      room = Math.hypot(deep, wide) / 2 + 1,
+      // (the box stands before what is there, clear of all of it)
+      clear = l => land.stores.every(q => Math.hypot(q.x - x - cx * l, q.y - y - cy * l) > q.r + room);
+    let l = gap - o.r - room;
+    while (l > gap * 0.4 && !clear(l)) l -= 2;
+    const ex = x + cx * l,
+      ey = y + cy * l,
+      foot = land.heightAt(ex, ey) + upAt(ex, ey),
+      end = l - deep / 2 - 0.9,
+      cables = [];
+    let under = null;
     for (let k = 0; k < 2; k++) {
-      const [x, y] = o.from,
-        l = Math.hypot(o.x - x, o.y - y),
-        sx = -(o.y - y) / l,
-        sy = (o.x - x) / l,
-        bow = (rnd() - 0.5) * 34,
+      const bow = (rnd() - 0.5) * 34,
         turn = 1 + rnd() * 2,
         n = Math.max(14, Math.ceil(l / 2.5)),
         at = Array.from({ length: n }, (_, i) => {
           const t = i / (n - 1),
-            off = Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5 + (k - 0.5) * 3,
-            X = x + (o.x - x) * t + sx * off,
-            Y = y + (o.y - y) * t + sy * off;
-          return new THREE.Vector3(X, Y, top(X, Y) + 0.5);
+            left = (1 - t) * end,
+            // (straight into its socket)
+            off = (Math.sin(t * Math.PI) * bow + Math.sin(t * 6.28 * turn) * 3.5) * smooth(left / 26) + (k - 0.5) * 3.4,
+            X = x + cx * end * t - cy * off,
+            Y = y + cy * end * t + cx * off,
+            // (up from the ground into its socket)
+            rise = 1 - smooth((left - 1) / 11);
+          return new THREE.Vector3(X, Y, top(X, Y) * (1 - rise) + (foot + SOCKET) * rise + 0.5 * (1 - rise));
         });
-      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
+      // (the second lies over the first where they cross)
+      if (under) for (const p of at) p.z += 1.6 * smooth(1.5 - Math.min(...under.slice(1).map((b, i) => offLine(p, under[i], b))) / 2);
+      under = at;
+      cables.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), Math.max(40, n * 2), 0.75, 6));
     }
+    // `g`, made with x along the cables and z up, at the box's place
+    const put = (g, ahead, across, up) => g.translate(ahead, across, up).rotateZ(Math.atan2(cy, cx)).translate(ex, ey, foot),
+      block = (d, w, h, up, ahead = 0, across = 0) => put(new THREE.BoxGeometry(d, h, w).rotateX(Math.PI / 2), ahead, across, up + h / 2),
+      dark = [
+        ...cables,
+        // its foot, its lid in two steps, its feet's rails and the slats of its sides
+        block(deep + 1.4, wide + 1.4, 3.6, -3),
+        block(deep + 0.7, wide + 0.7, 0.5, high),
+        block(deep - 1, wide - 1, 0.45, high + 0.5),
+        ...[-1, 1].flatMap(v => [0, 1, 2, 3].map(i => block(deep * 0.56, 0.3, 0.42, 2.2 + i * 0.95, 0, (v * wide) / 2))),
+        // where the cables go in
+        ...[-1, 1].map(v => put(new THREE.CylinderGeometry(1.15, 1.3, 1.1, 12).rotateZ(Math.PI / 2), -deep / 2 - 0.45, v * 1.7, SOCKET)),
+        // and a handle on its lid
+        block(0.35, 2.6, 0.3, high + 1.3),
+        ...[-1, 1].map(v => block(0.35, 0.35, 0.5, high + 0.9, 0, v * 1.15))
+      ],
+      all = new THREE.Group();
+    const lamp = joined([block(0.25, 1.1, 0.5, high - 1.3, -deep / 2 - 0.1)], [255, 176, 72, 255], 0);
+    lamp.material.uniforms.emissive.value.setScalar(0.6);
+    all.add(joined(dark, [34, 33, 32, 255], 70), joined([block(deep, wide, high, 0)], null, 45), lamp);
+    all.userData.gun = o.from;
+    out.push(all);
   }
-  if (!parts.length) return null;
+  return out;
+}
+// The paint of such a box, a side of it: darker and dirtier to the ground, worn along its edges, a seam round its door.
+function boxPaint() {
+  const n = 64,
+    px = new Uint8Array(n * n * 4),
+    rnd = randoms(7),
+    streak = Array.from({ length: n }, () => rnd());
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const edge = Math.min(x, y, n - 1 - x, n - 1 - y),
+        door = Math.min(Math.abs(x - 8), Math.abs(x - 55), Math.abs(y - 9), Math.abs(y - 56)) === 0 && edge >= 8,
+        low = 1 - y / n,
+        k = (door ? 0.5 : edge < 2 && rnd() < 0.65 ? 1.35 : 1) * (1 - 0.35 * low * low - 0.16 * streak[x] * low) * (0.93 + 0.14 * rnd());
+      [104, 106, 98].forEach((v, c) => (px[(y * n + x) * 4 + c] = clamp(v * k + [16, 9, 0][c] * low * low, 0, 255)));
+      px[(y * n + x) * 4 + 3] = 255;
+    }
+  return [px, n];
+}
+// How far `p` is from the line between `a` and `b`, seen from above.
+function offLine(p, a, b) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}
+// Shapes in the world's own places as one mesh, of one colour and gloss (or without a colour in a box's paint).
+function joined(parts, color, gloss) {
   const pos = [],
     nor = [],
+    uv = [],
     idx = [];
   for (const g of parts) {
     const n = pos.length / 3;
     pos.push(...g.attributes.position.array);
     nor.push(...g.attributes.normal.array);
+    uv.push(...g.attributes.uv.array);
     for (const i of g.index.array) idx.push(i + n);
   }
-  return meshOf(pos, nor, idx, [34, 33, 32, 255], [128, 128, 255, 70]);
+  const m = meshOf(pos, nor, idx, color || [104, 106, 98, 255], [128, 128, 255, gloss]);
+  if (!color) {
+    const [px, n] = boxPaint();
+    m.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    m.material.uniforms.map.value = pictureFrom(px, n, n);
+  }
+  return m;
 }
 
 // A mesh in the world's own places, of one colour and gloss all over.
@@ -674,49 +433,13 @@ function rimsOf(lines) {
   return m;
 }
 
-// The floor of slabs `S` seen from above, a dot a unit and `room` units to spare all round: 1 where it is.
-function shapeOf(S, room) {
-  const w = S.nx * SLAB + 2 * room,
-    F = new Float32Array(w * (S.ny * SLAB + 2 * room));
-  for (let j = 0; j < S.ny * SLAB; j++) for (let i = 0; i < S.nx * SLAB; i++) if (onFloor(S, S.ox + i + 0.5, S.oy + j + 0.5)) F[(j + room) * w + i + room] = 1;
-  return F;
-}
-
-const BANK = 34, // how far out it runs at most,
-  OVER = 20, // and in over the floor
-  FINE = 2;
-// How much of the map's ground is banked up against a floor's edge at (X, Y), 0 to 1, in long drifts and small ones, and how
-// high that stands there: well over the floor or well under its top, never just at it, where its edge would be all teeth.
-// `bare`: how much of it lies open there, 0 on the map's own concrete. `plates`: it is lower against those, and never over
-// them: their edge is smooth, and lit.
-const muchAt = (X, Y, bare) => bare * clamp(0.5 + 0.7 * rough(X / 52, Y / 52 + 3) + 0.2 * rough(X / 21 + 7, Y / 21), 0, 1),
-  topAt = (much, bare, plates) => {
-    const low = THICK * bare * (0.3 + 0.8 * Math.min(much, 0.44)),
-      over = clamp((much - 0.44) / 0.12, 0, 1);
-    return plates ? Math.min(low + much, THICK - 0.45) : low + (THICK + 0.5 + 0.7 * much - low) * over * over * (3 - 2 * over);
-  };
-// (how high it is `d` in from the floor's edge: further in the more of it there is, from nothing, so a drift has no steps)
-function overAt(d, much, bare, plates) {
-  const top = topAt(much, bare, plates),
-    k = clamp(1 - d / (3 + (OVER - 3) * clamp((much - 0.44) / 0.5, 0, 1)), 0, 1);
-  return top * k * k * (3 - 2 * k) + (THICK - 0.8) * (1 - k) * Math.min(1, top / THICK) - 0.05;
-}
-// How far in over the floor it lies at (X, Y); far out where none is.
-function reachAt(X, Y, bare, plates) {
-  if (bare < 0.3) return -OVER;
-  const much = muchAt(X, Y, bare);
-  let d = 0;
-  while (d < OVER && overAt(d, much, bare, plates) > THICK) d += 1;
-  return d;
-}
 // The map's ground drifted against floor `S` (its building at (`x`, `y`), looking along `c`, `s`) and in places over its edge:
 // a low bank of it, high here and gone there, drawn as the ground itself is (`ground`: its material, and each texture's
-// slot: sflandview.js groundMesh), so that no line shows where one ends. `dim`: how light what lies about it is, a dot a unit
-// with `room` to spare round the floor. `bareAt`: how much of it lies open at a place. What it adds goes on to `to`.
-// Returns how high it is over the ground at a place in the floor's axes.
-function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false) {
+// slot: sflandview.js groundMesh), so that no line shows where one ends. `sheet`: what will have how dark it is about the
+// floor (`dark`, a dot a unit with WALK to spare round it). `bareAt`: how much of it lies open at a place. What it adds goes on
+// to `to`. Returns how high it is over the ground at a place in the floor's axes, and `rise`, all of that as a field.
+function bankOf(land, S, x, y, c, s, sheet, bareAt, to, plates = false, least = 0) {
   const { axisX, axisY, nx, ny, cellAt } = land.grid,
-    t = land.source.terrain,
     wide = S.nx * SLAB + 2 * BANK,
     w = Math.ceil(wide / FINE),
     h = Math.ceil((S.ny * SLAB + 2 * BANK) / FINE),
@@ -743,11 +466,16 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
         v = S.oy - BANK + j * FINE,
         X = x + c * u - s * v,
         Y = y + s * u + c * v;
-      let d = BANK;
-      for (const [a, b, e, f] of lines) d = Math.min(d, Math.hypot(u - clamp(u, a, e), v - clamp(v, b, f)));
+      let d = BANK * BANK;
+      for (const [a, b, e, f] of lines) {
+        const p = u < a ? a - u : u > e ? u - e : 0,
+          q = v < b ? b - v : v > f ? v - f : 0;
+        if (p * p + q * q < d) d = p * p + q * q;
+      }
+      d = Math.sqrt(d);
       const on = onFloor(S, u, v),
         bare = bareAt(X, Y),
-        much = muchAt(X, Y, bare),
+        much = Math.max(least * bare, muchAt(X, Y, bare)),
         run = 10 + (BANK - 14) * much,
         k = clamp(1 - d / run, 0, 1),
         ground = land.heightAt(X, Y);
@@ -785,9 +513,6 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
         a = gx(X),
         b = gy(Y),
         cells = [seat(a, b), seat(a + 1, b), seat(a, b + 1), seat(a + 1, b + 1)],
-        any = cells.find(k => slot.has(t.layerIndex[k])),
-        L = cells.map(k => slot.get(t.layerIndex[slot.has(t.layerIndex[k]) ? k : any]) ?? 0),
-        shades = cells.map(k => Math.min(1, t.shade[k] / 254)),
         lie = [slopeAt(a, b), slopeAt(a + 1, b), slopeAt(a, b + 1), slopeAt(a + 1, b + 1)],
         n = to.pos.length / 3;
       for (const k of q) {
@@ -801,25 +526,18 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
           du = (rise[j0 * row + Math.max(0, i0 - 1)] - rise[j0 * row + Math.min(w, i0 + 1)]) * full,
           dv = (rise[Math.max(0, j0 - 1) * row + i0] - rise[Math.min(h, j0 + 1) * row + i0]) * full,
           [tx, ty] = [0, 1].map(o => (lie[0][o] * (1 - fx) + lie[1][o] * fx) * (1 - fy) + (lie[2][o] * (1 - fx) + lie[3][o] * fx) * fy + (o ? s * du + c * dv : c * du - s * dv)),
-          l = Math.hypot(tx, ty, 1),
-          m = Math.floor(v - S.oy + room) * (S.nx * SLAB + 2 * room) + Math.floor(u - S.ox + room);
+          l = Math.hypot(tx, ty, 1);
         to.pos.push(px, py, z + high[k]);
         to.nor.push(tx / l, ty / l, 1 / l);
-        to.lay.push(...L);
         to.cor.push(fx, fy);
-        to.shd.push(((shades[0] * (1 - fx) + shades[1] * fx) * (1 - fy) + (shades[2] * (1 - fx) + shades[3] * fx) * fy) * (dim[m] ?? 1));
+        to.dark.push(Math.floor(v - S.oy + WALK) * (S.nx * SLAB + 2 * WALK) + Math.floor(u - S.ox + WALK));
       }
+      to.quads.push({ cells, at: b * nx + a, sheet });
       to.idx.push(n, n + 1, n + 3, n, n + 3, n + 2);
     }
-  return (u, v) => {
-    const a = (u - S.ox + BANK) / FINE,
-      b = (v - S.oy + BANK) / FINE,
-      i = Math.floor(a),
-      j = Math.floor(b);
-    if (i < 0 || j < 0 || i >= w || j >= h) return -1;
-    const q = j * row + i;
-    return (rise[q] * (1 - a + i) + rise[q + 1] * (a - i)) * (1 - b + j) + (rise[q + row] * (1 - a + i) + rise[q + row + 1] * (a - i)) * (b - j);
-  };
+  const over = (u, v) => riseAt(rise, S, u, v);
+  over.rise = rise;
+  return over;
 }
 // Which step of `axis` (its first `n` numbers, rising) `v` is in.
 function find(axis, n, v) {
@@ -832,9 +550,32 @@ function find(axis, n, v) {
   }
   return a;
 }
-function banksMesh(to, material) {
-  const g = new THREE.BufferGeometry();
-  for (const [name, list, k] of [['position', to.pos, 3], ['normal', to.nor, 3], ['layers', to.lay, 4], ['corner', to.cor, 2], ['shade', to.shd, 1]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), k));
+// `ground`: { material, slot, open }, the last how light each point of the ground's grid is by the lie of the land.
+function banksMesh(land, to, { material, slot, open }) {
+  const t = land.source.terrain,
+    { axisX, axisY, nx } = land.grid,
+    g = new THREE.BufferGeometry(),
+    lay = new Float32Array(to.quads.length * 16),
+    shd = new Float32Array(to.quads.length * 16),
+    lies = new Map(),
+    lieAt = k => {
+      if (!lies.has(k)) lies.set(k, lieOf(axisX[k % nx], axisY[(k / nx) | 0]));
+      return lies.get(k);
+    };
+  to.quads.forEach(({ cells, at, sheet }, n) => {
+    const any = cells.find(k => slot.has(t.layerIndex[k])),
+      L = cells.map(k => slot.get(t.layerIndex[slot.has(t.layerIndex[k]) ? k : any]) ?? 0),
+      // (what sflandview.js groundMesh gives those four points)
+      P = [at, at + 1, at + nx, at + nx + 1].map((k, i) => [Math.min(1, t.shade[cells[i]] / 254) * open[k], ...lieAt(k)]);
+    for (let v = n * 4; v < n * 4 + 4; v++) {
+      const fx = to.cor[v * 2],
+        fy = to.cor[v * 2 + 1];
+      lay.set(L, v * 4);
+      for (let o = 0; o < 4; o++) shd[v * 4 + o] = (P[0][o] * (1 - fx) + P[1][o] * fx) * (1 - fy) + (P[2][o] * (1 - fx) + P[3][o] * fx) * fy;
+      shd[v * 4] *= 1 - (sheet.map.dark[to.dark[v]] ?? 0);
+    }
+  });
+  for (const [name, list, k] of [['position', to.pos, 3], ['normal', to.nor, 3], ['layers', lay, 4], ['corner', to.cor, 2], ['shade', shd, 4]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), k));
   g.setIndex(to.idx);
   g.computeBoundingSphere();
   const m = new THREE.Mesh(g, material);
@@ -855,13 +596,14 @@ const AROUND = [
   [2, -2],
   [-2, -2]
 ];
-// Everything of it for `land`, to go in its scene. `ground`: the map's own ground, its material and its textures' slots.
+// Everything of it for `land`, to go in its scene. `ground`: a promise of the map's own ground (banksMesh), which may come
+// while this goes on.
 export async function layFloors(land, ground = null) {
   const root = new THREE.Group(),
     sheets = [],
     rims = [],
     banked = [],
-    banks = { pos: [], nor: [], lay: [], cor: [], shd: [], idx: [] };
+    banks = { pos: [], nor: [], cor: [], dark: [], quads: [], idx: [] };
   const t = land.source.terrain,
     B = land.beyond,
     layer = cell => t.layers[t.layerIndex[cell]],
@@ -880,17 +622,26 @@ export async function layFloors(land, ground = null) {
     };
   // how much of the ground at (x, y) is not concrete the map has there
   const bares = new Map(),
-    bareAt = (x, y) => {
-      const i = Math.round(x / 8),
-        j = Math.round(y / 8),
-        key = i * 65536 + j;
+    mades = new Map(),
+    madeAt = (i, j) => {
+      const key = i * 65536 + j;
+      if (!mades.has(key)) mades.set(key, B?.made(land.grid.cellAt(i * 8, j * 8)) ? 0 : 1 / AROUND.length);
+      return mades.get(key);
+    },
+    bareIn = (i, j) => {
+      const key = i * 65536 + j;
       if (!bares.has(key)) {
         let k = 0;
-        for (const [a, b] of AROUND) k += B?.made(land.grid.cellAt((i + a) * 8, (j + b) * 8)) ? 0 : 1 / AROUND.length;
+        for (const [a, b] of AROUND) k += madeAt(i + a, j + b);
         bares.set(key, k);
       }
       return bares.get(key);
-    };
+    },
+    bareAt = (x, y) => bareIn(Math.round(x / 8), Math.round(y / 8));
+  // (each picture is waited for at the end: many are made at once)
+  const floors = [],
+    pictures = [],
+    later = (sheet, picture) => (sheets.push(sheet), pictures.push(picture.then(map => (sheet.map = map))));
   let n = 0;
   for (const o of land.footings || []) {
     const { m, shape } = o,
@@ -916,48 +667,42 @@ export async function layFloors(land, ground = null) {
         seed = 1000 + n * 7919,
         rim = [],
         bank = ground && open > 0,
-        bareBy = (u, v) => bareAt(m[12] + c * u - s * v, m[13] + s * u + c * v),
-        mesh = floorOf(o.slab, stone, bank && !made ? soils.map((v, k) => (v + earth[k]) / 2) : earth, seed, o.look, rim, bank ? (u, v) => reachAt(m[12] + c * u - s * v, m[13] + s * u + c * v, bareBy(u, v), !!o.look) : null, o.kind === 'worn');
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.set(c, -s, 0, m[12], s, c, 0, m[13], 0, 0, 1, z, 0, 0, 0, 1);
-      mesh.userData.floor = true;
-      root.add(mesh);
+        w = S.nx * SLAB + 2 * WALK,
+        h = S.ny * SLAB + 2 * WALK,
+        pose = { x: m[12], y: m[13], c, s },
+        // (how open the ground is about it, as a field that can be sent)
+        field = bank && bareFrom(pose, S.ox - WALK, S.oy - WALK, w, h, bareIn);
+      floors.push(
+        floorOf(o.slab, stone, bank && !made ? soils.map((v, k) => (v + earth[k]) / 2) : earth, seed, o.look, rim, bank ? { ...field, plates: !!o.look } : null, o.kind === 'worn').then(mesh => {
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.set(c, -s, 0, m[12], s, c, 0, m[13], 0, 0, 1, z, 0, 0, 0, 1);
+          mesh.userData.floor = true;
+          return mesh;
+        })
+      );
       const out = p => [m[12] + p[0] * c - p[1] * s, m[13] + p[0] * s + p[1] * c];
       if (o.look?.light) for (const [a, b] of rim) rims.push([...out(a), ...out(b), z + THICK, o.look.light]);
       // (the ground by its edge is darker, right against it)
-      const w = S.nx * SLAB + 2 * WALK,
-        h = S.ny * SLAB + 2 * WALK,
-        F = shapeOf(S, WALK);
-      const near = spread(F, w, h, 2.6),
-        far = spread(F, w, h, 9),
-        // (none of either under the floor itself: from far off the depths of the two are one, and it would be drawn over it)
-        under = i => F[i] && near[i] > 0.8,
-        // (less of it where the ground is banked up against it, which has none of the floor's own shadow)
-        bare = near.map((v, i) => (bank && (v > 0.02 || far[i] > 0.02) ? bareBy(S.ox - WALK + (i % w) + 0.5, S.oy - WALK + ((i / w) | 0) + 0.5) : 0)),
-        D = near.map((v, i) => (under(i) ? 0 : 1 - (1 - (0.72 - 0.42 * bare[i]) * v) * (1 - (0.34 - 0.14 * bare[i]) * far[i]))),
-        tracks = o.look || made ? null : marksOf(f, w, h, 1, S.ox - WALK, S.oy - WALK, randoms(seed), true);
-      const trod = made ? null : troddenBy(F, w, h, 26, tracks, n);
-      const over = bank && bankOf(land, S, m[12], m[13], c, s, D.map(v => 1 - v), WALK, ground.slot, bareAt, banks, !!o.look);
+      const sheet = shadeSheet(land, null, m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4),
+        over = bank && bankOf(land, S, m[12], m[13], c, s, sheet, bareAt, banks, !!o.look, o.look && o.kind === 'worn' ? LET_IN : 0);
       banked.push((x, y) => {
         const u = (x - m[12]) * c + (y - m[13]) * s,
           v = (y - m[13]) * c - (x - m[12]) * s;
         return Math.max(over ? over(u, v) : 0, onFloor(S, u, v) ? z + THICK - land.heightAt(x, y) : 0);
       });
-      // (what lies on the ground has its own share of that: drawn over it as well, a dark line would run round its outer end)
-      // (nor has anyone trodden it since it blew there)
-      const lies = over && D.map((_, i) => clamp(over(S.ox - WALK + (i % w) + 0.5, S.oy - WALK + ((i / w) | 0) + 0.5) / 0.2 + 0.5, 0, 1)),
-        about = lies && spread(lies, w, h, 10),
-        clear = D.map((v, i) => (under(i) ? 0 : lies ? 1 - lies[i] : 1));
-      sheets.push(shadeSheet(land, shadePicture(D.map((v, i) => v * clear[i]), w, h, trod?.map((v, i) => v * clear[i] * (about ? clamp(1 - 2.4 * about[i], 0, 1) : 1)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
+      later(sheet, done('about', { f: bare(f), S: flat(S), seed, n, tracks: !(o.look || made), trodden: !made, tint, bares: field, rise: over ? over.rise : null }));
       continue;
     }
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
-    if (f) sheets.push(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h, made ? null : troddenBy(f.low, f.w, f.h, 20, null, n), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
+    if (f) later(shadeSheet(land, null, m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5), done('foot', { f: bare(f), wide: made ? 0 : 20, n, tint }));
   }
+  await Promise.all(pictures);
+  for (const mesh of await Promise.all(floors)) root.add(mesh);
   const cables = cablesOf(land, land.seed || 1, banked);
-  if (cables) root.add(cables);
+  if (cables.length) root.add(...cables);
+  land.cables = cables;
   if (rims.length) root.add(rimsOf(rims));
-  if (banks.idx.length) root.add(banksMesh(banks, ground.material));
+  if (banks.idx.length) root.add(banksMesh(land, banks, await ground));
   root.add(sheetOf(sheets, 'SfLandShade'));
   root.name = 'SfLandFloors';
   return root;
@@ -970,8 +715,9 @@ const FOUR = [
   [-0.5, 0.5]
 ];
 // The dark at the foot of the map's own larger things (`list`: land.things.list), one picture for each kind of them.
-export function shadeThings(land, list, wanted) {
+export async function shadeThings(land, list, wanted) {
   const sheets = [],
+    pictures = [],
     kinds = new Map();
   for (const o of list) {
     if (!o.shape || o.far || !wanted(o)) continue;
@@ -981,11 +727,12 @@ export function shadeThings(land, list, wanted) {
   for (const [shape, all] of kinds) {
     const b = shape.box,
       size = Math.max(b[3] - b[0], b[4] - b[1]) * all[0].scale;
-    if (!(size > 6)) continue;
+    // (what is all but flat shades nothing)
+    if (!(size > 6) || b[5] * all[0].scale < 3) continue;
     const per = Math.min(1.5, 200 / (size + 40)),
       f = footprint(shape, all[0].scale, 0, clamp(size * 0.3, 7, 20), per);
     if (!f) continue;
-    const map = shadePicture(shadeOf(f), f.w, f.h, troddenBy(f.low, f.w, f.h, 12 * per, null, kinds.size), [0.84, 0.8, 0.74]),
+    const mine = [],
       w = f.w / per,
       h = f.h / per;
     all.forEach(o => {
@@ -1010,8 +757,11 @@ export function shadeThings(land, list, wanted) {
           Y = i * uy * w * r + j * ux * h * r;
         pos.push(x + X, y + Y, z + up(X, Y));
       }
-      sheets.push({ map, pos, uv: [0, 0, 1, 0, 1, 1, 0, 1], idx: [0, 1, 2, 0, 2, 3] });
+      mine.push({ map: null, pos, uv: [0, 0, 1, 0, 1, 1, 0, 1], idx: [0, 1, 2, 0, 2, 3] });
     });
+    sheets.push(...mine);
+    pictures.push(done('foot', { f: bare(f), wide: 12 * per, n: kinds.size, tint: [0.84, 0.8, 0.74] }).then(map => mine.forEach(q => (q.map = map))));
   }
+  await Promise.all(pictures);
   return sheetOf(sheets, 'SfLandFeet');
 }

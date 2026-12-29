@@ -9,16 +9,20 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
-import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
+import { loadMap, skirmishMaps } from '../ted.js';
+import { startTime } from './sftimeofday.js';
 import { sfOwn } from './sffactions.js';
-import { baseOf, gunShot, ownBase, stillType } from './sflandbase.js';
+import { SMALL_GUN, baseOf, gunShot, isGunStage, ownBase, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
+import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
+import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
+import { layWeather } from './sfweather.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -32,11 +36,6 @@ export const RAID = {
   // for some sides another number, by game (sffactions.js sfSource), then attacker and defender (their `identity` there),
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
-    base: {
-      REBELLION: { EMPIRE: 43, ZANN: 46 },
-      EMPIRE: { REBELLION: 55, ZANN: 32 },
-      ZANN: { REBELLION: 60, EMPIRE: 32 }
-    },
     // Thrawn's Revenge
     1125571106: { any: 60, NEWREPUBLIC: { EMPIRE: 66 }, EMPIRE: { NEWREPUBLIC: 52 } },
     // Fall of the Republic
@@ -48,18 +47,24 @@ export const RAID = {
     // Remake
     1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 21, ZANN: 26 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
     // Awakening of the Rebellion
-    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
+    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } }
+  },
+  // The raids whose attackers have their whole pool again with each phase they win: the pool, in place of a row above
+  // (sfdeepstrike.js dsPool). A game's is one number for all its sides: with the base game's the attackers win about six
+  // in ten.
+  pools: {
+    base: { any: 45 },
     // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 60 } }
+    1886416517: { any: 65 }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
   tough: {
-    base: { REBELLION: { any: 1.4 }, EMPIRE: { REBELLION: 0.85, ZANN: 0.93 } },
+    base: { EMPIRE: { ZANN: 0.93 } },
     1976399102: { REPUBLIC: { CIS: 0.8 }, CIS: { REPUBLIC: 0.72 } },
     2712013423: { MANDALORIANS: { REBELLION: 1.25, EMPIRE: 1.1 } },
     1770851727: { REBELLION: { EMPIRE: 0.65, ZANN: 1.1 }, EMPIRE: { ZANN: 1.3 }, ZANN: { EMPIRE: 0.55 } },
-    1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } },
+    1397421866: { any: 0.9, EMPIRE: { BLACK_SUN: 0.78 }, BLACK_SUN: { any: 1.32 } },
     1886416517: { UNSC: { COVENANT: 0.78 } }
   },
   // and what a phase missed on its clock costs of them
@@ -72,7 +77,12 @@ export const RAID = {
   stages: {
     1: { at: [[-0.1, -0.56], [0.04, -0.17], [0.04, 0.22], [-0.1, 0.58]], wide: 92, level: 110, hull: 1500, strike: 1.9 },
     2: { at: [[0.32, -0.56], [0.32, 0.56]], wide: 330, level: 230, hull: 2600, strike: 1.05 },
-    3: { at: [[0.42, 0]], wide: 0, level: 330, hull: 9000, strike: 0.5 }
+    3: { at: [[0.42, 0]], wide: 0, level: 330, hull: 9000, strike: 0.5 },
+    // Its small guns, which no stage is about: they defend what is left once the large ones are gone, and can be destroyed
+    // at any time. `each`: how many stand round each generator and round the command center; `round`: how far from a
+    // generator, and `off` from the shield's edge; `reach` and `guns`: an anti-aircraft gun's reach for them, and the share
+    // of its damage they do.
+    [SMALL_GUN]: { each: 3, round: 430, off: 160, wide: 60, level: 75, hull: 500, reach: 1100, guns: 0.6, strike: 0 }
   },
   // how far from there it may be put for better ground (a share of the battle's half), and the least room between two
   about: 0.08,
@@ -115,19 +125,20 @@ export function raidFor(table, atk, def) {
   return ours?.[def?.fleet?.identity] ?? ours?.any ?? own?.any ?? null;
 }
 // The share of an anti-aircraft gun's damage a craft takes, in the game being played.
-export const flakShare = () => RAID.guns * (sfOwn(RAID.flak) ?? 1);
+export const flakShare = stage => RAID.guns * (sfOwn(RAID.flak) ?? 1) * (RAID.stages[stage]?.guns ?? 1);
 // The whole of it, at least (flyInstead); it ends at the frame a jump does (`hyper.f`).
 export const FLY_IN = RAID.outside + RAID.inside;
 
 // A land building as something a starfighter battle can have: one of its game's defence satellites, with the
-// building's model and none of its guns but an anti-aircraft gun's (its buildings: sflandbase.js).
+// building's model and none of its guns but an anti-aircraft gun's, or a small gun's (its buildings: sflandbase.js).
 function buildingType(name, stage, faction, map) {
   const land = db.type(name),
     sat = stillType();
   if (!land || !sat) return null;
   const model = landModelOf(land, map),
     own = model === land.str('Land_Model_Name') ? '' : '_' + map.terrainType;
-  const gun = gunShot(faction);
+  const gun = gunShot(faction),
+    { type: _, ...small } = ownBase(faction)?.small || {};
   return db.derive(`SF_Ground_${name}_${faction}${own}`, sat, {
     Space_Model_Name: model,
     Scale_Factor: land.num('Scale_Factor', 1),
@@ -135,9 +146,13 @@ function buildingType(name, stage, faction, map) {
     Affiliation: faction,
     Shield_Points: 0,
     HardPoints: '',
+    // (its mark on the small map, as large as the base game's: some mods' satellites have next to none, or none)
+    // (the small guns have none: they are no target of any phase)
+    Is_Visible_On_Radar: stage === SMALL_GUN ? 'No' : 'Yes',
+    Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
-    ...(stage === 1
+    ...(isGunStage(stage)
       ? {
           // (its guns turn to what they shoot at, as the land game's do)
           Turret_Bone_Name: land.str('Turret_Bone_Name'),
@@ -149,9 +164,9 @@ function buildingType(name, stage, faction, map) {
           Projectile_Fire_Pulse_Count: 6,
           Projectile_Fire_Pulse_Delay_Seconds: 0.1,
           Projectile_Fire_Recharge_Seconds: 1.4,
-          Targeting_Max_Attack_Distance: RAID.reach,
+          Targeting_Max_Attack_Distance: RAID.stages[stage].reach ?? RAID.reach,
           Fire_Inaccuracy_Distance: 'Fighter, 14.0;Bomber, 14.0;Transport, 14.0',
-          ...ownBase(faction)?.gun
+          ...(stage === 1 ? ownBase(faction)?.gun : small)
         }
       : {
           SpaceBehavior: 'SPACE_OBSTACLE, DUMMY_ORBITAL_STRUCTURE, SELECTABLE, REVEAL, HIDE_WHEN_FOGGED, UNIT_AI, POWERED, SHIELDED, DAMAGE_TRACKING',
@@ -166,11 +181,12 @@ export const reachOf = u => Math.max(u.hitA || 30, u.hitB || 30, u.hitC || 30) *
 
 // The types a raid's base is made of, for the side `faction`, and their models' names (loaded before the battle).
 export function baseTypes(faction, map) {
-  const [gun, generator, centre, around] = baseOf(faction);
+  const [gun, generator, centre, around, small] = baseOf(faction);
   return {
     1: buildingType(gun, 1, faction, map),
     2: buildingType(generator, 2, faction, map),
     3: buildingType(centre, 3, faction, map),
+    [SMALL_GUN]: buildingType(small, SMALL_GUN, faction, map),
     around: around.map(n => db.type(n))
   };
 }
@@ -178,7 +194,7 @@ export function baseModels(factions, map) {
   const names = new Set();
   for (const f of factions) {
     const B = baseTypes(f, map);
-    for (const k of [1, 2, 3]) if (B[k]) names.add(B[k].str('Space_Model_Name'));
+    for (const k of [1, 2, 3, SMALL_GUN]) if (B[k]) names.add(B[k].str('Space_Model_Name'));
     for (const t of B.around) names.add(landModelOf(t, map));
   }
   return [...names].filter(Boolean);
@@ -204,10 +220,12 @@ const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 // ---- the ground and the base's places on it
 
 // Lays the ground of `setup`'s raid under its battle, whose map is `map`, and chooses where the base stands. Every page of
-// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same.
+// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same. In Free Flight there
+// is no base, only the ground and what the map has on it.
 export async function layRaid(map, setup, maps = undefined) {
   const o = (setup.sfOptions ||= {});
   o.variant = 'ground';
+  const free = setup.starfighterMode === 'free_flight';
   o.landMap = landMapFor(setup, map, maps);
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
@@ -216,9 +234,11 @@ export async function layRaid(map, setup, maps = undefined) {
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
-  return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
-    planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+  return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
+    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    if (free) land.seed = o.landSeed;
+    else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+    await layWeather(land, map, o);
     standThings(land, getModelData);
   });
 }
@@ -298,7 +318,7 @@ function layStores(land, rnd, faction) {
       // (clear of its floor, if it has one)
       round = Math.max(1.16 * r + 24, f.slab ? Math.hypot(f.slab.S.nx, f.slab.S.ny) * SLAB * 0.4 + 16 : 0),
       way = (a, d = round) => [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d];
-    if (walls.length && f.stage === 1) {
+    if (walls.length && isGunStage(f.stage)) {
       // (three parts of a ring, with a way in)
       const w = any(walls),
         n = Math.floor((4.6 * round) / (w.wide * 0.94));
@@ -310,7 +330,7 @@ function layStores(land, rnd, faction) {
       const [x, y] = way(start - 0.75, round + 14);
       heap(x, y, 3, [f.x, f.y]);
     } else {
-      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, f.stage === 1 ? [f.x, f.y] : null);
+      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, isGunStage(f.stage) ? [f.x, f.y] : null);
       if (!parked) heap(...way(start + 2.4 + rnd()), 2);
     }
   }
@@ -331,7 +351,7 @@ export function planBase(land, faction, side, seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const face = side > 0 ? Math.PI : 0,
-    sites = { 1: [], 2: [], 3: [] },
+    sites = { 1: [], 2: [], 3: [], [SMALL_GUN]: [] },
     placed = [],
     types = baseTypes(faction, land.source),
     // (either side of the middle, by the seed)
@@ -377,6 +397,10 @@ export function planBase(land, faction, side, seed) {
     stood.push({ x, y, r });
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
+  if (types[SMALL_GUN]) {
+    sizeUp(types[SMALL_GUN], db.type(baseOf(faction)[SMALL_GUN]), RAID.stages[SMALL_GUN].wide);
+    sites[SMALL_GUN] = smallSites(land, sites, placed, stood, face);
+  }
   land.plan = { base: at, face, sites };
   // (none stands on bare grass or a clean slope: a floor of slabs under each building, sflandfloor.js, on worn ground)
   land.footings = [];
@@ -398,7 +422,7 @@ export function planBase(land, faction, side, seed) {
     if (look?.all || (kind === 'floor' && !look?.none?.includes(stage) && !land.beyond?.made(land.grid.cellAt(x, y)))) o.slab = slabUnder(o);
     land.footings.push(o);
   };
-  for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);
+  for (const stage of [1, 2, 3, SMALL_GUN]) for (const p of sites[stage]) under(types[stage], p.x, p.y, isGunStage(stage) ? 'worn' : 'floor', stage);
   for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor');
   land.deckAt = decksOf(land.footings);
   for (const b of land.base) b.z = land.groundAt(b.x, b.y);
@@ -406,8 +430,8 @@ export function planBase(land, faction, side, seed) {
   else layStores(land, rnd, faction);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
-  land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: standAt(land, p.x, p.y, faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+  land.standing = [1, 2, 3, SMALL_GUN].flatMap(stage =>
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage === SMALL_GUN ? stage : stage - 1]), x: p.x, y: p.y, z: standAt(land, p.x, p.y, faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -427,7 +451,7 @@ export function tendBase(world) {
     const u = s.unit,
       model = getModelData(s.type.str('Space_Model_Name'));
     if (u?.dead) s.gone = true;
-    else if (u && s.stage === 1) gunStep(world, u);
+    else if (u && isGunStage(s.stage)) gunStep(world, u);
     const at = s.land.list('Land_Damage_Thresholds').map(Number),
       to = s.land.list('Land_Damage_Alternates').map(Number),
       left = s.gone ? 0 : u ? u.health / u.maxHealth : 1;
@@ -440,7 +464,7 @@ export function tendBase(world) {
     s.alt = shows;
     // (a gun has no wreck of its own to leave)
     // (nor have some mods' buildings: those lie broken where they stood, sunk a little and aslant: `wreck`, as it is drawn too)
-    if (s.gone && !made && s.stage > 1 && ownBase(s.faction)?.falls && land.things) {
+    if (s.gone && !made && !isGunStage(s.stage) && ownBase(s.faction)?.falls && land.things) {
       const shape = landSolidOf(model),
         k = s.type.num('Scale_Factor', 1),
         way = s.x + s.y > 0 ? 1 : -1,
@@ -512,6 +536,57 @@ function roughness(land, x, y, r) {
   return most;
 }
 
+// The height ground of `r` at (x, y) is made level at, by the buildings' ground (`all`) it is next to: null where none is near.
+function levelBy(land, x, y, r, all) {
+  // (between two buildings' ground of different heights it takes that of the one whose slope is most under it)
+  let to = null,
+    most = 1.35;
+  for (const q of all) {
+    const far = Math.max(0, Math.hypot(q.x - x, q.y - y) - r) / q.r;
+    if (far < most) (most = far), (to = land.heightAt(q.x, q.y));
+  }
+  return to;
+}
+// Whether ground of `r` at (x, y), at the height it would take, has some of another building's under it that is lower or higher.
+function torn(land, x, y, r, all) {
+  const to = levelBy(land, x, y, r, all);
+  return to !== null && all.some(q => Math.hypot(q.x - x, q.y - y) < q.r * 1.35 + r && Math.abs(land.heightAt(q.x, q.y) - to) > 3);
+}
+// Where the small guns stand: spaced evenly round each generator and round the command center's shield, each on the most
+// level, dry place near there that is clear of all else (`placed`, `stood`). Each one's ground is made level.
+function smallSites(land, sites, placed, stood, face) {
+  const S = RAID.stages[SMALL_GUN],
+    out = [];
+  for (const [p, round] of [...sites[2].map(p => [p, S.round]), ...sites[3].map(p => [p, land.dome.r + S.off])])
+    for (let k = 0; k < S.each; k++) {
+      let best = null,
+        least = Infinity,
+        clear = null,
+        fair = Infinity;
+      for (let n = 0; n < 77; n++) {
+        const turn = ((n % 11) - 5) * 0.09,
+          more = Math.floor(n / 11) * 30,
+          a = face + ((k + 0.5) * 2 * Math.PI) / S.each + turn,
+          x = p.x + Math.cos(a) * (round + more),
+          y = p.y + Math.sin(a) * (round + more);
+        let bad = roughness(land, x, y, S.level * 1.3) + 12 * Math.abs(turn) + more * 0.05;
+        if (Math.abs(x) > land.halfX - 200 || Math.abs(y) > land.halfY - 200) bad += 400;
+        if (land.city) bad += 3 * Math.max(0, S.level + 40 - land.city.room(x, y));
+        for (const q of placed) if (q !== p) bad += Math.max(0, q.r + 2 * S.level - Math.hypot(q.x - x, q.y - y));
+        for (const q of stood) bad += Math.max(0, q.r + 1.5 * S.level - Math.hypot(q.x - x, q.y - y));
+        for (const q of out) bad += Math.max(0, 4 * S.level - Math.hypot(q.x - x, q.y - y));
+        if (bad < least) (least = bad), (best = { x, y, r: S.level });
+        if (bad < fair && !torn(land, x, y, S.level, [...placed, ...stood])) (fair = bad), (clear = { x, y, r: S.level });
+      }
+      // (not where the ground under it would be part one building's and part another's: its floor hung over the step)
+      if (torn(land, best.x, best.y, S.level, [...placed, ...stood])) best = clear || best;
+      const to = levelBy(land, best.x, best.y, S.level, [...placed, ...stood]);
+      land.level(best.x, best.y, S.level, true, to);
+      out.push(best);
+    }
+  return out;
+}
+
 // The most level, dry place about (x, y) for a building needing `r` of it, well away from those already `placed`.
 function siteNear(land, x, y, r, placed, rnd) {
   let best = null,
@@ -544,8 +619,8 @@ export const landRaidMethods = {
       { base: at, face, sites } = land.plan,
       tough = raidFor(RAID.tough, this.otherTeam(st), st) ?? 1;
     st.base = at;
-    st.ground = { 1: [], 2: [], 3: [] };
-    for (const stage of [3, 2, 1])
+    st.ground = { 1: [], 2: [], 3: [], [SMALL_GUN]: [] };
+    for (const stage of [3, 2, 1, SMALL_GUN])
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
@@ -556,7 +631,7 @@ export const landRaidMethods = {
         u.sfNoHp = true;
         u.hpDies = false;
         u.maxSpeed = u.turnRate = 0;
-        u.maxHealth = u.health = RAID.stages[stage].hull * tough;
+        u.maxHealth = u.health = RAID.stages[stage].hull * (stage === SMALL_GUN ? 1 : tough);
         u.maxShield = u.shield = 0;
         if (ownBase(st.team.factionName)?.power === false) u.energy = null;
         // (solid as it is drawn)
@@ -564,7 +639,7 @@ export const landRaidMethods = {
         u.syncObj?.();
         st.ground[stage].push(u);
       }
-    land.raid = [1, 2, 3].flatMap(k => st.ground[k]);
+    land.raid = [1, 2, 3, SMALL_GUN].flatMap(k => st.ground[k]);
     st.target = st.ground[3][0] || null;
     this.holdGround(st);
     tendBase(this.world);
@@ -581,6 +656,19 @@ export const landRaidMethods = {
       y = now.reduce((s, u) => s + u.y, 0) / now.length;
     st.stageAnchor = { x: side * land.halfX, y: y * 0.5, heading: st.anchor.heading };
     st.midAnchor = { ...st.midAnchor, x: x + side * 900, y };
+  },
+
+  // A torpedo of strike bomber `u` at (x, y, z), sent at the raid's building `t`: some, more the easier the battle, come
+  // down in the ground beside it. The way such a one goes, or null.
+  strikeWide(u, t, x, y, z) {
+    const land = this.world.sfLand,
+      miss = land && u.sfLoad > 0 && t.sfGround ? skillOf(this.world, u).strikeMiss : 0;
+    if (!(miss > 0) || simRandom() >= miss) return null;
+    const a = Math.atan2(t.y - y, t.x - x) + (simRandom() < 0.5 ? -1 : 1) * (Math.PI / 2),
+      r = (t.hitRadius || 100) + 40 + simRandom() * 100,
+      gx = t.x + Math.cos(a) * r,
+      gy = t.y + Math.sin(a) * r;
+    return { x: gx - x, y: gy - y, z: land.heightAt(gx, gy) - z };
   },
 
   groundShips(def, stage = this.dsPhase) {
@@ -654,11 +742,19 @@ export const landRaidMethods = {
       s = Math.sin(heading);
     let z = -Infinity;
     for (let d = -600; d <= 1500; d += 100) z = Math.max(z, land.floorAt(x + c * d, y + s * d));
-    const open = h => [-110, -55, 0, 55, 110].every(o => land.hit(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h) < 0);
+    // (from a to b nothing is met, and no treetop comes within a craft's wing of it either)
+    const free = (ax, ay, az, bx, by, bz) => {
+      if (land.hit(ax, ay, az, bx, by, bz) >= 0) return false;
+      const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 120),
+        at = (a, b, k) => a + ((b - a) * k) / n;
+      for (let k = 0; k < n && land.things; k++) if (land.things.crowds(at(ax, bx, k), at(ay, by, k), at(az, bz, k), at(ax, bx, k + 1), at(ay, by, k + 1), at(az, bz, k + 1), 30, 16)) return false;
+      return true;
+    };
+    const open = h => [-110, -55, 0, 55, 110].every(o => free(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h));
     // (some maps have spires far higher than their hills)
     // (and the dive to there, at a craft's usual pace: a map's plants and arches hang out over open ground)
     const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.out].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
-      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || land.hit(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up) < 0));
+      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || free(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up)));
     for (let k = 0; k < 40 && ![-15, 0, 15].every(o => open(z + o) && drops(z + o)); k++) z += 45;
     return z;
   },
@@ -667,9 +763,16 @@ export const landRaidMethods = {
   // are let go of over a second (peelOff).
   keepPlaces(moved) {
     for (const u of moved) {
-      const p = u.fstate?.peel,
+      const st = u.fstate,
+        p = st?.peel,
         lead = u.squad?.fighters[0];
-      if (!p || u.dead || u.hyper || !lead || lead.dead || lead === u || lead.hyper) continue;
+      if (st?.lean && st.leanAt === this.world.time && !u.dead) {
+        u.roll = (u.roll || 0) + (st.leanOn = st.lean); // (a wingman in formation: sfflight.js)
+        u.syncObj?.();
+      }
+      // (out of hyperspace, some come in a moment after their pilot)
+      if (lead === u && lead.player?.human && u.world.time - (u.hyperEnd ?? -9) < 2) for (const f of u.squad.fighters) placeRider(f, u);
+      if (!p || u.dead || u.hyper || !lead || lead.dead || lead === u || (lead.hyper && this.world.sfLand)) continue;
       const t = clamp(this.world.time - p.at, 0, 1),
         k = 1 - t * t * (3 - 2 * t);
       if (k <= 0) continue;

@@ -10,11 +10,14 @@ import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
 import { drawFit, drawRow } from './hudtext.js';
+import { weatherHides } from './sfweather.js';
 import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
-import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, sunShut, windowMask } from './sfcockpitlook.js';
+import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, sightShut, sunIn, windowMask } from './sfcockpitlook.js';
+import { PIT_FOV } from './sfpanels.js';
+import { sunNow } from './sfsun.js';
 import { HEAT } from './sfheat.js';
 import { SF_PREFS, flashLit, powerDips } from './sfprefs.js';
 import { radarMark, sideColour } from './sfcolours.js';
@@ -353,7 +356,9 @@ function createTaperedWingGeo(rootFwd, rootAft, tipAft, tipFwd, thick = 0.045) {
   return applyBoxProjectedUVs(geo, 1.4);
 }
 
-const _e = new THREE.Euler();
+const _e = new THREE.Euler(),
+  _q = new THREE.Quaternion(),
+  _dir = new THREE.Vector3();
 // The live screens' picture, all three side by side.
 const MFD_W = 768,
   MFD_H = 216;
@@ -594,7 +599,7 @@ export class CockpitView {
       for (const u of world.units) {
         if (u.dead || u === fighter || u.player?.id < 0) continue;
         const isEnemy = u.player?.team !== fighter.player?.team;
-        if (isEnemy && world.viewerSees && !world.viewerSees(u)) continue;
+        if (isEnemy && ((world.viewerSees && !world.viewerSees(u)) || weatherHides(world, fighter, u))) continue;
         const dx = u.x - fighter.x;
         const dy = u.y - fighter.y;
         const dist = Math.hypot(dx, dy);
@@ -672,7 +677,7 @@ export class CockpitView {
             : lockFrac > 0
               ? 'LOCKING...'
               : (state?.torpAmmo ?? 0) > 0
-                ? dist > 1850 + (target.hitRadius || 0)
+                ? dist > (state?.torpLockRange || 1850 + (target.hitRadius || 0))
                   ? 'OUT OF TORPEDO RANGE'
                   : 'TORPEDO STANDBY'
                 : '';
@@ -1132,12 +1137,13 @@ export class CockpitView {
       s.userData.screen = true;
       this.procedural.add(s);
     }
-    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, windows: made.mask, is: {} };
+    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, windows: made.mask, sight: made.sight, sunAt: new THREE.Vector3(0, 1, 0), is: {} };
   }
 
-  // Whether the sun is behind the cabin's walls, for the pilot: then it has no flare on the view (render.js).
+  // How much of the sun is behind the cabin's walls and struts, for the pilot (0 to 1): its flare on the view fades by it
+  // (render.js).
   hidesSun() {
-    return !!this.cabin && this.root.visible && sunShut(this.cabin.windows, this.cabin.light);
+    return this.cabin && this.root.visible ? sightShut(this.cabin.sight, this.cabin.sunAt) : 0;
   }
 
   // The cabin's light, lamps and moving parts, each frame. Lamps ease up and down as filaments do.
@@ -1188,10 +1194,26 @@ export class CockpitView {
     LAMPS.forEach((n, i) => {
       c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], FLASHES.has(n) ? 48 : 18) * (n === 'power' || n === 'panel' ? 1 : Math.max(0.4, power))); // (no lower, or the word on a dim lamp is lost: FRAG)
     });
-    lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn);
     c.light[1].w = c.def.far;
     c.light[2].w = c.def.mid[1];
     c.light[3].w = c.def.mid[2];
+    // (the sun as it is seen this frame, behind a hill or a ship or not at all; how much of its light is loose in the cabin;
+    // and the eye, which narrows as the pilot looks into it)
+    const sun = starfighter ? sunNow : null;
+    // (which part of the cabin is in front of it on the screen: the cabin has a view of its own, so that is not where the
+    // sun's own way would meet it)
+    c.sunAt.copy(sun ? sun.dir : lighting.sunDir.value).applyQuaternion(_q.copy(camera.quaternion).invert());
+    if (starfighter && c.sunAt.z < 0) {
+      const k = Math.tan((PIT_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
+      c.sunAt.x *= k;
+      c.sunAt.y *= k;
+    }
+    c.sunAt.normalize().applyQuaternion(camera.quaternion).applyQuaternion(_q.copy(q).invert());
+    const into = sun && !sun.storm ? (1 - this.hidesSun()) * sun.seen * Math.max(0, camera.getWorldDirection(_dir).dot(sun.dir) - 0.72) / 0.28 : 0;
+    ease('dazzled', into, into > (is.dazzled || 0) ? 3.5 : 1.4);
+    ease('flood', sunIn(c.windows, c.light), 10);
+    ease('sky', sun ? sun.sky : 1, 5);
+    lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn, sun, is.flood, is.dazzled, is.sky);
     c.light[4].w = power * 0.55;
     // (the light of a living ship's organs, or of the lines in a Covenant one: its own color)
     if (c.def.lines) for (let i = 0; i < 3; i++) c.light[7 + i].w = c.def.lines[i] * power;

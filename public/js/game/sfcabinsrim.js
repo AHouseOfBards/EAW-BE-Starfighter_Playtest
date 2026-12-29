@@ -414,7 +414,7 @@ export function hutt(k, own = null) {
     // cast in one: broad at the shoulders, a belly under it
     plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.2, -0.246], [0.275, -0.232], [0.318, -0.19], [0.318, -0.13], [0.275, -0.0895], [0.2, -0.0865], [-0.2, -0.0865], [-0.275, -0.0895], [-0.318, -0.13], [-0.318, -0.19], [-0.275, -0.232], [-0.2, -0.246]], m: bronze, deep: 0.06 },
     warn: { split: 0.05, step: 0.052, y: -0.0823, z: -0.4785, w: 0.048, m: worn, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.271, rowW: 0.44, row: [[3, 'toggles', [['GO', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ROCKET']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['HAIL', 'good', 'comms']]]] },
+    face: { rowY: -0.271, rowW: 0.44, row: [[3, 'toggles', [['GO', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ORDNANCE']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['HAIL', 'good', 'comms']]]] },
     bezel: { m: worn },
     left: [
       [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
@@ -422,7 +422,7 @@ export function hutt(k, own = null) {
       [2.5, [[1, 'toggles', [['STARTER', 1], ['CROSS', 0], ['DRAIN', 0]]]]]
     ],
     right: [
-      [2.8, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],
+      [2.8, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
       [2.5, [[1, 'dials', '', [['FUEL', 0.55], ['CELL', 0.9]]]]],
       [1.5, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ],
@@ -438,7 +438,7 @@ export function hutt(k, own = null) {
       [0.33, 0.2, [[1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]]]]
     ],
     onRight: [
-      [-0.43, 0.2, [[1, [[1, 'guards', 'ROCKETS', ['ARM', 'DUMP']]]]]],
+      [-0.43, 0.2, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DUMP']]]]]],
       [-0.18, 0.25, [[2, [[1, 'text', 'GOVERNOR', 0.8]]], [5, [[1, 'blank'], [1, 'knob', 'LIMIT', 5]]]]],
       [0.09, 0.2, [[2, [[1, 'socket', 'MASK', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['COOL', 1]]]]]]],
       [0.33, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -446,11 +446,14 @@ export function hutt(k, own = null) {
     sit: { wide: 0.46, ribs: 4, head: 0.02 },
     ...own?.desk?.(s, { bronze, worn, jade, plum })
   });
+  const FLARE = { green: paint(0x1c2f25, 0.75), red: paint(0x45251a, 0.75), band: paint(0x564e3b, 0.88) };
   // flares in their clips, by the hand that would light one: green for his friends, red for everybody else
   const clips = own?.clips || -0.03;
   if (!own?.plain) k.both(e => {
     for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, clips - 0.045 + i * 0.03, 0, 0, e * 0.43, () => {
-      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 26);
+      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? FLARE.green : FLARE.red, 26);
+      // (the maker's band round each, rubbed brown by the clip)
+      k.at(0, 0.012 + 0.005 * (i % 3), 0, () => k.cyl(0.0108, 0.0108, 0.026, FLARE.band, 26));
       k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 26));
     });
     for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, clips, 0, 0, e * 0.43, () => (k.box(0.012, 0.012, 0.125, s.gun, 0.002), k.both(q => k.at(e * 0.032, 0, q * 0.05, () => k.box(0.06, 0.009, 0.014, s.gun, 0.002)))));
@@ -685,7 +688,7 @@ export function gunboat(k, own = null) {
 // moulded so a wet cloth cleans them, a counter on each thing that is charged for by the hour, and a slot for the licence.
 export function corporate(k, own = null) {
   const s = materials({ shell: 0xa9aca8, frame: 0xbfc1bc, tub: 0x5d6468, trim: 0xc8641e, hull: 0xa85a3c, mark: 0xd8d4c8, floor: 0x565c60, leather: 0x2f4a4e, roll: 0x2a2f32, web: 0xc8641e, face: '#1d2a2e', ink: '#cfe6e2', gloss: 0.36, lit: { on: 0xffb040, good: 0x46e0c0, cool: 0x5ad0e8 }, ...own?.tint }),
-    white = paint(own?.moulding ?? 0xc6c8c2, own?.moulding ? 0.42 : 0.3),
+    white = paint(own?.moulding ?? 0x9fa19a, own?.moulding ? 0.42 : 0.46),
     dark = paint(0x33393d, 0.42),
     teal = 0x35d8c0,
     A = [0, 0.33, 0.62, 0.92, 1.25, 1.6],
@@ -708,6 +711,27 @@ export function corporate(k, own = null) {
       limb(k, [low[2], lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)), top[2]].map(p => m(e, p)), [0.02, 0.0115, 0.017], white, { flat: 1.4, seg: 12, to });
       limb(k, [end, lerp(end, top[5], 0.5), top[5]].map(p => m(e, p)), [0.034, 0.028, 0.032], white, { flat: 1.2, seg: 12, to });
       limb(k, [end, [0.675, -0.075, 0.2], c].map(p => m(e, p)), [0.024, 0.026, 0.026], white, { flat: 1.2, seg: 12, to: [0, -0.1, 0] });
+      // where one length of the frame is pushed into the next: a square collar round both, and a steel clip round the collar
+      const unit = v => v.map(x => x / Math.hypot(...v)),
+        cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const collar = (at, way, half, w, d) => {
+        const o = m(e, at),
+          y = unit(m(e, way)),
+          x = unit(cross(y, o.map((v, i) => to[i] - v))),
+          corner = (a, b) => o.map((v, i) => v + (x[i] * a * w) / 2 + y[i] * b * half);
+        k.on([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], () => {
+          k.box(w, half * 2, d, dark, 0.005);
+          k.box(w + 0.004, half * 0.5, d + 0.004, s.steel, 0.002);
+        });
+      };
+      const less = (a, b) => a.map((v, i) => v - b[i]),
+        mid = lerp(low[2], top[2], 0.5).map((x, i) => x * (i === 1 ? 1 : 1.02)),
+        high = lerp(end, top[5], 0.5);
+      collar(lerp(low[2], mid, 0.2), less(mid, low[2]), 0.016, 0.047, 0.064);
+      // the post stands in a shoe that the rail runs through, so its round end is never seen
+      collar(end, less(high, end), 0.05, 0.09, 0.104);
+      collar(low[3], less(low[4], low[2]), 0.018, 0.05, 0.062);
+      collar(lerp(end, [0.675, -0.075, 0.2], 0.32), less([0.675, -0.075, 0.2], end), 0.02, 0.061, 0.072);
       // the shell behind: one moulding from the glass back, a soft step pressed round it
       wall(k, [end, c, v, top[5]].map(p => m(e, p)), s.shell, to);
       const f = (z, t) => {
