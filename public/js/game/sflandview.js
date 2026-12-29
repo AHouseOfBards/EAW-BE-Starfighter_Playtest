@@ -3,6 +3,7 @@
 // material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
 import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
+import { berthView } from './sflandberths.js';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -1006,6 +1007,8 @@ export async function layLandView(renderer, world) {
   if (traffic) root.add(traffic.root);
   const folk = land.opts.folk ? await folkView() : null;
   if (folk) root.add(folk.root);
+  const berths = land.opts.berths ? await berthView() : null;
+  if (berths) root.add(berths.root);
   let ridden = 0,
     late = 0,
     way = null,
@@ -1131,6 +1134,7 @@ export async function layLandView(renderer, world) {
       crowd?.frame(renderer.camera);
       traffic?.frame(world.time, dt, eye);
       folk?.frame(world.time, dt, eye);
+      berths?.frame(dt, eye);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;

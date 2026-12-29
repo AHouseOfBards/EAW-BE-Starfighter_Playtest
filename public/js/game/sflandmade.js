@@ -103,6 +103,8 @@ export const MADE = {
     others: { SPEEDER: 3 },
     // (people at two of its places, sflandfolk.js: SF_CO_FOLK.JSON says where)
     folk: true,
+    // (craft on its landing places, sflandberths.js: SF_CO_BERTHS.JSON says where)
+    berths: true,
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach
