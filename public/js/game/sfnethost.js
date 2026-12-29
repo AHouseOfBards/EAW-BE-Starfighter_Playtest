@@ -14,6 +14,16 @@ import { tallyNews } from './sftally.js';
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
 
+// Whether the page that says hello has the host's game and the room's password. One that has not is told, and goes.
+export function letsIn(session, { version, data }, from, m) {
+  if ((version !== undefined && m.version !== version) || (data !== undefined && m.data !== data) || m.fmt !== SF_NET_FORMAT) {
+    session.send(from, { k: 'refuse', why: "Your game version or game data differs from the host's." });
+    setTimeout(() => session.kick(from), 300);
+    return false;
+  }
+  return !session.passwordAccepted || session.passwordAccepted(from, m);
+}
+
 export const hostMethods = {
   peerOf(p, name) {
     let P = this.peers.get(p);
@@ -49,7 +59,7 @@ export const hostMethods = {
     };
     const addShot = w.addShot;
     w.addShot = function (made) {
-      if (made.from && !made.homing && !made.track) made.lag = self.pilotOf(made.from)?.delay || 0;
+      if (made.from && !made.homing && !made.track) made.lag = self.pilotOf(made.from)?.delay || made.lag || 0;
       const shot = addShot.call(this, made);
       if (self.anyReady() && self.shotOut(made) && (made.homing || made.track)) self.homing.set(made.id, shot);
       return shot;
@@ -67,7 +77,8 @@ export const hostMethods = {
       if ((p.homing || p.track) && self.homing.has(p.id) && !self.homingEnds.has(p.id)) self.homingEnds.set(p.id, [p.x, p.y, p.z, 0]);
       shotEnded.call(this, p);
     };
-    w.flownElsewhere = u => !!this.pilotOf(u);
+    const { flownElsewhere } = w;
+    w.flownElsewhere = u => !!this.pilotOf(u) || !!flownElsewhere?.call(w, u);
     const pilotNote = w.pilotNote;
     w.pilotNote = function (u, kind, data) {
       pilotNote.call(this, u, kind, data);
@@ -129,7 +140,7 @@ export const hostMethods = {
   // the whole of it to choose a craft. Once it has started, it does not wait for a pilot who joins later.
   holdCountdown() {
     const mode = this.world.starfighterMode;
-    if (!mode || this.held) return;
+    if (!mode || this.held || this.cfg.waits === false) return;
     const loading = this.world.players.filter(p => p.id >= 0 && p.human && !p.left && p.peer !== undefined && p.peer !== this.hostPeer && !this.peers.get(p.peer)?.ready).length;
     this.held = mode.matchLive || !loading || this.world.time >= HOLD;
     mode.preMatchWait = this.held ? 0 : loading;
@@ -293,7 +304,9 @@ export const hostMethods = {
       hears = p => !!p && (!team || p.team === player.team),
       line = { k: 'sf-say', id: player.id, text, team };
     if (hears(this.game.human)) this.game.chatLine?.(player, text, team, player === this.game.human);
-    for (const [peer, Q] of this.peers) if (Q.ready && Q.player && !Q.player.left && hears(Q.player)) this.send(peer, line);
+    // (a hosted battle on its own thread has two: one for the host's page, one for the others: sfbattlehost.js)
+    for (const net of this.game.sfNets || [this])
+      for (const [peer, Q] of net.peers) if (Q.ready && Q.player && !Q.player.left && hears(Q.player)) net.send(peer, line);
   },
 
   input(P, player, m) {
@@ -349,13 +362,7 @@ export const hostMethods = {
 
   // A player asking to join from the game list once the battle is on: the same checks as the lobby, then a side.
   hello(from, m, P) {
-    const C = this.cfg;
-    if ((C.version !== undefined && m.version !== C.version) || (C.data !== undefined && m.data !== C.data) || m.fmt !== SF_NET_FORMAT) {
-      this.session.send(from, { k: 'refuse', why: "Your game version or game data differs from the host's." });
-      setTimeout(() => this.session.kick(from), 300);
-      return;
-    }
-    if (this.session.passwordAccepted && !this.session.passwordAccepted(from, m)) return;
+    if (!letsIn(this.session, this.cfg, from, m)) return;
     P.name = String(m.name || 'Player').slice(0, 24);
     this.session.admit?.(from);
     if (P.player) return this.sendStart(from, P);

@@ -1,14 +1,16 @@
 // The page's side of a Starfighter battle run on a thread of its own (sfbattleworker.js): it starts the thread, shows
-// its battle as a joined page shows its host's (sfnet.js), and tells it when to run. For a battle fought alone, unless
-// the address has ?nosfthread (wantsThread). It is not a multiplayer battle to the rest of the page: game.sfNet is not
-// set, so it pauses, and so on, as one run on the page.
+// its battle as a joined page shows its host's (sfnet.js), and tells it when to run. For a battle fought alone or hosted,
+// unless the address has ?nosfthread (wantsThread). One fought alone is not a multiplayer battle to the rest of the page:
+// game.sfNet is not set, so it pauses, and so on, as one run on the page. A hosted one also passes on what the other
+// pilots and the thread have for each other (sfroomline.js).
 import * as THREE from 'three';
 import { answerWorkerFile } from '../vfs.js';
 import { edition } from '../edition.js';
 import { activeLanguage } from '../language.js';
 import { Player } from './sim.js';
 import { SfNet } from './sfnet.js';
-import { PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
+import { HOST_PEER, PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
+import { RoomRelay } from './sfroomline.js';
 import { BattleClock } from './sfpace.js';
 import { battleSnapshot } from './spaceprobe.js';
 import { SfCopyLink, wantsCopyWorker } from './sfcopylink.js';
@@ -22,6 +24,8 @@ const START_WAIT = 180000,
 // (read as the page loads: going back to the main menu clears the address)
 const ON = !new URLSearchParams(location.search).has('nosfthread');
 
+const isHosted = setup => setup.sfNet?.role === 'host';
+
 // Whether `setup`'s battle runs on its own thread. (A battle whose thread did not start runs on the page: main.js.)
 export function wantsThread(setup) {
   return !!(
@@ -31,8 +35,8 @@ export function wantsThread(setup) {
     // (Flight Academy's lessons read the pilot's controls each frame, and it has a handful of units, as Free Flight has:
     // they run on the page)
     !SF_MODES[sfModeKey(setup.starfighterMode)]?.solo &&
-    !(setup.net || setup.sfNet || setup.restore || setup.benchmark || setup.attract || setup.spectate || setup.campaign) &&
-    setup.players?.filter(p => p.human).length === 1
+    !(setup.net || setup.restore || setup.benchmark || setup.attract || setup.spectate || setup.campaign) &&
+    (setup.sfNet ? isHosted(setup) : setup.players?.filter(p => p.human).length === 1)
   );
 }
 
@@ -104,7 +108,9 @@ export class SfBattleLink {
     if (this.stopped) throw new Error('stopped');
     const { game } = this,
       w = game.world,
-      channel = new MessageChannel();
+      channel = new MessageChannel(),
+      { sfNet: hosted } = game.setup,
+      room = hosted && new MessageChannel();
     // (rejects when the thread fails, or the battle is left, before this page has its battle)
     const gone = new Promise((_, rej) => (this.fail = rej));
     gone.catch(() => {});
@@ -124,17 +130,24 @@ export class SfBattleLink {
         // which shots the battle sends this page (sfport.js portLink)
         shots: (q => ({ all: q.has('noshotcut'), shipFar: +q.get('shipfar') || 0, noBolts: q.has('nofarbolts') }))(new URLSearchParams(location.search)),
         seed: Number.isFinite(game.setup.seed) ? game.setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0,
-        scenery: (w.sfScenery || []).map(({ type, x, y, z, hitRadius, sfInv, sfScale }) => ({ type: type.name, x, y, z, hitRadius, sfInv, sfScale }))
+        scenery: (w.sfScenery || []).map(({ type, x, y, z, hitRadius, sfInv, sfScale }) => ({ type: type.name, x, y, z, hitRadius, sfInv, sfScale })),
+        room: room && { port: room.port2, cfg: { listing: hosted.listing, peers: hosted.peers }, peers: Object.fromEntries(w.players.map(p => [p.id, p.peer])) }
       },
-      [channel.port2]
+      [channel.port2, ...(room ? [room.port2] : [])]
     );
+    if (room) this.room = new RoomRelay(room.port1, hosted);
     // the pilots the battle has seated, as it has them (SfNet's own news of them has no colours)
     for (const p of await Promise.race([ready, gone])) {
       const team = w.teams.find(t => t.id === p.team);
       if (team && !w.players.some(x => x.id === p.id)) w.addPlayer(new Player(p.id, team, { human: p.human, credits: 0, color: new THREE.Color(p.color), difficulty: p.difficulty, name: p.name }));
     }
     this.session = new PortSession(channel.port1, PAGE_PEER);
-    this.net = new SfNet(game, { role: 'client', me: PAGE_PEER, session: this.session, link: PORT_LINK, now: () => this.clock.now() });
+    // (a hosted battle never pauses, and goes on while this tab is hidden: it keeps the time of a joined page)
+    this.net = new SfNet(game, { role: 'client', me: hosted ? HOST_PEER : PAGE_PEER, session: this.session, link: PORT_LINK, ...(!hosted && { now: () => this.clock.now() }) });
+    if (hosted) {
+      game.sfNet = this.net;
+      this.offLeave = hosted.session.on('leave', peer => this.net.gone.add(peer));
+    }
     if (wantsCopyWorker(this.net)) this.copy = new SfCopyLink(this.net);
     const shown = new Promise(res => (this.net.onReady = res));
     this.net.start();
@@ -145,6 +158,7 @@ export class SfBattleLink {
 
   hear(m) {
     if (m.k === 'ready') this.onReady?.(m.players);
+    else if (m.k === 'message') this.game.message(m.text, m.tone);
     else if (m.k === 'report') {
       this.heardAt = this.clock.now();
       this.report = m.report;
@@ -179,7 +193,7 @@ export class SfBattleLink {
     clearTimeout(this.late);
     console.error('[battle thread]', why);
     this.fail?.(new Error('The battle thread failed: ' + why));
-    if (!this.running) return;
+    if (!this.running) return this.leaveRoom();
     this.lost = true;
     this.worker?.terminate();
     this.net.hostGone('The battle stopped because of an error.');
@@ -195,6 +209,13 @@ export class SfBattleLink {
     this.worker.postMessage({ k: 'pace', run, speed: g.speed });
   }
 
+  // The room is the page's again: for a battle run here, or the next one.
+  leaveRoom() {
+    this.room?.close();
+    this.offLeave?.();
+    this.room = null;
+  }
+
   skipOpening() {
     this.worker?.postMessage({ k: 'skipOpening' });
   }
@@ -204,6 +225,7 @@ export class SfBattleLink {
     clearTimeout(this.late);
     // (a battle still loading stops loading: main.js)
     this.fail?.(new Error('stopped'));
+    this.leaveRoom();
     this.net?.stop();
     this.copy?.stop();
     this.session?.close();
