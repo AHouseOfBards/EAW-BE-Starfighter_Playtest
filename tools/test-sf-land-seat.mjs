@@ -28,6 +28,7 @@ await loadGameData();
 const { getModelData } = await import('../public/js/model.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
+const { isBrook } = await import('../public/js/game/sfland.js');
 const { crowdedBy, fitOf, footOf, stonesOf } = await import('../public/js/game/sflandseat.js');
 const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
 const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
@@ -50,10 +51,11 @@ const LEAST = [
 ];
 
 // `land` with the ground under (x, y) at a height of `z` and lower: of one of its own shapes that are ground, where one lies
-// there (a bridge of snow), or else the map's.
+// there (a bridge of snow, or the rocks a map of our own has built up: `held` up by themselves), or else the map's.
 function standsOn(land, z) {
   const under = land.groundAt || land.heightAt,
-    own = land.things.list.filter(o => o.ground && o.shape);
+    up = new Set((land.made?.types || []).filter(t => t.held === 'up').map(t => t.name)),
+    own = land.things.list.filter(o => o.shape && (o.ground || (up.has(o.type.name) && !isBrook(o.file))));
   if (!own.length) return land;
   return {
     ...land,
@@ -120,12 +122,21 @@ for (const file of maps)
         assert.ok((over === 'ends' ? Math.max(...high) : Math.min(...high)) < 0, `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0} does not lie on the ground, its ends are ${high.map(v => v.toFixed(1)).join(' and ')} over it`);
       }
       if (over) continue;
-      const { gap, sunk } = fitOf(standsOn(land, t.z + 12), t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
+      const fit = on => fitOf(on, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
+        plain = fit(land),
+        // (what the map's own ground bears needs no look at the shapes on it)
+        { gap, sunk } = plain.gap < 0.6 && plain.gap + plain.sunk < 4 ? plain : fit(standsOn(land, t.z + 12)),
         { flat, tall } = footOf(t.shape),
         uneven = gap + sunk - flat * t.scale,
         at = `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0}`;
       if (base.has(t.x + ' ' + t.y)) {
         assert.ok(gap < flat * t.scale + 0.6 && uneven < 1, `${at} is not level on the ground (${gap.toFixed(1)} over, ${uneven.toFixed(1)} uneven)`);
+        continue;
+      }
+      // (a stone in a cliff of a map of our own, steeper there than the stone is tall, is let into it from the side: more of it
+      // lies in the rock than stands out)
+      if (land.made && ROCK.test(t.type.name) && uneven > tall * t.scale) {
+        assert.ok(gap < 0.8 * tall * t.scale || gap < 0.35 * sunk, `${at} is not let into the rock it is on (${gap.toFixed(1)} over, ${sunk.toFixed(1)} in it)`);
         continue;
       }
       assert.ok(gap < 1, `${at} hangs ${gap.toFixed(1)} over the ground`);

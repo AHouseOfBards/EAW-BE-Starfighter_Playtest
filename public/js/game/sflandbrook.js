@@ -20,8 +20,6 @@ export function shaftLight(own, now) {
   return beam.value;
 }
 export const brookTick = dt => (time.value = (time.value + dt) % 3600);
-// Whether the model `file` is such water, or a shaft of sun.
-export const isBrook = file => /_WATER_(\d+|POOL|LIP|FALL\d|VEIL\d+|FOAM|MIST)\.ALO$|_SHAFT_\w\.ALO$/i.test(file || '');
 // What of it the model `file` is: 0 a pool, 1 a stream, 2 a stream and its fall, 3 a veil before one, 4 foam, 5 spray, 6 a shaft of sun.
 export const brookKind = file => (/_SHAFT_/i.test(file) ? 6 : /POOL/i.test(file) ? 0 : /LIP|FALL/i.test(file) ? 2 : /VEIL/i.test(file) ? 3 : /FOAM/i.test(file) ? 4 : /MIST/i.test(file) ? 5 : 1);
 

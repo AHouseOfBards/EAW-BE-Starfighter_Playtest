@@ -33,7 +33,7 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
 const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
-const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
+const { isBrook, landModelOf, makeLand } = await import('../public/js/game/sfland.js');
 const { loadMap } = await import('../public/js/ted.js');
 const { remakeOf } = await import('../public/js/game/sfremake.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
@@ -220,10 +220,11 @@ for (const file of MAPS)
     const base = new Set(land.base.map(b => b.x + ' ' + b.y)),
       // (what a map of our own holds over the ground: test-sf-land-seat.mjs has rules of its own for it)
       held = new Set((land.made?.types || []).filter(t => t.held).map(t => t.name));
+    for (const t of land.things.solid) assert.ok(!land.made?.brook || !isBrook(t.file), `${file}: craft fly through ${t.type.name}`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length || held.has(t.type.name)) continue;
-      // (nor what stands on ground of our own shapes, a snow bridge: the same test measures down to those)
-      if (land.made?.exact && !base.has(t.x + ' ' + t.y)) continue;
+      // (nor what stands on ground of our own shapes, a ledge or a snow bridge: the same test measures down to those)
+      if (land.made && !base.has(t.x + ' ' + t.y)) continue;
       const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
       assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }

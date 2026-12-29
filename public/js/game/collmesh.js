@@ -37,13 +37,15 @@ export function solidOf(model) {
 
 const landCaches = [];
 
+// (light that is drawn as a shape, a lamp's beam or the lit panes of a window, stops nothing)
+const isLight = ({ subs }) => subs.length > 0 && subs.every(s => /additive/i.test(s.material?.shader || ''));
 // The same for a land map's buildings, trees and rocks (sflandthings.js): the undamaged model as it stands. (A building
 // called a shield generator is no shield.) `alt` is one of its damaged models instead (0 for the undamaged).
 export function landSolidOf(model, alt = 0) {
   return meshSet(model, (landCaches[alt] ||= new WeakMap()), mesh => {
     const name = mesh.name || '',
       of = /_ALT(\d)/i.exec(name);
-    return !mesh.hidden && !/shadow|_shd_|girder|^sfleaf|(^|[\s_-])(lights?|blast|stealth|flash)($|[\s_-\d])/i.test(name) && (!of || +of[1] === alt);
+    return !mesh.hidden && !/shadow|_shd_|girder|^sfleaf|(^|[\s_-])(lights?|blast|stealth|flash)($|[\s_-\d])/i.test(name) && (!of || +of[1] === alt) && !isLight(mesh);
   });
 }
 

@@ -3,7 +3,7 @@
 // battle and the view (sflandview.js) use this one list, so what is drawn is what is solid, by its own model. Nothing of
 // three.js here.
 import { meshHitNormal, landSolidOf } from './collmesh.js';
-import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { SRC_CELL, isBrook, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
@@ -23,7 +23,7 @@ const MORE = 3,
   MORE_AT = [90, 330];
 // The most things there are within reach of a battle, but for the map's own.
 const MOST = 13000;
-// A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
+// A thing is solid unless it is a soft plant, running water or a shaft of sun, or reaches no higher than this over the ground (units).
 const LEAST = 9;
 // Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
 const LOW = 240,
@@ -432,7 +432,7 @@ export function standThings(land, modelOf) {
     const g = land.heightAt(o.x, o.y),
       t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own, hangs: !!o.hangs, ground: !!o.ground };
     if (!wreck) list.push(t);
-    if (!shape || (!wreck && (SOFT.test(o.name) || (t.tall < LEAST && !o.ground)))) return;
+    if (!shape || (land.made?.brook && isBrook(file)) || (!wreck && (SOFT.test(o.name) || (t.tall < LEAST && !o.ground)))) return;
     solid.push(t);
     t.solid = true;
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
