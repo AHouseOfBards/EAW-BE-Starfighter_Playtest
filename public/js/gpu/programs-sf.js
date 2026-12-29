@@ -1610,7 +1610,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
   if (D.right.w < 0.5) {
     let push = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let out1 = m.a * ${CLOUD_FREE}.0 - 0.85 * push;
     if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
-    high = foot / tall; rough = clamp(720.0 / tall, 0.4, 1.3);
+    high = foot / tall; if (foot < -60.0 || high > 1.7) { return -1.0; } rough = clamp(720.0 / tall, 0.4, 1.3);
     if (push > 40.0) { n = block(q / D.eye.w); if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } c = clamp((textureSampleLevel(coverT, coverS, (at + vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
@@ -1647,7 +1647,7 @@ fn next(t: f32, wide: f32, begin: f32) -> f32 { return (floor((t + D.up.w) / wid
     var dt = next(max(t, t + free * 0.9 / flat1 - long1), long1, begin) - t; if (d > -0.12 || t < until) { dt = next(t, short1, begin) - t; } last = dt;
     if (d > 0.0) {
       let thick = smoothstep(0.0, select(0.35, 0.24, D.right.w < 0.5), d) * D.ahead.w; let take = 1.0 - exp(-thick * dt * len); let w = left * take;
-      if ((w > 0.03 || all == 0.0) && (D.right.w < 0.5 || D.right.w > 1.5)) { dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; }
+      if ((w > 0.07 || all == 0.0) && (D.right.w < 0.5 || D.right.w > 1.5)) { dark = max(cloud(p + D.sun.xyz * 55.0, 0.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; }
       var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
       if (D.right.w < 0.5) { l = 0.72 * mix(exp(-1.6 * d), exp(-dark * D.ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h); }
       else if (D.right.w < 1.5) { l = clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0); }

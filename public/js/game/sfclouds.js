@@ -77,7 +77,7 @@ const MARCH = `
       // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall)
       float push = clamp(tall * 0.65 - 60.0, 0.0, 540.0), out1 = m.a * ${FREE}.0 - 0.85 * push;
       if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
-      high = foot / tall; rough = clamp(720.0 / tall, 0.4, 1.3);
+      high = foot / tall; if (foot < -60.0 || high > 1.7) return -1.0; rough = clamp(720.0 / tall, 0.4, 1.3);
       // (and it is made of round heaps from foot to top, drawn in a little at its foot; its sides are torn on the way up, or they hung in straight folds: by heaps too, for in waves they looked like marble from close by)
       if (push > 40.0) { n = block(q / eye.w); if (fine > 0.0) torn = block(q.yzx / (eye.w * 0.236)); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
       d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) return d; d = min(d, foot / 85.0);
@@ -123,7 +123,7 @@ const MARCH = `
         float thick = smoothstep(0.0, right.w < 0.5 ? 0.24 : 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
         // (a ceiling hides the sun: there it need not be asked. Nor for what hardly shows)
-        if (w > 0.03 || all == 0.0) dark = right.w > 0.5 && right.w < 1.5 ? 0.0 : max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0;
+        if (w > 0.07 || all == 0.0) dark = right.w > 0.5 && right.w < 1.5 ? 0.0 : max(cloud(p + sun.xyz * 55.0, 0.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0;
         // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin; the foot of
         // a wall of sand is as light as the haze over the ground before it)
         // (close by the edge of a heap's shadow would show as a line: there it is dark by how thick it is instead)
