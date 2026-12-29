@@ -2,7 +2,7 @@
 // buildings, spread out with the ground, more of its plants and small rocks filled in between, and the raid's base. The
 // battle and the view (sflandview.js) use this one list, so what is drawn is what is solid, by its own model. Nothing of
 // three.js here.
-import { meshHitNormal, landSolidOf } from './collmesh.js';
+import { landSolidOf, landStopsOf, meshHitNormal } from './collmesh.js';
 import { SRC_CELL, isBrook, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
@@ -402,7 +402,7 @@ export function standThings(land, modelOf) {
       data = land.made?.posed?.get(o.type.name) || modelOf(file);
     if (!data) return;
     const wreck = !!shape;
-    shape ||= landSolidOf(data);
+    shape ||= landStopsOf(data);
     axisOf(o, shape);
     // (one far off that the slope buries on one side stays, or the skyline would be bare: not one that is half in the ground)
     if (o.loose && !seat(land, o, shape) && !(o.far && land.heightAt(o.x, o.y) - o.z < 0.5 * footOf(shape).tall * o.scale)) return;
