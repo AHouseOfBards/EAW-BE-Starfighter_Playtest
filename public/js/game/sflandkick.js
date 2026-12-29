@@ -60,16 +60,20 @@ const PAST = { many: 18, wet: 26, aside: [12, 26], ahead: [1.5, 2.3], fleck: 0.0
 
 // The colour of what ground of `kind` and colour `c` throws up under `light`. It pales in the air. Over green ground it is
 // earth; and none of it is ever greener than the middle of its red and its blue, or a yellow sun would make a green smoke
-// of it. Grey stays grey, and a blue world's dust blue.
+// of it. Grey stays grey, and a blue world's dust blue, though never as blue as its light. Over dark ground it pales less,
+// or it would stand there like a cloud with a lamp in it.
 export function dustColour(kind, c, light) {
   // (powder in the air is white, whatever the sun makes of the snow it came off)
   if (kind === 'snow') return SNOW.map(v => v * (0.37 + 0.63 * Math.min(1, Math.max(...light))));
   const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
     green = kind === 'grass' || (c[1] > c[0] * 1.04 && c[1] > c[2] * 1.04),
-    d = c.map((v, k) => {
-      const lit = Math.min(1, (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k]);
-      return lit + (Math.min(1, light[k]) - lit) * KINDS[kind].pale;
-    });
+    lit = c.map((v, k) => Math.min(1, (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k])),
+    pale = KINDS[kind].pale * Math.min(1, 0.4 + 1.2 * Math.max(...lit)),
+    d = lit.map((v, k) => v + (Math.min(1, light[k]) - v) * pale);
+  if (d[2] > Math.max(d[0], d[1])) {
+    const grey = 0.3 * d[0] + 0.59 * d[1] + 0.11 * d[2];
+    for (let k = 0; k < 3; k++) d[k] += (grey - d[k]) * 0.35;
+  }
   d[2] = Math.max(d[2], Math.min(d[0], d[1]) * 0.62);
   d[1] = Math.min(d[1], (d[0] + d[2]) / 2 + 0.03);
   return d;
