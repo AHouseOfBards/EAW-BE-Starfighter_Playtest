@@ -41,8 +41,10 @@ const COVER = { DESERT: 0.2, VOLCANIC: 0.4, URBAN: 0.4, ARCTIC: 0.48, SWAMP: 0.5
 // How much of it that is over land of this kind in the battle of this seed: from three tenths less to three more.
 export const coverOver = (kind, seed) => (COVER[String(kind || '').toUpperCase()] ?? 0.46) * (0.7 + 0.6 * ((((seed * 0.618034) % 1) + 1) % 1));
 const FAR = 15000;
-// By the setting for shaders: how many times smaller than the screen the picture is, and the steps gone (in cloud, or near it, they are less than half as long).
-const LEVELS = [null, [4, 18], [3, 26], [3, 26]];
+// By the setting for shaders: how many times smaller than the screen the picture is, and how many times longer its steps are.
+const LEVELS = [null, [4, 1.5], [3, 1], [3, 1]];
+const PLANES = 2880; // (units: after so many the planes that the steps end on, in the shader, are the same again)
+const MEAN = '0.494'; // (of the heaps in the block: where the finer ones are too small to be seen, this stands for them)
 const LAYERS = 4;
 
 // ---- the shaders (each has its twin for WebGPU in gpu/programs-sf.js: change both together)
@@ -55,27 +57,29 @@ const QUAD = `
 const MARCH = `
   uniform sampler2D solid, cover; uniform vec4 eye, right, up, ahead, layer, drift, sun, own;
   varying vec2 vAt;
+  // (up.w: how far one has come through them; right.w: the form, and .25 more where the steps are half as long again)
   // (one dot of the block of cloud: its slice's place in the picture, and the next slice's with it)
   vec2 block(vec3 p) {
     p = fract(p); float z = p.z * 64.0, k = floor(z), f = z - k;
     vec2 at = (vec2(mod(k, 8.0), floor(k / 8.0)) * 66.0 + 1.0 + p.xy * 64.0) / 528.0;
     vec4 t = texture2D(solid, at); return mix(t.rg, t.ba, f);
   }
-  // How much cloud there is at p (0 or less: none). fine: whether its small heaps are looked at. Left in high: how high
+  // How much cloud there is at p (0 or less: none). fine: whether its small heaps are looked at (else their mean is taken, or
+  // its outline would move as one comes nearer). Left in high: how high
   // in its cloud it is, 0 to 1, in broad: how thick a ceiling is hereabouts, and in free: how far off the nearest is at least.
   float high, free, broad;
   float cloud(vec3 p, float fine) {
     vec3 q = p + vec3(drift.xy, drift.z);
     // (its sides swell and draw in with the height, or a tall one would stand like a wall)
-    vec2 at = q.xy + 22.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0; broad = 0.5;
+    vec2 at = q.xy + 22.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0), torn = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0; broad = 0.5;
     float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)), tall = own.z + m.b * own.w;
     if (right.w < 0.5) {
       // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall)
       float push = clamp(tall * 0.65 - 60.0, 0.0, 540.0), out1 = m.a * ${FREE}.0 - 0.85 * push;
       if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
       high = foot / tall; rough = clamp(720.0 / tall, 0.4, 1.3);
-      // (and it is made of round heaps from foot to top, drawn in a little at its foot; its sides wind on the way up, or they hung in straight folds)
-      if (push > 40.0) { n = block(q / eye.w); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.16 * push * vec2(sin(p.z / 47.0 + at.y / 110.0), cos(p.z / 61.0 + at.x / 130.0))) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
+      // (and it is made of round heaps from foot to top, drawn in a little at its foot; its sides are torn on the way up, or they hung in straight folds: by heaps too, for in waves they looked like marble from close by)
+      if (push > 40.0) { n = block(q / eye.w); if (fine > 0.0) torn = block(q.yzx / (eye.w * 0.236)); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
       d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)
@@ -88,36 +92,42 @@ const MARCH = `
       d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) return d;
     }
     if (n.x < 0.0) n = block(q / eye.w); d += (n.x - 0.62) * 0.62 * rough;
-    if (fine > 0.0 && d > -0.2) d += (block(q.yzx / (eye.w * 0.236)).y - 0.6) * 0.26 * min(fine, 1.0) * rough;
+    if (d > -0.2) d += ((fine > 0.0 ? mix(${MEAN}, torn.x < 0.0 ? block(q.yzx / (eye.w * 0.236)).y : torn.y, min(fine, 1.0)) : ${MEAN}) - 0.6) * 0.26 * rough;
     // (close by the smallest ones are to be seen too)
-    if (fine > 1.0 && d > -0.1 && right.w < 0.5) d += (block(q.zxy / (eye.w * 0.087)).y - 0.6) * 0.2 * (fine - 1.0) * rough;
+    if (d > -0.1 && right.w < 0.5) d += ((fine > 1.0 ? mix(${MEAN}, block(q.zxy / (eye.w * 0.087)).y, fine - 1.0) : ${MEAN}) - 0.6) * 0.2 * max(rough, 0.7);
     return d;
   }
   float odd(vec2 a) { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+  // The next place to look at after t. All lie on planes across the view that stand still in the cloud while one flies (up.w): counted from the eye they would move on with it, and the cloud swam as one came nearer.
+  float next(float t, float wide, float begin) { return (floor((t + up.w) / wide - begin + 0.002) + 1.0 + begin) * wide - up.w; }
   void main() {
     vec3 ray = ahead.xyz + right.xyz * vAt.x + up.xyz * vAt.y; float len = length(ray);
     // (from where to where the way out is in the layer: by how far ahead, not along the ray)
     float a = (layer.x - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z), b = (layer.y - eye.z) / (abs(ray.z) < 1e-5 ? 1e-5 : ray.z);
     float t0 = max(min(a, b), 8.0), t1 = min(max(a, b), sun.w / len);
     if (t1 <= t0) { gl_FragColor = vec4(0.5, 0.0, 1.0, 1.0); return; }
-    // (steps that grow with the distance, begun a little further on from dot to dot so that no steps show: sixteen beginnings
-    // to each four by four dots, which is what EVEN takes together, so nothing of them is left)
-    float n = up.w, jitter = odd(floor(gl_FragCoord.xy * 0.5)) * 0.25 + odd(floor(gl_FragCoord.xy)) + 0.03;
-    float grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n), t = t0, left = 1.0, light = 0.0, all = 0.0, first = 0.0, second = 0.0;
-    t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
-    // (never a step longer than 100, or 140 in a storm, but where there is nothing: longer ones showed as lines in far clouds)
+    // (the planes lie a little further on from dot to dot, so that no steps show: sixteen beginnings to each four by four dots,
+    // which is what EVEN takes together, so nothing of them is left)
+    float n = 1.0 + 2.0 * fract(right.w), begin = odd(floor(gl_FragCoord.xy * 0.5)) * 0.25 + odd(floor(gl_FragCoord.xy)) + 0.03;
+    float t = next(t0, n * (t0 < 130.0 * n ? 10.0 : t0 < 400.0 * n ? 20.0 : 40.0), begin), left = 1.0, light = 0.0, all = 0.0, first = 0.0, second = 0.0, last = 0.0, until = -1.0, dark = 0.0;
     float flat1 = max(length(ray.xy), 0.05);
-    for (int i = 0; i < 220; i++) {
-      if (left < 0.02 || t > t1) break;
-      vec3 p = eye.xyz + ray * t; float d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(700.0, 2600.0, t)), dt = max(min((t + 60.0) * (grow - 1.0), right.w < 0.5 ? 100.0 : 140.0) * (d > -0.25 ? 0.4 : 1.0), free * 0.9 / flat1), h = clamp(high, 0.0, 1.0), vast = broad;
+    for (int i = 0; i < 400; i++) {
+      if (left < 0.05 || t > t1) break;
+      vec3 p = eye.xyz + ray * t; float d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(1000.0, 3000.0, t)), h = clamp(high, 0.0, 1.0), vast = broad;
+      // (how long a step is in cloud, shortest near by and in its outer part, and how long outside)
+      float off = t / (n * (0.8 + 0.4 * begin)), short1 = n * (off < 130.0 ? 10.0 : off < 400.0 ? 20.0 : off > 4500.0 || left < 0.25 ? 80.0 : off < 2600.0 && left > 0.6 ? 20.0 : 40.0), long1 = off < 400.0 ? 2.0 * short1 : off > 4500.0 ? 160.0 * n : 80.0 * n;
+      // (a long one that ends in cloud is gone again in short ones, to find where the cloud begins)
+      if (d > 0.0 && last > short1 * 1.6) { until = t; t = next(t - min(last, long1), short1, begin); last = 0.0; continue; }
+      float dt = (d > -0.12 || t < until ? next(t, short1, begin) : next(max(t, t + free * 0.9 / flat1 - long1), long1, begin)) - t; last = dt;
       if (d > 0.0) {
         float thick = smoothstep(0.0, right.w < 0.5 ? 0.24 : 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
-        // (a ceiling hides the sun: there it need not be asked)
-        float dark = right.w > 0.5 && right.w < 1.5 ? 0.0 : max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0;
+        // (a ceiling hides the sun: there it need not be asked. Nor for what hardly shows)
+        if (w > 0.03 || all == 0.0) dark = right.w > 0.5 && right.w < 1.5 ? 0.0 : max(cloud(p + sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0;
         // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin; the foot of
         // a wall of sand is as light as the haze over the ground before it)
-        float l = right.w < 0.5 ? 0.72 * exp(-dark * ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
+        // (close by the edge of a heap's shadow would show as a line: there it is dark by how thick it is instead)
+        float l = right.w < 0.5 ? 0.72 * mix(exp(-1.6 * d), exp(-dark * ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
         light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
       }
       t += dt;
@@ -125,7 +135,7 @@ const MARCH = `
     // (what it fades to a long way off is the haze)
     float k = max(all, 1e-5), mid = first / k, wide = sqrt(max(second / k - mid * mid, 0.0));
     if (all < 0.002) { gl_FragColor = vec4(0.5, 0.0, log2(max(t0, 16.0) / 16.0) / 10.5, log2(max(t0 + 200.0, 16.0) / 16.0) / 10.5); return; }
-    gl_FragColor = vec4(light / k, min(1.0, all * 1.02), log2(max(mid - 1.6 * wide, 16.0) / 16.0) / 10.5, log2(max(mid + 1.6 * wide, 17.0) / 16.0) / 10.5);
+    gl_FragColor = vec4(light / k, min(1.0, all * 1.0527), log2(max(mid - 1.6 * wide, 16.0) / 16.0) / 10.5, log2(max(mid + 1.6 * wide, 17.0) / 16.0) / 10.5);
   }`;
 // Its dots differ from one to the next by where their steps began: four by four of them are taken together, which has each
 // beginning once. (what lies in no cloud says nothing of how far off it is)
@@ -453,6 +463,16 @@ export class LandClouds {
     F.w = flash * 0.65 * SF_PREFS.flash;
   }
 
+  // How far the eye has gone through them, the way it looks. A turn alone counts for nothing: the planes turn with it.
+  pass(eye, ahead) {
+    const { drift, up } = this.march.material.uniforms,
+      at = [eye.x + drift.value.x, eye.y + drift.value.y, eye.z + drift.value.z],
+      was = this.eyeWas || at,
+      gone = up.value.w + (at[0] - was[0]) * ahead.x + (at[1] - was[1]) * ahead.y + (at[2] - was[2]) * ahead.z;
+    up.value.w = ((gone % PLANES) + PLANES) % PLANES;
+    this.eyeWas = at;
+  }
+
   // The picture of them, from where the camera is: before the frame is drawn.
   draw(r) {
     const L = this.level,
@@ -485,9 +505,10 @@ export class LandClouds {
     set(right, e[0] * wide, e[1] * wide, e[2] * wide);
     set(up, e[4] * tan, e[5] * tan, e[6] * tan);
     set(ahead, -e[8], -e[9], -e[10]);
-    up.value.w = L[1];
+    right.value.w = this.look.form + (L[1] - 1) / 2;
     set(sun, ...lighting.sunDir.value.toArray());
     _v.setFromMatrixPosition(cam.matrixWorld);
+    this.pass(_v, ahead.value);
     set(this.march.material.uniforms.eye, ..._v.toArray());
     this.over.material.uniforms.eye.value.copy(_v);
     // (past where the haze has them whole there is nothing to look for)

@@ -1586,7 +1586,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 // game/sfclouds.js: the clouds over a land map, worked out in a picture smaller than the screen (march), and laid over it.
 // (its tile: TILE there)
 const CLOUD_TILE = 21000,
-  CLOUD_FREE = 2000;
+  CLOUD_FREE = 2000,
+  CLOUD_MEAN = '0.494';
 const sfCloudMarch = simple({
   name: 'sfCloudMarch',
   match: m => m.isShaderMaterial && m.name === 'sfCloudMarch',
@@ -1604,13 +1605,13 @@ fn block(q: vec3f) -> vec2f {
 }
 var<private> high: f32; var<private> free: f32; var<private> broad: f32;
 fn cloud(p: vec3f, fine: f32) -> f32 {
-  let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5;
+  let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); var torn = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5;
   var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); let tall = D.own.z + m.b * D.own.w;
   if (D.right.w < 0.5) {
     let push = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let out1 = m.a * ${CLOUD_FREE}.0 - 0.85 * push;
     if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
     high = foot / tall; rough = clamp(720.0 / tall, 0.4, 1.3);
-    if (push > 40.0) { n = block(q / D.eye.w); c = clamp((textureSampleLevel(coverT, coverS, (at + vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.16 * push * vec2f(sin(p.z / 47.0 + at.y / 110.0), cos(p.z / 61.0 + at.x / 130.0))) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
+    if (push > 40.0) { n = block(q / D.eye.w); if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } c = clamp((textureSampleLevel(coverT, coverS, (at + vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);
@@ -1622,28 +1623,33 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
     d = k * 0.17 + wall * (0.5 + 0.45 * k) - high - 0.03; if (d < -0.45) { return d; }
   }
   if (n.x < 0.0) { n = block(q / D.eye.w); } d += (n.x - 0.62) * 0.62 * rough;
-  if (fine > 0.0 && d > -0.2) { d += (block(q.yzx / (D.eye.w * 0.236)).y - 0.6) * 0.26 * min(fine, 1.0) * rough; }
-  if (fine > 1.0 && d > -0.1 && D.right.w < 0.5) { d += (block(q.zxy / (D.eye.w * 0.087)).y - 0.6) * 0.2 * (fine - 1.0) * rough; }
+  if (d > -0.2) { var one: f32 = ${CLOUD_MEAN}; if (fine > 0.0) { if (torn.x < 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } one = mix(one, torn.y, min(fine, 1.0)); } d += (one - 0.6) * 0.26 * rough; }
+  if (d > -0.1 && D.right.w < 0.5) { var one: f32 = ${CLOUD_MEAN}; if (fine > 1.0) { one = mix(one, block(q.zxy / (D.eye.w * 0.087)).y, fine - 1.0); } d += (one - 0.6) * 0.2 * max(rough, 0.7); }
   return d;
 }
 fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+fn next(t: f32, wide: f32, begin: f32) -> f32 { return (floor((t + D.up.w) / wide - begin + 0.002) + 1.0 + begin) * wide - D.up.w; }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let ray = D.ahead.xyz + D.right.xyz * v.vAt.x + D.up.xyz * v.vAt.y; let len = length(ray); let eye = D.eye.xyz;
   let rz = select(ray.z, 1e-5, abs(ray.z) < 1e-5); let a = (D.layer.x - eye.z) / rz; let b = (D.layer.y - eye.z) / rz;
   let t0 = max(min(a, b), 8.0); let t1 = min(max(a, b), D.sun.w / len);
   if (t1 <= t0) { return vec4f(0.5, 0.0, 1.0, 1.0); }
-  let n = D.up.w; let jitter = odd(floor(v.pos.xy * 0.5)) * 0.25 + odd(floor(v.pos.xy)) + 0.03;
-  let grow = pow((t1 + 60.0) / (t0 + 60.0), 1.0 / n); var left = 1.0; var light = 0.0; var all = 0.0; var first = 0.0; var second = 0.0;
-  var t = (t0 + 60.0) * pow(grow, jitter) - 60.0;
+  let n = 1.0 + 2.0 * fract(D.right.w); let begin = odd(floor(v.pos.xy * 0.5)) * 0.25 + odd(floor(v.pos.xy)) + 0.03;
+  var last = 0.0; var until = -1.0; var dark = 0.0; var left = 1.0; var light = 0.0; var all = 0.0; var first = 0.0; var second = 0.0;
+  var t = next(t0, n * select(select(40.0, 20.0, t0 < 400.0 * n), 10.0, t0 < 130.0 * n), begin);
   let flat1 = max(length(ray.xy), 0.05);
-  for (var i = 0; i < 220; i++) {
-    if (left < 0.02 || t > t1) { break; }
-    let p = eye + ray * t; let d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(700.0, 2600.0, t)); let vast = broad; let dt = max(min((t + 60.0) * (grow - 1.0), select(140.0, 100.0, D.right.w < 0.5)) * select(1.0, 0.4, d > -0.25), free * 0.9 / flat1); let h = clamp(high, 0.0, 1.0);
+  for (var i = 0; i < 400; i++) {
+    if (left < 0.05 || t > t1) { break; }
+    let p = eye + ray * t; let d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(1000.0, 3000.0, t)); let vast = broad; let h = clamp(high, 0.0, 1.0);
+    let off = t / (n * (0.8 + 0.4 * begin)); var short1 = 40.0; if (off < 130.0) { short1 = 10.0; } else if (off < 400.0) { short1 = 20.0; } else if (off > 4500.0 || left < 0.25) { short1 = 80.0; } else if (off < 2600.0 && left > 0.6) { short1 = 20.0; }
+    short1 *= n; var long1 = 80.0 * n; if (off < 400.0) { long1 = 2.0 * short1; } else if (off > 4500.0) { long1 = 160.0 * n; }
+    if (d > 0.0 && last > short1 * 1.6) { until = t; t = next(t - min(last, long1), short1, begin); last = 0.0; continue; }
+    var dt = next(max(t, t + free * 0.9 / flat1 - long1), long1, begin) - t; if (d > -0.12 || t < until) { dt = next(t, short1, begin) - t; } last = dt;
     if (d > 0.0) {
       let thick = smoothstep(0.0, select(0.35, 0.24, D.right.w < 0.5), d) * D.ahead.w; let take = 1.0 - exp(-thick * dt * len); let w = left * take;
-      var dark = 0.0; if (D.right.w < 0.5 || D.right.w > 1.5) { dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; }
+      if ((w > 0.03 || all == 0.0) && (D.right.w < 0.5 || D.right.w > 1.5)) { dark = max(cloud(p + D.sun.xyz * 55.0, 1.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; }
       var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
-      if (D.right.w < 0.5) { l = 0.72 * exp(-dark * D.ahead.w * 1.5) + 0.28 * smoothstep(-0.1, 0.8, h); }
+      if (D.right.w < 0.5) { l = 0.72 * mix(exp(-1.6 * d), exp(-dark * D.ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h); }
       else if (D.right.w < 1.5) { l = clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0); }
       light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
     }
@@ -1651,7 +1657,7 @@ fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
   }
   if (all < 0.002) { return vec4f(0.5, 0.0, log2(max(t0, 16.0) / 16.0) / 10.5, log2(max(t0 + 200.0, 16.0) / 16.0) / 10.5); }
   let mid = first / all; let wide = sqrt(max(second / all - mid * mid, 0.0));
-  return vec4f(light / all, min(1.0, all * 1.02), log2(max(mid - 1.6 * wide, 16.0) / 16.0) / 10.5, log2(max(mid + 1.6 * wide, 17.0) / 16.0) / 10.5);
+  return vec4f(light / all, min(1.0, all * 1.0527), log2(max(mid - 1.6 * wide, 16.0) / 16.0) / 10.5, log2(max(mid + 1.6 * wide, 17.0) / 16.0) / 10.5);
 }`
 });
 const sfCloudEven = simple({
