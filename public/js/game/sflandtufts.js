@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { lighting } from '../model.js';
+import { SHADE_GLSL } from './sfclouds.js';
 import { forWork, glareOf, smallsOf } from './sflandtex.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
@@ -177,6 +178,7 @@ const FRAG = `
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
+  ${SHADE_GLSL}
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 3.0), 1.0)).xyz;
@@ -198,7 +200,7 @@ const FRAG = `
     vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
     vec3 light = ambient + fillColor * max(fillDir.z, 0.0) + fillColor2 * max(fillDir2.z, 0.0) + sunColor * max(sunDir.z, 0.0);
     // (the sky gives more light by night than the game's has: grass is no brighter for it)
-    c *= light * sunlit(vWorld) * vGround.a * mix(0.86, 1.0, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
+    c *= overcast(vWorld.xy) * light * sunlit(vWorld) * vGround.a * mix(0.86, 1.0, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     gl_FragColor = vec4(mix(fogTint, c, haze), a);
   }`;
@@ -421,7 +423,7 @@ export async function groundUnder(land) {
 // What `cardsOf` cards are drawn with, their picture being `name` (`map` once loaded).
 export async function grassOf(name, map) {
   const c = (await meanOf(name)) || [0.4, 0.4, 0.3],
-    { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel } = lighting;
+    { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel, cloudMap, cloudAt } = lighting;
   return new THREE.ShaderMaterial({
     name: 'sfTuft',
     vertexShader: VERT,
@@ -429,7 +431,7 @@ export async function grassOf(name, map) {
     uniforms: {
       map: { value: map },
       bright: { value: 1 / Math.max(0.05, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) },
-      ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
+      ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel, cloudMap, cloudAt }
     },
     side: THREE.DoubleSide,
     transparent: true,
