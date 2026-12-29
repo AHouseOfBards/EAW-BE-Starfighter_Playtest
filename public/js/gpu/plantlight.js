@@ -23,7 +23,7 @@ export const SUNLIT_WGSL = `fn sunlit(wp: vec3f) -> f32 {
   return mix(1.0, mix(max(P.shadowOn - 1.0, 0.0), 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }`;
 
-// (from `bark`, its picture's colour, and `i`, which has vWorld, vLeaf and vOwn)
+// (from `bark`, its picture's colour, and `i`, which has vWorld, vLeaf, vOwn and vLit)
 export const PLANT_LIGHT_WGSL = `var over = vec4f(1.0, 0.5, 0.5, 0.0); var sky = 1.0; var mist = 0.0; var wet = 0.0; let bushy = step(1.3, D.look.y);
   if (D.deep.y > 0.0) {
     over = skyAt(i.vWorld.xy); sky = skyOver(over, n, i.vOwn.w) * (1.0 - D.deep.y * mix(0.72 * exp(-i.vOwn.w / 5.0), 0.6 * exp(-i.vOwn.w / 3.0) * bushy, i.vLeaf.w)); mist = mistAt(over, i.vOwn.w, far);
@@ -32,7 +32,7 @@ export const PLANT_LIGHT_WGSL = `var over = vec4f(1.0, 0.5, 0.5, 0.0); var sky =
     wet = D.deep.x * mix(0.6, 1.0, max(over.r, smoothstep(60.0, 260.0, i.vOwn.w)));
     bark = max(mix(vec3f(dot(bark, vec3f(0.3, 0.59, 0.11))), bark, 1.0 + 0.3 * wet), vec3f(0.0)) * (1.0 - wet * mix(0.26, 0.12, i.vLeaf.w));
   }
-  let up = n.z; let open = sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);
+  let up = n.z; let open = i.vLit * sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);
   var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
   soft = mix(soft, vec3f(dot(soft, vec3f(0.3, 0.59, 0.11))) * 1.12, 0.45 * i.vLeaf.w);
   let above = (P.ambient + P.fillColor) * sky; soft *= sky;
