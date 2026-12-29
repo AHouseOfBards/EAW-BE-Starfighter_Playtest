@@ -15,6 +15,7 @@ const STEP = 10, // units between two points of a line
   RISE = 230, // ...and how far up it leads by then
   CLEAR = 130, // over the buildings beside a street
   WIDEST = 48, // half the room the widest bomber wants on its way in and out
+  LATE = 40, // the most a pilot aims under a way down to make up for flying over it
   BRAKE = 20, // units a second it is slower after each second of braking, a heavy one
   CORNER = 170, // how round the corner is that a craft flies from one tunnel into the next
   SLOWS = 700, // how far ahead it slows down for a bend
@@ -150,7 +151,7 @@ function bendsAhead(L, i, dir, step, far, turn) {
 
 // How high craft u aims for at `g`, a place on the line `L` ahead of it, on its way down into a mouth: a straight line there
 // passes over the bow of its way, and a craft that is late on that hits the edge over the mouth. So the lowest that any
-// point from `i` to `g` asks for.
+// point from `i` to `g` asks for, and lower yet by what it flies over its way now, or it would come in as much too high.
 function downTo(u, L, i, dir, g) {
   const d = Math.hypot(g[0] - u.x, g[1] - u.y),
     z = u.z || 0;
@@ -159,7 +160,7 @@ function downTo(u, L, i, dir, g) {
     const e = Math.hypot(L[k][0] - u.x, L[k][1] - u.y);
     if (e > d * 0.4 && e < d && L[k][2] < z) low = Math.min(low, z + ((L[k][2] - z) * d) / e);
   }
-  return low;
+  return low - clamp(z - L[i][2], 0, LATE);
 }
 
 // Through the well at the end of tunnel W, flown toward `dir`: into the one the other `took`, or the one that lies
