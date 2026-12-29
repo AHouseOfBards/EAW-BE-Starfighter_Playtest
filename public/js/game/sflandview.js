@@ -3,6 +3,7 @@
 // material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
 import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
+import { ventView } from './sflandvents.js';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -961,6 +962,7 @@ export async function layLandView(renderer, world) {
   kick.draw = function (w, fx, dt, eye) {
     drawn.call(this, w, fx, dt, eye);
     dress.burning(fx, eye);
+    vents?.draw(fx, w.time, eye);
     air.draw(fx, eye);
   };
   // (a city's streets, clear of that)
@@ -1006,6 +1008,8 @@ export async function layLandView(renderer, world) {
   if (traffic) root.add(traffic.root);
   const folk = land.opts.folk ? await folkView() : null;
   if (folk) root.add(folk.root);
+  // (steam, sparks and falling water of the works, as bright as the land is lit)
+  const vents = land.opts.vents ? await ventView(['r', 'g', 'b'].map(k => Math.min(1, all[k] + lighting.fillColor.value[k] + sun[k] * 0.5))) : null;
   let ridden = 0,
     late = 0,
     way = null,
