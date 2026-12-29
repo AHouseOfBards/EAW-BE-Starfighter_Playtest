@@ -40,11 +40,13 @@ vec3 citySurface(vec3 albedo, vec3 light, vec3 st, vec3 n, vec3 v, float lit, fl
 }
 uniform vec4 lamps;
 vec3 cityTone(vec4 c) { return c.a > 1.5 ? vec3(0.8) : c.rgb; }
+// (a window's own tint is in the picture: cityHue takes it out of its dark glass)
+vec3 cityHue(vec3 base) { return base / max(max(base.r, base.g), max(base.b, 0.004)); }
 vec3 cityLight(vec4 c, vec3 own) { return c.a > 1.5 ? c.rgb : mix(vec3(0.79, 0.92, 1.0), own, c.a); }
 vec3 cityLamps(vec3 tone, float number, float dist) {
   float from = 1.0 - lamps.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(lamps.x, 0.05), 0.0, 1.0);
   // (the brightest few are the coolest; and from far off one sees no single window, only how many there are)
-  vec3 near = mix(vec3(1.0, 0.9, 0.76), vec3(0.95, 1.03, 1.16), up * up) * on * (0.4 + 0.6 * up);
+  vec3 near = mix(vec3(1.0, 0.9, 0.76), vec3(0.95, 1.03, 1.16), up * up) * on * (0.16 + 0.84 * pow(up, 1.5));
   return tone * mix(near, vec3(number * lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * lamps.y;
 }
 float sq(float x) { return x * x; }
@@ -79,10 +81,11 @@ fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: 
   return albedo * light * (1.0 - 0.45 * st.b) * (1.0 - f) + cityMirror(reflect(-v, n), rough, lit, deep) * f * own;
 }
 fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.8), c.a > 1.5); }
+fn cityHue(base: vec3f) -> vec3f { return base / max(max(base.r, base.g), max(base.b, 0.004)); }
 fn cityLight(c: vec4f, own: vec3f) -> vec3f { return select(mix(vec3f(0.79, 0.92, 1.0), own, c.a), c.rgb, c.a > 1.5); }
 fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
   let from0 = 1.0 - P.lamps.x; let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
-  let near = mix(vec3f(1.0, 0.9, 0.76), vec3f(0.95, 1.03, 1.16), up * up) * on * (0.4 + 0.6 * up);
+  let near = mix(vec3f(1.0, 0.9, 0.76), vec3f(0.95, 1.03, 1.16), up * up) * on * (0.16 + 0.84 * pow(up, 1.5));
   return tone * mix(near, vec3f(number * P.lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * P.lamps.y;
 }
 fn sq(x: f32) -> f32 { return x * x; }

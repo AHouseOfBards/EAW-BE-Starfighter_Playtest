@@ -453,7 +453,7 @@ void main() {
   vec3 lampTone = emissive;
   #ifdef USE_VCOLOR
   albedo *= cityTone(vColor);
-  lampTone = cityLight(vColor, emissive);
+  lampTone = cityLight(vColor, emissive) * cityHue(base.rgb);
   #endif
   vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, distance(vWorldPos, cameraPosition)) + cityFoot(albedo, n, vWorldPos.z);
   #ifdef ROAD

@@ -26,26 +26,26 @@ export const MADE = {
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
     // (the haze far off and at the foot of its sky, and what more of it there is toward the sun)
     sky: { haze: [0.52, 0.475, 0.47], warm: [0.38, 0.2, 0.02] },
-    lamps: { windows: 0.4, strength: 1.25, signs: 0.95, glow: 1, streets: 0.95 },
+    lamps: { windows: 0.4, strength: 1.25, signs: 0.95, glow: 1, lit: 0.8, streets: 0.95 },
     depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
     // (the same by its other times of day, by the name of the map's light)
     times: {
       NOON: {
         sky: { haze: [0.6, 0.685, 0.77], warm: [0.09, 0.07, 0.03] },
         low: [0.0002, 1000, [0.42, 0.49, 0.55]],
-        lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, streets: 0.04 },
+        lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, lit: 0.15, streets: 0.04 },
         depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
       },
       NIGHT: {
         // (the city lights the haze that lies over it)
         sky: { haze: [0.25, 0.19, 0.18], warm: [0.01, 0.015, 0.03] },
         low: [0.00042, 600, [0.4, 0.27, 0.17]],
-        lamps: { windows: 0.7, strength: 1.2, signs: 1.15, glow: 1.6, streets: 1.15 },
+        lamps: { windows: 0.7, strength: 1.2, signs: 1.15, glow: 1.6, lit: 1.2, streets: 1.15 },
         depths: { from: -40, to: -640, haze: [0.03, 0.06, 0.08], shade: [0.15, 0.2, 0.27] }
       }
     },
     foot: -1120,
-    threes: { at: [1000, 2800], of: [212, 213, 214, 215, 216, 241, 242, 243, 244, 265, 266, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315, 730, 731] },
+    threes: { at: [1000, 2800], of: [730, 731, 212, 213, 214, 215, 216, 241, 242, 732, 243, 244, 265, 266, 733, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315] },
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
     around: [[2650, 150], [2650, 550], [2550, 900], [2150, 920], [2950, 350]],

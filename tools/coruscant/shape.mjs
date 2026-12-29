@@ -6,7 +6,7 @@ export class Shape {
   constructor(name) {
     this.name = name;
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
-    this.parts = { ...Object.fromEntries(DRESSED.map(k => [k, { v: [], idx: [] }])), ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
+    this.parts = { ...Object.fromEntries(DRESSED.map(k => [k, { v: [], idx: [] }])), ...Object.fromEntries(['clad', 'top'].flatMap(k => HOUSES.map((_, i) => [k + i, { v: [], idx: [] }]))), city: { v: [], idx: [] }, sign: { v: [], idx: [] }, lit: { v: [], idx: [] }, haze: { v: [], idx: [] }, sky: { v: [], idx: [] }, skyday: { v: [], idx: [] }, skynight: { v: [], idx: [] }, net: { v: [], idx: [] }, skin: { v: [], idx: [] }, skinw: { v: [], idx: [] }, deck: { v: [], idx: [] }, roof: { v: [], idx: [] }, road: { v: [], idx: [] }, signs: { v: [], idx: [] }, shop: { v: [], idx: [] }, sign2: { v: [], idx: [] }, town: { v: [], idx: [] }, stone: { v: [], idx: [] }, iron: { v: [], idx: [] }, towns: { v: [], idx: [] }, light: { v: [], idx: [] }, paint: { v: [], idx: [] } };
   }
   // What `make` adds stays whole however far off (a needle against the sky).
   whole(make) {
@@ -234,6 +234,9 @@ const MATERIALS = {
   town: (_, tint) => sheet('SF_CO_TOWN', [1.02, 0.84, 0.6], tint),
   // the glow round a sign or a line of light, and what it lights beside it. (Named so, a part is never solid.)
   light: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_GLOW.dds')],
+  // the light a lamp throws on what is behind it (it multiplies that, game/citylamps.js), and the lit air before it
+  lit: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_LIT.dds')],
+  haze: () => [chunk(0x10101, text('MeshAdditive.fx')), four('Emissive', [0, 0, 0, 1]), four('Diffuse', [1, 1, 1, 1]), four('Specular', [0, 0, 0, 1]), picture('BaseTexture', 'SF_CO_HAZE.dds')],
   paint: (_, tint) => sheet('SF_CO_PAINT', COOL, tint),
   deck: (_, tint) => sheet('SF_CO_DECK', COOL, tint),
   // (a street: its place along and across is its picture, citysurface.js)
