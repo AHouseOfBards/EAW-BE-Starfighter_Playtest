@@ -149,10 +149,12 @@ function onGround(land, list) {
   return g;
 }
 
-// `lights`: [{ x, y, color, strength }]; `power`: how bright a patch is in its middle.
+// `lights`: [{ x, y, z, color, strength, air }]; `power`: how bright a patch is in its middle. One with `air` is far over the
+// ground, or on a deck: it is only seen itself, with a small glow about it.
 export function landGlow(land, lights, power = 0.3) {
   const clumps = new Map();
   for (const l of lights) {
+    if (l.air) continue;
     const key = `${Math.floor(l.x / CLUMP)}|${Math.floor(l.y / CLUMP)}`,
       c = clumps.get(key) || clumps.set(key, { x: 0, y: 0, z: 0, n: 0, color: [0, 0, 0] }).get(key);
     c.x += l.x * l.strength;
@@ -196,7 +198,8 @@ export function landGlow(land, lights, power = 0.3) {
     all.push({ m, x: (i + 0.5) * TILE, y: (j + 0.5) * TILE });
   }
   const time = { value: 0 },
-    air = [halos([...clumps.values()].map(c => ({ ...c, r: c.r * 0.45, color: c.color.map(v => v * AIR) })), false, time)];
+    high = lights.filter(l => l.air).map(l => ({ x: l.x, y: l.y, z: l.z, r: 46 * Math.sqrt(l.strength), color: l.color.map(v => v * l.strength * power * 1.8) })),
+    air = [halos([...clumps.values()].map(c => ({ ...c, r: c.r * 0.45, color: c.color.map(v => v * AIR) })).concat(high), false, time)];
   if (land.opts.mist) air.push(halos(hollows(land, land.opts.mist), true, time));
   root.add(...air);
   root.userData.tick = dt => (time.value = (time.value + dt) % 3600);
