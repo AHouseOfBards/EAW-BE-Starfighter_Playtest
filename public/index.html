@@ -1514,6 +1514,8 @@
       } from './js/mods.js';
       import { inApp, appSetup, appPickFolder } from './js/localfolder.js';
       import { desktopStrip } from './js/appupdate.js';
+      import { dropKeptPages } from './js/leaveguard.js';
+      dropKeptPages();
 
       const $ = id => document.getElementById(id);
       if (hostMenu()) {

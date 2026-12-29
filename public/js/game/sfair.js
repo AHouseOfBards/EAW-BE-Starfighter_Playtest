@@ -94,6 +94,7 @@ export function startFall(air, path, at, vx, vy, vz) {
   const v = { vx, vy, vz },
     w = air.falling(at, path.size),
     roll = (path.roll < 0 || (!path.roll && Math.random() < 0.5) ? -1 : 1) * (1.6 + 2.2 * Math.random());
+  w.lit = !!path.remains; // (its fire is sfcraftdeath.js's)
   path.fall = {
     most: FALL.most,
     // Moves its model `holder`; false once it is down.
@@ -128,7 +129,7 @@ const ABOVE = 26;
 const VAPOUR = { life: 0.7, every: 0.045, far: 1500, most: 14, turn: 0.58 };
 // Its puffs: `per` to each piece of its way, of `size` at first and `grown` more by the end (of the wreck's), gone by turns
 // between `first` and all of its life.
-const SMOKE = { life: 2.6, every: 0.07, per: 4, size: 0.32, grown: 1.1, first: 0.45, grey: 0.17 };
+const SMOKE = { life: 3.4, every: 0.07, per: 4, wreck: 7, size: 0.32, grown: 1.1, first: 0.45, grey: 0.17 };
 // A steady number from 0 to 1 for two whole ones.
 const odd = (i, j) => {
   let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + 97) | 0;
@@ -262,14 +263,15 @@ export class LandAir {
       if (w.size < far * 0.001) continue;
       const g = p.i / 5,
         f = smooth(0, 1, g % 1),
-        thick = 0.3 + 0.7 * (odd(Math.floor(g), 9) * (1 - f) + odd(Math.floor(g) + 1, 9) * f);
-      for (let j = 0; j < SMOKE.per; j++) {
-        const h = (j + odd(p.i, j)) / SMOKE.per,
+        thick = (w.bare ? 0.3 : 0.62) + (w.bare ? 0.7 : 0.38) * (odd(Math.floor(g), 9) * (1 - f) + odd(Math.floor(g) + 1, 9) * f);
+      const per = w.bare ? SMOKE.per : SMOKE.wreck;
+      for (let j = 0; j < per; j++) {
+        const h = (j + odd(p.i, j)) / per,
           secs = now - p.t - (q.t - p.t) * h,
           own = SMOKE.first + (1 - SMOKE.first) * odd(p.i, j + 10),
           age = secs / life;
         if (secs < 0 || age >= own) continue;
-        const size = w.size * (SMOKE.size + SMOKE.grown * age ** 0.6) * (0.55 + 0.9 * odd(p.i, j + 20)),
+        const size = w.size * (w.bare ? 1 : 2) * ((w.bare ? 1 : 1.5) * SMOKE.size + SMOKE.grown * age ** 0.6) * (0.55 + 0.9 * odd(p.i, j + 20)),
           off = w.size * (0.2 + 1.5 * age),
           at = (k, a, b) => a + (b - a) * h + (odd(p.i, j + k) - 0.5) * off,
           x = at(30, p.x, q.x) + wind.x * wind.speed * secs * 0.7,
@@ -277,7 +279,7 @@ export class LandAir {
           z = at(50, p.z, q.z) + 4 * secs,
           near = clamp(Math.hypot(x - eye.x, y - eye.y, z - eye.z) / (size * 1.4) - 0.5),
           grey = SMOKE.grey * (0.7 + 0.8 * odd(p.i, j + 60)),
-          warm = Math.max(0, 1 - secs * 5) * 0.5;
+          warm = w.lit ? 0 : Math.max(0, 1 - secs * 5) * 0.5;
         fx.smoke.add(x, y, z, size, grey + warm, grey * 0.96 + warm * 0.4, grey * 0.96 + warm * 0.12, whole * thick * (1 - age / own) ** 1.1 * near, CELL.smoke + ((p.i + j) & 3), (odd(p.i, j + 70) + age * (odd(p.i, j + 80) - 0.5)) * 6.3, 1, 0.92);
       }
     }
@@ -288,7 +290,7 @@ export class LandAir {
     const { lead, land, off, now } = this;
     for (const w of this.falls) {
       this.smoke(w, fx, eye);
-      if (w.down || w.bare) continue;
+      if (w.down || w.bare || w.lit) continue;
       const f = 0.75 + 0.25 * Math.sin(now * 31 + w.seed) * Math.sin(now * 19);
       fx.fire.add(w.h.x, w.h.y, w.h.z, w.size * 0.9 * f, 1, 0.45, 0.13, 0.9, CELL.ball + ((now * 14) & 3), now * 3 + w.seed, 1, 0.5);
       const l = w.P[w.P.length - 1];

@@ -144,6 +144,8 @@ export function openSfMenu(front, { host = false } = {}) {
     }
   });
   screen.el.classList.add('open');
+  // (the entry under the mouse is the one chosen, so only one is ever lit)
+  screen.el.addEventListener('pointerover', e => e.target.closest('.mi')?.focus());
   draw();
   return screen;
 }

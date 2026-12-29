@@ -59,7 +59,7 @@ export function setupRows(st, { sides = ['', ''], map = null, raids = !!raidMaps
     if (ground && map?.weather?.length) rows.push({ ...has('dsWeather', [['', 'Random'], ['none', 'Clear'], ...map.weather.map(k => [k, WEATHER[k].label])]), title: 'Weather' });
   }
   if (!ground)
-    rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Moons and planets', 'mapScenery')] });
+    rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Small moons and planets', 'mapScenery')] });
   rows.push(one('Difficulty', 'level', [...LEVELS.filter(k => k !== 'hardcore').map(k => [k, DIFFICULTY[k].name || k[0].toUpperCase() + k.slice(1)]), ['hardcore', hardcoreLabel().replace(/ AI$/, '')]]));
   return rows;
 }
