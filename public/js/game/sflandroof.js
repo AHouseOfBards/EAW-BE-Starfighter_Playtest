@@ -108,6 +108,8 @@ export function noRoof() {
 
 // (gpu/programs-sf.js has the same: change both together)
 // `skyAt`: what is over (x, y); `skyOver`: how much of the sky's light a face that looks along n has, `h` over the ground;
+// `inWood`: how much of the sun gets to a place in a wood too far off for the shadow map, `h` over the ground: less, the lower
+// it lies and the closer the trees stand, in patches as large as crowns;
 // `mistAt`: how much mist lies between here and there, `far` off.
 export const ROOF_GLSL = `
   uniform sampler2D roof; uniform vec4 deep;
@@ -115,6 +117,13 @@ export const ROOF_GLSL = `
   float skyOver(vec4 r, vec3 n, float h) {
     float high = smoothstep(30.0, 300.0, h);
     return mix(1.0, mix(0.34 + 0.8 * r.r, 1.0, high) * clamp(1.0 + 1.1 * (1.0 - high) * dot(n.xy, r.gb * 2.0 - 1.0), 0.45, 1.7), deep.y);
+  }
+  float inWood(vec3 p, float h, vec3 sun) {
+    if (deep.y <= 0.0) return 1.0;
+    float low = max(sun.z, 0.3); vec2 q = p.xy - sun.xy * (p.z / low);
+    float n = 0.5 + 0.25 * sin(q.x * 0.061 + 2.0 * sin(q.y * 0.037)) + 0.25 * sin(q.y * 0.071 + 2.0 * sin(q.x * 0.043));
+    float gets = pow(max(skyAt(p.xy + sun.xy / low * 60.0).r, 0.02), 1.4 * max(0.0, 1.0 - h / 320.0) / low);
+    return mix(1.0, smoothstep(-0.22, 0.22, gets - n), deep.y);
   }
   float mistAt(vec4 r, float h, float far) { float q = far / 720.0; return deep.z * (1.0 - exp(-q * q)) * exp(-h / (60.0 + 190.0 * r.a)) * (0.3 + 0.7 * r.a); }
   // What a wet face shows of the sky: 'n' its way, 'v' the look at it, 'sky' the light over it.

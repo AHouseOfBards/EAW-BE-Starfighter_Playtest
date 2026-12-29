@@ -243,7 +243,7 @@ const FRAG = `
       vec4 vOwn = vec4(own.yzw, over0);
       // (a crown has a light of its own: sfcrown.js)
       if (vView.w > 0.5 && leaf > 0.5) {
-        float s = dot(n, sunDir), up1 = n.z, lit = clamp(1.3 * (0.72 * vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(vWorld + n * 2.0 + sunDir * vReach.x);
+        float s = dot(n, sunDir), up1 = n.z, lit = clamp(1.3 * (0.72 * vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(vWorld + n * 2.0 + sunDir * vReach.x, vOwn.w);
         vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up1 + 0.3125 * (1.5 * up1 * up1 - 0.5))) * (0.22 + 1.05 * vLeaf.y);
         float through = pow(max(dot(v, sunDir), 0.0), 4.0) * 0.8;
         vec3 c = t.rgb * vOwn.rgb * (soft + sunColor * lit * (max(0.0, (s + 0.25) / 1.25) + through * vec3(1.0, 1.1, 0.5)));

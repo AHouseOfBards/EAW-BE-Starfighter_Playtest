@@ -55,7 +55,7 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(floor(at), vec
   let far = distance(P.cameraPosition, q.vWorld); let leaf = smoothstep(0.42, 0.58, way.a); let v = (q.vWorld - P.cameraPosition) / far;
   let i = Seen(q.vWorld, vec4f(1.0, mix(1.0, clamp((way.a - 0.6) / 0.4, 0.0, 1.0), leaf), 0.0, leaf), vec4f(q.vOwn.yzw, max(0.0, q.vOn.y)));
   if (q.vView.w > 0.5 && leaf > 0.5) {
-    let s = dot(n, P.sunDir); let lit = clamp(1.3 * (0.72 * i.vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(q.vWorld + n * 2.0 + P.sunDir * q.vReach.x);
+    let s = dot(n, P.sunDir); let lit = clamp(1.3 * (0.72 * i.vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(q.vWorld + n * 2.0 + P.sunDir * q.vReach.x, i.vOwn.w);
     let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * n.z + 0.3125 * (1.5 * n.z * n.z - 0.5))) * (0.22 + 1.05 * i.vLeaf.y);
     let through = pow(max(dot(v, P.sunDir), 0.0), 4.0) * 0.8;
     let c = t.rgb * i.vOwn.rgb * (soft + P.sunColor * lit * (max(0.0, (s + 0.25) / 1.25) + through * vec3f(1.0, 1.1, 0.5)));
