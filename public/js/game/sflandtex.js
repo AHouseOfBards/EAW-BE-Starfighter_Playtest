@@ -209,11 +209,11 @@ const FRAG = `
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 1.5), 1.0)).xyz;
-    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return mix(0.5 * shadowOn, 1.0, inWood(wp, 0.0, sunDir));
     float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
     s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5 * shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(0.5 * shadowOn, 1.0, mix(inWood(wp, 0.0, sunDir), s / 5.0 * mix(inWood(wp, 0.0, sunDir), 1.0, thrown(wp.xy)), smoothstep(0.0, 0.05, min(e.x, e.y))));
   }
   in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec4 vShade; flat in vec4 vLayers;
   out vec4 outColor;

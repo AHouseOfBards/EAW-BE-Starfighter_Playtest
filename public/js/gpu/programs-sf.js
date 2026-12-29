@@ -637,12 +637,12 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @locat
 fn sunlit(wp: vec3f) -> f32 {
   if (P.shadowOn < 0.5) { return 1.0; }
   let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 1.5), 1.0)).xyz;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return mix(0.5 * P.shadowOn, 1.0, inWood(wp, 0.0, P.sunDir)); }
   let d = p.z - 0.0015; let o = P.shadowTexel * 1.3;
   var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
   let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(0.5 * P.shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  return mix(0.5 * P.shadowOn, 1.0, mix(inWood(wp, 0.0, P.sunDir), s / 5.0 * mix(inWood(wp, 0.0, P.sunDir), 1.0, thrown(wp.xy)), smoothstep(0.0, 0.05, min(e.x, e.y))));
 }
 // (the haze at w: warmer toward the sun, as game/sflandsky.js has it)
 fn hazeAt(w: vec3f, more: vec3f) -> vec3f {

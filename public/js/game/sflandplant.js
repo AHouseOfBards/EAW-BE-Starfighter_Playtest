@@ -523,12 +523,12 @@ const VERT = `
 // The light a plant is in, for all that draws one (sffarwoods.js has the far ones). SUNLIT: whether the sun gets to a place;
 // PLANT_LIGHT: from its picture `t`, its way `n`, the look at it `v` and how far off it is (`far`) to what is seen of it, by
 // vLeaf (y: how light it lies in its crown, w: is it leaf), vOwn (its own colour, and how high over its foot) and `look`.
-export const SUNLIT = `float sunlit(vec3 wp) {
+export const SUNLIT = `float sunlit(vec3 wp, float h) {
     if (shadowOn < 0.5) return 1.0;
-    vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
-    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float least = max(shadowOn - 1.0, 0.0), past = mix(least, 1.0, inWood(wp, h, sunDir)); vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return past;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(past, mix(past, 1.0, thrown(wp.xy)) * mix(least, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }`;
 export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
     // is splashed up its foot, and rain has made it darker)
@@ -541,7 +541,7 @@ export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over
       t.rgb = max(mix(vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))), t.rgb, 1.0 + 0.3 * wet), 0.0) * (1.0 - wet * mix(0.26, 0.12, vLeaf.w));
     }
     // (a crown's outer leaves on the sun's side are in it, whatever hangs before them)
-    float up = n.z, open = vLit * sunlit(vWorld + n * 2.0 + sunDir * 12.0 * vLeaf.w), s = dot(n, sunDir);
+    float up = n.z, open = vLit * sunlit(vWorld + n * 2.0 + sunDir * 12.0 * vLeaf.w, vOwn.w), s = dot(n, sunDir);
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
     // (a leaf keeps its own colour under a coloured sky)
     soft = mix(soft, vec3(dot(soft, vec3(0.3, 0.59, 0.11))) * 1.12, 0.45 * vLeaf.w);

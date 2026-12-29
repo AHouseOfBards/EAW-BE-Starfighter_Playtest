@@ -4,7 +4,8 @@ import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
 import { simple } from './programs.js';
 
 const EDGE = 0.004,
-  FADES = 0.82;
+  FADES = 0.82,
+  STAND = 2600; // (sffarwoods.js FAR_WOODS.stand)
 const family = simple({
   name: 'sfFarWoods',
   match: m => m.isShaderMaterial && m.name === 'sfFarWoods',
@@ -21,12 +22,13 @@ const family = simple({
   ],
   code: () => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vOn: vec2f, @location(1) vWorld: vec3f, @location(2) @interpolate(flat) vOwn: vec4f, @location(3) @interpolate(flat) vTurn: vec2f, @location(4) @interpolate(flat) vReach: vec4f, @location(5) @interpolate(flat) vView: vec4f, @location(6) @interpolate(flat) vSwap: f32 }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vOn: vec2f, @location(1) vWorld: vec3f, @location(2) @interpolate(flat) vOwn: vec4f, @location(3) @interpolate(flat) vTurn: vec2f, @location(4) @interpolate(flat) vReach: vec4f, @location(5) @interpolate(flat) vView: vec4f, @location(6) @interpolate(flat) vSwap: f32, @location(7) @interpolate(flat) vGone: f32 }
 struct Seen { vWorld: vec3f, vLeaf: vec4f, vOwn: vec4f, vLit: f32 }
 @vertex fn vs(q: VIn) -> VOut {
   var o: VOut; let a = q.im0; let reach = q.im1;
   let foot = a.xyz; let to = P.cameraPosition - foot - vec3f(0.0, 0.0, 0.5 * (reach.y + reach.z));
   let off = distance(P.cameraPosition, foot.xyz); let far = length(to); let d = to / far;
+  let stand = q.im3.zw; o.vGone = select(smoothstep(${(FADES * STAND).toFixed(1)}, ${STAND.toFixed(1)}, distance(P.cameraPosition, vec3f(foot.xy + stand, foot.z))), 0.0, all(stand == vec2f(0.0)));
   o.vSwap = select(1.0, smoothstep(${FADES} * reach.w, reach.w, off), reach.w > 0.0);
   let up = asin(clamp(d.z, -1.0, 1.0)); let tilt = clamp((degrees(up) - ${VIEWS.low}.0) / ${VIEWS.step}.0, 0.0, ${VIEWS.tilts - 1}.0); let turn = (atan2(d.y, d.x) - a.w) / 6.2831853;
   o.vView = vec4f(tilt, (turn - floor(turn)) * ${VIEWS.turns}.0, q.im3.x, q.im3.y);
@@ -36,7 +38,7 @@ struct Seen { vWorld: vec3f, vLeaf: vec4f, vOwn: vec4f, vLit: f32 }
   o.vOn = vec2f(q.position.x * 2.0 * reach.x, mix(min(0.0, reach.y) - reach.x * steep, reach.z * min(1.0, level + 0.1) + reach.x * steep, q.position.y + 0.5));
   o.vWorld = foot + side * o.vOn.x + rise * o.vOn.y;
   let at = o.vWorld + (P.cameraPosition - o.vWorld) * min(0.4, 0.8 * reach.x / far);
-  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * P.view * vec4f(at, 1.0)), o.vSwap > 0.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * P.view * vec4f(at, 1.0)), o.vSwap > 0.0 && o.vGone < 1.0);
   return o;
 }
 ${SUNLIT_WGSL}
@@ -44,6 +46,7 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(floor(at), vec
 @fragment fn fs(q: VOut) -> @location(0) vec4f {
   let dx = dpdx(q.vOn); let dy = dpdy(q.vOn);
   if (q.vSwap < 1.0 && dither(q.pos.xy) >= q.vSwap) { discard; }
+  if (q.vGone > 0.0 && dither(q.pos.xy) < q.vGone) { discard; }
   let mixed = smoothstep(vec2f(0.3), vec2f(0.7), fract(q.vView.xy)); let one = floor(q.vView.xy) + vec2f(step(dither(q.pos.xy + 17.0), mixed.x), step(dither(q.pos.yx + 41.0), mixed.y));
   let up0 = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x); let low = q.vReach.y * cos(up0) - q.vReach.x * sin(up0); let high = q.vReach.z * cos(up0) + q.vReach.x * sin(up0);
   let on = vec2f(q.vOn.x / q.vReach.x * 0.5 + 0.5, (q.vOn.y - low) / (high - low)); let views = vec2f(${VIEWS.turns}.0, ${VIEWS.tilts}.0); let size = vec2f(0.5 / q.vReach.x, -1.0 / (high - low)) / views;
@@ -56,7 +59,7 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(floor(at), vec
   let light = mix(1.0, clamp((way.a - 0.6) / 0.4, 0.0, 1.0), leaf);
   let i = Seen(q.vWorld, vec4f(1.0, light, 0.0, leaf), vec4f(q.vOwn.yzw, max(0.0, q.vOn.y)), select(1.0, clamp(1.3 * (0.6 * light + 0.42 * dot(n, P.sunDir)), 0.0, 1.0), q.vView.w > 1.5));
   if (q.vView.w > 0.5 && q.vView.w < 1.5 && leaf > 0.5) {
-    let s = dot(n, P.sunDir); let lit = clamp(1.3 * (0.72 * i.vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(q.vWorld + n * 2.0 + P.sunDir * q.vReach.x);
+    let s = dot(n, P.sunDir); let lit = clamp(1.3 * (0.72 * i.vLeaf.y + 0.42 * s), 0.0, 1.0) * sunlit(q.vWorld + n * 2.0 + P.sunDir * q.vReach.x, i.vOwn.w);
     let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * n.z + 0.3125 * (1.5 * n.z * n.z - 0.5))) * (0.22 + 1.05 * i.vLeaf.y);
     let through = pow(max(dot(v, P.sunDir), 0.0), 4.0) * 0.8;
     let c = t.rgb * i.vOwn.rgb * (soft + P.sunColor * lit * (max(0.0, (s + 0.25) / 1.25) + through * vec3f(1.0, 1.1, 0.5)));
