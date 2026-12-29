@@ -416,6 +416,8 @@ export const hostMethods = {
     for (const q of this.world.squads) if (q.player === p && !q.dead) {
       q.player = st.owner;
       for (const f of q.fighters) f.player = st.owner;
+      // (for the pages that have it already: the one that comes in is sent it as it is now)
+      this.world.onEvent('sfHandedOver', { squad: q, player: st.owner });
     }
     st.aiFighters = st.aiFighters.filter(q => q && !q.dead);
     p.human = true;

@@ -3,6 +3,8 @@ import { iconUrl, iconCanvasRect } from '../icons.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { openDialog } from './dialogs.js';
 import { sfBriefing } from './sfbriefing.js';
+import { loadFacts } from './sfloadfacts.js';
+import { loadLogo, nameTab } from './sfloadlogo.js';
 import { ownSpaceName } from './sfmapnames.js';
 
 let active = null;
@@ -28,16 +30,17 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   // The parent runs the shared loading screen and owns the multiplayer session.
   // The embedded space simulation only receives player identity and spectators.
   if (setup.orbitalSpace && setup.orbitalRTS) return null;
+  nameTab(!!setup.starfighterMode);
   const skirmish = !setup.campaign;
   const id = skirmish ? 'IDD_SKIRMISH_BATTLE_LOAD_DIALOG' : land ? 'IDD_LAND_BATTLE_LOAD_DIALOG' : 'IDD_SPACE_BATTLE_LOAD_DIALOG';
   const dlg = await openDialog(id, { modal: true, nativeImages: true, nativeFonts: true, nativeLists: true }).catch(() => null);
   if (!dlg) return null;
   dlg.veil.style.background = '#000';
   active = { dlg, staged };
-  // (nor are a planet's facts told of a map that is not at that planet in the mod played: sfmapnames.js)
   const elsewhere = !land && setup.starfighterMode && ownSpaceName(setup.mapFile),
     planet = elsewhere ? null : db.type(setup.campaign?.planetType || map.planet) || (skirmish ? db.type('ALDERAAN') : null) || null,
-    str = k => (planet ? planet.str(k) : '');
+    // (a Starfighter battle has facts of its own in their place: sfloadfacts.js)
+    str = k => (planet && !setup.starfighterMode ? planet.str(k) : '');
   const text = k => {
     const key = str(k);
     return key ? db.t(key) || key : '';
@@ -46,8 +49,6 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   if (skirmish)
     for (const c of ['IDC_CONTROLLING_FACTION_TEXT', 'IDC_CREDIT_PRODUCTION_TEXT', 'IDC_STATIC_FACTION', 'IDC_STATIC_CREDIT'])
       dlg.show(c, false);
-
-  if (elsewhere) for (const c of ['IDC_STATIC_MED1', 'IDC_STATIC_MED2', 'IDC_STATIC_MED3']) dlg.show(c, false);
 
   const picture = (cid, name) => {
     dlg.imageFrame(cid, false);
@@ -58,6 +59,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   const weather = str('Encyclopedia_Weather_Icon');
   picture('IDC_WEATHER_ICON', /i_pa/i.test(weather) ? 'load' + weather.slice(4) : weather);
   dlg.show('IDC_MAP_ICON', false);
+  let mapShown = null;
   const mapName = (setup.mapFile || '')
     .split(/[\\/]/)
     .pop()
@@ -66,6 +68,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
     if (url && active?.dlg === dlg) {
       dlg.setImage('IDC_MAP_ICON', url);
       dlg.show('IDC_MAP_ICON', true);
+      mapShown?.(url);
     }
   });
   picture('IDC_NATIVE_ICON', str('Native_Icon_Name'));
@@ -95,6 +98,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   dlg.setText('IDC_STATIC_WILDLIFE', text('Describe_Wildlife'), white);
   dlg.setText('IDC_STATIC_TERRAIN', text('Describe_Terrain'), white);
   dlg.setText('IDC_STATIC_WEATHER', text('Describe_Weather'), white);
+  if (setup.starfighterMode) mapShown = loadFacts(dlg, setup);
   if (!skirmish) {
     dlg.textList('IDC_LIST_TACTICAL', text('Describe_Tactical'), 'rgb(50,200,255)');
     dlg.textList('IDC_LIST_ADVANTAGE', text('Describe_Advantage'));
@@ -102,6 +106,8 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   // (the list's heading, "Historical Reference", is the skirmish screen's first control with no name of its own)
   if (brief && skirmish) dlg.setText('IDC_STATIC', 'Briefing:');
   dlg.textList('IDC_LIST_REFERENCE', brief ? brief.text : text('Describe_History'));
+
+  if (brief) loadLogo(dlg);
 
   active.rows = battleProgress(dlg, setup);
   dlg.show('IDC_BEGIN_BUTTON', false);
