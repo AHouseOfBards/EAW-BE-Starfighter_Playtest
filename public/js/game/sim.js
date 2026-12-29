@@ -6699,7 +6699,7 @@ export class World {
     const sound = this.starfighterMode ? sfGunSound(fireSound(unit.type, projectile), projectile) : fireSound(unit.type, projectile);
     // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
     if (sound && weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit))
-      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound) } : unit.z);
+      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound), kind: 'shot' } : unit.z);
   }
 
   canShoot(u, w) {
