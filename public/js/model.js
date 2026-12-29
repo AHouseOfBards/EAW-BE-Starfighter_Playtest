@@ -289,8 +289,10 @@ vec3 skyAt(vec3 r) {
 float haze(vec3 at) { return fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, at)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0; }
 // (a map with a low haze has the haze far off light up toward its sun)
 uniform vec3 hazeWarm;
-// (far off all of it is one haze, that of the sky's foot, also down in a street)
-vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), 0.3 + 0.7 * haze(at)); }
+// (far off all of it is one haze, that of the sky's foot, also down in a street; what lies deep under the streets keeps
+// the haze it has down there, or its openings would show the sky)
+float underAll(vec3 at) { return smoothstep(0.7, 1.0, deepAt(at)); }
+vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
 vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
   float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);
@@ -298,7 +300,7 @@ vec3 lowHaze(vec3 c, vec3 at) {
   // (as the sky's foot has it, sflandsky.js: what is far off is never lighter than the sky behind it)
   vec2 way = at.xy - cameraPosition.xy;
   float side = clamp(dot(way, sunDir.xy) / max(length(way) * length(sunDir.xy), 0.0001), 0.0, 1.0);
-  return mix(c, mix(hazeOff(at), mix(lowTint, deepHaze.rgb, deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + hazeWarm * (1.0 - haze(at)) * side * side * side;
+  return mix(c, mix(hazeOff(at), mix(lowTint, deepHaze.rgb, deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + hazeWarm * (1.0 - haze(at)) * (1.0 - underAll(at)) * side * side * side;
 }
 #ifdef CITY
 ${CITY_GLSL}

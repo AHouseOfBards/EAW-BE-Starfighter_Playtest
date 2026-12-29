@@ -83,7 +83,7 @@ const MODEL_DEFINES = [
   'SKYDOME',
   'SIZED'
 ];
-const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { return select(vec3f(0.0), P.hazeWarm.rgb * k * pow(clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0), 3.0), P.lowFog.x > 0.0); }`;
+const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { if (k <= 0.0) { return vec3f(0.0); } return select(vec3f(0.0), P.hazeWarm.rgb * k * pow(clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0), 3.0), P.lowFog.x > 0.0); }`;
 const LIGHTING_KEYS = [
   'sunDir',
   'sunColor',
@@ -246,7 +246,9 @@ fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 
 fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
 // (far off all of it is one haze, that of the sky's foot, also down in a street)
-fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), 0.3 + 0.7 * haze(at)); }
+// (what lies deep under the streets keeps the haze it has down there, or its openings would show the sky)
+fn underAll(at: vec3f) -> f32 { return smoothstep(0.7, 1.0, deepAt(at)); }
+fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
 // (a map with a low haze has the haze far off light up toward its sun)
 ${SUN_HAZE}
 // (a haze that lies low: lighting.lowFog)
@@ -255,7 +257,7 @@ fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
   let dz = at.z - P.cameraPosition.z;
   let e = exp(-P.cameraPosition.z / P.lowFog.y);
   let t = P.lowFog.x * distance(P.cameraPosition, at) * select(e, P.lowFog.y * (e - exp(-at.z / P.lowFog.y)) / dz, abs(dz) > 0.5);
-  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, 1.0 - haze(at));
+  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - underAll(at)));
 }
 `);
   if (depth) {

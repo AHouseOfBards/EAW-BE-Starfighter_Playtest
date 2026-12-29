@@ -74,6 +74,7 @@ fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
   c = mix(c * 0.2, c, smoothstep(-soft, 0.06 + soft * 0.4, r.z));
   c *= 1.0 - 0.8 * clamp(deep * 3.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.75, r.z));
   c = mix(c, P.deepHaze.rgb * 1.6 + P.deepShade.rgb * 0.25, deep);
+  if (lit <= 0.0) { return c; }
   let s = max(dot(r, normalize(P.sunDir)), 0.0);
   return c + P.sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
@@ -88,9 +89,11 @@ fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.45), c.a > 1.5); }
 fn cityHue(base: vec3f) -> vec3f { let m = max(max(base.r, base.g), max(base.b, 0.004)); return base / m * min(1.0, m * m / 0.0361); }
 fn cityLight(c: vec4f, own: vec3f) -> vec3f { return select(mix(vec3f(0.79, 0.92, 1.0), own, c.a), c.rgb, c.a > 1.5); }
 fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
-  let from0 = 1.0 - P.lamps.x; let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
+  let far = clamp(dist / 9000.0 - 0.35, 0.0, 0.8); let from0 = 1.0 - P.lamps.x;
+  if (number < from0 - 0.03 && far <= 0.0) { return vec3f(0.0); }
+  let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
   let near = mix(vec3f(1.0, 0.9, 0.76), vec3f(0.95, 1.03, 1.16), up * up) * on * (0.16 + 0.84 * pow(up, 1.5));
-  return tone * mix(near, vec3f(number * P.lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * P.lamps.y;
+  return tone * mix(near, vec3f(number * P.lamps.x * 0.9), far) * P.lamps.y;
 }
 fn sq(x: f32) -> f32 { return x * x; }
 fn cityRoad(at: vec2f, dist: f32) -> vec3f {
@@ -100,6 +103,7 @@ fn cityRoad(at: vec2f, dist: f32) -> vec3f {
 }
 // What the streets throw on the foot of the houses beside them. (The edge of a step gets none: it would be a bright line.)
 fn cityFoot(albedo: vec3f, n: vec3f, z: f32) -> vec3f {
+  if (z < 0.8 || z > 45.0) { return vec3f(0.0); }
   return albedo * vec3f(1.0, 0.68, 0.38) * P.lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
 }`;
 
