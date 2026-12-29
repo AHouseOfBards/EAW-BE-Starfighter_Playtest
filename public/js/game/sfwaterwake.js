@@ -13,22 +13,30 @@ const COMES = 30; // units of the way in which a strip grows to its full thickne
 const ENDS = 12; // units before its newest end in which it thins to nothing, or that end is a straight cut
 const PAUSE = 0.1; // seconds without a word of the craft in which its strip still goes on
 const DRAG = 1.9; // how soon the wind of the craft lets go of the spray, a second
-// The sheets on each side: how far beside the middle and behind the craft they begin (in its sizes), how fast they go aside and up, how thick they are.
+// The sheets on each side: how far beside the middle and behind the craft they begin (in its sizes), how fast they go aside and up, how thick they are,
+// and how far from the view they are drawn (`until`: far off one tells as much as four).
 const SHEETS = [
-  { beside: 0.6, back: 0, out: 42, up: 52, thick: 0.9 },
-  { beside: 0.38, back: 0.2, out: 22, up: 62, thick: 1 },
-  { beside: 0.14, back: 0.4, out: 8, up: 55, thick: 1.1 },
-  { beside: 0.45, back: 0, out: 52, up: 27, thick: 0.7 }
+  { beside: 0.6, back: 0, out: 42, up: 52, thick: 0.9, until: 450 },
+  { beside: 0.38, back: 0.2, out: 22, up: 62, thick: 1, until: Infinity },
+  { beside: 0.14, back: 0.4, out: 8, up: 55, thick: 1.1, until: 450 },
+  { beside: 0.45, back: 0, out: 52, up: 27, thick: 0.7, until: 900 }
 ];
 const LEAN = { own: -0.35, other: 0.35 }; // how far behind it that begins, for the height: the pilot sees their own from close behind, so it begins ahead
 const BEHIND = { share: 0.42, most: 90 }; // how fast the spray falls behind the craft: a share of its speed, and units a second at most
 const FOAM = { beside: 0.5, out: 9, wide: 1.7, more: 1.7, thick: 0.6 }; // the pale lines: they spread aside, slower and slower
-const PATCH = { wide: 0.55, more: 3.5, thick: 0.34 };
+const PATCH = { wide: 0.55, more: 3.5, thick: 0.34, until: 900 };
+const SPARSE = 450; // farther off than this a strip takes every other point
+const GOES = 100; // units in which what is not drawn far off fades
 // The mist: low walls that lean outward and drift, how high they are, and never so thick as to hide what is behind them.
 const MIST = [
-  { beside: 0.75, out: 13, high: 16, thick: 0.3 },
-  { beside: 0.15, out: 7, high: 13, thick: 0.26 }
+  { beside: 0.75, out: 13, high: 16, thick: 0.3, until: 900 },
+  { beside: 0.15, out: 7, high: 13, thick: 0.26, until: 450 }
 ];
+
+const _view = new THREE.Matrix4(),
+  _frustum = new THREE.Frustum(),
+  _box = new THREE.Box3(),
+  _ball = new THREE.Sphere();
 
 const clamp = value => Math.max(0, Math.min(1, value));
 const chance = at => {
@@ -137,9 +145,13 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
 export class WaterWake {
   constructor(scene) {
     this.scene = scene;
+    this.camera = null; // what is out of its view is left out
     this.now = 0;
     this.count = 0;
     this.strips = new Map(); // by craft
+    this.close = []; // the points in hand, and where they are (step, place)
+    this.fewer = [];
+    this.placed = new Float64Array(2048);
     const geometry = (this.geometry = new THREE.InstancedBufferGeometry()),
       rows = 8,
       corners = [],
@@ -156,6 +168,7 @@ export class WaterWake {
       geometry.setAttribute(name, field);
       return field;
     });
+    this.arrays = this.fields.map(field => field.array);
     geometry.instanceCount = 0;
     this.tint = new THREE.Color(1, 1, 1);
     this.own = new THREE.Vector4(0, 0, 0, 0);
@@ -165,6 +178,14 @@ export class WaterWake {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
     scene.add(this.mesh);
+  }
+
+  // How far each sheet and foam line of a point sways from its straight way, which stays as it is: -0.5 to 0.5.
+  swaysOf(way) {
+    const sways = [];
+    for (const { up } of SHEETS) for (const side of [-1, 1]) sways.push(swell(way * 0.08 + up + side * 7) - 0.5);
+    for (const side of [-1, 1]) sways.push(swell(way * 0.11 + side * 9) - 0.5, swell(way * 0.031 + side * 4) - 0.5);
+    return sways;
   }
 
   // A craft low over water now. at: { x, y, z } with the water's height as z; high: how far above it the craft is; lean: how
@@ -185,7 +206,7 @@ export class WaterWake {
       strip.way += moved;
     }
     const { way, begins, seed } = strip,
-      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share, full: clamp((way - begins) / COMES), size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed) };
+      point = { ...at, cos: Math.cos(heading), sin: Math.sin(heading), speed, high, lead: isOwn ? LEAN.own : LEAN.other, lean, share, full: clamp((way - begins) / COMES), size, way, time: this.now, isEnd: false, tall: 0.72 + 0.5 * swell(way * 0.045 + seed), sways: this.swaysOf(way) };
     strip.last = point;
     strip.seen = this.now;
     const before = strip.points.at(-1);
@@ -204,92 +225,152 @@ export class WaterWake {
     return (strip.isHidden = last.share > (strip.isHidden ? 0.25 : 0.4) && straight > (strip.isHidden ? 0.8 : 0.88));
   }
 
-  step(seconds) {
+  // Whether any of a craft's wake can be in the view, by a ball round all of it.
+  isInView(points) {
+    _box.makeEmpty();
+    for (const point of points) _box.expandByPoint(point);
+    _box.getBoundingSphere(_ball).radius += 90;
+    return _frustum.intersectsSphere(_ball);
+  }
+
+  // `eye`: where the view is.
+  step(seconds, eye = null) {
     this.count = 0;
     this.now += seconds;
+    if (this.camera) _frustum.setFromProjectionMatrix(_view.copy(this.camera.matrixWorld).invert().premultiply(this.camera.projectionMatrix));
     for (const [unit, strip] of this.strips) {
-      const { points } = strip;
-      while (points.length && this.now - points[0].time > LIFE.foam) points.shift();
+      const { points, last, seed } = strip;
+      let gone = 0;
+      while (gone < points.length && this.now - points[gone].time > LIFE.foam) gone++;
+      if (gone) points.splice(0, gone);
       if (!points.length) {
         this.strips.delete(unit);
         continue;
       }
+      if (this.camera && !this.isInView(points)) continue;
       // (up to where the craft is now, while it is low)
       const isGoing = this.now - strip.seen < Math.max(seconds * 1.5, PAUSE) && !points.at(-1).isEnd,
-        known = isGoing ? [...points, { ...strip.last, number: 0 }] : points,
-        end = known.at(-1).way,
-        all = known.map(point => ({ ...point, full: point.full * clamp((end - point.way) / ENDS) })),
-        fewer = all.filter(({ number, isEnd, way }) => isEnd || way === end || number % EVERY.foam === 0),
-        young = all.filter(point => this.now - point.time < LIFE.spray),
-        misty = fewer.filter(point => this.now - point.time < LIFE.mist);
-      for (const side of [-1, 1]) {
-        for (const sheet of SHEETS) this.strip(young, point => this.thrown(point, sheet, side), 0, strip.seed + side * 3 + sheet.out);
-        for (const mist of MIST) this.strip(misty, point => this.mist(point, mist, side), 2, strip.seed + side * 7 + mist.out);
-        this.strip(fewer, point => this.foam(point, side), 1, strip.seed + side * 5);
+        far = eye && last ? Math.hypot(last.x - eye.x, last.y - eye.y) : 0,
+        near = until => clamp((until - far) / GOES),
+        end = isGoing ? last.way : points.at(-1).way,
+        // (the points a sheet takes, and those of the foam and the mist)
+        close = this.close,
+        fewer = this.fewer,
+        every = far > SPARSE ? 2 : 1;
+      let many = 0,
+        few = 0,
+        misty = -1;
+      for (let i = 0; i < points.length + isGoing; i++) {
+        const point = points[i] || last,
+          age = this.now - point.time,
+          isKept = !points[i] || point.isEnd || point.way === end,
+          onward = (1 - Math.exp(-DRAG * age)) / DRAG;
+        point.age = age;
+        point.shown = point.share * point.full * clamp((end - point.way) / ENDS);
+        point.flung = (point.speed - Math.min(point.speed * BEHIND.share, BEHIND.most)) * onward - point.high * point.lead;
+        point.drifts = Math.min(point.speed * 0.3, 60) * onward - point.size * 0.8 - point.high * point.lead;
+        if (age < LIFE.spray && (isKept || point.number % every === 0)) close[many++] = point;
+        if (isKept || point.number % EVERY.foam === 0) {
+          if (misty < 0 && age < LIFE.mist) misty = few;
+          fewer[few++] = point;
+        }
       }
-      this.strip(fewer, point => this.foam(point, 0), 1, strip.seed);
+      for (let side = -1; side < 2; side += 2) {
+        for (const sheet of SHEETS) if (near(sheet.until)) this.strip(close, 0, many, 0, sheet, side, near(sheet.until), seed + side * 3 + sheet.out);
+        if (misty >= 0) for (const mist of MIST) if (near(mist.until)) this.strip(fewer, misty, few, 2, mist, side, near(mist.until), seed + side * 7 + mist.out);
+        this.strip(fewer, 0, few, 1, FOAM, side, 1, seed + side * 5);
+      }
+      if (near(PATCH.until)) this.strip(fewer, 0, few, 1, PATCH, 0, near(PATCH.until), seed);
     }
+    this.close.length = this.fewer.length = 0;
     this.finish();
   }
 
-  // One point of a sheet: where its foot is, how old it is and how it was thrown.
-  thrown({ x, y, z, cos, sin, speed, high, lead, lean, share, full, size, time, tall, way }, sheet, side) {
-    const age = this.now - time,
-      onward = ((speed - Math.min(speed * BEHIND.share, BEHIND.most)) * (1 - Math.exp(-DRAG * age))) / DRAG - size * sheet.back - high * lead,
-      beside = side * size * (sheet.beside + 0.3 * (swell(way * 0.08 + sheet.up + side * 7) - 0.5)),
-      // (more off the wing that is down)
-      part = clamp(1 - 0.8 * lean * side) * share * full,
-      strong = 0.55 + 0.45 * share;
-    return {
-      at: [x + cos * onward - sin * beside, y + sin * onward + cos * beside, z, age],
-      thrown: [-sin * side * sheet.out * strong, cos * side * sheet.out * strong, sheet.up * tall * strong, sheet.thick * part]
-    };
-  }
-
-  mist({ x, y, z, cos, sin, speed, high, lead, share, full, size, time, tall }, { beside, out, high: rises, thick }, side) {
-    const age = this.now - time,
-      onward = (Math.min(speed * 0.3, 60) * (1 - Math.exp(-DRAG * age))) / DRAG - size * 0.8 - high * lead,
-      aside = side * size * beside;
-    return { at: [x + cos * onward - sin * aside, y + sin * onward + cos * aside, z, age], thrown: [-sin * side * out, cos * side * out, rises * tall, thick * share * full] };
-  }
-
-  // side 0: the patch in the middle
-  foam({ x, y, z, cos, sin, high, lead, share, full, size, time, tall, way }, side) {
-    const age = this.now - time,
-      { wide, more, thick } = side ? FOAM : PATCH,
-      beside = side * (size * FOAM.beside + (FOAM.out * (1 - Math.exp(-0.7 * age))) / 0.7 + (swell(way * 0.11 + side * 9) - 0.5) * 3 + (swell(way * 0.031 + side * 4) - 0.5) * 5 * clamp(age)),
-      back = size * 0.3 + high * lead;
-    return { at: [x - cos * back - sin * beside, y - sin * back + cos * beside, z, age], thrown: [-sin, cos, ((side ? wide : size * wide) + more * age) * (1.6 * tall - 0.5), thick * share * full] };
-  }
-
-  strip(points, place, kind, seed) {
-    const [froms, tos, fromThrows, toThrows, looks, fromTurns, toTurns] = this.fields;
-    const all = points.map(point => ({ ...place(point), point })),
-      turn = i => {
-        const before = all[i - 1] && !all[i - 1].point.isEnd ? all[i - 1] : all[i],
-          after = all[i + 1] && !all[i].point.isEnd ? all[i + 1] : all[i],
-          long = Math.max(after.point.way - before.point.way, 0.01);
-        return [
-          (after.at[0] - before.at[0]) / long,
-          (after.at[1] - before.at[1]) / long,
-          (after.at[3] - before.at[3]) / long,
-          (after.thrown[2] - before.thrown[2]) / long
-        ];
-      };
-    for (let next = 1; next < all.length; next++) {
-      const before = all[next - 1],
-        now = all[next];
-      if (before.point.isEnd || this.count >= MOST.pieces || (before.thrown[3] <= 0.01 && now.thrown[3] <= 0.01)) continue;
-      const i = this.count++,
-        start = before.point.way % AGAIN;
-      froms.setXYZW(i, ...before.at);
-      tos.setXYZW(i, ...now.at);
-      fromThrows.setXYZW(i, ...before.thrown);
-      toThrows.setXYZW(i, ...now.thrown);
-      looks.setXYZW(i, start, start + now.point.way - before.point.way, kind, seed);
-      fromTurns.setXYZW(i, ...turn(next - 1));
-      toTurns.setXYZW(i, ...turn(next));
+  // Where the foot of each of `points` is now, and how it was thrown, into this.placed: x, y, its age, aside (x and y), up, how thick.
+  place(points, from, to, kind, sheet, side, near) {
+    const { beside, out, up, high: rises, back, wide, more, thick } = sheet,
+      P = this.placed,
+      sway = kind === 0 ? SHEETS.indexOf(sheet) * 2 + (side > 0) : SHEETS.length * 2 + (side > 0) * 2;
+    for (let i = from, k = 0; i < to; i++, k += 7) {
+      const { x, y, cos, sin, high, lead, lean, share, size, tall, sways, age, shown, flung, drifts } = points[i];
+      let onward, aside, across, along, rise;
+      if (kind === 0) {
+        const strong = 0.55 + 0.45 * share;
+        onward = flung - size * back;
+        aside = side * size * (beside + 0.3 * sways[sway]);
+        across = -sin * side * out * strong;
+        along = cos * side * out * strong;
+        rise = up * tall * strong;
+        // (more off the wing that is down)
+        P[k + 6] = thick * near * shown * clamp(1 - 0.8 * lean * side);
+      } else if (kind === 2) {
+        onward = drifts;
+        aside = side * size * beside;
+        across = -sin * side * out;
+        along = cos * side * out;
+        rise = rises * tall;
+        P[k + 6] = thick * near * shown;
+      } else {
+        // (side 0: the patch in the middle)
+        onward = -size * 0.3 - high * lead;
+        aside = side && side * (size * beside + (out * (1 - Math.exp(-0.7 * age))) / 0.7 + sways[sway] * 3 + sways[sway + 1] * 5 * clamp(age));
+        across = -sin;
+        along = cos;
+        rise = ((side ? wide : size * wide) + more * age) * (1.6 * tall - 0.5);
+        P[k + 6] = thick * near * shown;
+      }
+      P[k] = x + cos * onward - sin * aside;
+      P[k + 1] = y + sin * onward + cos * aside;
+      P[k + 2] = age;
+      P[k + 3] = across;
+      P[k + 4] = along;
+      P[k + 5] = rise;
     }
+  }
+
+  strip(points, from, to, kind, sheet, side, near, seed) {
+    if (this.placed.length < (to - from) * 7) this.placed = new Float64Array((to - from) * 14);
+    this.place(points, from, to, kind, sheet, side, near);
+    const P = this.placed,
+      [froms, tos, fromThrows, toThrows, looks, fromTurns, toTurns] = this.arrays;
+    for (let next = from + 1; next < to; next++) {
+      const before = points[next - 1],
+        now = points[next],
+        b = (next - 1 - from) * 7,
+        n = b + 7;
+      if (before.isEnd || this.count >= MOST.pieces || (P[b + 6] <= 0.01 && P[n + 6] <= 0.01)) continue;
+      const i = this.count++ * 4,
+        start = before.way % AGAIN;
+      this.end(froms, fromThrows, fromTurns, i, points, next - 1, from, to);
+      this.end(tos, toThrows, toTurns, i, points, next, from, to);
+      looks[i] = start;
+      looks[i + 1] = start + now.way - before.way;
+      looks[i + 2] = kind;
+      looks[i + 3] = seed;
+    }
+  }
+
+  // One end of a piece: where it is, how it was thrown, and how both change along the way there.
+  end(places, throws, turns, i, points, at, from, to) {
+    const P = this.placed,
+      k = (at - from) * 7,
+      before = at > from && !points[at - 1].isEnd ? at - 1 : at,
+      after = at + 1 < to && !points[at].isEnd ? at + 1 : at,
+      b = (before - from) * 7,
+      a = (after - from) * 7,
+      long = 1 / Math.max(points[after].way - points[before].way, 0.01);
+    places[i] = P[k];
+    places[i + 1] = P[k + 1];
+    places[i + 2] = points[at].z;
+    places[i + 3] = P[k + 2];
+    throws[i] = P[k + 3];
+    throws[i + 1] = P[k + 4];
+    throws[i + 2] = P[k + 5];
+    throws[i + 3] = P[k + 6];
+    turns[i] = (P[a] - P[b]) * long;
+    turns[i + 1] = (P[a + 1] - P[b + 1]) * long;
+    turns[i + 2] = (P[a + 2] - P[b + 2]) * long;
+    turns[i + 3] = (P[a + 5] - P[b + 5]) * long;
   }
 
   finish() {

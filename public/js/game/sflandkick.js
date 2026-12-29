@@ -374,7 +374,7 @@ export class LandKick {
     else own.w = 0;
     this.wake.tint.setRGB(...this.water.colour);
     if (this.sun) sun.set(...this.sun);
-    this.wake.step(dt);
+    this.wake.step(dt, eye);
   }
 }
 

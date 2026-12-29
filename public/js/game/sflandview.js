@@ -805,6 +805,7 @@ export async function layLandView(renderer, world) {
     kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)), Math.min(1, Math.max(sun.r, sun.g, sun.b) / 0.8));
   await kick.ready();
   kick.wake = new WaterWake(root);
+  kick.wake.camera = renderer.camera;
   kick.sun = [...lighting.sunDir.value, 0.3 * Math.min(1, Math.max(...['r', 'g', 'b'].map(k => sun[k])))];
   kick.burn = (x, y, size) => dress.burn(x, y, size);
   kick.shield = (x, y, z, room, size) => {
