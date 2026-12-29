@@ -20,7 +20,9 @@ export function cloudHere({ solid, cover, side, heap, drift, own }, x, y, z) {
     v = Y + 22 * Math.sin(z / 190 + X / 430),
     at = (a, b) => (dot(b / COVER_TILE, side) * side + dot(a / COVER_TILE, side)) * 4,
     o = at(u, v),
-    push = clamp((own.z + (cover[o + 2] / 255) * own.w) * 0.65 - 60, 0, 540);
+    rise = z - own.x - 45 * Math.sin(X / 170 + 1.3 * Math.sin(Y / 230)),
+    here = own.z + (cover[o + 2] / 255) * own.w,
+    push = clamp(here * 0.65 - 60, 0, 540) * (0.3 + 0.7 * smooth(0, 0.45, (rise - (cover[o + 1] / 255) * own.y) / here));
   if (!cover[o] && (cover[o + 3] / 255) * FREE > 0.85 * push) return 0;
   const slice = dot(Z / heap, SOLID.n),
     cell = SOLID.wide / SOLID.across,
@@ -31,8 +33,8 @@ export function cloudHere({ solid, cover, side, heap, drift, own }, x, y, z) {
   // (the cloud a heap belongs to, and how high that one hangs)
   const k = push > 40 ? at(u + a * push, v + b * push) : o,
     c = clamp((cover[k] / 255 - 0.03) * 1.12),
-    foot = z - own.x - (cover[k + 1] / 255) * own.y - 45 * Math.sin(X / 170 + 1.3 * Math.sin(Y / 230)),
     tall = own.z + (cover[k + 2] / 255) * own.w,
+    foot = rise - (cover[k + 1] / 255) * own.y - 0.35 * Math.min(tall, 900) * (1 - smooth(0.1, 0.9, c)),
     high = foot / tall;
   if (c <= 0 || high < 0 || high > 1.7) return 0;
   const d = 1.25 * c ** 0.65 - high - 0.1 - 0.3 * (1 - smooth(0, 0.25, c)) - 0.16 * (1 - smooth(0, 0.3, high));

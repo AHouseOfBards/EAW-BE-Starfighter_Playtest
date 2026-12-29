@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const js = fileURLToPath(new URL('../public/js/', import.meta.url)),
   read = f => readFileSync(js + f, 'utf8').replace(/\r\n/g, '\n');
-const { drawClouds, longestSide } = await import('./cloud-sides.mjs');
+const { drawClouds, squarestCorner } = await import('./cloud-sides.mjs');
 const { cloudOf, cloudHighOf, SOLID } = await import('../public/js/game/sflandtexwork.js');
 
 const { mips } = cloudOf({ n: 128, single: true }),
@@ -95,6 +95,11 @@ const A = read('game/sfclouds.js'),
 assert.deepEqual(numbers(part(A, 'float cloud(vec3 p', '\n  float odd')), numbers(part(B, 'fn cloud(p: vec3f', '\nfn odd')), 'the two shaders make other clouds');
 for (const k of ['smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)', '1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast)', '0.55 * smoothstep(0.0, 0.6, h)', '0.28 * smoothstep(-0.1, 0.8, h)', '1.6 * wide'])
   for (const s of [A, B]) assert.ok(s.includes(k), `only one of the two shaders has ${k}`);
+{
+  // (WebGL does not multiply a float by a whole number: as the text stands once its numbers are in)
+  const march = new Function('TILE', 'FREE', 'MEAN', part(A, 'const MARCH = `', '`;') + '`; return MARCH;')(21000, 2000, '0.494');
+  assert.doesNotMatch(march, /[*/] \d+(?![\d.e])/, 'the clouds would not run in WebGL');
+}
 console.log('ok: both shaders have the same numbers');
 
 const kinds = [...part(A, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ form: (\d)/gm)].map(m => m[1]);
@@ -116,22 +121,23 @@ assert.deepEqual(by.sort(), ['sflandplant.js', 'sflandtufts.js', 'sflandview.js'
   assert(all > 50000 && steep < all / 1000, `${steep} steps in ${all}`);
   console.log('ok: heights go evenly from one cloud to the next');
 }
-// and none has a long straight upright side: the heaps of a cloud hang as high as it does, not as the heights go beside it
+// and none stands like a box, an upright side on a flat foot: a cloud of the battle over Endor with seed 7, from where it did
 {
-  const { mips } = cloudOf({ n: 1024, much: 0.46, single: true }),
+  const { mips } = cloudOf({ n: 1024, much: 0.52 * (0.7 + 0.6 * ((7 * 0.618034) % 1)), single: true }),
     block = { side: SOLID.n, across: SOLID.across, wide: SOLID.wide, data: mips[0].data },
-    own = /foot \+= \(m\.g - o\.g\) \* own\.y; tall = own\.z \+ o\.b \* own\.w/.test(A);
-  assert.equal(own, /foot \+= \(m\.g - o\.g\) \* D\.own\.y; tall = D\.own\.z \+ o\.b \* D\.own\.w/.test(B), 'the two shaders make other clouds');
-  for (const [eye, way, rows, columns] of [
-    [[0, 0, 900], 0, [125, 250], [150, 300]],
-    [[5000, 3000, 1200], 1, [0, 125], [450, 600]],
-    [[12000, 8000, 900], 2.2, [125, 250], [0, 150]],
-    [[9000, 18000, 900], 5.4, [125, 250], [150, 300]]
-  ]) {
-    const long = longestSide(drawClouds(block, mips[1].data, own, { eye, way, rows, columns }));
-    assert.ok(long < 21, `a cloud seen from ${eye} ends in a straight side ${long} rows high`);
-  }
-  console.log('ok: no cloud ends in a straight upright side');
+    // (what each shader does about it, read from its text)
+    [ours, twin] = [A, B].map(s => ({
+      heights: [575.7, 1450, 130, 2250],
+      isHome: /foot \+= \(m\.g - o\.g\) \* (D\.)?own\.y; tall = (D\.)?own\.z \+ o\.b/.test(s),
+      lift: +(/foot -= ([\d.]+) \* min\(tall, 900\.0\) \* \(1\.0 - smoothstep\(0\.1, 0\.9, c\)\)/.exec(s)?.[1] || 0),
+      narrow: +(/push = most \* \([\d.]+ \+ ([\d.]+) \* smoothstep\(0\.0, 0\.45, foot \/ tall\)\)/.exec(s)?.[1] || 0)
+    })),
+    square = how => squarestCorner(drawClouds(block, mips[1].data, how, { eye: [16001.85, 10168.27, 1330], way: 1.2, rows: [284, 404], columns: [1164, 1324] }, 1720), 32);
+  assert.deepEqual(ours, twin, 'the two shaders make other clouds');
+  assert.ok(square({ ...ours, isHome: false, lift: 0, narrow: 0 }) > 0.7, 'the box is not found');
+  const now = square(ours);
+  assert.ok(now < 0.5, `a cloud stands like a box: ${now.toFixed(2)}`);
+  console.log('ok: no cloud stands like a box');
 }
 const over = new Function(part(A, 'const COVER', '\nconst FAR').replace('export ', '') + '; return coverOver;')();
 const shares = Array.from({ length: 200 }, (_, s) => over('FOREST', s * 7919) / over('FOREST', 0));
