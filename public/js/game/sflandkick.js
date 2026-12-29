@@ -45,6 +45,9 @@ const kindOf = L => {
   for (const name of [L.texture, L.bump]) for (const [is, kind] of NAMES) if (is.test(name || '')) return kind;
   return null;
 };
+const WHITEST = 0.84, // dust in full sun; only powder snow is whiter
+  // (all three together, or bright dust would lose its colour)
+  dimmed = c => c.map(v => (v * WHITEST) / Math.max(WHITEST, ...c));
 const WAKES = 1600; // no wake is drawn further off than this
 const FOAM = [0.98, 1.05, 1.09],
   // (over 1: the folds of a puff darken what it is given by a quarter or so: sffx.js)
@@ -67,9 +70,10 @@ export function dustColour(kind, c, light) {
   if (kind === 'snow') return SNOW.map(v => v * (0.37 + 0.63 * Math.min(1, Math.max(...light))));
   const bright = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
     green = kind === 'grass' || (c[1] > c[0] * 1.04 && c[1] > c[2] * 1.04),
-    lit = c.map((v, k) => Math.min(1, (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k])),
+    lit = dimmed(c.map((v, k) => (green ? EARTH[k] * bright + (v - EARTH[k] * bright) * GREEN : v) * 1.7 * light[k])),
     pale = KINDS[kind].pale * Math.min(1, 0.4 + 1.2 * Math.max(...lit)),
-    d = lit.map((v, k) => v + (Math.min(1, light[k]) - v) * pale);
+    air = dimmed(light),
+    d = lit.map((v, k) => v + (air[k] - v) * pale);
   if (d[2] > Math.max(d[0], d[1])) {
     const grey = 0.3 * d[0] + 0.59 * d[1] + 0.11 * d[2];
     for (let k = 0; k < 3; k++) d[k] += (grey - d[k]) * 0.35;

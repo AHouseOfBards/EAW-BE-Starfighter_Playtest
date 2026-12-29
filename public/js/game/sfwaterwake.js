@@ -82,10 +82,10 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
   // (across the way of the spray, or the squares of the pattern stand upright in it)
   float turned(vec2 p) { return wisp(vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8)); }
-  // round drops, each of its own size and in its own place
+  // round drops, each of its own size and in its own place, without an edge: right by the view one would show as a square
   float drop(vec2 p) {
-    vec2 i = floor(p); float k = hash(i + vec2(31.0, 7.0)), l = hash(i + vec2(5.0, 53.0)), size = 0.08 + 0.14 * k;
-    return (1.0 - smoothstep(size * 0.4, size, length(p - i - 0.5 - (vec2(k, l * 1.8 - 0.8) - 0.5) * 0.56))) * smoothstep(0.45, 0.6, l); }
+    vec2 i = floor(p); float k = hash(i + vec2(31.0, 7.0)), l = hash(i + vec2(5.0, 53.0)), size = 0.1 + 0.14 * k;
+    return (1.0 - smoothstep(0.0, size, length(p - i - 0.5 - (vec2(k, l * 1.8 - 0.8) - 0.5) * 0.56))) * smoothstep(0.45, 0.6, l); }
   void main() {
     float a = vPlace.x, y = vPlace.y, t = vPlace.z, seed = vLook.y, thick, light = 1.0;
     if (vLook.x < 0.5) {
@@ -95,7 +95,7 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
       float torn = turned(vec2(s * 0.3, h * 1.9 + seed)) * 0.5 + turned(vec2(s * 0.7, h * 4.5 - t * 2.0)) * 0.3 + turned(vec2(h * 9.0 + seed, s * 1.5)) * 0.2;
       float need = 0.2 + 0.36 * h + 0.24 * old;
       float sheet = smoothstep(need, need + 0.4, torn) * (1.0 - 0.55 * h);
-      float drops = drop(vec2(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * vLook.w;
+      float drops = drop(vec2(a * 1.5 + h * 11.0, h * 17.0 - a)) * (1.0 - 0.5 * old) * smoothstep(need - 0.2, need + 0.12, torn) * vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(vAway.xyz)));
       float mist = (0.22 + 0.24 * wisp(vec2(s * 0.22, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.4 * old);
       thick = (0.6 * sheet + 0.7 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old) * smoothstep(0.0, 0.2, y);
       // (seen from its edge all of a sheet would lie in one bright line)
