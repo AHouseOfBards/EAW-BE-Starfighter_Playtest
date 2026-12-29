@@ -137,7 +137,7 @@ export async function chooseVariant(setup, map = null) {
 }
 
 // The team the viewer flies for (the first, for an observer).
-function viewerTeam(setup) {
+export function viewerTeam(setup) {
   const net = setup.net || setup.sfNet;
   const rows = (setup.sfNet && setup.sfNetPlayers) || setup.players || [];
   const me = rows.find(p => p.human && (!net || p.peer === net.me || p.peers?.includes(net.me)));
