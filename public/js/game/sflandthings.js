@@ -112,18 +112,26 @@ function placesOf(land, modelOf) {
     const T = o.type;
     // (and their spray with them)
     if (!isThing(T) || (city && (isTower(T) || isWild(T))) || sheets.has(T) || (sheets.size && /waterfall/i.test(T.name))) continue;
-    const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
-      iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
-      // (as deep in or as high over the ground as the map has it)
-      up = o.pos[2] - t.heights[iy * n + ix],
+    const gx = Math.max(0, Math.min(n - 1.001, o.pos[0] / SRC_CELL)),
+      gy = Math.max(0, Math.min(n - 1.001, o.pos[1] / SRC_CELL)),
+      ix = gx | 0,
+      iy = gy | 0,
+      fx = gx - ix,
+      fy = gy - iy,
+      k0 = iy * n + ix,
+      H = t.heights,
+      rawH = (H[k0] * (1 - fx) + H[k0 + 1] * fx) * (1 - fy) + (H[k0 + n] * (1 - fx) + H[k0 + n + 1] * fx) * fy,
+      // (as deep in or as high over the ground as the map has it, measured against bilinear terrain height)
+      up = o.pos[2] - rawH,
       piece = joined.has(o),
-      lift = Math.max(-40, Math.min(40, up)),
       name = T.name + ' ' + landModelOf(T, land.source),
       grows = PLANT.test(name) || ROCK.test(name),
+      // (trees/rocks/plants sit on the ground; buildings/props perched high on other structures are dropped below)
+      lift = Math.max(-40, Math.min(grows ? 2 : 12, up)),
       fill = PLANT.test(name) || (ROCK.test(name) && !/big|huge|arch|spire/i.test(name)),
       scale = T.num('Scale_Factor', 1) * (o.scale || 1);
     // (what the map has on top of other things, or strung between cliffs, would hang in the air, now they stand apart)
-    if (!city && !grows && up > 45) continue;
+    if (!city && !grows && up > 12) continue;
     // the map's own, and past its edges wherever the ground there is this part of it again (tall trees as far as they show)
     const at = [land.place(o.pos[0], o.pos[1])];
     if (grows && !city) land.again(o.pos[0], o.pos[1], TREE.test(name) ? TREES : PAST, (x, y) => at.push({ x, y }));
