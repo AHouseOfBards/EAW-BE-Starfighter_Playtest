@@ -1,10 +1,10 @@
 // AI craft low over a land map (pilotai/decide.js hugGround, sfpilotadapter.js clearLow and takeCover): at every difficulty
 // one follows a pilot down below the height craft keep to by themselves, and none hits anything on the way; a harder one
 // flies closer to what is round it and thinks of cover more often.
-import { withMade } from './sf-made.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
+import { withMade } from './sf-made.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||

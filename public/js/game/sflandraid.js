@@ -18,7 +18,6 @@ import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
 import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
-import { cityModels } from './sflandcity.js';
 import { isThing, plainerFiles, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
 import { placeRider } from './sfwingin.js';
@@ -230,7 +229,7 @@ export async function layRaid(map, setup, maps = undefined) {
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
-    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source)), ...cityModels(land)]);
+    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
     if (land.made) {
       allThere(land.made, getModelData);
       await poseThings(land.made, getModelData);
@@ -419,7 +418,6 @@ export function planBase(land, faction, side, seed) {
       k = type?.num('Scale_Factor', 1),
       c = Math.cos(face) * k,
       s = Math.sin(face) * k;
-    // (a city has streets under everything, and dresses its squares itself: sflandstreets.js)
     if (!shape || land.city) return;
     const m = [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1],
       foot = footBox(shape, m);
@@ -601,8 +599,6 @@ function smallSites(land, sites, placed, stood, face) {
 function siteNear(land, x, y, r, placed, rnd) {
   // (a map of our own has places for them)
   if (land.opts.sites) return { x: land.opts.sites[placed.length][0], y: land.opts.sites[placed.length][1] };
-  // (a city has a square for each)
-  if (land.city) return land.city.site(x + (rnd() - 0.5) * 900, y + (rnd() - 0.5) * 900, r, placed, RAID.apart, land.halfX);
   let best = null,
     least = Infinity;
   for (let k = 0; k < 90; k++) {
@@ -613,6 +609,8 @@ function siteNear(land, x, y, r, placed, rnd) {
     let about = 0;
     for (let a = 0; a < 8; a++) about += land.heightAt(px + Math.cos((a * Math.PI) / 4) * r * 2, py + Math.sin((a * Math.PI) / 4) * r * 2) / 8;
     bad += 0.7 * Math.max(0, land.heightAt(px, py) - about);
+    // (in a city, on a square or a wide street)
+    if (land.city) bad += 3 * Math.max(0, r + 60 - land.city.room(px, py));
     for (const p of placed) bad += Math.max(0, RAID.apart - Math.hypot(p.x - px, p.y - py));
     if (bad < least) {
       least = bad;

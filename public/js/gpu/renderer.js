@@ -626,6 +626,14 @@ export class GPURenderer {
     if (handlers.size) dropDisposeHandlers(handlers);
     this.lists = { opaque: [], transparent: [], items: [], n: 0 };
   }
+  // Another battle draws with this renderer next: the last one's meshes, and the room a large map took, are let go.
+  forget() {
+    this.lists = { opaque: [], transparent: [], items: [], n: 0 };
+    this.framedAt = new WeakMap();
+    if (this.lost || this.arenaObj.cap <= ARENA) return;
+    this.later(this.arenaObj.buffer);
+    this.arenaObj = this.makeArena(ARENA);
+  }
   later(...xs) {
     for (const x of xs) if (x) this.trash.push(x);
   }

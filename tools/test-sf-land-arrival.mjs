@@ -2,10 +2,10 @@
 // first frame of it to well after the craft is the pilot's, nothing jumps: not their craft, nor any wingman's, nor the
 // chase view or the cockpit's, by more than those do in ordinary flight. On the page that runs the battle, and on one that
 // joined it over a link with a little delay.
-import { withMade } from './sf-made.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
+import { withMade } from './sf-made.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||

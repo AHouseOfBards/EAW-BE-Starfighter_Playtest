@@ -228,7 +228,6 @@ export function makeLand(map, opts = {}) {
   const sorted = Float32Array.from(H).sort(),
     base = O.made ? -O.deepest : (map.made?.base ?? sorted[sorted.length >> 1]);
   const city = O.city ? cityPlan(map, O, cx, cy) : null;
-  if (city) city.up = z => (z - base) * KZ;
   const last = n - 1.001,
     period = 2 * (n - 1);
   // (a place past an edge is the one as far inside it)
@@ -390,7 +389,6 @@ export function makeLand(map, opts = {}) {
     ny = Y.axis.length,
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
-  if (city) city.settle(h, X.axis, Y.axis, city.up);
   // (its spikes, drops and shores: how far each corner is from the water)
   const shore = city || O.made || map.made?.exact ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null, O.cliffs);
 
@@ -513,13 +511,6 @@ export function makeLand(map, opts = {}) {
       top = under;
     }
     top = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
-  };
-  // Craft are to keep over `t` too (sflandthings.js), which has come to stand here since: a destroyed building's wreck.
-  const keepOver = t => {
-    const r = t.wide + (spread + 1) * FC;
-    for (let j = Math.max(0, Math.ceil((t.y - r + outY) / FC)); j <= Math.min(fny - 1, (t.y + r + outY) / FC); j++)
-      for (let i = Math.max(0, Math.ceil((t.x - r + outX) / FC)); i <= Math.min(fnx - 1, (t.x + r + outX) / FC); i++)
-        for (const T of [top, covered]) if (T) T[j * fnx + i] = Math.max(T[j * fnx + i], t.top);
   };
   // Levels the ground within `r` of (x, y) for a building, easing back to what it was over as far again; what was made
   // level before stays so. After the last of them, `levelled` works out again how low craft may fly. `kept`: and nothing
@@ -775,7 +766,6 @@ export function makeLand(map, opts = {}) {
           dy = y - o.y;
         return o.kind === 'floor' && Math.abs(dx * o.c + dy * o.s) < o.hu + 45 && Math.abs(dy * o.c - dx * o.s) < o.hv + 45;
       }),
-    keepOver,
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || !!land.traffic?.near(x, y, z, room) || nearDome(x, y, z, room),

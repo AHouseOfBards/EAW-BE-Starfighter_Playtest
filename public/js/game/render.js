@@ -974,7 +974,10 @@ export class Renderer {
     }
     this.dom.remove();
     this.overlay.remove();
-    if (keep && !this.menuOnly) return this.renderer;
+    if (keep && !this.menuOnly) {
+      this.gpu?.forget();
+      return this.renderer;
+    }
     if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();
     else {
       releaseRenderer(this.renderer);
@@ -1022,7 +1025,6 @@ export class Renderer {
     if (world.starfighterMode) return this.sunHidden || 0; // (how much of it: sfsun.js)
     const o = cam.position,
       d = _sunDir.copy(_sun).sub(o).normalize();
-    if (world.sfLand?.hit(o.x, o.y, o.z, o.x + d.x * 4000, o.y + d.y * 4000, o.z + d.z * 4000) >= 0) return true; // (hills and buildings)
     for (const u of world.units) {
       if (u.dead || u.isFighter || !u.obj.visible) continue;
       const px = u.x - o.x,

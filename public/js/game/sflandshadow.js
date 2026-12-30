@@ -295,7 +295,7 @@ export class SunShadows {
   }
 
   // `tiles` of what stands on the ground throw one too, all but those lower than `low` (`many`: each kind as one draw).
-  stand(tiles, low = LOW, many = !!this.land.city) {
+  stand(tiles, low = LOW, many = false) {
     for (const t of tiles) {
       if (t.tall < low) continue;
       for (const o of t.shade || t.meshes) {
@@ -598,6 +598,6 @@ export class SunShadows {
     // (weather lets less sun through: fainter, with wider edges. On the ground a shadow is half of `shadowOn`.)
     const shade = this.land.shade || 0;
     lighting.shadowTexel.value = (shade ? 2 : 1) / size;
-    lighting.shadowOn.value = shade ? shade * 2 : this.land.city ? 1.4 : 1; // (between a city's houses some of the sky's light still gets into the shadow)
+    lighting.shadowOn.value = shade ? shade * 2 : 1;
   }
 }

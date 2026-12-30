@@ -44,3 +44,25 @@ export function drawOnce(R, gl, o, ...targets) {
     for (const q of cut) q.frustumCulled = true;
   }
 }
+
+// The same for something that must never be seen half there: resolves once all its shaders are made. They are made away from
+// the page, so no frame waits for them, and only then is it drawn once more, for what a draw without its shader leaves out.
+export async function drawWhole(R, gl, o) {
+  if (gl.pending?.add) {
+    drawOnce(R, gl, o);
+    await Promise.all([...gl.pending]);
+  } else if (gl.compileAsync) {
+    // (WebGL makes a shader for the kind of target that is set as it is asked for)
+    const was = gl.getRenderTarget?.() ?? null,
+      to = likePicture(R);
+    let made;
+    if (to) gl.setRenderTarget(to);
+    try {
+      made = gl.compileAsync(o, R.camera);
+    } finally {
+      if (to) gl.setRenderTarget(was);
+    }
+    await made;
+  }
+  if (!gl.disposed) drawOnce(R, gl, o);
+}
