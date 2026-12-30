@@ -1181,6 +1181,22 @@ function blurred(F, m, r) {
 // tower or a wide flat bank, smaller ones round it and torn scraps between. No two are of one size, or have one outline.
 export const COVER_TILE = 21000;
 export const FREE = 2000;
+// How far from the gap between a low cloud and a high one both are whole again, and how much of that its edge is bent (units).
+const GAP = { wide: 380, bent: 200 };
+// How far off the nearest dot with none is, for each dot of `C` (which holds the most it can be), `unit` from dot to dot: from
+// one to the next, there and back, twice as it goes round.
+function offFrom(C, n, unit) {
+  const W = n - 1;
+  for (let k = 0; k < 4; k++)
+    for (let q = 0; q < n * n; q++) {
+      const o = k & 1 ? n * n - 1 - q : q,
+        x = o & W,
+        y = (o / n) | 0,
+        d = k & 1 ? 1 : -1,
+        row = ((y + d + n) & W) * n;
+      C[o] = Math.min(C[o], C[y * n + ((x + d + n) & W)] + unit, C[row + x] + unit, C[row + ((x + 1) & W)] + unit * 1.4142, C[row + ((x + W) & W)] + unit * 1.4142);
+    }
+}
 function coverOf(n, share, single) {
   const N = noiseOf(83),
     unit = COVER_TILE / n,
@@ -1301,18 +1317,8 @@ function coverOf(n, share, single) {
   let lo = 0,
     hi = FREE;
   if (single) {
-    // (from dot to dot, there and back, twice as it goes round)
     for (let o = 0; o < n * n; o++) C[o] = much[o] > 0 ? 0 : FREE;
-    const W = n - 1;
-    for (let k = 0; k < 4; k++)
-      for (let q = 0; q < n * n; q++) {
-        const o = k & 1 ? n * n - 1 - q : q,
-          x = o & W,
-          y = (o / n) | 0,
-          d = k & 1 ? 1 : -1,
-          row = ((y + d + n) & W) * n;
-        C[o] = Math.min(C[o], C[y * n + ((x + d + n) & W)] + unit, C[row + x] + unit, C[row + ((x + 1) & W)] + unit * 1.4142, C[row + ((x + W) & W)] + unit * 1.4142);
-      }
+    offFrom(C, n, unit);
   } else {
     lo = 9;
     hi = -9;
@@ -1324,7 +1330,7 @@ function coverOf(n, share, single) {
       }
   }
   // (between the clouds the heights of those nearest, so that none has a rim of another height)
-  for (const F of [all, foot, top]) blurred(F, small, 2);
+  for (let k = 0; k < 3; k++) for (const F of [all, foot, top]) blurred(F, small, 1);
   const [w0, f0, t0] = [all, foot, top].map(F => F.slice());
   for (let k = 0, wide = 4; k < 5; k++, wide *= 2) {
     for (const F of [w0, f0, t0]) blurred(F, small, wide);
@@ -1340,13 +1346,20 @@ function coverOf(n, share, single) {
     foot[o] = clamp(foot[o] / w, 0, 1);
     top[o] = clamp(top[o] / w, 0, 1);
   }
-  // (where a low cloud meets a high one its foot would be a steep slope, which hangs down like a curtain: there is a gap)
-  const steep = foot.map((f, o) => {
+  // (where a low cloud meets a high one its foot would be a steep slope, which hangs down like a curtain: there is a gap.
+  // Towards it both grow thin, as at any other edge, or they stood there with a straight upright side; and its edge is bent)
+  const room = foot.map((f, o) => {
       const x = o % small,
         y = (o / small) | 0,
         at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
-      return 1 - ss(0.13, 0.33, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
+      return GAP.wide * (1 - ss(0.13, 0.33, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE));
     });
+  offFrom(room, small, 4 * unit);
+  const steep = room.map((d, o) => {
+    const u = ((o % small) + 0.5) / small,
+      v = (Math.floor(o / small) + 0.5) / small;
+    return clamp((d - GAP.bent * clamp(0.5 + 1.4 * N.many(u + 0.13, v + 0.57, 90, 2, 0.5), 0, 1)) / (GAP.wide - GAP.bent), 0, 1);
+  });
   // (a cloud's heaps are pushed out over the gap beside it, and take the heights there: from the one cloud's to the next one's
   // these go evenly over all of it. In steps, the heaps ended at a straight upright cut)
   const free = [];
@@ -1355,7 +1368,7 @@ function coverOf(n, share, single) {
       y = ((o / small) | 0) * 4;
     let most = 0;
     for (let k = 0; k < 16; k++) most = Math.max(most, much[(y + (k >> 2)) * n + x + (k & 3)]);
-    if (most * steep[o] < 0.03) free.push(o);
+    if (Math.min(most, steep[o]) < 0.03) free.push(o);
   }
   for (const F of [foot, top])
     for (let k = 0; k < 160; k++)
@@ -1370,7 +1383,7 @@ function coverOf(n, share, single) {
     topAt = drawnOut(top, small);
   for (let y = 0, o = 0; y < n; y++)
     for (let x = 0; x < n; x++, o++) {
-      data[o * 4] = 255 * clamp(much[o] * whole(x, y), 0, 1);
+      data[o * 4] = 255 * clamp(Math.min(much[o], 1.05 * whole(x, y)), 0, 1);
       data[o * 4 + 1] = 255 * footAt(x, y);
       data[o * 4 + 2] = 255 * topAt(x, y);
       data[o * 4 + 3] = (255 * (C[o] - lo)) / (hi - lo);
