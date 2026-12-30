@@ -51,6 +51,7 @@ own copy of the game.
 - **Louder, clearer sound:** the loudest moments no longer crackle, and you hear shots that just miss you.
 - **Online:** battles you host run apart from the page, so your own screen slows them down less.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
+- **Beta maps:** try our own Endor in Free Flight, under Ground. It is not finished yet.
 
 Still in work: more city maps, and remade Endor, Hoth and Coruscant.
 
