@@ -44,17 +44,17 @@ const TOP = `
   uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave, storm; uniform float time, bend, dull; uniform vec3 ambient, fillColor;
   ${COMMON}
   float some(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
-  // What falls on it, near the eye: the slope of the rings drops make (x, y), and the white of a drop's splash or of a flake
-  // before it melts (z).
+  // What falls on it, near the eye: the slope of the rings drops make (x, y), and the light on such a ring, on a drop's
+  // splash or on a flake before it melts (z). (Under an even grey sky the slope alone does not show.)
   vec3 falls(vec2 p) {
     vec3 all = vec3(0.0);
     for (float i = 0.0; i < 3.0; i += 1.0) {
-      vec2 q = p / (2.1 + 1.3 * i) + i * 17.3, cell = floor(q);
+      vec2 q = p / (2.6 + 1.5 * i) + i * 17.3, cell = floor(q);
       float clock = time * mix(1.5, 0.6, step(0.001, storm.y)) + some(cell + i * 31.0) * 40.0, life = fract(clock), turn = mod(floor(clock), 97.0);
       vec2 to = q - cell - 0.32 - 0.36 * vec2(some(cell + turn), some(cell.yx + turn + 53.0));
       float r = length(to), k = (r - life * 0.27) / 0.045;
       all.xy -= to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * storm.x;
-      all.z += storm.x * (1.0 - smoothstep(0.0, 0.16, life)) * (1.0 - smoothstep(0.015, 0.05, r)) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r));
+      all.z += storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.42 * (1.0 - life) * exp(-k * k)) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r));
     }
     return all;
   }

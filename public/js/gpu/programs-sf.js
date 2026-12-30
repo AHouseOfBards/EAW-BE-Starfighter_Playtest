@@ -240,12 +240,12 @@ fn some(p: vec2f) -> f32 { return fract(sin(dot(p - 289.0 * floor(p / 289.0), ve
 fn falls(p: vec2f) -> vec3f {
   var all = vec3f(0.0);
   for (var i = 0.0; i < 3.0; i += 1.0) {
-    let q = p / (2.1 + 1.3 * i) + i * 17.3; let cell = floor(q);
+    let q = p / (2.6 + 1.5 * i) + i * 17.3; let cell = floor(q);
     let clock = D.time * mix(1.5, 0.6, step(0.001, D.storm.y)) + some(cell + i * 31.0) * 40.0; let life = fract(clock); let whole = floor(clock); let turn = whole - 97.0 * floor(whole / 97.0);
     let to = q - cell - 0.32 - 0.36 * vec2f(some(cell + turn), some(cell.yx + turn + 53.0));
     let r = length(to); let k = (r - life * 0.27) / 0.045;
     let slope = to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * D.storm.x;
-    all += vec3f(-slope, D.storm.x * (1.0 - smoothstep(0.0, 0.16, life)) * (1.0 - smoothstep(0.015, 0.05, r)) + D.storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r)));
+    all += vec3f(-slope, D.storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.42 * (1.0 - life) * exp(-k * k)) + D.storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r)));
   }
   return all;
 }
