@@ -2812,6 +2812,7 @@ export class Renderer {
           seen = !(u._hidesBuilt ??= u.type.bool('Hides_When_Built_On', true)) ||
             (!!viewer && c.player.team !== viewer.team && !spaceModelVisible(c, viewer, this.scriptedCamera, fullSight));
         }
+        if (seen && this.sfLandView?.unseen(u)) seen = false;
         if (seen && this.chase?.inCockpit && u.id === world.possessedEntityId) {
           seen = false;
         }
