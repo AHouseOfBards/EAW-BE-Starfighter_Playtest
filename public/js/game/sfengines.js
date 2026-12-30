@@ -59,7 +59,11 @@ const toCraft = (m, x, y, z) => ({
   z: m[8] * x + m[9] * y + m[10] * z + m[11]
 });
 
-// Every vertex of `mesh` in the craft's frame, with its normal, and its triangles. A skinned vertex follows its bone.
+// Which bones each vertex of geometry `g` follows as they move, or null. Such vertices lie in the model's own frame at rest, not in
+// their bone's (model.js draws them so).
+const skinOf = g => (g.boneMap && /RSkin|B4I4/.test(g.format || '') && g.vertices.skinIndex) || null;
+
+// Every vertex of `mesh` in the craft's frame, with its normal, and its triangles.
 function meshVerts(mesh, W) {
   const out = [];
   for (const sub of mesh.subs) {
@@ -67,11 +71,11 @@ function meshVerts(mesh, W) {
     if (!g?.vertices?.pos || !g.nVerts) continue;
     const P = g.vertices.pos,
       N = g.vertices.nrm,
-      S = g.vertices.skinIndex && g.boneMap ? g.vertices.skinIndex : null,
+      S = skinOf(g),
       base = out.length;
     for (let i = 0; i < g.nVerts; i++) {
       const bone = S ? g.boneMap[S[i * 4]] : mesh.bone,
-        m = W[bone] || IDENTITY;
+        m = S ? IDENTITY : W[bone] || IDENTITY;
       const p = toCraft(m, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       p.bone = W[bone] ? bone : -1;
       if (N) {
@@ -730,9 +734,9 @@ export function glowPaint(data, n) {
       if (!tex || !g?.vertices?.uv || !g.indices || !g.nVerts) continue;
       const P = g.vertices.pos,
         T = g.vertices.uv,
-        S = g.vertices.skinIndex && g.boneMap ? g.vertices.skinIndex : null,
+        m = skinOf(g) ? IDENTITY : W[mesh.bone] || IDENTITY,
         inside = i => {
-          const p = toCraft(W[S ? g.boneMap[S[i * 4]] : mesh.bone] || IDENTITY, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+          const p = toCraft(m, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
           return Math.abs(p.y - n.y) < n.wide / 2 + tol && Math.abs(p.z - n.z) < n.tall / 2 + tol && Math.abs(p.x - n.x) < size * 0.12;
         },
         uv = [];
