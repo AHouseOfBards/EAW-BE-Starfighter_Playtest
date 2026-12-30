@@ -1465,8 +1465,26 @@ function coverOf(n, share, single) {
         y = (o / small) | 0,
         at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
       return 1 - ss(0.13, 0.33, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
-    }),
-    whole = drawnOut(steep, small),
+    });
+  // (a cloud's heaps are pushed out over the gap beside it, and take the heights there: from the one cloud's to the next one's
+  // these go evenly over all of it. In steps, the heaps ended at a straight upright cut)
+  const free = [];
+  for (let o = 0; o < all.length; o++) {
+    const x = (o % small) * 4,
+      y = ((o / small) | 0) * 4;
+    let most = 0;
+    for (let k = 0; k < 16; k++) most = Math.max(most, much[(y + (k >> 2)) * n + x + (k & 3)]);
+    if (most * steep[o] < 0.03) free.push(o);
+  }
+  for (const F of [foot, top])
+    for (let k = 0; k < 160; k++)
+      for (const o of free) {
+        const x = o % small,
+          row = o - x,
+          mean = (F[row + ((x + 1) % small)] + F[row + ((x + small - 1) % small)] + F[(o + small) % all.length] + F[(o + all.length - small) % all.length]) / 4;
+        F[o] += 1.6 * (mean - F[o]);
+      }
+  const whole = drawnOut(steep, small),
     footAt = drawnOut(foot, small),
     topAt = drawnOut(top, small);
   for (let y = 0, o = 0; y < n; y++)

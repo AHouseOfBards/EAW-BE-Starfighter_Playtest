@@ -17,11 +17,11 @@ export const WEATHER = {
 export const CLEAR_SHARE = 0.4;
 
 // What the host can ask for (setup.sfOptions.dsWeather), in the order the settings show it.
-export const WEATHER_WISHES = [['', 'Random'], ['none', 'None'], ...Object.entries(WEATHER).map(([k, w]) => [k, w.label])];
+export const WEATHER_WISHES = [['', 'Random'], ['none', 'Clear'], ...Object.entries(WEATHER).map(([k, w]) => [k, w.label])];
 export const weatherWish = v => (WEATHER_WISHES.some(([k]) => k === v) ? v : '');
 export const weatherLabel = v => WEATHER_WISHES.find(([k]) => k === weatherWish(v))[1];
 // What the settings say under it.
-export const WEATHER_NOTE = 'A map this weather does not suit gets its own weather instead.';
+export const WEATHER_NOTE = 'Maps it does not suit get their own weather.';
 
 // The weather each kind of land has when its map's own files give it none, and what it can never have. (No map of these
 // raids is on volcanic land, the only kind with the game's falling ash: it would have no weather.)

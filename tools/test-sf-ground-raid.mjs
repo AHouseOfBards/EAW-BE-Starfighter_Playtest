@@ -336,6 +336,8 @@ assert.equal(mode.variant, 'ground');
 assert.equal(mode.tickets, 45, 'the attackers have the pool set for a ground base');
 for (const atk of ['REBELLION', 'EMPIRE', 'ZANN'])
   for (const def of ['REBELLION', 'EMPIRE', 'ZANN']) if (atk !== def) assert.equal(dsPool('ground', { fleet: { identity: atk } }, { fleet: { identity: def } }), 45, 'the same for every two sides');
+assert.equal(RAID.tickets, 45, 'and for every game');
+assert.deepEqual(RAID.pools, { 1886416517: { any: 65 } }, "but Humanity's Retaliation: no other game has a number of its own");
 assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
 // The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from

@@ -396,7 +396,7 @@ export class Menus {
   async main() {
     const g = this.game,
       wasPaused = g.paused,
-      quit = () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()),
+      quit = () => this.confirm(own ? 'Quit this battle?' : T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()),
       own = !!g.world?.starfighterMode,
       dlg = own ? openPause(this, quit) : await this.push('IDD_GAME_OPTIONS_DIALOG');
     if (!dlg) return false;
@@ -454,6 +454,9 @@ export class Menus {
   }
 
   async confirm(question, yes) {
+    const under = this.stack.at(-1);
+    // (over a starfighter battle's pause menu, in its look)
+    if (under?.ask) return under.ask(question, yes);
     const dlg = await this.push('IDD_DIALOG_BOX_QUIT_CONFIRM');
     if (!dlg) {
       yes();

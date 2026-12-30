@@ -196,7 +196,8 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   // (nor a space map whose name is ours)
   else if (ownSpaceName(setup.mapFile)) [place, mapName] = ['', ownSpaceName(setup.mapFile)];
   const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
-  const where = (place || mapName).replace(/^The /, 'the ');
+  // (Remake marks its maps' names "[Re]")
+  const where = (place || mapName).replace(/^\[\w+\]\s*/, '').replace(/^The /, 'the ');
   // (Flight Academy's part has its own name, and one line on what it teaches)
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
