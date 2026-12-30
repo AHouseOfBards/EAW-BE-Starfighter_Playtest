@@ -12,15 +12,18 @@ lighting.shadowOn.value = 1;
 
 // With no wood on the map the open sky is all there is.
 assert.equal(underTrees(100, 100), 1);
-assert.deepEqual(lightAt(0, 0, 50, 1, 1, false, true), [1, 1, 1]);
-assert.deepEqual(lightAt(0, 0, 50, 1, 1, false, false), [1, 1, 1]);
+assert.deepEqual(lightAt(0, 0, 50, 1, 1, '', true), [1, 1, 1]);
+assert.deepEqual(lightAt(0, 0, 50, 1, 1, '', false), [1, 1, 1]);
 // a deep street: less sky, a fainter highlight; its sun is the shadow map's to say, or a line's where that does not reach
-const street = lightAt(0, 0, 50, 0.2, 0, false, true),
-  far = lightAt(0, 0, 50, 0.2, 0, false, false);
+const street = lightAt(0, 0, 50, 0.2, 0, '', true),
+  far = lightAt(0, 0, 50, 0.2, 0, '', false);
 assert(street[1] < 0.5 && street[2] < 0.7 && street[0] === 1, `street ${street}`);
 assert(far[0] === 0 && far[2] === 0, `street, past the shadow map ${far}`);
-// rain: next to no highlight, even over the roofs
-assert(lightAt(0, 0, 500, 1, 1, true, true)[2] < 0.25);
+// rain: next to no highlight and no sun, even over the roofs; snow and sand are paler
+const wet = lightAt(0, 0, 500, 1, 1, 'rain', true),
+  snow = lightAt(0, 0, 500, 1, 1, 'snow', true);
+assert(wet[2] < 0.25 && wet[0] < 0.6 && wet[1] < 0.9, `rain ${wet}`);
+assert(snow[2] < 0.25 && snow[0] > wet[0] && snow[1] > wet[1], `snow ${snow}`);
 
 // a wood: dark west of the middle, open east of it (512 units to a side)
 const n = 64,
@@ -28,9 +31,9 @@ const n = 64,
 for (let i = 0; i < n * n; i++) dots[i * 4] = i % n < n / 2 ? 0 : 255;
 ROOF.roof.value = new THREE.DataTexture(dots, n, n);
 ROOF.deep.value.set(0, 1, 0, 1 / 512);
-const under = lightAt(-150, 0, 20, 1, 1, false, false),
-  over = lightAt(-150, 0, 400, 1, 1, false, false),
-  glade = lightAt(150, 0, 20, 1, 1, false, false);
+const under = lightAt(-150, 0, 20, 1, 1, '', false),
+  over = lightAt(-150, 0, 400, 1, 1, '', false),
+  glade = lightAt(150, 0, 20, 1, 1, '', false);
 assert(under[0] < 0.2 && under[1] < 0.45, `under the crowns ${under}`);
 assert(over.every(v => v > 0.99), `over them ${over}`);
 assert(glade.every(v => v > 0.99), `in a glade ${glade}`);
@@ -55,6 +58,9 @@ for (let i = 0; i < 120; i++) {
 assert(was < 0.45, `two seconds later it is in the shade: ${was}`);
 u.x = 9000;
 assert.equal(frame(), null);
+// (in rain a craft far off has the light it would have near by over the roofs: nothing jumps as it comes closer)
+land.weather = { kind: 'rain' };
+assert.deepEqual(frame().toArray(), [...wet, MARK]);
 
 // The three shaders of a hull all know the mark.
 const { readFileSync } = await import('node:fs');
