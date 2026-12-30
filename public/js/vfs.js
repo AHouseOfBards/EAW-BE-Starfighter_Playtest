@@ -113,6 +113,7 @@ function fetchNow(u) {
           : false;
       if (worker) {
         worker.onmessage = e => {
+          if (e.data.alive) return beat();
           const w = waiting.get(e.data.id);
           if (!w) return;
           waiting.delete(e.data.id);

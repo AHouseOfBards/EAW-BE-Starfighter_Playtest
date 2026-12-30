@@ -109,7 +109,8 @@ export class FrontEnd {
     sessionStorage.removeItem('swr-menu-at');
     if (shown && after) {
       if (!hostMenu()) this.starfighterMenu({ at: after.from });
-      await this.sfMenu?.ready;
+      // (the message is shown even where that screen does not come)
+      await Promise.race([this.sfMenu?.ready, new Promise(r => setTimeout(r, 15000))]);
       if (after.fail) openLoadFail(after.fail, after.from);
     } else if (shown && at === 'starfighter') await this.starfighterMenu();
     return shown;
