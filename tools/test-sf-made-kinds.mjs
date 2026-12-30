@@ -1,6 +1,6 @@
 // The things that stand on a made map (sfremake.js) are the same in every game: they take nothing from the props of the mod
 // that is played. In one mod every tree once let five birds go, and the page ran out of memory; in another, whose first prop
-// belongs to its story, none of them would have been a thing at all. Every supported mod that is installed is looked at:
+// belongs to its story, none of them would have been a thing at all. The pictures its ground and water name are there too. Every supported mod that is installed is looked at:
 //   node tools/test-sf-made-kinds.mjs
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -24,6 +24,7 @@ if (process.argv[2] === '--one') {
   const { db, loadGameData } = await import('../public/js/gamedata.js');
   await loadGameData();
   const { layRaid } = await import('../public/js/game/sflandraid.js'),
+    { loadDDS } = await import('../public/js/dds.js'),
     { isAmbient } = await import('../public/js/game/landlife.js'),
     out = {};
   for (const [beta, file] of Object.entries(MAPS)) {
@@ -34,9 +35,21 @@ if (process.argv[2] === '--one') {
       seed: 7,
       sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file, beta }
     });
-    const { objects, things, made } = map.sfLand,
+    const { objects, things, made, source } = map.sfLand,
       kinds = made.types.map(t => db.type(t.name));
+    // (a picture that is not there is black: with no waves in it a lake shows what it mirrors slanted, and in streaks)
+    const { water, clouds, layers } = source.terrain,
+      named = [
+        ...new Set([...(water?.on ? water.textures : []), clouds?.texture, ...layers.flatMap(l => [l.texture, l.bump])].filter(Boolean))
+      ],
+      gone = [];
+    for (const n of named)
+      await loadDDS(/\.\w+$/.test(n) ? n : n + '.tga').then(
+        d => d?.width || gone.push(n),
+        () => gone.push(n)
+      );
     out[beta] = {
+      gone,
       things: things.list.length,
       more: kinds.filter(t => t.parent || [...t.props.keys()].some(k => !OURS.has(k))).map(t => t.name),
       life: objects.filter(o => isAmbient(o.type) || o.type.has('Spawned_Indigenous_Units_Type')).length
@@ -60,9 +73,10 @@ for (const id of ids) {
   }
   const said = JSON.parse(line[1]);
   first ||= said;
-  for (const [map, { things, more, life }] of Object.entries(said)) {
+  for (const [map, { things, more, life, gone }] of Object.entries(said)) {
     const faults = [];
     if (more.length) faults.push(`${more.length} kinds have fields that are not ours (${more.slice(0, 3).join(', ')})`);
+    if (gone.length) faults.push(`its ground or water names pictures that are not there: ${gone.join(', ')}`);
     if (life) faults.push(`${life} things let animals go`);
     if (things !== first[map].things || !things) faults.push(`${things} things, and ${first[map].things} in the base game`);
     if (faults.length) bad++;
