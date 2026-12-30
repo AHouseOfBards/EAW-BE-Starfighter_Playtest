@@ -149,14 +149,15 @@ function onGround(land, list) {
   return g;
 }
 
-// `lights`: [{ x, y, z, color, strength, air }]; `power`: how bright a patch is in its middle. One with `air` is far over the
-// ground, or on a deck: it is only seen itself, with a small glow about it.
+// `lights`: [{ x, y, z, color, strength, air, r }]; `power`: how bright a patch is in its middle. One with `air` is far over the
+// ground, or on a deck: it is only seen itself, with a small glow about it. `r`: how far it reaches, for a light that is not shared with those near it.
 export function landGlow(land, lights, power = 0.3) {
   const clumps = new Map();
   for (const l of lights) {
     if (l.air) continue;
-    const key = `${Math.floor(l.x / CLUMP)}|${Math.floor(l.y / CLUMP)}`,
-      c = clumps.get(key) || clumps.set(key, { x: 0, y: 0, z: 0, n: 0, color: [0, 0, 0] }).get(key);
+    // (one that says how far it reaches is a patch of its own: ground that glowed wider than the plants on it looked lit by nothing)
+    const key = l.r ? `${l.x}|${l.y}|${l.z}` : `${Math.floor(l.x / CLUMP)}|${Math.floor(l.y / CLUMP)}`,
+      c = clumps.get(key) || clumps.set(key, { x: 0, y: 0, z: 0, n: 0, own: l.r || 0, color: [0, 0, 0] }).get(key);
     c.x += l.x * l.strength;
     c.y += l.y * l.strength;
     c.z += l.z * l.strength;
@@ -173,7 +174,7 @@ export function landGlow(land, lights, power = 0.3) {
     c.z /= c.n;
     // (a thicker clump is brighter, but never twice)
     const k = power * Math.min(1.6, 0.45 + 0.3 * Math.sqrt(c.n));
-    c.r = SIZE * Math.min(1.35, 0.8 + 0.1 * c.n);
+    c.r = c.own || SIZE * Math.min(1.35, 0.8 + 0.1 * c.n);
     c.color = c.color.map(v => (v / c.n) * k);
   }
   // (where many lie over each other, each is weaker: a grove was one red sheet)
