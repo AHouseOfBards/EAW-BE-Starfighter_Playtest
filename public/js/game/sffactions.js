@@ -2371,7 +2371,7 @@ export const SF_SOURCES = {
     effectSecs: [[/P_TORP_EXPLOSION/i, 0.25]],
     // craftLooks: its Tri-fighter's engines are three flat red squares up close, and every small engine glow of the mod
     // has the same hard edge, so its nozzles get soft orange ones that reach back a little (sfcraftlook.js)
-    craftLooks: [[/^SEV_TRIDROID/i, { engine: [1, 0.5, 0.14], soft: 0.85 }]],
+    craftLooks: [[/^SEV_TRIDROID/i, { engine: [1, 0.5, 0.14] }]],
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [
       [/SMALL_LASER/i, 'Unit_TIE_Fighter_Fire'],
@@ -2498,7 +2498,7 @@ export const SF_SOURCES = {
     // (they come and go through a well of darkness their dovin basals open, with a rim like an ember; the others jump)
     slipspace: { VONG: { rim: [0.78, 0.2, 0.08], width: 0.07, deep: [0.016, 0.004, 0.014], folds: 0.3, ember: 1 }, other: null },
     // (no flames: dovin basals pull a ship along)
-    noFlames: /^(VNG_|VV_)/i,
+    noFlames: /^(VNG_|VV_(?!YORIK-ET))/i, // (the Sekotan ship is grown round built engines)
     // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
     // them: a sun round each ship. The Carrack has a pair at the edges of each nozzle, which ran into one white square:
     // here one a nozzle, back at the strip behind it and as high as that is)
@@ -2640,8 +2640,7 @@ export const SF_SOURCES = {
     // to plain white by these maps: Reach's is dark gunmetal.
     craftLooks: [
       [/UNSC_SABRE/i, { tone: 0.16, fill: 0.3, glow: 0, engine: [1, 0.6, 0.28] }],
-      [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3, engine: [1, 0.6, 0.28] }],
-      [/^UNSC/i, { engine: [1, 0.6, 0.28] }],
+      [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3 }],
       [/^COVN/i, { engine: [0.5, 0.42, 1] }]
     ],
     // shotStyles: how each shot looks (sfshotstyles.js), first match by projectile name. The mod's own are particle
