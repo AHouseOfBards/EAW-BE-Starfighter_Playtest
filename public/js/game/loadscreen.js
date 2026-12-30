@@ -33,7 +33,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   nameTab(!!setup.starfighterMode);
   const skirmish = !setup.campaign;
   const id = skirmish ? 'IDD_SKIRMISH_BATTLE_LOAD_DIALOG' : land ? 'IDD_LAND_BATTLE_LOAD_DIALOG' : 'IDD_SPACE_BATTLE_LOAD_DIALOG';
-  const dlg = await openDialog(id, { modal: true, nativeImages: true, nativeFonts: true, nativeLists: true }).catch(() => null);
+  const dlg = await openDialog(id, { modal: true, nativeImages: true, nativeFonts: true, nativeLists: true, adjust: setup.starfighterMode ? c => (c.id === 'IDC_LIST_REFERENCE' ? { ...c, w: c.w - 12 } : null) : null }).catch(() => null);
   if (!dlg) return null;
   dlg.veil.style.background = '#000';
   active = { dlg, staged };
@@ -98,7 +98,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   dlg.setText('IDC_STATIC_WILDLIFE', text('Describe_Wildlife'), white);
   dlg.setText('IDC_STATIC_TERRAIN', text('Describe_Terrain'), white);
   dlg.setText('IDC_STATIC_WEATHER', text('Describe_Weather'), white);
-  if (setup.starfighterMode) mapShown = loadFacts(dlg, setup);
+  if (setup.starfighterMode) mapShown = loadFacts(dlg, setup, brief?.text);
   if (!skirmish) {
     dlg.textList('IDC_LIST_TACTICAL', text('Describe_Tactical'), 'rgb(50,200,255)');
     dlg.textList('IDC_LIST_ADVANTAGE', text('Describe_Advantage'));

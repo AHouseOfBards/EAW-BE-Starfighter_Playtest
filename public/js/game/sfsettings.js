@@ -46,7 +46,7 @@ const sens = (kind, label, note = '') => ({
 });
 const share = (name, normal, label, note = '', min = 0) => ({ label, note, min, max: 1, step: 0.1, normal, show: percent, get: () => SF_PREFS[name], set: v => setSfPref(name, v) });
 const choice = (get, set, normal, label, note, list) => ({ label, note, list, normal, get, set });
-const ON = [
+export const ON = [
   [0, 'Off'],
   [1, 'On']
 ];
@@ -59,7 +59,7 @@ export const SETTINGS = [
     title: 'Flight',
     rows: [
       sens('mouse', 'Mouse sensitivity'),
-      sens('centre', 'Stick centring', 'How fast the mouse stick springs back'),
+      sens('centre', 'Stick centring', 'Higher stops a turn sooner'),
       choice(() => +inverted(), v => setInverted(!!v), 0, 'Invert pitch', '', ON)
     ]
   },
@@ -86,12 +86,12 @@ export const SETTINGS = [
     title: 'Comfort',
     rows: [
       share('shake', 1, 'Camera shake'),
-      share('flash', 1, 'Flash strength', 'Hits, jumps, blasts and lightning', FLASH_LEAST),
+      share('flash', 1, 'Flash strength', 'Hits, jumps, explosions and lightning', FLASH_LEAST),
       flip('water', 1, 'Detailed water', 'Turn off if battles over water run slowly')
     ]
   },
   { id: 'hud', title: 'HUD', rows: [flip('minimap', 1, 'Minimap'), flip('safeMarkers', 0, 'Colourblind-safe markers', 'Blue for your side, orange for the enemy')] },
-  { id: 'sound', title: 'Flight Sounds', rows: [share('hitSound', 0.5, 'Hit sound'), share('passSound', 0.5, 'Near misses')] }
+  { id: 'sound', title: 'Flight Sounds', rows: [share('hitSound', 0.5, 'Hits'), share('passSound', 0.5, 'Near misses')] }
 ];
 
 // Gives flight action `id` the key `k`, `add`ed to the ones it has or in their place. An action that had it takes the one
@@ -116,10 +116,11 @@ export function resetGroup(group) {
   if (group.binds === 'pad') setPadBindings(padDefaults());
 }
 
-// Opens it. `options`: opens the game's own (sound and picture), or null where there is no way to it; `onClose` after Back.
-let last = 'flight';
-export function openSettings({ options = null, onClose } = {}) {
-  let group = SETTINGS.find(g => g.id === last),
+// Opens it. `options`: opens the screen its corner button (`optionsLabel`) names, or null for no button; `onClose` after Back.
+// The Options screen (sfgameoptions.js) is this one with groups of its own.
+const last = {}; // each screen's group shown last
+export function openSettings({ id = 'sf-settings', title = 'Flight Settings', groups = SETTINGS, options = null, optionsLabel = 'Options', onClose } = {}) {
+  let group = groups.find(g => g.id === last[id]) || groups[0],
     wait = null; // the action being given a key or a button: { id, add, stop }
   const keep = sel => screen.$(sel)?.focus();
   const say = text => (screen.$('.say').textContent = text);
@@ -176,8 +177,8 @@ export function openSettings({ options = null, onClose } = {}) {
       if (!k) return;
       const from = padOwner(work, k, id);
       let text = '';
-      if (k === modifier && id !== PAD_MODIFIER) text = `${padBindingName(k, work)} is the modifier: change that first`;
-      else if (from?.keep && !work[id].length) text = `${padActionLabel(from.id)} always needs a button: change that first`;
+      if (k === modifier && id !== PAD_MODIFIER) text = `${padBindingName(k, work)} is the modifier. Change that first.`;
+      else if (from?.keep && !work[id].length) text = `${padActionLabel(from.id)} needs a button. Give it another one first.`;
       else {
         bindPad(work, id, k);
         setPadBindings(work);
@@ -192,10 +193,11 @@ export function openSettings({ options = null, onClose } = {}) {
   const acts = {
     group(b) {
       if (wait) end();
-      last = b.dataset.group;
-      group = SETTINGS.find(g => g.id === last);
+      last[id] = b.dataset.group;
+      group = groups.find(g => g.id === last[id]);
       draw();
-      keep(`[data-group="${last}"]`);
+      screen.$('.body').scrollTop = 0;
+      keep(`[data-group="${group.id}"]`);
     },
     pick(b) {
       const r = group.rows[b.dataset.row];
@@ -258,7 +260,7 @@ export function openSettings({ options = null, onClose } = {}) {
     const pad = group.binds === 'pad',
       work = pad ? padBindings() : bindings(),
       list = pad ? PAD_ACTIONS : FLIGHT_KEYS;
-    return `<div class="dim ask">${pad ? 'Choose an action, then press its new button' : 'Choose an action, then press its new key'}</div><div class="binds">${list
+    return `<div class="dim ask">${wait ? (list.find(a => a.id === wait.id).keep ? 'Escape keeps the old one' : 'Escape keeps the old one, Backspace clears it') : `Choose an action, then press its new ${pad ? 'button' : 'key'}`}</div><div class="binds">${list
       .map(a => {
         const on = wait?.id === a.id,
           has = pad ? padBindingsName(work[a.id], work) : keyNames(work[a.id], true);
@@ -280,15 +282,16 @@ export function openSettings({ options = null, onClose } = {}) {
   }
 
   const screen = openScreen({
-    id: 'sf-settings',
+    id,
     acts,
     onClose() {
       wait?.stop?.();
       wait = null;
+      document.removeEventListener('fullscreenchange', draw);
       onClose?.();
     },
-    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>Flight Settings</h1><span class="sp"></span>${options ? '<button class="pl sfb tall" data-do="options"><span>Sound and Video Options</span></button>' : ''}</div>
-    <div class="cols" style="grid-template-columns:calc(30 * var(--u)) 1fr"><div class="col" style="gap:calc(.9 * var(--u))">${SETTINGS.map(g => `<button class="pl sfb tall nav" data-do="group" data-group="${g.id}"><span>${g.title}</span></button>`).join('')}</div>
+    html: `<div class="top"><button class="pl sfb tall" data-do="back"><span>Back</span></button><h1>${title}</h1><span class="sp"></span>${options ? `<button class="pl sfb tall" data-do="options"><span>${optionsLabel}</span></button>` : ''}</div>
+    <div class="cols" style="grid-template-columns:calc(30 * var(--u)) 1fr"><div class="col" style="gap:calc(.9 * var(--u))">${groups.map(g => `<button class="pl sfb tall nav" data-do="group" data-group="${g.id}"><span>${g.title}</span></button>`).join('')}</div>
     <div class="col"><div class="pl pad" style="flex:1;min-height:0"><div class="page"><div class="row"><h2 class="title"></h2><span class="dim say" aria-live="polite"></span><span class="sp"></span><button class="pl sfb" data-do="reset"><span></span></button></div><div class="body"></div></div></div></div></div>`
   });
   // (a slider is dragged as well as stepped)
@@ -311,6 +314,7 @@ export function openSettings({ options = null, onClose } = {}) {
     addEventListener('pointermove', to);
     addEventListener('pointerup', done);
   });
+  document.addEventListener('fullscreenchange', draw); // (it is asked for, and comes a moment later)
   setPadKind(activePad()?.id);
   draw();
   keep(`[data-group="${group.id}"]`);
