@@ -78,7 +78,8 @@ const _settleAt = new THREE.Vector3(),
 // The craft a squadron flies, by the squadron's name.
 // The view after a pilot's squadron is lost (s): their own craft going, then who did it, up to `all`; after a crash their
 // own craft only, as when who did it is lost too. The Hangar opens after it, before the wait for a new craft is over (sfstats.js RESPAWN_DELAY_BASE).
-const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5 };
+// Free Flight has no wait after it, so the view is held a little longer (`free`), and can be skipped after `skip`.
+const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5, free: 2, skip: 0.4 };
 
 const craftOf = key => {
   const t = db.type(key || '');
@@ -577,12 +578,14 @@ export const uiMethods = ({ rideFrac }) => ({
         seen = from && Number.isFinite(own?.x) ? { from, at: [own.x, own.y, own.z || 0], back: Math.max(40, (own.hitRadius || 8) * 5) } : null;
       if (killer || (d.lost && seen)) {
         // The pilot sees their own craft go first, then who did it; after a crash, their own craft only.
-        const all = killer ? DEATH_CAM.all : DEATH_CAM.crash;
+        const crash = this.world.starfighterMode.kind === 'free_flight' ? DEATH_CAM.free : DEATH_CAM.crash,
+          all = killer ? DEATH_CAM.all : crash;
         this.sfDeathCam = {
           killer,
           own: seen,
           left: all,
           all,
+          crash,
           banner: killer ? { title: squadron ? 'SQUADRON DESTROYED' : 'SHOT DOWN', subtitle: `BY ${d.killerName || displayName(killer.type)}` } : { title: d.lost === 'out' ? 'LEFT THE BATTLEFIELD' : 'CRASHED', subtitle: '' }
         };
       } else {
@@ -748,6 +751,12 @@ export const uiMethods = ({ rideFrac }) => ({
     return !this.game.sfNet && !this.game.lock;
   },
 
+  // Whether a press now skips the view of a craft lost in Free Flight, where nobody has to wait for the next one.
+  crashSkipReady() {
+    const dc = this.sfDeathCam;
+    return !!(dc && this.world?.starfighterMode?.kind === 'free_flight' && dc.all - dc.left > DEATH_CAM.skip);
+  },
+
   // Whether a press now skips the cutscene. Not in its first moments: the same buttons pick a craft in the Hangar and
   // fly it, and a press meant for those would skip a cutscene nobody had seen start.
   sfSkipReady() {
@@ -882,10 +891,16 @@ export const uiMethods = ({ rideFrac }) => ({
     }
     if (this.sfDeathCam) {
       this.sfDeathCam.left = Math.max(0, this.sfDeathCam.left - dt);
+      if (sf.kind === 'free_flight' && navigator.getGamepads) {
+        // (A on a controller skips it, once let go of)
+        const a = !!activePad()?.buttons?.[0]?.pressed;
+        if (a && this.sfDeathCam.padAUp && this.crashSkipReady()) this.sfDeathCam.left = 0;
+        this.sfDeathCam.padAUp = !a;
+      }
       const dc = this.sfDeathCam,
         k = dc.killer && !dc.killer.dead ? dc.killer : null,
         past = dc.all - dc.left,
-        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : DEATH_CAM.crash),
+        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : dc.crash),
         showing = dc.left > 0 && (own || !!k);
       (this.battlefrontHud ||= new BattlefrontHUD()).show(showing);
       if (showing) this.pendingHudState = { width: this.r.width, height: this.r.height, cutsceneOnly: true, lost: true, sfBanner: dc.banner };

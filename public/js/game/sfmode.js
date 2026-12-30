@@ -659,6 +659,7 @@ export class StarfighterMode {
       return { ok: true, queued: true };
     }
 
+    if (free) this.freeClear(ps);
     // Pilots jump in clear of enemies and of their own fleet's hulls (sffleet.js).
     const at = this.launchPoint(st);
     const sq = this.world.spawn(t, player, at.x, at.y, at.heading);

@@ -18,6 +18,8 @@ export function freeSides(factions) {
 
 // How far inside a land map's edge a craft may come in at most, as a share of half its width.
 const IN = 0.9;
+// How long after a craft is lost its wingmen fly on (s): they are in the pilot's last view of it (sfui.js DEATH_CAM).
+const WINGMEN_STAY = 3;
 
 export const freeMethods = {
   // The sides the Hangar offers craft of.
@@ -42,28 +44,55 @@ export const freeMethods = {
     return true;
   },
 
-  // A pilot whose craft was lost, and what is on the map, held (a script or its own AI can clear a hold).
+  // What is on the map, held (a script or its own AI can clear a hold), and the wingmen of a craft lost a while ago gone.
   freeStep() {
     for (const u of this.world.units) if (!u.dead && u.sfInvincible && !u.holdFire && !u.player?.human) u.holdFire = true;
-    for (const ps of this.playerState.values()) if (ps.freeLost) this.recallPilot(ps.player);
+    for (const ps of this.playerState.values()) if (ps.freeLeft && this.world.time >= ps.freeLeft.until) this.freeClear(ps);
   },
 
-  // Free Flight's part of onUnitKilled: the pilot's own craft lost ends the flight, a wingman does not.
+  // Free Flight's part of onUnitKilled: the pilot's own craft lost ends the flight, a wingman does not. The pilot sees it
+  // go as in a battle (the same event), and then the Hangar opens; nothing is counted.
   freeKill(u) {
     for (const ps of this.playerState.values())
-      if (ps.squad && (ps.squad === u || ps.squad === u.squad) && (u.sfPiloted || !ps.squad.isSquad || !ps.squad.fighters.some(f => !f.dead))) ps.freeLost = true;
+      if (
+        ps.squad &&
+        (ps.squad === u || ps.squad === u.squad) &&
+        (u.sfPiloted || !ps.squad.isSquad || !ps.squad.fighters.some(f => !f.dead))
+      ) {
+        ps.freeLeft = { squad: ps.squad, until: this.world.time + WINGMEN_STAY };
+        ps.squad = null;
+        ps.needsPick = true;
+        ps.respawnTimer = 0;
+        this.world.onEvent('sfSquadWiped', {
+          player: ps.player,
+          respawnTimer: 0,
+          killer: null,
+          killerName: null,
+          lost: u.fstate?.oobLost ? 'out' : 'crash'
+        });
+        this.world.setPossessed?.(ps.player, 0);
+      }
+  },
+
+  // The craft of a squadron that flies no more, gone.
+  freeRemove(sq) {
+    for (const f of sq.isSquad ? [...sq.fighters] : [sq]) if (!f.dead) this.world.removeUnit(f);
+    sq.dead = true;
+  },
+
+  // The wingmen a lost craft left behind, gone: after a while, or as the pilot flies again.
+  freeClear(ps) {
+    if (ps.freeLeft) this.freeRemove(ps.freeLeft.squad);
+    ps.freeLeft = null;
   },
 
   // The pilot goes back to the Hangar at once, and their squadron is gone (lockstep command `sfRecall`, or directly).
   recallPilot(player) {
     const ps = player && this.playerState.get(player.id);
     if (this.kind !== 'free_flight' || !ps?.squad) return { ok: false, why: 'Not flying' };
-    const w = this.world,
-      sq = ps.squad;
-    for (const f of sq.isSquad ? [...sq.fighters] : [sq]) if (!f.dead) w.removeUnit(f);
-    sq.dead = true;
+    const w = this.world;
+    this.freeRemove(ps.squad);
     ps.squad = null;
-    ps.freeLost = false;
     ps.needsPick = true;
     ps.respawnTimer = 0;
     w.setPossessed?.(player, 0);
