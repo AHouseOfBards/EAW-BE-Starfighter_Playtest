@@ -11,7 +11,7 @@ import { timeOf, timesOf } from './sftimeofday.js';
 export const WEATHER = {
   rain: { label: 'Rain', name: 'Heavy rain', lock: 0.8, guns: 0.85, sight: 1400 },
   snow: { label: 'Snow', name: 'Heavy snow', lock: 0.7, guns: 0.8, sight: 1200 },
-  sand: { label: 'Sandstorm', name: 'Sandstorm', lock: 0.6, guns: 0.7, sight: 1000 }
+  sand: { label: 'Sandstorm', name: 'Sandstorm', said: 'A sandstorm', lock: 0.6, guns: 0.7, sight: 1000 }
 };
 // How often a raid with random weather has none.
 export const CLEAR_SHARE = 0.4;
@@ -144,7 +144,7 @@ const less = share => Math.round((1 - share) * 100);
 // A sentence for the briefing, or ''.
 export function weatherLine(kind) {
   const W = WEATHER[kind];
-  return W ? `${W.name} is covering the area. Torpedoes lock on at ${less(W.lock)}% shorter range, and pilots and anti-aircraft guns on both sides cannot see as far.` : '';
+  return W ? `${W.said || W.name} is covering the area. Torpedoes lock on at ${less(W.lock)}% shorter range, and pilots and anti-aircraft guns on both sides cannot see as far.` : '';
 }
 // The plate at the start of the battle, or ''.
 export function weatherNews(kind) {

@@ -32,7 +32,10 @@ const groups = gameOptionGroups([{ bloom: false, shader: 0 }, { bloom: true, sha
   rows = groups.flatMap(g => g.rows),
   row = label => rows.find(r => r.label === label);
 const start = JSON.stringify(gfx);
+full = true;
 for (const g of groups) resetGroup(g);
+assert(full, 'a reset leaves the window as it is');
+full = false;
 const { level, ...fresh } = JSON.parse(JSON.stringify(gfx)),
   { level: _, ...own } = gfxDefaults;
 assert.deepEqual(fresh, own, 'a reset is the game’s own picture');

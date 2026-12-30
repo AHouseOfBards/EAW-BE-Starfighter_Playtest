@@ -59,7 +59,7 @@ export const DS_ATTACKERS = {
 };
 // The raids whose attackers have their whole pool again with each phase they win: the pool, by game, attacker and
 // defender (`any` for the rest), as raidFor reads it. A raid with no row starts with its tickets above and has
-// DS_PHASE_BONUS more for a phase. (A ground base's: RAID.pools.)
+// DS_PHASE_BONUS more for a phase. (A ground base always has one: RAID.tickets.)
 export const DS_POOLS = {
   capital: {
     base: { REBELLION: { EMPIRE: 30 }, EMPIRE: { REBELLION: 19 } },
@@ -305,14 +305,13 @@ function dsFor(atk, field) {
 const DS_GUNS_FIELD = { capital: 'flagshipGuns', station: 'stationGuns' };
 // The tickets side `atk` has again with each phase it wins against `def`, or null in a raid that has no such pool.
 export function dsPool(variant, atk, def) {
-  return raidFor(variant === 'ground' ? RAID.pools : DS_POOLS[variant], atk, def);
+  if (variant === 'ground') return raidFor(RAID.pools, atk, def) ?? RAID.tickets;
+  return raidFor(DS_POOLS[variant], atk, def);
 }
 // The tickets side `atk` starts a raid with.
 function dsMaxTickets(variant, atk, def) {
   const pool = dsPool(variant, atk, def);
   if (pool) return pool;
-  // (a raid on a base has its own, by both sides)
-  if (variant === 'ground') return raidFor(RAID.attackers, atk, def) ?? RAID.tickets;
   return dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
 }
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.

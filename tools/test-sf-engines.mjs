@@ -139,6 +139,22 @@ for (const [name, u] of craft) {
   }
 }
 
+// 1c. What they throw up off the ground goes by them (sflandkick.js washOf): as wide as their row and as strong as they are
+// large, within limits, on both sides of the craft and not past its hull.
+const { washOf } = await import('../public/js/game/sflandkick.js');
+for (const [name, u] of craft) {
+  const wash = washOf(u),
+    b = u.model.box,
+    wide = (b.max.x - b.min.x) * u.scale;
+  assert([wash.half, wash.mid, wash.back, wash.power].every(Number.isFinite), `${name}: its wash is known`);
+  assert(wash.half > 0 && wash.half <= Math.max(3, wide * 0.6) && wash.power >= 0.72 && wash.power <= 1.9 && wash.back <= 0, `${name}: its wash is within limits (${wash.half.toFixed(1)} of ${wide.toFixed(1)}, ${wash.power.toFixed(2)})`);
+}
+if (GAME === 'base') {
+  const [tie, xWing, yWing, falcon] = ['TIE_Fighter', 'X-Wing', 'Y-Wing', 'Millennium_Falcon'].map(name => washOf(craft.get(name)));
+  assert(tie.half < xWing.half && xWing.half * 2 < yWing.half && yWing.half < falcon.half, 'the wider the engines, the wider the wash');
+  assert(tie.power < xWing.power && xWing.power < yWing.power && yWing.power < falcon.power && falcon.nozzles.length === 1, 'and the larger, the stronger; the Falcon has one broad one');
+}
+
 // 2. How many engines some craft have, and what in the model says so ('none': its list or its class does).
 const known = {
   base: {
