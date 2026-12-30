@@ -119,6 +119,8 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
       // mist: soft and even, gone before anything could hide in it
       float old = t / 2.8, soft = turned(vec2(a * 0.05 + seed, y * 1.3 - t * 0.15)) * 0.6 + turned(vec2(a * 0.13 + t * 0.2, y * 2.6 + seed)) * 0.4;
       thick = smoothstep(0.22, 0.75, soft) * smoothstep(0.0, 0.25, y) * (1.0 - y) * (1.0 - y * y) * 1.6 * smoothstep(0.1, 0.7, t) * (1.0 - old) * smoothstep(10.0, 50.0, length(vAway.xyz));
+      // (in tufts, and hardly there from above: along its walls the view saw smooth bands like pipes)
+      thick *= (1.0 - 0.94 * smoothstep(0.06, 0.34, -vAway.z / max(length(vAway.xyz), 1e-3))) * smoothstep(0.3, 0.62, turned(vec2(a * 0.035 - seed, y * 0.7 + seed * 1.3)));
       thick *= smoothstep(0.03, 0.3, abs(dot(vFace, vAway.xyz)) / max(length(vFace) * length(vAway.xyz), 1e-4));
       light = 0.96 + vLook.z;
     } else if (vLook.x < 0.5) {
@@ -128,7 +130,8 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
       float torn = turned(vec2(s * 0.16 + seed, high * 0.15)) * 0.5 + turned(vec2(s * 0.41, high * 0.36 + seed)) * 0.3 + turned(vec2(s * 1.05 + seed, high * 0.8)) * 0.2;
       // (a sheet at first; it tears as it goes, and comes down as drops)
       float need = 0.16 + 0.3 * h + 0.34 * old;
-      float sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h);
+      // (streaks all through it, or several of them over one another are one flat white block)
+      float sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h) * (0.32 + 0.68 * smoothstep(0.32, 0.74, turned(vec2(s * 0.62 + torn * 5.0, high * 0.17 - seed)) * 0.55 + turned(vec2(s * 1.7 - seed, high * 0.5 + torn * 4.0)) * 0.45));
       float drops = (drop(vec2(s * 0.95 + seed, high * 0.8)) + 0.7 * drop(vec2(s * 1.9, high * 1.55 + seed))) * smoothstep(need - 0.26, need + 0.06, torn) * vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(vAway.xyz)));
       float mist = (0.16 + 0.2 * turned(vec2(s * 0.12, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.5 * old);
       thick = (0.72 * sheet + 0.75 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old * old) * smoothstep(0.0, 0.16, y);
@@ -139,14 +142,16 @@ const FRAGMENT = `uniform vec3 tint; varying vec4 vPlace; varying vec4 vLook; va
       light = 0.92 + 0.12 * torn + 0.1 * drops + vLook.z * (1.0 - 0.6 * sheet);
     } else {
       // (units across it are used, so that its lumps are as wide as they are long; stretched, they lay across it as bars)
+      // (the patch in the middle is thin and drawn out along the way, or it lay between two trails as round puffs)
+      float drawn = vLook.x > 1.1 ? 0.3 : 1.0;
       float old = t / 3.4, over = vAway.w, c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2(a * 0.08 - seed, y * 1.5 + seed))));
-      float torn = turned(vec2(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2(a * 0.7 + seed, over * 0.95)) * 0.22;
-      float broken = smoothstep(0.36, 0.7, turned(vec2(a * 0.05 + seed, seed * 1.7 + over * 0.05))), need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken;
+      float torn = turned(vec2(a * 0.11 * drawn + seed, over * 0.13)) * 0.45 + turned(vec2(a * 0.29 * drawn, over * 0.33 - seed)) * 0.33 + turned(vec2(a * 0.7 + seed, over * 0.95)) * 0.22;
+      float broken = smoothstep(0.36, 0.7, turned(vec2(a * 0.05 * drawn + seed, seed * 1.7 + over * 0.05))), need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken + 0.2 * (1.0 - drawn);
       // (it lies in patches of unequal length, or a pale line runs on like one painted on the water;
       // white and closed where it was just churned, which leaves nothing there to mirror the craft)
       // (open like lace, or a patch would be one smooth white shape)
-      float lace = 1.0 - abs(2.0 * turned(vec2(a * 0.8 + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2(a * 2.3, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
-      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace));
+      float lace = 1.0 - abs(2.0 * turned(vec2(a * 0.8 * drawn + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2(a * 2.3 * drawn, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
+      thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace)) * (0.55 + 0.45 * drawn);
     }
     gl_FragColor = vec4(tint * light, clamp(thick * vPlace.w, 0.0, 0.78)); }`;
 
@@ -366,7 +371,7 @@ export class WaterWake {
       this.end(tos, toThrows, toTurns, i, points, next, from, to);
       looks[i] = start;
       looks[i + 1] = start + now.way - before.way;
-      looks[i + 2] = kind;
+      looks[i + 2] = sheet === PATCH ? 1.2 : kind; // (a foam of its own)
       looks[i + 3] = seed;
     }
   }

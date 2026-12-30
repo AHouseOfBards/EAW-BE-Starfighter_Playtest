@@ -1400,6 +1400,7 @@ fn drop(p: vec2f) -> f32 {
   if (v.vLook.x > 1.5) {
     let old = t / 2.8; let soft = turned(vec2f(a * 0.05 + seed, y * 1.3 - t * 0.15)) * 0.6 + turned(vec2f(a * 0.13 + t * 0.2, y * 2.6 + seed)) * 0.4;
     thick = smoothstep(0.22, 0.75, soft) * smoothstep(0.0, 0.25, y) * (1.0 - y) * (1.0 - y * y) * 1.6 * smoothstep(0.1, 0.7, t) * (1.0 - old) * smoothstep(10.0, 50.0, length(v.vAway.xyz));
+    thick *= (1.0 - 0.94 * smoothstep(0.06, 0.34, -v.vAway.z / max(length(v.vAway.xyz), 1e-3))) * smoothstep(0.3, 0.62, turned(vec2f(a * 0.035 - seed, y * 0.7 + seed * 1.3)));
     thick *= smoothstep(0.03, 0.3, abs(dot(v.vFace, v.vAway.xyz)) / max(length(v.vFace) * length(v.vAway.xyz), 1e-4));
     light = 0.96 + v.vLook.z;
   } else if (v.vLook.x < 0.5) {
@@ -1407,7 +1408,7 @@ fn drop(p: vec2f) -> f32 {
     let top = wisp(vec2f(s * 0.13, seed + 7.0)) * 0.42 + 0.56; let h = y / top;
     let torn = turned(vec2f(s * 0.16 + seed, high * 0.15)) * 0.5 + turned(vec2f(s * 0.41, high * 0.36 + seed)) * 0.3 + turned(vec2f(s * 1.05 + seed, high * 0.8)) * 0.2;
     let need = 0.16 + 0.3 * h + 0.34 * old;
-    let sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h);
+    let sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h) * (0.32 + 0.68 * smoothstep(0.32, 0.74, turned(vec2f(s * 0.62 + torn * 5.0, high * 0.17 - seed)) * 0.55 + turned(vec2f(s * 1.7 - seed, high * 0.5 + torn * 4.0)) * 0.45));
     let drops = (drop(vec2f(s * 0.95 + seed, high * 0.8)) + 0.7 * drop(vec2f(s * 1.9, high * 1.55 + seed))) * smoothstep(need - 0.26, need + 0.06, torn) * v.vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(v.vAway.xyz)));
     let mist = (0.16 + 0.2 * turned(vec2f(s * 0.12, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.5 * old);
     thick = (0.72 * sheet + 0.75 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old * old) * smoothstep(0.0, 0.16, y);
@@ -1415,13 +1416,14 @@ fn drop(p: vec2f) -> f32 {
     thick *= smoothstep(0.0, 2.5, v.vAway.w) * smoothstep(4.0, 22.0, length(v.vAway.xyz));
     light = 0.92 + 0.12 * torn + 0.1 * drops + v.vLook.z * (1.0 - 0.6 * sheet);
   } else {
+    let drawn = select(1.0, 0.3, v.vLook.x > 1.1);
     let old = t / 3.4; let over = v.vAway.w; let c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2f(a * 0.08 - seed, y * 1.5 + seed))));
-    let torn = turned(vec2f(a * 0.11 + seed, over * 0.13)) * 0.45 + turned(vec2f(a * 0.29, over * 0.33 - seed)) * 0.33 + turned(vec2f(a * 0.7 + seed, over * 0.95)) * 0.22;
-    let broken = smoothstep(0.36, 0.7, turned(vec2f(a * 0.05 + seed, seed * 1.7 + over * 0.05)));
-    let need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken;
+    let torn = turned(vec2f(a * 0.11 * drawn + seed, over * 0.13)) * 0.45 + turned(vec2f(a * 0.29 * drawn, over * 0.33 - seed)) * 0.33 + turned(vec2f(a * 0.7 + seed, over * 0.95)) * 0.22;
+    let broken = smoothstep(0.36, 0.7, turned(vec2f(a * 0.05 * drawn + seed, seed * 1.7 + over * 0.05)));
+    let need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken + 0.2 * (1.0 - drawn);
     // (open like lace, or a patch would be one smooth white shape)
-    let lace = 1.0 - abs(2.0 * turned(vec2f(a * 0.8 + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2f(a * 2.3, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
-    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace));
+    let lace = 1.0 - abs(2.0 * turned(vec2f(a * 0.8 * drawn + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2f(a * 2.3 * drawn, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
+    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace)) * (0.55 + 0.45 * drawn);
   }
   return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
 }`
