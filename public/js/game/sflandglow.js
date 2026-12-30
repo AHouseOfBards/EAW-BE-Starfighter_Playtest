@@ -198,7 +198,7 @@ export function landGlow(land, lights, power = 0.3) {
     all.push({ m, x: (i + 0.5) * TILE, y: (j + 0.5) * TILE });
   }
   const time = { value: 0 },
-    high = lights.filter(l => l.air).map(l => ({ x: l.x, y: l.y, z: l.z, r: 46 * Math.sqrt(l.strength), color: l.color.map(v => v * l.strength * power * 1.8) })),
+    high = lights.filter(l => l.air).map(l => ({ x: l.x, y: l.y, z: l.z, r: 30 * l.strength, color: l.color.map(v => v * power * 1.5) })),
     air = [halos([...clumps.values()].map(c => ({ ...c, r: c.r * 0.45, color: c.color.map(v => v * AIR) })).concat(high), false, time)];
   if (land.opts.mist) air.push(halos(hollows(land, land.opts.mist), true, time));
   root.add(...air);
