@@ -54,6 +54,8 @@ self.addEventListener('message', e => {
     hasPack = null;
     e.waitUntil(loadPack().then(p => e.source && e.source.postMessage({ pack: !!p })));
   }
+  const c = coming.get(e.data?.stopQuiet);
+  if (c?.quiet) c.stop.abort();
 });
 
 const indexFor = (p, u) => (new URL(u).searchParams.get('game') === 'eaw' ? p.eaw || new Map() : p.index);
@@ -175,6 +177,47 @@ async function serveImmutable(event, prefix, version) {
   return res;
 }
 
+// A large file of the site that is asked for by its content (?sha=, the start of its SHA-256) comes down once and is kept
+// in a store of its own, until the site asks for another of that name. Whoever asks while it is coming gets the same.
+const KEPT = 'swr-kept-' + SCOPE + '|';
+const coming = new Map();
+async function serveKept(event, rel, sha) {
+  const { url, headers } = event.request,
+    name = KEPT + rel + '@' + sha;
+  const hit = await caches.match(url, { cacheName: name }).catch(() => null);
+  if (hit) return hit;
+  if (headers.has('range')) return fetch(event.request);
+  let c = coming.get(url);
+  if (!c) {
+    const stop = new AbortController(),
+      res = fetch(url, { cache: 'no-store', signal: stop.signal });
+    c = { stop, res, quiet: true };
+    c.kept = res
+      .then(r => r.status === 200 && keep(r.clone(), url, KEPT + rel + '@', sha))
+      .catch(() => {})
+      .finally(() => coming.delete(url));
+    coming.set(url, c);
+  }
+  if (!headers.has('x-quiet')) c.quiet = false;
+  event.waitUntil(c.kept);
+  return (await c.res).clone();
+}
+async function keep(res, url, prefix, sha) {
+  const bytes = await res.arrayBuffer(),
+    sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  // (cut short, or a site that is only half replaced: not to be kept under this name)
+  if (
+    !Array.from(sum, b => b.toString(16).padStart(2, '0'))
+      .join('')
+      .startsWith(sha)
+  )
+    return;
+  for (const k of await caches.keys()) if (k.startsWith(prefix)) await caches.delete(k);
+  await (
+    await caches.open(prefix + sha)
+  ).put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.byteLength } }));
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -185,6 +228,11 @@ self.addEventListener('fetch', event => {
   }
   const url = new URL(req.url);
   if (url.origin !== location.origin || !url.pathname.startsWith(SCOPE)) return;
+  const sha = url.searchParams.get('sha');
+  if (/^[0-9a-f]{16,64}$/.test(sha)) {
+    event.respondWith(serveKept(event, url.pathname.slice(SCOPE.length), sha));
+    return;
+  }
   const wants = req.mode === 'navigate' || ISOLATED.has(req.destination);
   if (hasPack === false && !(HOST && /^(asset|api)\//.test(url.pathname.slice(SCOPE.length)))) {
     if (wants)

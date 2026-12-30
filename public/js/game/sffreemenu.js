@@ -2,6 +2,7 @@
 import { skirmishMaps } from '../ted.js';
 import { findRaidMaps, isRaidMap, isSceneMap } from './sfmodes.js';
 import { downloadLine, findBetaMaps } from './sfbetamaps.js';
+import { loadQuietly } from './sfpacks.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
 import { WEATHER } from './sfweather.js';
 import { TIMES } from './sftimeofday.js';
@@ -95,6 +96,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
   }
   async function choose(m, moveFocus = false) {
     at[m.land ? 'groundMap' : 'spaceMap'] = m.id;
+    loadQuietly(beta, m.beta);
     screen.$('.name').textContent = m.name;
     const about = screen.$('.about');
     about.hidden = !m.beta;
