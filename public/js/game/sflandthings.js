@@ -2,8 +2,8 @@
 // buildings, spread out with the ground, more of its plants and small rocks filled in between, and the raid's base. The
 // battle and the view (sflandview.js) use this one list, so what is drawn is what is solid, by its own model. Nothing of
 // three.js here.
-import { meshHitNormal, landSolidOf } from './collmesh.js';
-import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { landSolidOf, landStopsOf, meshHitNormal } from './collmesh.js';
+import { SRC_CELL, isBrook, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
 import { comesNear, isFine } from './sflandspan.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
@@ -24,7 +24,7 @@ const MORE = 3,
   MORE_AT = [90, 330];
 // The most things there are within reach of a battle, but for the map's own.
 const MOST = 13000;
-// A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
+// A thing is solid unless it is a soft plant, running water or a shaft of sun, or reaches no higher than this over the ground (units).
 const LEAST = 9;
 // Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
 const LOW = 240,
@@ -69,15 +69,46 @@ function jointed(land, modelOf) {
   return out;
 }
 
+// The same for a map of our own (sfremake.js), which has its things where they are to stand, and as many: at their full size,
+// each its own height (in the battle's units) over the ground.
+function madePlaces(land) {
+  const out = [],
+    t = land.source.terrain,
+    ground = new Set(land.made.types.filter(t => t.ground).map(t => t.name));
+  for (const o of land.objects) {
+    if (!isThing(o.type)) continue;
+    if (ground.has(o.type.name)) {
+      out.push({ type: o.type, name: o.type.name, ...land.place(o.pos[0], o.pos[1]), z: (o.pos[2] - land.made.base) * land.opts.height, rot: o.rot, scale: 1, long: 1, own: true, hangs: true, ground: true });
+      continue;
+    }
+    const p = land.place(o.pos[0], o.pos[1]),
+      name = o.type.name + ' ' + landModelOf(o.type, land.source),
+      tree = TREE.test(name),
+      gx = o.pos[0] / SRC_CELL,
+      gy = o.pos[1] / SRC_CELL,
+      ix = Math.max(0, Math.min(t.size - 2, gx | 0)),
+      iy = Math.max(0, Math.min(t.size - 2, gy | 0)),
+      u = gx - ix,
+      v = gy - iy,
+      k = iy * t.size + ix,
+      H = t.heights,
+      lift = o.pos[2] - ((H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + t.size] * (1 - u) + H[k + t.size + 1] * u) * v);
+    if (tree && cleared(land, p.x, p.y)) continue;
+    const scale = o.type.num('Scale_Factor', 1) * (tree && !o.type.str('SF_Still') ? 1 + 0.08 * noise(p.x * 0.37, p.y * 0.37) : 1);
+    out.push({ type: o.type, name, x: p.x, y: p.y, z: land.heightAt(p.x, p.y) + lift, rot: o.rot, scale, long: 1, own: true, grows: tree, hangs: lift > 5 });
+  }
+  return out;
+}
+
 // Where they stand once the ground is spread out: { type, x, y, z, rot, scale }.
 function placesOf(land, modelOf) {
-  const out = [],
+  const out = land.made ? madePlaces(land) : [],
     city = land.opts.city,
     t = land.source.terrain,
     n = t.size,
     joined = city ? new Set() : jointed(land, modelOf);
   const sheets = new Set(land.objects.map(o => o.type).filter(T => T && isThing(T) && isSheet(modelOf(landModelOf(T, land.source)))));
-  for (const o of land.objects) {
+  for (const o of land.made ? [] : land.objects) {
     const T = o.type;
     // (and their spray with them)
     if (!isThing(T) || (city && (isTower(T) || isWild(T))) || sheets.has(T) || (sheets.size && /waterfall/i.test(T.name))) continue;
@@ -293,7 +324,7 @@ function unevenOn(land, shape, o) {
 // Whether thing `o` of land.things.list is something made, which stands on the ground.
 export const isMade = o => {
   const name = o.type.name + ' ' + o.file;
-  return o.tall > 5 && !PLANT.test(name) && !ROCK.test(name) && !SOFT.test(name) && !/water|bridge/i.test(name);
+  return o.tall > 5 && !o.hangs && !PLANT.test(name) && !ROCK.test(name) && !SOFT.test(name) && !/water|bridge/i.test(name);
 };
 // Whether `o` is something built, of some size, that is in one piece.
 const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.test(o.name) && !ROCK.test(o.name);
@@ -370,10 +401,10 @@ export function standThings(land, modelOf) {
   // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
   const put = (o, shape = null) => {
     const file = landModelOf(o.type, land.source),
-      data = modelOf(file);
+      data = land.made?.posed?.get(o.type.name) || modelOf(file);
     if (!data) return;
     const wreck = !!shape;
-    shape ||= landSolidOf(data);
+    shape ||= landStopsOf(data);
     axisOf(o, shape);
     // (one far off that the slope buries on one side stays, or the skyline would be bare: not one that is half in the ground)
     if (o.loose && !seat(land, o, shape) && !(o.far && land.heightAt(o.x, o.y) - o.z < 0.5 * footOf(shape).tall * o.scale)) return;
@@ -385,7 +416,7 @@ export function standThings(land, modelOf) {
       return;
     }
     // (no rock or building of the map's reaches into one of the raid's, all of it, or stands right against it)
-    if (shape && !wreck && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
+    if (shape && !wreck && !o.ground && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
     const b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
@@ -401,9 +432,9 @@ export function standThings(land, modelOf) {
       low = Math.min(low, h);
     }
     const g = land.heightAt(o.x, o.y),
-      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own };
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own, hangs: !!o.hangs, ground: !!o.ground };
     if (!wreck) list.push(t);
-    if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
+    if (!shape || (land.made?.brook && isBrook(file)) || (!wreck && (SOFT.test(o.name) || (t.tall < LEAST && !o.ground)))) return;
     solid.push(t);
     t.solid = true;
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
@@ -576,7 +607,7 @@ export function standThings(land, modelOf) {
     return false;
   };
   // (`met`: the thing that was hit last)
-  land.things = { list, solid, hit, get met() { return met; }, near, crowds, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
+  land.things = { list, solid, hit, get met() { return met; }, near, crowds, put, skyline, low: solid.filter(t => !t.ground && t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
   land.levelled();
   return land.things;
 }

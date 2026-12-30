@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { withMade } from './sf-made.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR = [process.env.SWR_GAME, 'G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => p && fs.existsSync(p)),
@@ -18,6 +19,7 @@ if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
   process.exit(0);
 }
 installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+withMade();
 
 const { loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -43,11 +45,11 @@ for (const file of maps) {
   await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: ['Rebel', 'Empire'], seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
   const land = map.sfLand,
     // (their pictures are of no matter here)
-    leaves = { picture: m => m, of: m => m, look: m => m },
+    leaves = { picture: m => m, of: m => m, look: m => m, brook: m => m, crown: m => m },
     under = Object.assign(() => [0.4, 0.4, 0.3, 1], { darkest: () => 0.35, plain: () => [0.4, 0.4, 0.3, 1] }),
     s = { cards: 0, air: 0, most: 0, steep: 0, low: 0, over: 0, bare: 0, deep: 0 };
   for (const more of [false, true]) {
-    const things = more ? undergrowth(land) : land.things.list,
+    const things = more ? (land.made ? [] : undergrowth(land)) : land.things.list,
       group = await propsOf(land, leaves, under, things, 1600, 0, more);
     for (const t of group.userData.tiles)
       for (const o of t.meshes) {

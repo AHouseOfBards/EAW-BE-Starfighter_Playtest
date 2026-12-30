@@ -73,7 +73,7 @@ one twice running.
 - Write normal sentences: who is there, what to do, and how it is won or lost.
 - Name a side only as an adjective before a noun: `{An enemy} convoy` becomes "An Imperial convoy" or "A Rebel convoy".
   Each new faction needs an entry in `SF_ADJECTIVES`.
-- Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet.
+- Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet. Where the title already has the map's own name ("Flash Action at Kuat Repair Yards"), it is left out, so every sentence has to read well without it.
 - Next to it are the pilot's side and the enemy's, the squadrons a side and the map's picture (`sfloadfacts.js`), where the
   game tells of the planet's weather, terrain and people. A mod whose screen has no such places shows the title alone.
 

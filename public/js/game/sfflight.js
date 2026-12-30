@@ -19,7 +19,8 @@ import {
   findThreatFor,
   formationOffset,
   shipRoleProfile,
-  SHIP_ROLE
+  SHIP_ROLE,
+  wingInWay
 } from './sfdogfightai.js';
 import { sfCraftFlight, sfTurnAtSpeed, starfighterCapabilities, SF_ACCEL } from './sfdefs.js';
 
@@ -765,7 +766,10 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       _room.x = gx;
       _room.y = gy;
       _room.z = gz;
-      roomBeside(u, lead, _room);
+      // (in line behind its pilot, or beside them where there is room, along a way under the trees)
+      const most = modeTag === 'form' ? wingInWay(world, u, lead, Math.max(1, idx), _room) : 0;
+      if (most) (want = Math.min(most, wingTop * 1.35)), (k = 1);
+      else roomBeside(u, lead, _room);
       gx = _room.x;
       gy = _room.y;
       gz = _room.z;

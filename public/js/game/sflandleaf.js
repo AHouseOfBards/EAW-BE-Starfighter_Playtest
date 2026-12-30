@@ -2,17 +2,23 @@
 // have the colour that was left under what is cut away (a white or dark fringe), and their smaller copies lose the plant
 // bit by bit (twigs that flicker). Each is made anew in a worker (sflandtexwork.js leafOf) and used by copies of the
 // models' materials, so the land game keeps its own.
+import { brookLook } from './sflandbrook.js';
 import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { gfx } from '../gfx.js';
 import { forWork, work } from './sflandtex.js';
+import { crownLook, sprigPicture } from './sfcrown.js';
 import { plantLook } from './sflandplant.js';
 
 // The largest a plant's picture is made, and the largest a file may be to be made anew.
 const LEAF = { most: 1024, widest: 2048 };
 
 export class Leaves {
-  constructor() {
+  // (`rough`: how deep the relief of what is solid of them is, from their pictures: our own maps'; `green`: what the leaves
+  // of its crowns come nearer to: plantsprig.js nearer)
+  constructor(rough = 0, green = null) {
+    this.rough = rough;
+    this.green = green;
     this.pictures = new Map();
     this.materials = new Map();
     this.looks = new Map();
@@ -78,8 +84,29 @@ export class Leaves {
   // What a part of a plant (sflandplant.js plantOf) is drawn with, its model's own material being `material`.
   look(material, cut, gain, tree) {
     const key = material.uuid + tree;
-    if (!this.looks.has(key)) this.looks.set(key, plantLook(material, this.picture(material.uniforms.map.value, cut), cut, gain, tree));
+    if (!this.looks.has(key)) this.looks.set(key, plantLook(material, this.picture(material.uniforms.map.value, cut), cut, gain, tree, this.rough));
     return this.looks.get(key);
+  }
+
+  // What the running water of our own maps is drawn with (sflandbrook.js).
+  brook(material, kind) {
+    const key = material.uuid + kind;
+    if (!this.looks.has(key)) this.looks.set(key, brookLook(material, kind));
+    return this.looks.get(key);
+  }
+
+  // What the leaves of a crown (sfcrown.js) are drawn with, its model's own material being `material`.
+  crown(material, half) {
+    const map = material.uniforms.map.value,
+      key = map.uuid + '|crown';
+    if (!this.pictures.has(key)) {
+      const u = { value: map };
+      this.pictures.set(key, u);
+      this.jobs.push(sprigPicture(map, u, this.made, gfx.texMip | 0 ? 512 : 1024, this.green).catch(e => console.warn('crown picture:', e.message)));
+    }
+    const look = `${key}|${half.toFixed(1)}`;
+    if (!this.looks.has(look)) this.looks.set(look, crownLook(this.pictures.get(key), half));
+    return this.looks.get(look);
   }
 
   // Once every picture is made.

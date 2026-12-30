@@ -96,7 +96,8 @@ export function gameOptionGroups(levels = []) {
               }
             ]
           : []),
-        flip('Full screen', fullscreen, on => (on ? enterFullscreen() : exitFullscreen()), false),
+        // (a reset is for the picture and leaves the window as it is)
+        { ...flip('Full screen', fullscreen, on => (on ? enterFullscreen() : exitFullscreen()), false), stays: true },
         choice(
           'Resolution',
           SCALES.map(k => [k, percent(k)]),

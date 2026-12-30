@@ -11,7 +11,7 @@ import { timeOf, timesOf } from './sftimeofday.js';
 export const WEATHER = {
   rain: { label: 'Rain', name: 'Heavy rain', lock: 0.8, guns: 0.85, sight: 1400 },
   snow: { label: 'Snow', name: 'Heavy snow', lock: 0.7, guns: 0.8, sight: 1200 },
-  sand: { label: 'Sandstorm', name: 'Sandstorm', lock: 0.6, guns: 0.7, sight: 1000 }
+  sand: { label: 'Sandstorm', name: 'Sandstorm', said: 'A sandstorm', lock: 0.6, guns: 0.7, sight: 1000 }
 };
 // How often a raid with random weather has none.
 export const CLEAR_SHARE = 0.4;
@@ -124,14 +124,15 @@ export const weatherTime = world => world.time + (world.sfAhead || 0);
 
 // The wind over the land at `time` (weatherTime), the same on every page and only to be seen: `x`, `y` the way it blows
 // (length 1, never another in one battle), `speed` how fast now (units a second) and `gust` how much of a gust is going
-// through (0 to 1). A clear day has a light breeze.
+// through (0 to 1); `base` is its speed when it neither swells nor drops. A clear day has a light breeze.
 const WIND = { rain: 30, snow: 30, sand: 130, clear: 9 };
 export function landWind(land, time) {
   const to = land.windTo || 0,
     s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
     k = Math.min(1, Math.max(0, (s + 0.5) / 1.9)),
     gust = k * k * (3 - 2 * k);
-  return { x: Math.cos(to), y: Math.sin(to), speed: WIND[land.weather?.kind || 'clear'] * (0.8 + 0.6 * gust), gust };
+  const base = WIND[land.weather?.kind || 'clear'];
+  return { x: Math.cos(to), y: Math.sin(to), speed: base * (0.8 + 0.6 * gust), gust, base };
 }
 
 // How hard it comes down at `time` (0 to 1): it swells and eases, the same on every page. Only to be seen and heard.
@@ -143,7 +144,7 @@ const less = share => Math.round((1 - share) * 100);
 // A sentence for the briefing, or ''.
 export function weatherLine(kind) {
   const W = WEATHER[kind];
-  return W ? `${W.name} is covering the area. Torpedoes lock on at ${less(W.lock)}% shorter range, and pilots and anti-aircraft guns on both sides cannot see as far.` : '';
+  return W ? `${W.said || W.name} is covering the area. Torpedoes lock on at ${less(W.lock)}% shorter range, and pilots and anti-aircraft guns on both sides cannot see as far.` : '';
 }
 // The plate at the start of the battle, or ''.
 export function weatherNews(kind) {

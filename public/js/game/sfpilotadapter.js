@@ -14,6 +14,7 @@ import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { safeFloorAt } from './sffloor.js';
 import { Foresight } from './sfforesee.js';
 import { floorAhead } from './sfland.js';
+import { Ways, alongWay } from './sfways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
@@ -436,6 +437,11 @@ class Bridge {
     return !!this.world.sfLand;
   }
 
+  // (a map that was made for this comes with its own: sfways.js)
+  hasMadeWays() {
+    return !!this.world.sfLand?.made?.ways;
+  }
+
   lowWay(c, x, y, want) {
     const ways = lowWaysOf(this.world.sfLand);
     let guns = 0;
@@ -662,6 +668,14 @@ class Bridge {
     return true;
   }
 
+  // Along a way under the trees, on a map that has any (sfways.js): the fastest c may go there, or 0 when it is in none.
+  alongWay(c, fg, o, foe, chased) {
+    const land = this.world.sfLand;
+    if (!land?.made?.ways) return 0;
+    land.ways ||= new Ways(land, land.made.ways);
+    return alongWay(land.ways, c, (fg.inWay ||= { way: null, foe: null, until: 0 }), o, foe, chased, fg.pair, this.world.time);
+  }
+
   cruiseSpeed(c, top) {
     return cruiseSpeed(c.ref, top);
   }
@@ -745,6 +759,22 @@ export function craftFlown(world, u) {
   if (!b.inPass) return;
   b.fill(b.body(u));
   if (u.squad) b.fillSquad(b.squad(u.squad));
+}
+
+// A pilot's wingman `u`, `slot` places behind `lead`, along the way under the trees that `lead` is in: its course is put in `g`
+// (x, y, z). The fastest it may go there, or 0 when neither is in one.
+const _wing = { gx: 0, gy: 0, gz: 0, want: 0 };
+export function wingInWay(world, u, lead, slot, g) {
+  const land = world.sfLand;
+  if (!land?.made?.ways) return 0;
+  const b = bridgeOf(world),
+    c = b.body(u),
+    l = b.body(lead);
+  if (!b.inPass) b.fill(c), b.fill(l);
+  land.ways ||= new Ways(land, land.made.ways);
+  const most = alongWay(land.ways, c, (u.fstate.inWay ||= { way: null, foe: null, until: 0 }), _wing, l, false, null, world.time, slot);
+  if (most) (g.x = _wing.gx), (g.y = _wing.gy), (g.z = _wing.gz);
+  return most;
 }
 
 // An enemy craft threatening `protectedUnit`, or null.

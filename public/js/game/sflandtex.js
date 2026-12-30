@@ -10,9 +10,12 @@
 import * as THREE from 'three';
 import { loadDDS, loadTexture, loadTextureCanvas } from '../dds.js';
 import { gfx } from '../gfx.js';
+import { ROOF, ROOF_GLSL } from './sflandroof.js';
 import { lighting } from '../model.js';
 import { noise } from './sfland.js';
 import { WORK, DETAILS, SMALL } from './sflandtexwork.js';
+import { shiftOf } from './sfgroundlooks.js';
+import { BEDS_GLSL, strataOf } from './sfrock.js';
 
 // The size of every picture in the ground: as the largest of its files, within these. Bumps show less: at most half.
 export const PICTURE = { least: 1024, most: 2048, bump: 1024, detail: 512 };
@@ -35,7 +38,7 @@ const crews = { heavy: null, quick: null },
 let last = 0,
   resting = 0,
   broken = false;
-const WEIGHT = { floor: 6, about: 3, foot: 0.3, detail: 2, sky: 3, cloud: 3, cloudhigh: 5 }; // (how long each takes, a picture being 1)
+const WEIGHT = { tree: 4, floor: 6, about: 3, foot: 0.3, detail: 2, sky: 3, cloud: 3, cloudhigh: 5 }; // (how long each takes, a picture being 1)
 function stop(name) {
   for (const w of crews[name] || []) w.terminate();
   crews[name] = null;
@@ -199,24 +202,26 @@ const FRAG = `
   uniform sampler2DArray map, bump;
   uniform sampler2D fineA, fineB, fineC, fineD, clouds, foot; uniform vec4 footAt;
   uniform vec4 planeU[${SLOTS}], planeV[${SLOTS}], matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
-  uniform vec3 cloudAt; uniform float detail, wet;
+  uniform vec3 cloudAt; uniform float detail, wet; uniform vec4 strata;
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, hazeSun; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
+  ${ROOF_GLSL}
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 1.5), 1.0)).xyz;
-    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return mix(0.5 * shadowOn, 1.0, inWood(wp, 0.0, sunDir));
     float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
     s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5 * shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(0.5 * shadowOn, 1.0, mix(inWood(wp, 0.0, sunDir), s / 5.0 * mix(inWood(wp, 0.0, sunDir), 1.0, thrown(wp.xy)), smoothstep(0.0, 0.05, min(e.x, e.y))));
   }
   in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec4 vShade; flat in vec4 vLayers;
   out vec4 outColor;
   const mat2 TURN = mat2(0.421, 0.089, -0.089, 0.421);
   const mat2 SMALLER = mat2(4.1, 2.3, -2.3, 4.1), SMALLEST = mat2(-7.6, 20.7, -20.7, -7.6);
   const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
-  vec3 n, dPx, dPy, tint, gloss, bent; float far, white, day, calm, more;
+  vec3 n, dPx, dPy, tint, gloss, bent; float far, white, day, calm, more, stone;
+  ${BEDS_GLSL}
   vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
     if (kind == 0) return textureGrad(fineA, at, gx, gy);
     if (kind == 1) return textureGrad(fineB, at, gx, gy);
@@ -279,11 +284,11 @@ const FRAG = `
     b.xy *= calm * more;
     vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
     bent += (T * b.x + B * b.y + n * b.z) * w;
-    tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w; white += fract(matDiffuse[i].w) * 2.5 * w;
+    tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w; white += fract(matDiffuse[i].w) * 2.5 * w; if (kind == ${DETAILS.indexOf('rock')} && broken) stone += w;
   }
   void main() {
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
-    tint = gloss = bent = vec3(0.0); white = 0.0;
+    tint = gloss = bent = vec3(0.0); white = stone = 0.0;
     // (under a low sun by day every furrow had a black side and a yellow one, and soil lay in stripes like a zebra's: there the
     // ground is its own picture, with no relief; only close by is anything finer put to it, and that in its colour alone)
     day = smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(sunDir.z * 1.5, 0.3, 1.0), day); more = smoothstep(0.78, 0.98, calm);
@@ -309,15 +314,26 @@ const FRAG = `
         if (abs(n.z) > 0.8) { U = vec3(size, 0.0, 0.0); V = vec3(0.0, -size, 0.0); } }
       if (share > 0.0) lay(i, U, V, share);
     }
+    // (its cliffs lie in beds: sfrock.js)
+    if (strata.x + strata.w > 0.0 && stone > 0.02 && n.z < 0.93) {
+      float steep = stone * (1.0 - smoothstep(0.72, 0.93, n.z)); vec2 aside = vec2(-n.y, n.x) / max(length(n.xy), 0.001);
+      vec3 beds = bedsOf(vWorld, aside, max(length(dPx), length(dPy)), strata);
+      tint *= mix(1.0, beds.x, steep); bent += (vec3(0.0, 0.0, 1.0) * beds.y + vec3(aside, 0.0) * beds.z) * steep;
+    }
     // (some pictures are one loud colour, which filled the screen from this near)
     float loud = max(tint.r, max(tint.g, tint.b)), much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
     if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much);
     // (dark and wet along the water, here far up the shore and there hardly: a band of one height was a pool's rim)
     float damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * vShade.z * vShade.z, vWorld.z - wet)) * (0.25 + 0.75 * vShade.z); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
+    // (under a wood's roof: sflandroof.js)
+    // (past the map's own trees nothing low is drawn: from far off that floor is as green and dark as what would grow there)
+    if (deep.y > 0.0) tint = mix(tint, vec3(0.085, 0.118, 0.05) * (0.5 + 2.4 * dot(tint, vec3(0.3, 0.59, 0.11))), 0.8 * (1.0 - thrown(vWorld.xy)) * smoothstep(600.0, 1800.0, far));
+    vec4 roofed = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, soaked = 0.0;
+    if (deep.y > 0.0) { roofed = skyAt(vWorld.xy); sky = skyOver(roofed, n, 0.0); mist = mistAt(roofed, 0.0, far); soaked = deep.x * (0.55 + 0.45 * vShade.z); tint = max(mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, 1.0 + 0.25 * soaked), 0.0) * (1.0 - 0.4 * soaked); }
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out. A
     // slope turned from the sun is in shadow whatever the shadow map says of it: that drew round dark patches on them)
     float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
-    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
+    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r * sky;
     // (the sky's light shows no small hill or hollow, and where there is hardly a sun, by night, the ground close by was a smear:
     // more of it comes from the sun's side)
     vec3 rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(sunColor, vec3(0.3, 0.59, 0.11))))) * (dot(rise.xy, sunDir.xy) / max(length(sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
@@ -327,6 +343,7 @@ const FRAG = `
     float even = dot(soft, vec3(0.3, 0.59, 0.11)); soft = mix(soft, even * (0.19 + 0.56 * fogTint / max(dot(fogTint, vec3(0.3, 0.59, 0.11)), 0.01)), white);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
+    if (soaked > 0.0) c += wetOf(normalize(bent), (vWorld - cameraPosition) / far, (ambient + fillColor) * sky) * soaked * 0.75;
     // (and by night no brighter than the game has it)
     c *= mix(0.87, 1.0, day);
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
@@ -336,7 +353,8 @@ const FRAG = `
     c *= vShade.x * mix(fillColor / max(dot(fillColor, vec3(0.3, 0.59, 0.11)), 0.01), vec3(1.0), 0.35 + 0.65 * vShade.x);
     // (snow in the sun is brighter than a screen can be: it was one white sheet with nothing on it)
     vec3 over = max(c - 0.85, 0.0); c = min(c, 0.85) + 0.15 * over / (over + 0.15);
-    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
+    // (a grain too fine to see: haze that changes slowly toward the sun showed in steps)
+    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear * (1.0 - mist)) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
   }`;
 
 // A set of pictures of one size, one over the other, from the workers' blocks; null for one that has none.
@@ -411,7 +429,8 @@ export function glareOf(mean, name = '') {
   return { by: lit.map(v => down * (1 + (lumOf(lit) / Math.max(0.01, v) - 1) * warm)), snow };
 }
 
-export function landGround(t) {
+// `look`: the land's row of sfgroundlooks.js.
+export function landGround(t, look = {}) {
   const used = [...new Set(t.layerIndex)].filter(i => t.layers[i]?.texture).sort((a, b) => a - b).slice(0, SLOTS),
     slot = new Map(used.map((i, k) => [i, k])),
     // (many layers have the same picture, only turned or larger)
@@ -462,7 +481,9 @@ export function landGround(t) {
       foot: { value: loadTexture('') },
       footAt: { value: V(0, 0.5, 0, 0) },
       wet: { value: -1e6 },
+      strata: { value: V(...strataOf(look)) },
       hazeSun,
+      ...ROOF,
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     }
   });
@@ -492,10 +513,10 @@ export function landGround(t) {
     pictures(names[0], PICTURE, [128, 128, 128, 0], 'map', 8).then(({ files, made }) => {
       used.forEach((i, k) => {
         const p = planeU[k].w,
-          look = lookOf(t.layers[i], made[p]?.mean);
-        matDiffuse[k].w = look.broken ? 1 : 0;
+          kind = lookOf(t.layers[i], made[p]?.mean);
+        matDiffuse[k].w = kind.broken ? 1 : 0;
         // (a picture that is fine enough itself needs less put to it)
-        matSpecular[k].w = look.detail + Math.min(0.99, look.much * (512 / clamp(files[p]?.width || 0, 512, 2048)) ** 0.5);
+        matSpecular[k].w = kind.detail + Math.min(0.99, kind.much * (512 / clamp(files[p]?.width || 0, 512, 2048)) ** 0.5);
         const mips = files[p]?.mipmaps;
         if (made[p] && files[p].compressed && mips[mips.length - 1].width > 512) {
           const s = Math.min(1, BRIGHT / Math.max(...made[p].mean, 1));
@@ -503,7 +524,9 @@ export function landGround(t) {
         }
         if (made[p]) {
           const D = matDiffuse[k],
-            { by, snow } = glareOf([D.x, D.y, D.z].map((v, c) => (v * made[p].mean[c]) / 255), names[0][p]);
+            shift = shiftOf(made[p].mean.map((v, c) => (v * D.getComponent(c)) / 255), DETAILS[kind.detail], look);
+          D.set(D.x * shift[0], D.y * shift[1], D.z * shift[2], D.w);
+          const { by, snow } = glareOf([D.x, D.y, D.z].map((v, c) => (v * made[p].mean[c]) / 255), names[0][p]);
           // (how far it is snow is what `w` has past the point)
           D.set(D.x * by[0], D.y * by[1], D.z * by[2], D.w + 0.4 * snow);
         }

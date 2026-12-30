@@ -341,7 +341,7 @@ export function rtsTarget(B, u, fg, T) {
 // while its leader is off in a fight, but not one outside their leash, or on their way back inside it.
 export function shipOfSquad(u, fg, T) {
   const { squad, lead, leash } = T;
-  const ship = !T.tgt && u !== lead && lead.partner && squad.order === 'attack' ? squad.orderTarget : null;
+  const ship = !T.tgt && u !== lead && lead?.partner && squad.order === 'attack' ? squad.orderTarget : null;
   const near = ship && !ship.dead && !ship.isSquad && between(u, ship) < ship.hitRadius + (fg.state === STATE.ATTACK_RUN ? 2200 : 900);
   const tgt = near ? ship : T.tgt;
   return tgt && !tgt.isSquad && leash && (fg.leashBack || between(tgt, leash) > leash.r + tgt.hitRadius) ? null : tgt;
