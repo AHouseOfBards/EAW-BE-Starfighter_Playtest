@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
+import { sunIn } from './sfcloudin.js';
 import { COVER_TILE as TILE, FREE, SOLID } from './sflandtexwork.js';
 import { work } from './sflandtex.js';
 import { SF_PREFS } from './sfprefs.js';
@@ -66,20 +67,30 @@ const MARCH = `
   }
   // How much cloud there is at p (0 or less: none). fine: whether its small heaps are looked at (else their mean is taken, or
   // its outline would move as one comes nearer). Left in high: how high
-  // in its cloud it is, 0 to 1, in broad: how thick a ceiling is hereabouts, and in free: how far off the nearest is at least.
-  float high, free, broad;
+  // in its cloud it is, 0 to 1, in bit: how much there is of its smallest heaps, in broad: how thick a ceiling is hereabouts, and in free: how far off the nearest is at least.
+  float high, free, broad, bit;
   float cloud(vec3 p, float fine) {
     vec3 q = p + vec3(drift.xy, drift.z);
     // (its sides swell and draw in with the height, or a tall one would stand like a wall)
-    vec2 at = q.xy + 22.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0), torn = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0; broad = 0.5;
+    vec2 at = q.xy + 22.0 * sin(p.z / vec2(150.0, 190.0) + q.yx / vec2(390.0, 430.0)), n = vec2(-1.0), torn = vec2(-1.0); vec4 m = texture2D(cover, at / ${TILE}.0); float d, rough = 1.0; high = (p.z - layer.x) / (layer.y - layer.x); free = 0.0; broad = 0.5; bit = ${MEAN};
     float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)), tall = own.z + m.b * own.w;
     if (right.w < 0.5) {
-      // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall)
-      float push = clamp(tall * 0.65 - 60.0, 0.0, 540.0), out1 = m.a * ${FREE}.0 - 0.85 * push;
-      if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
-      high = foot / tall; if (foot < -60.0 || high > 1.7) return -1.0; rough = clamp(720.0 / tall, 0.4, 1.3);
-      // (and it is made of round heaps from foot to top, drawn in a little at its foot; its sides are torn on the way up, or they hung in straight folds: by heaps too, for in waves they looked like marble from close by)
-      if (push > 40.0) { n = block(q / eye.w); if (fine > 0.0) torn = block(q.yzx / (eye.w * 0.236)); c = clamp((texture2D(cover, (at + vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${TILE}.0).r - 0.03) * 1.12, 0.0, 1.0); }
+      // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall. Less at the foot, or it would stand there like a box)
+      float most = clamp(tall * 0.65 - 60.0, 0.0, 540.0), push = most * (0.6 + 0.4 * smoothstep(0.0, 0.45, foot / tall)), out1 = m.a * ${FREE}.0;
+      if (c <= 0.0 && out1 > 0.7 * push) { free = max(out1 - 0.7 * most - 110.0, 0.0); return -1.0; }
+      // (far under and far over what is here it need not be looked for: a neighbour's heaps reach in from a little lower or higher)
+      if (foot < -60.0 - 0.08 * own.y || foot > 1.7 * tall + 0.08 * own.y) return -1.0; rough = clamp(720.0 / tall, 0.4, 1.3);
+      // (and it is made of round heaps from foot to top, drawn in a little at its foot; its sides are torn on the way up, or they hung in straight folds: by heaps too, for in waves they looked like marble from close by.
+      // How high a heap hangs is asked where its cloud stands, not where it reaches to: between two clouds of unlike heights they would be cut off in long straight sides)
+      if (push > 40.0) {
+        n = block(q / eye.w); vec2 far = vec2(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4));
+        // (this heap doesn't reach as far as the nearest cloud)
+        if (c <= 0.0 && m.a * ${(FREE * 0.92).toFixed(1)} > (length(far) + 0.14) * push) return -1.0;
+        if (fine > 0.0) torn = block(q.yzx / (eye.w * 0.236)); vec4 o = texture2D(cover, (at + (far + 0.2 * min(fine, 1.0) * (torn - 0.5)) * push) / ${TILE}.0);
+        c = clamp((o.r - 0.03) * 1.12, 0.0, 1.0); foot += (m.g - o.g) * own.y; tall = own.z + o.b * own.w;
+      }
+      // (towards its edge its foot rises: straight down to a flat foot, its side stood like a wall on a square corner)
+      foot -= 0.28 * min(tall, 900.0) * (1.0 - smoothstep(0.1, 0.9, c)); high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) return -1.0;
       d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)
@@ -94,7 +105,7 @@ const MARCH = `
     if (n.x < 0.0) n = block(q / eye.w); d += (n.x - 0.62) * 0.62 * rough;
     if (d > -0.2) d += ((fine > 0.0 ? mix(${MEAN}, torn.x < 0.0 ? block(q.yzx / (eye.w * 0.236)).y : torn.y, min(fine, 1.0)) : ${MEAN}) - 0.6) * 0.26 * rough;
     // (close by the smallest ones are to be seen too)
-    if (d > -0.1 && right.w < 0.5) d += ((fine > 1.0 ? mix(${MEAN}, block(q.zxy / (eye.w * 0.087)).y, fine - 1.0) : ${MEAN}) - 0.6) * 0.2 * max(rough, 0.7);
+    if (d > -0.1 && right.w < 0.5) { if (fine > 1.0) bit = mix(${MEAN}, block(q.zxy / (eye.w * 0.087)).y, fine - 1.0); d += (bit - 0.6) * 0.2 * max(rough, 0.7); }
     return d;
   }
   float odd(vec2 a) { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -113,21 +124,22 @@ const MARCH = `
     float flat1 = max(length(ray.xy), 0.05);
     for (int i = 0; i < 400; i++) {
       if (left < 0.05 || t > t1) break;
-      vec3 p = eye.xyz + ray * t; float d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(1000.0, 3000.0, t)), h = clamp(high, 0.0, 1.0), vast = broad;
+      vec3 p = eye.xyz + ray * t; float d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(1000.0, 3000.0, t)), h = clamp(high, 0.0, 1.0), vast = broad, small = bit;
       // (how long a step is in cloud, shortest near by and in its outer part, and how long outside)
       float off = t / (n * (0.8 + 0.4 * begin)), short1 = n * (off < 130.0 ? 10.0 : off < 400.0 ? 20.0 : off > 4500.0 || left < 0.25 ? 80.0 : off < 2600.0 && left > 0.6 ? 20.0 : 40.0), long1 = off < 400.0 ? 2.0 * short1 : off > 4500.0 ? 160.0 * n : 80.0 * n;
       // (a long one that ends in cloud is gone again in short ones, to find where the cloud begins)
       if (d > 0.0 && last > short1 * 1.6) { until = t; t = next(t - min(last, long1), short1, begin); last = 0.0; continue; }
       float dt = (d > -0.12 || t < until ? next(t, short1, begin) : next(max(t, t + free * 0.9 / flat1 - long1), long1, begin)) - t; last = dt;
       if (d > 0.0) {
-        float thick = smoothstep(0.0, right.w < 0.5 ? 0.24 : 0.35, d) * ahead.w, take = 1.0 - exp(-thick * dt * len), w = left * take;
+        // (right about the view it comes in wisps, thick and thin: they go by as one flies, and it parts where one comes out)
+        float wisp = right.w < 0.5 ? 1.0 - smoothstep(200.0, 600.0, t) : 0.0, thick = smoothstep(0.0, right.w < 0.5 ? 0.24 : 0.35, d) * ahead.w * mix(1.0, 2.2 * smoothstep(0.3, 0.75, small), wisp), take = 1.0 - exp(-thick * dt * len), w = left * take;
         // (how much of it the sun goes through on its way here, and what comes down from the sky and up from the ground)
         // (a ceiling hides the sun: there it need not be asked. Nor for what hardly shows)
         if (w > 0.07 || all == 0.0) dark = right.w > 0.5 && right.w < 1.5 ? 0.0 : max(cloud(p + sun.xyz * 55.0, 0.0), 0.0) * 55.0 + max(cloud(p + sun.xyz * 160.0, 0.0), 0.0) * 130.0;
         // (a ceiling is dark where it hangs low, and lighter up in its hollows, where it is thin; the foot of
         // a wall of sand is as light as the haze over the ground before it)
         // (close by the edge of a heap's shadow would show as a line: there it is dark by how thick it is instead)
-        float l = right.w < 0.5 ? 0.72 * mix(exp(-1.6 * d), exp(-dark * ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
+        float l = right.w < 0.5 ? 0.72 * mix(exp(-1.6 * (d + 0.9 * wisp * (small - ${MEAN}))), exp(-dark * ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h) : right.w < 1.5 ? clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0) : clamp(0.6 * exp(-dark * ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
         light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
       }
       t += dt;
@@ -348,12 +360,17 @@ export class LandClouds {
       above = new THREE.Color(...(sky?.above || air.toArray()));
     if (this.kind === 'fair') {
       // (as white as the haze is light, warm by the sun; the dark side has the sky in it)
-      const k = Math.min(0.94, light * 1.12 + 0.03);
-      bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (0.72 + (0.28 * sun[c]) / top)));
+      const k = Math.min(0.94, light * 1.12 + 0.03),
+        // (under a red sky more of both: white and grey ones looked cut out of another day)
+        red = Math.max(0, Math.min(1, (1.6 * (above.r - above.b)) / Math.max(above.r, 0.05))),
+        // (its rose rather than the sun's yellow, or they look like dust)
+        glow = new THREE.Color().copy(sun).multiplyScalar(1 / top).lerp(above.clone().multiplyScalar(1 / Math.max(above.r, above.g, above.b, 0.05)), 0.7 * red),
+        warm = 0.28 + 0.06 * red;
+      bright.value.setRGB(...['r', 'g', 'b'].map(c => k * (1 - warm + warm * glow[c])));
       // (in a land with a light of its own they have it, in a dark one most of all)
       const own = Math.min(0.9, 2 * (1 - Math.min(air.r, air.g, air.b) / Math.max(light, 0.01))) * (1 - 0.5 * Math.min(1, light));
       bright.value.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color().copy(air).multiplyScalar(1 / Math.max(light, 0.01)), own));
-      dim.value.copy(air).multiplyScalar(K.dim).lerp(above.clone().multiplyScalar(0.8), 0.25);
+      dim.value.copy(air).multiplyScalar(K.dim).lerp(above.clone().multiplyScalar(0.8), 0.25 + 0.25 * red);
       // (where they are as light as can be already, the sun behind them adds little: their heaps would be lost in the glare)
       const spare = Math.max(0.05, 0.99 - Math.max(...bright.value.toArray()));
       glare.value.copy(sun).multiplyScalar(Math.min(spare, 0.35 * Math.min(1, light + 0.1)) / top);
@@ -383,6 +400,7 @@ export class LandClouds {
       n = Math.round(Math.sqrt(data.length / 4)),
       { layer } = this.march.material.uniforms,
       { much, shade } = this.look;
+    if (this.kind === 'fair') this.made = { solid: solid.data, cover: data, side: n, heap: this.look.heap };
     if (this.kind !== 'fair') {
       const sorted = Uint8Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3]).sort(),
         from = sorted[Math.floor(sorted.length * (1 - much))] / 255,
@@ -461,6 +479,14 @@ export class LandClouds {
     }
     this.dark = flash <= 0.02;
     F.w = flash * 0.65 * SF_PREFS.flash;
+  }
+
+  // How much of the sun is left for the pilot's craft `u`, 1 out of cloud (sfcloudin.js). It comes and goes in a moment, not at once.
+  sunFor(u, dt) {
+    const { drift, own } = this.march.material.uniforms,
+      now = u && this.made && this.level ? sunIn({ ...this.made, drift: drift.value, own: own.value }, this.look.thick, u, lighting.sunDir.value) : 1;
+    this.sunLeft = (this.sunLeft ?? now) + (now - (this.sunLeft ?? now)) * (1 - Math.exp(-dt / 0.3));
+    return this.sunLeft;
   }
 
   // How far the eye has gone through them, the way it looks. A turn alone counts for nothing: the planes turn with it.
