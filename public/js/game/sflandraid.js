@@ -88,9 +88,11 @@ export const RAID = {
   inside: 1.5,
   pace: 0.9,
   // The dive before that: `high` over the battle and `back` from it a craft is `secs` before it is down (units), and how
-  // much longer a pilot's own squadron takes for it (seconds), who sees all of it: they are in cloud, which thins from
-  // `out` before they are down until `clear` before
-  drop: { high: 750, back: 1600, secs: 3.4, more: 1.2, out: 3.1, clear: 1.7 },
+  // long before it is looked at for hills in the way (`free`)
+  drop: { high: 750, back: 1600, secs: 3.4, free: 3.1 },
+  // A pilot's own squadron only comes in for the last of that (seconds), wherever its edge is, since they wait for it: the
+  // `first` time, and each time `again`. They are in cloud, which thins from `out` before they are down until `clear` before
+  own: { first: 2.1, again: 1.6, out: 1.6, clear: 0.8 },
   // seconds a pilot's wingmen then keep their places, between one leaving and the next, and each one's easy turn away
   keep: 2,
   next: 0.7,
@@ -111,7 +113,7 @@ export function raidFor(table, atk, def) {
 }
 // The share of an anti-aircraft gun's damage a craft takes, in the game being played.
 export const flakShare = stage => RAID.guns * (sfOwn(RAID.flak) ?? 1) * (RAID.stages[stage]?.guns ?? 1);
-// The whole of it, at least (flyInstead); it ends at the frame a jump does (`hyper.f`).
+// The whole of it, at least, but for a pilot's own (flyInstead); it ends at the frame a jump does (`hyper.f`).
 export const FLY_IN = RAID.outside + RAID.inside;
 
 // A land building as something a starfighter battle can have: one of its game's defence satellites, with the
@@ -744,7 +746,7 @@ export const landRaidMethods = {
     const open = h => [-110, -55, 0, 55, 110].every(o => free(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h));
     // (some maps have spires far higher than their hills)
     // (and the dive to there, at a craft's usual pace: a map's plants and arches hang out over open ground)
-    const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.out].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
+    const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.free].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
       drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || free(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up)));
     for (let k = 0; k < 40 && ![-15, 0, 15].every(o => open(z + o) && drops(z + o)); k++) z += 45;
     return z;
@@ -802,8 +804,9 @@ export const landRaidMethods = {
       ahead = Math.max(ahead, Math.min(4000, out(h.tx, land.halfX, c), out(h.ty, land.halfY, s)));
     });
     // (so that the foremost of them starts outside it too)
-    const more = Math.max(0, (ahead + 20) / fly - RAID.outside),
-      ride = RAID.outside + more + RAID.inside + (own ? RAID.drop.more : 0);
+    const pilot = own && this.playerState?.get(lead.player?.id),
+      ride = own ? (pilot?.flewIn ? RAID.own.again : RAID.own.first) : RAID.inside + Math.max(RAID.outside, (ahead + 20) / fly);
+    if (pilot) pilot.flewIn = true;
     for (const u of crew) {
       const h = u.hyper;
       h.fly = fly;
@@ -814,7 +817,7 @@ export const landRaidMethods = {
       h.z = u.z;
       divePlace(u, h);
       h.dark = 0;
-      if (u.spawnProtectUntil) u.spawnProtectUntil += more + (own ? RAID.drop.more : 0);
+      if (u.spawnProtectUntil) u.spawnProtectUntil += ride - FLY_IN;
       u.syncObj?.();
     }
     if (e.isSquad) e.hyper += ride - FRAMES / FPS;
@@ -968,7 +971,7 @@ export const drawnTo = (was, f, dt) => clamp((was ?? f - 1) + dt * FPS, f - 1.5,
 export function arrivalSight(lead, time, f = lead?.hyper?.f) {
   const h = lead && !lead.dead && lead.hyper;
   if (!h?.fly || h.out) return null;
-  const { out, clear } = RAID.drop,
+  const { out, clear } = RAID.own,
     k = clamp(((FRAMES - f) / FPS - clear) / (out - clear), 0, 1);
   return { held: h.holdUntil > time, cloud: k * k * (3 - 2 * k) };
 }

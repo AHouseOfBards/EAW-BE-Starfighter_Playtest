@@ -213,7 +213,8 @@ for (const [name, p] of Object.entries(pages)) {
     down = p.rows.findLast(r => r.fly).t,
     way = p.rows.filter(r => !r.sight?.held && r.t < down + 2 + STEP / 2),
     after = p.rows.filter(r => r.t > down + 5.5 && r.t < down + 11);
-  assert.ok(first.fly && down - way[0].t > 3, `${name}: the whole way in is seen (${(down - way[0].t).toFixed(1)} s)`);
+  const long = down - way[0].t;
+  assert.ok(first.fly && long > RAID.own.first - 0.15 && long < RAID.own.first + 0.1, `${name}: the first way in is as long as it should be (${long.toFixed(2)} s)`);
   assert.equal(Math.max(...p.rows.map(r => r.hyperFrac)), 0, `${name}: with no hyperspace`);
   assert.equal(first.sight.cloud, 1, `${name}: it starts in cloud`);
   // (from the first of it on, each craft has its own place in the squadron, all pointing one way)
@@ -269,6 +270,24 @@ for (const [name, p] of Object.entries(pages)) {
       assert.ok(both < 0.9, `${name}: wingmen ${b + 1} and ${a + 1} do not move as one`);
       assert.ok(Math.abs(A.at[0] - B.at[0]) + Math.abs(Math.abs(A.at[1]) - Math.abs(B.at[1])) + Math.abs(A.at[2] - B.at[2]) > L * 0.2, `${name}: wingmen ${b + 1} and ${a + 1} are no mirror of each other`);
     }
+}
+// A pilot waits no longer where they come in far inside the map's edge, and less each time after the first.
+{
+  const M = H.starfighterMode,
+    ps = M.playerState.get(H.players[0].id),
+    ways = [];
+  M.stagePoint = M.landLaunch = () => ({ x: 0, y: 0, z: 900, heading: 0 });
+  for (const first of [true, false]) {
+    for (const f of ps.squad.fighters) if (!f.dead) H.removeUnit(f);
+    Object.assign(ps, { squad: null, respawnTimer: 0, flewIn: !first });
+    assert.ok(spawn(H, H.players[0]).ok, 'the pilot picks another craft');
+    const lead = ps.squad.fighters[0];
+    assert.ok(Math.hypot(lead.hyper.tx, lead.hyper.ty) < 400, 'it comes in over the middle of the map');
+    let s = 0;
+    for (; lead.hyper && s < 20; s += STEP) H.update(STEP);
+    ways.push(s);
+  }
+  assert.ok(Math.abs(ways[0] - RAID.own.first) < 0.1 && Math.abs(ways[1] - RAID.own.again) < 0.1 && ways[1] < ways[0], `a pilot waits ${ways.map(v => v.toFixed(2))} s`);
 }
 // Nor do craft of any size, in a squadron of any, come near enough to touch, from the places they have (flyInstead).
 for (const n of [2, 3, 5, 6, 7, 12])
