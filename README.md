@@ -34,6 +34,8 @@ own copy of the game.
   targets are marked, with an arrow at the screen's edge to the nearest one.
 - **Squadrons fly in pairs:** computer squadrons spread out as pairs on their way to a fight, not as one group.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
+- **Ground Base starts differently:** the first four targets are anti-aircraft guns, power cells, comms stations or fuel
+  tanks. It is random, or your choice when you set up the battle.
 
 Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.
 
@@ -189,8 +191,8 @@ At the end of a part, go on to the next one, fly it again or leave.
   planet. The attackers have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
   Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
   transport that escapes wins it for the defenders. A ground base raid is flown low over a land map: destroy the
-  anti-aircraft guns, then the generators of the shield over the command center, then the command center. Flying into
-  the shield destroys your craft. Up to 5 squadrons a side.
+  first four targets (anti-aircraft guns, power cells, comms stations or fuel tanks), then the generators of the shield
+  over the command center, then the command center. Flying into the shield destroys your craft. Up to 5 squadrons a side.
 
 ### Controls
 

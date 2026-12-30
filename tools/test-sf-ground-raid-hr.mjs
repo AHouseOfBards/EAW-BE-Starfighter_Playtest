@@ -44,7 +44,12 @@ assert.deepEqual([...MAPS].sort(), [...OWN_MAPS[1886416517]].sort(), 'its raids 
 
 async function lay(file, sides, seed = 7) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
-    setup = { starfighterMode: 'deep_strike', teamFactions: sides, seed, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } };
+    setup = {
+      starfighterMode: 'deep_strike',
+      teamFactions: sides,
+      seed,
+      sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file, raidSet: 'guns' }
+    };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
 }

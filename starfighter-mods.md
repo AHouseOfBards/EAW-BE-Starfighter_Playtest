@@ -1031,7 +1031,7 @@ Watch a full Fleet Battle on each side, long enough to see ships lost from every
 | Flagship (`capital`) | Two cruisers, a moving target on a clear course, key systems, then the hull |
 | Starbase (`station`) | Two cruisers, a real-size station, key systems, then the hull |
 | Convoy (`convoy`) | Two escorts, three rear transports, then three front ones, on a clear course |
-| Ground Base (`ground`) | Four anti-aircraft guns, two shield generators, then the command center, on a planet |
+| Ground Base (`ground`) | Four anti-aircraft guns (or power cells, comms stations or fuel tanks), two shield generators, then the command center, on a planet |
 
 Test every offered faction as the defender with each target, and every ship in the slot's list. A `cruiser` slot with
 nothing usable means a raid with no cruisers. A `convoy` slot whose first ship doesn't exist means the flagship is
@@ -1124,6 +1124,11 @@ offers those it has.
   bones on the barrel. A gun without them never fires, and `test-sf-land-seat.mjs` fails for it. Watch one follow a
   craft that circles it, and one that flies low. A living gun with no turret gets `gun: { SF_Mouth: 'Yes' }` and spits
   from its top (AoL's Vong).
+- **The first phase isn't always about guns.** `SETS` in `sflandsets.js` lists what else it can be: power cells, comms
+  stations or fuel tanks, one kind a battle, by the battle's seed or as the host asks. They are props every one of these
+  games has, so a mod needs no row. A side they don't suit names those that do in `sets` in its `OWN` row or `bases`
+  fields (`[]` for guns only). A base without large guns has three small ones round each of the four.
+  `test-sf-raid-sets.mjs` checks every kind for every side.
 - **Nine small guns stand round the generators and the command center** (`SMALL_GUN` in `sflandbase.js`, its numbers in
   `RAID.stages`), so the base still shoots once its anti-aircraft guns are gone. They are never a target of the raid, have
   no mark, and can be destroyed at any time. `SMALL` picks a side's own by the model of its anti-aircraft gun: a mod with

@@ -2487,6 +2487,7 @@ export const SF_SOURCES = {
             SF_Vong_Spore: ['Yorik_Et_Base', { Land_Model_Name: 'VV_SPORE_SHIP.ALO', Scale_Factor: 1.7, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }]
           },
           grown: true,
+          sets: [],
           gun: { SF_Mouth: 'Yes' },
           small: { type: 'SF_Vong_Spitter', SF_Mouth: 'Yes' },
           shield: [0.8, 0.16, 0.3]

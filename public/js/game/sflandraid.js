@@ -12,7 +12,8 @@ import { preloadModels } from '../model.js';
 import { loadMap, skirmishMaps } from '../ted.js';
 import { startTime } from './sftimeofday.js';
 import { sfOwn } from './sffactions.js';
-import { SMALL_GUN, baseOf, gunShot, isGunStage, ownBase, stillType } from './sflandbase.js';
+import { SMALL_GUN, baseOf, gunShot, ownBase, stillType } from './sflandbase.js';
+import { SETS, fallOf, firstOf, gunsAt, pickSet } from './sflandsets.js';
 import { gunStep } from './sflandguns.js';
 import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
@@ -63,9 +64,9 @@ export const RAID = {
     3: { at: [[0.42, 0]], wide: 0, level: 330, hull: 9000, strike: 0.5 },
     // Its small guns, which no stage is about: they defend what is left once the large ones are gone, and can be destroyed
     // at any time. `each`: how many stand round each generator and round the command center; `round`: how far from a
-    // generator, and `off` from the shield's edge; `reach` and `guns`: an anti-aircraft gun's reach for them, and the share
+    // generator, and `off` from the shield's edge; `first`: how many stand `by` each of phase 1's four where those are no guns; `reach` and `guns`: an anti-aircraft gun's reach for them, and the share
     // of its damage they do.
-    [SMALL_GUN]: { each: 3, round: 430, off: 160, wide: 60, level: 75, hull: 500, reach: 1100, guns: 0.6, strike: 0 }
+    [SMALL_GUN]: { each: 3, round: 430, off: 160, first: 3, by: 300, wide: 60, level: 75, hull: 500, reach: 1100, guns: 0.6, strike: 0 }
   },
   // how far from there it may be put for better ground (a share of the battle's half), and the least room between two
   about: 0.08,
@@ -114,7 +115,7 @@ export const FLY_IN = RAID.outside + RAID.inside;
 
 // A land building as something a starfighter battle can have: one of its game's defence satellites, with the
 // building's model and none of its guns but an anti-aircraft gun's, or a small gun's (its buildings: sflandbase.js).
-function buildingType(name, stage, faction, map) {
+function buildingType(name, stage, faction, map, armed = stage === SMALL_GUN) {
   const land = db.type(name),
     sat = stillType();
   if (!land || !sat) return null;
@@ -135,7 +136,7 @@ function buildingType(name, stage, faction, map) {
     Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
-    ...(isGunStage(stage)
+    ...(armed
       ? {
           // (its guns turn to what they shoot at, as the land game's do)
           Turret_Bone_Name: land.str('Turret_Bone_Name'),
@@ -163,34 +164,38 @@ function buildingType(name, stage, faction, map) {
 export const reachOf = u => Math.max(u.hitA || 30, u.hitB || 30, u.hitC || 30) * 1.1;
 
 // The types a raid's base is made of, for the side `faction`, and their models' names (loaded before the battle).
-export function baseTypes(faction, map) {
-  const [gun, generator, centre, around, small] = baseOf(faction);
+// (`first`: what its first phase is about, sflandsets.js)
+export function baseTypes(faction, map, first = 'guns') {
+  const [, generator, centre, around, small] = baseOf(faction);
   return {
-    1: buildingType(gun, 1, faction, map),
+    1: buildingType(firstOf(first, faction), 1, faction, map, first === 'guns'),
     2: buildingType(generator, 2, faction, map),
     3: buildingType(centre, 3, faction, map),
     [SMALL_GUN]: buildingType(small, SMALL_GUN, faction, map),
     around: around.map(n => db.type(n))
   };
 }
-export function baseModels(factions, map) {
+export function baseModels(factions, map, first) {
   const names = new Set();
   for (const f of factions) {
-    const B = baseTypes(f, map);
+    const B = baseTypes(f, map, first);
     for (const k of [1, 2, 3, SMALL_GUN]) if (B[k]) names.add(B[k].str('Space_Model_Name'));
     for (const t of B.around) names.add(landModelOf(t, map));
   }
   return [...names].filter(Boolean);
 }
 
-export const GROUND_STAGES = {
-  1: {
-    atk: { title: 'RAID THE ENEMY BASE', sub: 'DESTROY ITS ANTI-AIRCRAFT GUNS', goal: 'DESTROY THE ANTI-AIRCRAFT GUNS' },
-    def: { title: 'DEFEND THE BASE', sub: 'PROTECT ITS ANTI-AIRCRAFT GUNS', goal: 'PROTECT THE ANTI-AIRCRAFT GUNS' }
-  },
+// What each side is told as stage `p` of the raid on `land` starts, and what it has to do (sfdeepstrike.js STAGES).
+export function groundStage(land, p) {
+  const { atk, def, down } = SETS[land?.first] || SETS.guns;
+  if (p === 1) return { atk, def };
+  if (p !== 2) return LATER[p];
+  return { atk: { ...LATER[2].atk, sub: down[0] }, def: { ...LATER[2].def, sub: down[1] } };
+}
+const LATER = {
   2: {
-    atk: { title: 'ATTACK THE SHIELD GENERATORS', sub: 'THEIR GUNS ARE DOWN', goal: 'DESTROY THE SHIELD GENERATORS' },
-    def: { title: 'DEFEND THE SHIELD GENERATORS', sub: 'WE LOST OUR GUNS', goal: 'PROTECT THE SHIELD GENERATORS' }
+    atk: { title: 'ATTACK THE SHIELD GENERATORS', goal: 'DESTROY THE SHIELD GENERATORS' },
+    def: { title: 'DEFEND THE SHIELD GENERATORS', goal: 'PROTECT THE SHIELD GENERATORS' }
   },
   3: {
     atk: { title: 'DESTROY THE COMMAND CENTER', sub: 'THEIR SHIELD IS DOWN', goal: 'DESTROY THE COMMAND CENTER' },
@@ -198,7 +203,7 @@ export const GROUND_STAGES = {
   }
 };
 export const GROUND_TARGET = { name: 'COMMAND CENTER', alert: 'ENEMY REINFORCEMENTS ARE CLOSE', defAlert: 'OUR REINFORCEMENTS ARE CLOSE' };
-const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
+const LABELS = { 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 
 // ---- the ground and the base's places on it
 
@@ -217,10 +222,14 @@ export async function layRaid(map, setup, maps = undefined) {
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
+  const first = free
+    ? 'guns'
+    : pickSet((o.raidSet ??= (globalThis.location && new URLSearchParams(location.search).get('dsfirst')) || ''), faction, o.landSeed);
+  if (!free) o.raidSetNow = first;
   return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
-    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    await preloadModels([...(free ? [] : [...baseModels([faction], land.source, first), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
     if (free) land.seed = o.landSeed;
-    else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+    else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed, first);
     await layWeather(land, map, o);
     standThings(land, getModelData);
   });
@@ -301,7 +310,7 @@ function layStores(land, rnd, faction) {
       // (clear of its floor, if it has one)
       round = Math.max(1.16 * r + 24, f.slab ? Math.hypot(f.slab.S.nx, f.slab.S.ny) * SLAB * 0.4 + 16 : 0),
       way = (a, d = round) => [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d];
-    if (walls.length && isGunStage(f.stage)) {
+    if (walls.length && gunsAt(land, f.stage)) {
       // (three parts of a ring, with a way in)
       const w = any(walls),
         n = Math.floor((4.6 * round) / (w.wide * 0.94));
@@ -313,7 +322,7 @@ function layStores(land, rnd, faction) {
       const [x, y] = way(start - 0.75, round + 14);
       heap(x, y, 3, [f.x, f.y]);
     } else {
-      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, isGunStage(f.stage) ? [f.x, f.y] : null);
+      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, gunsAt(land, f.stage) ? [f.x, f.y] : null);
       if (!parked) heap(...way(start + 2.4 + rnd()), 2);
     }
   }
@@ -323,9 +332,10 @@ function layStores(land, rnd, faction) {
 }
 
 // Where the base of the side `side` of the middle (-1 or 1) stands: land.plan, with its ground made level, and what only
-// stands about it (land.base).
-export function planBase(land, faction, side, seed) {
+// stands about it (land.base). `first`: what its first phase is about (sflandsets.js).
+export function planBase(land, faction, side, seed, first = 'guns') {
   land.seed = seed >>> 0;
+  land.first = first;
   let s = seed >>> 0;
   const rnd = () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -336,12 +346,20 @@ export function planBase(land, faction, side, seed) {
   const face = side > 0 ? Math.PI : 0,
     sites = { 1: [], 2: [], 3: [], [SMALL_GUN]: [] },
     placed = [],
-    types = baseTypes(faction, land.source),
+    types = baseTypes(faction, land.source, first),
     // (either side of the middle, by the seed)
     way = rnd() < 0.5 ? -1 : 1;
   for (const stage of [3, 2, 1]) {
     const S = RAID.stages[stage];
-    if (types[stage]) sizeUp(types[stage], db.type(baseOf(faction)[stage - 1]), ownBase(faction)?.wide?.[stage] ?? S.wide);
+    if (types[stage]) {
+      const own = stage === 1 && first !== 'guns';
+      sizeUp(
+        types[stage],
+        db.type(own ? firstOf(first, faction) : baseOf(faction)[stage - 1]),
+        own ? S.wide : (ownBase(faction)?.wide?.[stage] ?? S.wide)
+      );
+    }
+    if (stage === 1) land.lift = (SETS[first].lift || 0) * (types[1]?.num('Scale_Factor', 1) || 0);
     // (level for the whole of it, and for the shield's edge)
     const r = Math.max(S.level, spread(types[stage], land) + 60, stage === 3 ? domeOf(types[3], { x: 0, y: 0 }, 0).r + 40 : 0);
     for (const [u, v] of S.at) {
@@ -405,7 +423,8 @@ export function planBase(land, faction, side, seed) {
     if (look?.all || (kind === 'floor' && !look?.none?.includes(stage) && !land.beyond?.made(land.grid.cellAt(x, y)))) o.slab = slabUnder(o);
     land.footings.push(o);
   };
-  for (const stage of [1, 2, 3, SMALL_GUN]) for (const p of sites[stage]) under(types[stage], p.x, p.y, isGunStage(stage) ? 'worn' : 'floor', stage);
+  for (const stage of [1, 2, 3, SMALL_GUN])
+    for (const p of sites[stage]) under(types[stage], p.x, p.y, gunsAt(land, stage) ? 'worn' : 'floor', stage);
   for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor');
   land.deckAt = decksOf(land.footings);
   for (const b of land.base) b.z = land.groundAt(b.x, b.y);
@@ -414,7 +433,22 @@ export function planBase(land, faction, side, seed) {
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3, SMALL_GUN].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage === SMALL_GUN ? stage : stage - 1]), x: p.x, y: p.y, z: standAt(land, p.x, p.y, faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+    types[stage]
+      ? sites[stage].map(p => ({
+          stage,
+          faction,
+          type: types[stage],
+          land: db.type(stage === 1 ? firstOf(first, faction) : baseOf(faction)[stage === SMALL_GUN ? stage : stage - 1]),
+          x: p.x,
+          y: p.y,
+          z: standAt(land, p.x, p.y, faction, stage),
+          heading: face,
+          unit: null,
+          alt: 0,
+          gone: false,
+          missed: 0
+        }))
+      : []
   );
 }
 
@@ -434,7 +468,7 @@ export function tendBase(world) {
     const u = s.unit,
       model = getModelData(s.type.str('Space_Model_Name'));
     if (u?.dead) s.gone = true;
-    else if (u && isGunStage(s.stage)) gunStep(world, u);
+    else if (u && gunsAt(land, s.stage)) gunStep(world, u);
     const at = s.land.list('Land_Damage_Thresholds').map(Number),
       to = s.land.list('Land_Damage_Alternates').map(Number),
       left = s.gone ? 0 : u ? u.health / u.maxHealth : 1;
@@ -446,12 +480,13 @@ export function tendBase(world) {
     if (u && !s.gone && (u._shape === undefined || s.alt !== shows)) u._shape = landSolidOf(model, shows);
     s.alt = shows;
     // (a gun has no wreck of its own to leave)
-    // (nor have some mods' buildings: those lie broken where they stood, sunk a little and aslant: `wreck`, as it is drawn too)
-    if (s.gone && !made && !isGunStage(s.stage) && ownBase(s.faction)?.falls && land.things) {
+    // (nor have some mods' buildings, nor any prop: those lie broken where they stood, sunk a little and aslant: `wreck`, as it is drawn too)
+    const falls = s.gone && !made && land.things && fallOf(land, s);
+    if (falls) {
       const shape = landSolidOf(model),
         k = s.type.num('Scale_Factor', 1),
         way = s.x + s.y > 0 ? 1 : -1,
-        [tilt, deep] = ownBase(s.faction).falls[s.stage] || [6, 0.16];
+        [tilt, deep] = falls;
       land.things.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z - (shape?.box?.[5] || 0) * k * deep, rot: [tilt * 0.6 * way, tilt * 0.8 * way, (s.heading * 180) / Math.PI + 3], scale: k }, shape);
       s.wreck = land.things.solid.at(-1).m;
     }
@@ -484,7 +519,13 @@ function sizeUp(type, land, wide) {
 
 const sunk = (faction, stage) => ownBase(faction)?.sink?.[stage] || 0;
 // How high a stage's building at (x, y) stands: on its floor, or let into the ground to hide the one its model has.
-const standAt = (land, x, y, faction, stage) => (sunk(faction, stage) ? land.heightAt(x, y) - sunk(faction, stage) : land.groundAt(x, y));
+// (or raised, where its model's middle is its origin)
+const standAt = (land, x, y, faction, stage) =>
+  stage === 1 && land.lift
+    ? land.groundAt(x, y) + land.lift
+    : sunk(faction, stage)
+      ? land.heightAt(x, y) - sunk(faction, stage)
+      : land.groundAt(x, y);
 
 // How far building `type` reaches over the ground from its middle: its foot, or with `whole` nearly all of it.
 function spread(type, land, whole = false) {
@@ -535,13 +576,18 @@ function torn(land, x, y, r, all) {
   const to = levelBy(land, x, y, r, all);
   return to !== null && all.some(q => Math.hypot(q.x - x, q.y - y) < q.r * 1.35 + r && Math.abs(land.heightAt(q.x, q.y) - to) > 3);
 }
-// Where the small guns stand: spaced evenly round each generator and round the command center's shield, each on the most
+// Where the small guns stand: spaced evenly round each generator, round the command center's shield and, where the base
+// has no large guns, round each of phase 1's four, each on the most
 // level, dry place near there that is clear of all else (`placed`, `stood`). Each one's ground is made level.
 function smallSites(land, sites, placed, stood, face) {
   const S = RAID.stages[SMALL_GUN],
     out = [];
-  for (const [p, round] of [...sites[2].map(p => [p, S.round]), ...sites[3].map(p => [p, land.dome.r + S.off])])
-    for (let k = 0; k < S.each; k++) {
+  for (const [p, round, each] of [
+    ...sites[2].map(p => [p, S.round, S.each]),
+    ...sites[3].map(p => [p, land.dome.r + S.off, S.each]),
+    ...(gunsAt(land, 1) ? [] : sites[1].map(p => [p, S.by, S.first]))
+  ])
+    for (let k = 0; k < each; k++) {
       let best = null,
         least = Infinity,
         clear = null,
@@ -549,7 +595,7 @@ function smallSites(land, sites, placed, stood, face) {
       for (let n = 0; n < 77; n++) {
         const turn = ((n % 11) - 5) * 0.09,
           more = Math.floor(n / 11) * 30,
-          a = face + ((k + 0.5) * 2 * Math.PI) / S.each + turn,
+          a = face + ((k + 0.5) * 2 * Math.PI) / each + turn,
           x = p.x + Math.cos(a) * (round + more),
           y = p.y + Math.sin(a) * (round + more);
         let bad = roughness(land, x, y, S.level * 1.3) + 12 * Math.abs(turn) + more * 0.05;
@@ -598,7 +644,7 @@ export const landRaidMethods = {
 
   setupGround(st) {
     const land = this.world.sfLand,
-      B = baseTypes(st.team.factionName || '', land.source),
+      B = baseTypes(st.team.factionName || '', land.source, land.first),
       { base: at, face, sites } = land.plan,
       tough = raidFor(RAID.tough, this.otherTeam(st), st) ?? 1;
     st.base = at;
@@ -665,7 +711,7 @@ export const landRaidMethods = {
       x: u.x,
       y: u.y,
       z: u.z + (u.hitC || 30),
-      label: foe ? LABELS[u.sfGround] : 'PROTECT',
+      label: foe ? LABELS[u.sfGround] || (SETS[this.world.sfLand.first] || SETS.guns).mark : 'PROTECT',
       color: foe ? '#ff6a48' : '#7dff9c',
       big: true,
       half: reachOf(u),

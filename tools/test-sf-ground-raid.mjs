@@ -141,7 +141,12 @@ for (const terrainType of ['TEMPERATE', 'SNOW', 'DESERT', 'URBAN', 'VOLCANIC', '
 
 async function lay(file, seed = 7, attackerTeam = 0, more = null) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
-    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file, ...more } };
+    setup = {
+      starfighterMode: 'deep_strike',
+      teamFactions: SIDES,
+      seed,
+      sfOptions: { attackerTeam, variant: 'ground', landMap: file, raidSet: 'guns', ...more }
+    };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
 }
