@@ -8,7 +8,9 @@ import { loadDDS } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { lighting } from '../model.js';
 import { SHADE_GLSL } from './sfclouds.js';
-import { forWork, glareOf, smallsOf } from './sflandtex.js';
+import { shiftOf } from './sfgroundlooks.js';
+import { forWork, glareOf, lookOf, smallsOf } from './sflandtex.js';
+import { DETAILS } from './sflandtexwork.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
 const ONE_WAY = 0.5,
@@ -372,7 +374,8 @@ export function snowOf(land) {
 }
 
 // What the ground looks like under each of a map's plants: `at(x, y)` its mean colour and how light it lies there.
-export async function groundUnder(land) {
+// look: its row of sfgroundlooks.js.
+export async function groundUnder(land, look = {}) {
   const t = land.source.terrain,
     colour = await Promise.all(
       t.layers.map(async (L, i) => {
@@ -384,6 +387,8 @@ export async function groundUnder(land) {
     light = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
   const plain = colour.map(c => c.slice());
   colour.forEach((c, k) => {
+    const shift = shiftOf(c, DETAILS[lookOf(t.layers[k], c.map(v => v * 255)).detail], look);
+    for (let i = 0; i < 3; i++) c[i] *= shift[i];
     const { by } = glareOf(c, t.layers[k]?.texture);
     for (let i = 0; i < 3; i++) c[i] *= by[i];
   });
@@ -415,6 +420,8 @@ export async function groundUnder(land) {
   };
   // (of the map's cell `c`)
   at.lightOf = c => light[t.layerIndex[c]] ?? 0.4;
+  // (of each of the map's kinds of ground, as the game has it)
+  at.colors = plain;
   // (all of it in one colour)
   at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));
   return at;
