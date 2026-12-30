@@ -201,7 +201,7 @@ function placesOf(land, modelOf) {
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
-  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.groundAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, drop: o.drop, own: true, loose: true });
+  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.groundAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, drop: o.drop || 0.9, own: true, loose: true });
   // (nothing grows through a floor)
   return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }

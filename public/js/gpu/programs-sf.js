@@ -1825,6 +1825,8 @@ var<private> wornShine: f32;
 fn worn(base: vec4f, v: VOut, front: bool) -> vec3f {
   let soil = vec3f(D.shininess, D.glow, D.time); let foot3 = vec3f(D.uvScrollRate, D.alphaRef);
   let q = v.vObjPos * D.detailScale; let N = normalize(v.vNormal) * select(-1.0, 1.0, front);
+  let tall = floor(foot3.z); let wet = fract(foot3.z) * 2.0; let high = select(v.vWorldPos.z - foot3.x, q.z, foot3.x < -1e5); let share = high / tall;
+  let kind = floor(D.colorization.a * 0.5); let bare = D.colorization.a - 2.0 * kind;
   let close = 1.0 - smoothstep(250.0, 900.0, distance(P.cameraPosition, v.vWorldPos)); let wall = 1.0 - abs(N.z);
   let big = dNoise(q * 0.043); let mid = dNoise(q * 0.17 + 5.0); let grit = mix(0.5, 0.6 * dNoise(q.yzx * 0.83 + q * 0.4 + 11.0) + 0.4 * dNoise(q * 2.3 - q.zxy * 0.9), close);
   let fine = (1.0 - smoothstep(90.0, 260.0, distance(P.cameraPosition, v.vWorldPos))) * (dNoise(q * 5.3 + q.yzx * 1.7) - 0.5);
@@ -1834,28 +1836,40 @@ fn worn(base: vec4f, v: VOut, front: bool) -> vec3f {
   c = mix(c, l * vec3f(1.0, 0.985, 0.95), 0.25) * mix(1.0, 0.66, smoothstep(0.3, 0.85, l));
   ${
     colorize
-      ? `let pl = dot(D.colorization.rgb, vec3f(0.3, 0.59, 0.11)); let inner = smoothstep(0.6, 0.97, textureSampleLevel(mapT, mapS, v.vUv, 5.0).a);
-  let old = mix(vec3f(pl), D.colorization.rgb, 0.68) * 0.72 + 0.05;
-  let left = 1.0 - smoothstep(-0.13, 0.13, big * 0.4 + mid * 0.25 + grit * 0.35 + fine * 0.2 - mix(0.72, 0.42, inner));
+      ? `let shown = select(0.0, smoothstep(0.5, 0.54, share), kind > 1.5); let coat = mix(D.colorization.rgb, vec3f(0.3, 0.3, 0.32), bare * (1.0 - shown));
+  let pl = dot(coat, vec3f(0.3, 0.59, 0.11)); let inner = smoothstep(0.6, 0.97, textureSampleLevel(mapT, mapS, v.vUv, 5.0).a);
+  let old = mix(vec3f(pl), coat, 0.68 + 0.12 * shown) * (0.72 + 0.2 * shown) + 0.05;
+  let left = 1.0 - smoothstep(-0.13, 0.13, big * 0.4 + mid * 0.25 + grit * 0.35 + fine * 0.2 - mix(0.72, 0.42 + 0.22 * shown, inner));
   c *= mix(vec3f(1.0), mix(vec3f(0.8, 0.79, 0.77), old, left), base.a);`
       : ''
   }
   var p = select(vec2f(dot(q.xy, normalize(vec2f(-G.y, G.x) + 1e-6)), q.z), q.xy, abs(G.z) > 0.8) / vec2f(13.0, 9.0);
+  let along = floor(p.x);
   p.x += 0.37 * floor(p.y);
   let e = min(fract(p), 1.0 - fract(p)) * vec2f(13.0, 9.0);
   let gap = min(e.x, e.y);
   c *= 1.0 + close * (0.14 * dHash(vec3f(floor(p), 3.0)) - 0.07) - close * 0.34 * (1.0 - smoothstep(0.05, 0.22, gap));
+  let bolt = length(e - 1.3);
+  c *= 1.0 + close * (0.22 * (1.0 - smoothstep(0.3, 0.42, bolt)) - 0.4 * smoothstep(0.38, 0.46, bolt) * (1.0 - smoothstep(0.55, 0.72, bolt)));
+  if (kind > 0.5 && kind < 1.5) {
+    var bar = smoothstep(0.36, 0.37, share) * (1.0 - smoothstep(0.51, 0.52, share)) * smoothstep(0.3, 0.5, wall) * step(0.2, dHash(vec3f(along, floor(atan2(N.y, N.x) * 2.0), 7.0)));
+    bar *= 1.0 - smoothstep(-0.1, 0.1, big * 0.35 + grit * 0.45 + mid * 0.2 + fine * 0.2 - 0.66);
+    let mark = mix(vec3f(dot(D.colorization.rgb, vec3f(0.3, 0.59, 0.11))), D.colorization.rgb, 0.8) * 1.15 + 0.05;
+    c = mix(c, (0.25 + 0.75 * dot(c, vec3f(0.3, 0.59, 0.11)) * 2.0) * mark, 0.85 * bar);
+    c *= 1.0 - 0.45 * smoothstep(0.085, 0.09, share) * (1.0 - smoothstep(0.105, 0.11, share));
+  }
   let run = dNoise(vec3f(q.xy * 0.42, q.z * 0.035));
   c *= (0.84 + 0.3 * mix(big, mid, 0.5)) * (0.94 + 0.12 * grit + 0.16 * fine);
   c *= mix(vec3f(1.0), vec3f(0.66, 0.62, 0.56), wall * smoothstep(0.48, 0.8, run) * 0.75);
   let white = smoothstep(0.5, 0.72, min(soil.r, min(soil.g, soil.b)));
-  let up = (v.vWorldPos.z - foot3.x) / foot3.y; let flat1 = smoothstep(0.55, 0.92, N.z);
-  let foot = 1.0 - smoothstep(0.0, 0.35 + 0.95 * mix(mid, run, 0.4), up);
+  let up = high / foot3.y; let flat1 = smoothstep(0.55, 0.92, N.z);
+  var foot = 1.0 - smoothstep(0.0, 0.35 + 0.95 * mix(mid, run, 0.4), up);
+  foot *= mix(1.0, smoothstep(0.4, 0.62, 0.55 * big + 0.45 * mid), flat1 * (1.0 - white));
   let lies = flat1 * mix(0.45 * smoothstep(0.42, 0.75, mix(big, mid, 0.45)), smoothstep(0.16, 0.42, mix(big, mid, 0.35)), white);
   let dirt = max(foot * (0.72 + 0.28 * grit), lies);
   c = mix(c, soil * (0.86 + 0.28 * grit + 0.2 * fine), dirt);
-  wornShine = (1.0 - 0.8 * dirt) * (0.55 + 0.9 * foot3.z);
-  return c * (1.0 - 0.22 * foot3.z);
+  wornShine = (1.0 - 0.8 * dirt) * (0.55 + 0.9 * wet);
+  return c * (1.0 - 0.22 * wet);
 }
 `;
 const swapped = (code, from, to) => {
@@ -1886,4 +1900,39 @@ const sfWorn = {
   }
 };
 
-families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass, sfEngine, sfWorn);
+families.push(
+  sfCloudHigh,
+  sfCloudMarch,
+  sfCloudEven,
+  sfCloudLay,
+  sfSoot,
+  sfGround,
+  sfSky,
+  sfFx,
+  sfShade,
+  sfBolt,
+  sfBoltShade,
+  sfStreak,
+  sfDome,
+  sfWaterBed,
+  sfWaterTop,
+  sfTuft,
+  sfPlant,
+  sfOvercast,
+  sfHalo,
+  sfFall,
+  sfGlass,
+  sfDrop,
+  sfHeroBand,
+  sfHeroBall,
+  sfHeroSkin,
+  sfHeroFront,
+  sfHeroRock,
+  sfPit,
+  sfPitGrown,
+  sfPitSekot,
+  sfPitCov,
+  sfPitGlass,
+  sfEngine,
+  sfWorn
+);

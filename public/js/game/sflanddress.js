@@ -17,7 +17,7 @@ import { tendBase } from './sflandraid.js';
 import { isGunStage, ownBase } from './sflandbase.js';
 import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
-import { wearOut } from './sflandworn.js';
+import { sideColor, wearOut } from './sflandworn.js';
 import { uncolorized } from './teamcolor.js';
 import { smoulder } from './sflandfight.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
@@ -205,7 +205,16 @@ export class LandDress {
       box = landSolidOf(getModelData(s.type.str('Space_Model_Name')))?.box;
     w.foot ||= land.footings?.find(f => Math.hypot(f.x - s.x, f.y - s.y) < 6);
     w.soil ||= { value: new THREE.Color(0.3, 0.27, 0.22) };
-    wearOut(root, { soil: w.soil, z: s.z, tall: (box?.[5] || 60) * scale, scale, wet: land.weather?.kind === 'rain' ? 1 : 0, scheme: uncolorized(s.type, s.faction) });
+    wearOut(root, {
+      soil: w.soil,
+      z: s.z,
+      tall: (box?.[5] || 60) * scale,
+      scale,
+      wet: land.weather?.kind === 'rain' ? 1 : 0,
+      scheme: uncolorized(s.type, s.faction),
+      mark: sideColor(s.faction),
+      kind: isGunStage(s.stage) ? 1 : 2
+    });
   }
 
   // How each of them looks now, and the shield.

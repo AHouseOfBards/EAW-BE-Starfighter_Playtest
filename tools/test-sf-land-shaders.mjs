@@ -36,7 +36,10 @@ const own = families.filter(f => !before.has(f)),
   worn = { DETAIL: 1, BUMP: 1 },
   like = f => ({ uniforms: {}, defines: f.name === 'sfWorn' ? worn : {} }),
   code = own.map(f => [f.name, f.code(like(f), true)]);
-code.push(['sfWorn, painted', own.find(f => f.name === 'sfWorn').code({ uniforms: {}, defines: { ...worn, COLORIZE: 1, SKINNED: 1 } }, false)]);
+code.push([
+  'sfWorn, painted',
+  own.find(f => f.name === 'sfWorn').code({ uniforms: {}, defines: { ...worn, COLORIZE: 1, SKINNED: 1 } }, false)
+]);
 assert.ok(own.length > 8, 'its families are there');
 for (const [name, text] of code) {
   assert.ok(!/undefined|NaN|\[object/.test(text), `${name}: something is missing in its code`);
@@ -45,7 +48,9 @@ for (const [name, text] of code) {
 // (what a family is handed for each vertex and piece is what its code asks for)
 for (const f of own) {
   const { vertex, instance } = f.attributes(like(f), true),
-    asked = new Set([...(f.code(like(f), true).match(/struct VIn \{([^}]*)\}/)?.[1] || '').matchAll(/@location\((\d+)\)/g)].map(m => +m[1])),
+    asked = new Set(
+      [...(f.code(like(f), true).match(/struct VIn \{([^}]*)\}/)?.[1] || '').matchAll(/@location\((\d+)\)/g)].map(m => +m[1])
+    ),
     given = new Set([...vertex, ...instance].flatMap(([, size, at]) => (size === 16 ? [at, at + 1, at + 2, at + 3] : [at])));
   for (const k of asked) assert.ok(given.has(k), `${f.name}: nothing is at location ${k}`);
 }
