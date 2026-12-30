@@ -966,6 +966,11 @@ export class Renderer {
     this.dropSfBackdrop();
     this.disposed = true;
     this.instances?.jobs?.stop();
+    // (what is shared by all battles lets go of this one)
+    beginHyperFx(null, 0);
+    slipClouds(null);
+    this.sfLandView = null;
+    if (Object.hasOwn(this, 'updateShadows')) delete this.updateShadows;
     this.post.resize(1, 1);
     if (this.shadows) {
       this.shadows.target.depthTexture.dispose();
@@ -974,7 +979,10 @@ export class Renderer {
     }
     this.dom.remove();
     this.overlay.remove();
-    if (keep && !this.menuOnly) return this.renderer;
+    if (keep && !this.menuOnly) {
+      this.gpu?.forget();
+      return this.renderer;
+    }
     if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();
     else {
       releaseRenderer(this.renderer);
