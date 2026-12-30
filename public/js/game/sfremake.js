@@ -8,6 +8,7 @@ import { db } from '../gamedata.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { AnimState, loadALA } from '../ala.js';
 import { betaMap } from './sfbetamaps.js';
+import { madeTypes } from './sflandmade.js';
 
 // Ground that no height map can hold (a cave with the mountain over it, a crevasse's walls) is a thing of its own, a type
 // with `ground`, at the map's own heights; under it the map's ground is let down to the bottom of the hollow. A way has a
@@ -94,6 +95,8 @@ function turned(map) {
 // The remake of land map `file`, read by `load` (ted.js loadMap), or null where there is none. `made`: its MAP.JSON. Its
 // attackers come from the left; `other`: from the right in this battle, so it is turned round.
 export async function remakeOf(file, load, other = false) {
+  // (one that is no game's map has its things made known here, before it is read; one read earlier than that is read again)
+  if (madeTypes(file)) return load(file);
   const own = betaMap(file) && REMAKES[file.toUpperCase()];
   if (!own) return null;
   // (whoever chose it is told what is missing: the ordinary map in its place would only look like a fault)

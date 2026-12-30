@@ -2,7 +2,7 @@ import { openOverlay, openStep } from './mods.js';
 import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
-import { listedFile } from './game/madelistlink.js';
+import { listedFile, listedModel } from './game/madelistlink.js';
 import { packQuery } from './game/sfpacks.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
@@ -34,6 +34,10 @@ export function provideFile(path, text) {
 export function clearProvided() {
   for (const k of provided.keys()) uncache(k);
   provided.clear();
+}
+// Forgets what was read of our own maps' files, once such a map is left.
+export function dropOurs() {
+  for (const k of [...cache.keys()]) if (oursOf(k.split('|')[0])) cache.delete(k);
 }
 export const providedFile = k => provided.get(k);
 export const hasProvided = () => provided.size > 0;
@@ -72,6 +76,12 @@ function url(path, language) {
 const ourFile = path => {
   const { at, name, list } = oursOf(path);
   return /\.TED$/i.test(path) ? Promise.resolve(null) : listedFile(addressOf(at, list), name);
+};
+
+// A model of a map of our own that has a packed list, read off this thread, or null for any other.
+export const ownModel = (path, bare) => {
+  const ours = oursOf(path);
+  return ours && !provided.size ? listedModel(addressOf(ours.at, ours.list), ours.name, bare).catch(() => null) : null;
 };
 
 let worker = null,
@@ -166,7 +176,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
 
 export async function fetchHead(path, bytes) {
   const o = await overlay;
-  const mine = o ? await o.read(keyOf(path), undefined, bytes) : undefined;
+  const mine = oursOf(path) ? (await ourFile(path)) || undefined : o ? await o.read(keyOf(path), undefined, bytes) : undefined;
   if (mine !== undefined) return mine ? mine.slice(0, bytes) : null;
   const r = await fetch(url(path), { headers: { Range: 'bytes=0-' + (bytes - 1) } }).catch(() => null);
   if (!r || !there(r)) return null;

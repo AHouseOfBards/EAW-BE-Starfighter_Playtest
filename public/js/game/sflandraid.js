@@ -18,11 +18,12 @@ import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
 import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
-import { isThing, standThings } from './sflandthings.js';
+import { isThing, plainerFiles, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
 import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
+import { sideOf } from './sflandmade.js';
 import { layWeather } from './sfweather.js';
 import { allThere, poseThings } from './sfremake.js';
 
@@ -235,10 +236,12 @@ export async function layRaid(map, setup, maps = undefined) {
       allThere(land.made, getModelData);
       await poseThings(land.made, getModelData);
     }
-    if (free) land.seed = o.landSeed;
+    if (free) (land.seed = o.landSeed), (land.free = true);
     else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     await layWeather(land, map, o);
     standThings(land, getModelData);
+    // (read meanwhile, all at once: the view asks for them one after the other)
+    if (typeof document !== 'undefined') preloadModels(plainerFiles(land));
   }, defender === 0);
 }
 
@@ -375,6 +378,9 @@ export function planBase(land, faction, side, seed) {
   const around = types.around;
   const stood = [];
   land.base = around.map((type, k) => {
+    // (a map of our own has places for these too)
+    const own = land.opts.around?.[k % land.opts.around.length];
+    if (own) return { type, x: own[0], y: own[1], z: land.heightAt(...own), heading: face };
     // (where the ground is nearest the center's own height, which it is brought to; or further out, at its own height:
     // on one brought up a long way it would stand on a knob)
     const r = Math.max(150, spread(type, land, true) + 60),
@@ -394,8 +400,8 @@ export function planBase(land, faction, side, seed) {
       for (const p of placed) if (p !== at) bad += Math.max(0, p.r * 1.35 + r - Math.hypot(px - p.x, py - p.y));
       if (bad < least) (least = bad), (x = px), (y = py), (to = near ? land.dome.z : null);
     }
-    const own = land.made?.sites.around[k];
-    if (own) [x, y, to] = [...own, land.dome.z];
+    const set = land.made?.sites.around[k];
+    if (set) [x, y, to] = [...set, land.dome.z];
     land.level(x, y, r, true, to);
     stood.push({ x, y, r });
     return { type, x, y, z: land.heightAt(x, y), heading: face };
@@ -442,6 +448,7 @@ export function planBase(land, faction, side, seed) {
 // damaged as it is, and is solid as it looks, and a destroyed one's wreck stays.
 export function tendBase(world) {
   const land = world.sfLand;
+  if (land?.traffic) land.traffic.now = world.time;
   if (!land?.standing) return;
   for (const s of land.standing) {
     if (s.gone) continue;
@@ -592,6 +599,8 @@ function smallSites(land, sites, placed, stood, face) {
 
 // The most level, dry place about (x, y) for a building needing `r` of it, well away from those already `placed`.
 function siteNear(land, x, y, r, placed, rnd) {
+  // (a map of our own has places for them)
+  if (land.opts.sites) return { x: land.opts.sites[placed.length][0], y: land.opts.sites[placed.length][1] };
   let best = null,
     least = Infinity;
   for (let k = 0; k < 90; k++) {
@@ -651,7 +660,7 @@ export const landRaidMethods = {
   // A building that is not this stage's yet cannot be destroyed, and the defenders come in behind this stage's.
   holdGround(st) {
     const land = this.world.sfLand,
-      side = st.index === 0 ? -1 : 1,
+      side = sideOf(this.world, st.index),
       now = this.groundShips(st);
     for (const stage of [1, 2, 3]) for (const u of st.ground[stage]) u.sfHullFloor = stage > this.dsPhase && stage < 3 ? 0.85 : stage === 3 ? 0.002 : 0;
     if (!now.length) return;
@@ -718,7 +727,7 @@ export const landRaidMethods = {
   landLaunch(st, from = 0) {
     const w = this.world,
       land = w.sfLand,
-      side = st.index === 0 ? -1 : 1,
+      side = sideOf(w, st.index),
       now = this.deepStrikeShips(),
       base = this.deepStrikeSides().def?.base || { x: 0, y: 0 };
     return this.safestPoint(st, k => {

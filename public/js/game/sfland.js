@@ -14,6 +14,8 @@ import { cityOf, cityPlan } from './sflandcity.js';
 import { BEYOND, landBeyond } from './sflandbeyond.js';
 import { sow } from './sflandsown.js';
 import { shapeGround } from './sflandshape.js';
+import { MADE, madeOf, rounded } from './sflandmade.js';
+import { trafficOf } from './sflandtraffic.js';
 import { remakeOf } from './sfremake.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -111,6 +113,7 @@ export const LAND_MAPS = [
 // yet; it is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
 export const LAND_NAMES = {
   '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst',
+  ...Object.fromEntries(Object.entries(MADE).map(([file, m]) => [file, m.name])),
   '_LAND_PLANET_UMBARA_02.TED': 'Umbara',
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': 'Christophsis',
   '_LAND_PLANET_RHEN_VAR_02.TED': 'Rhen Var',
@@ -240,8 +243,8 @@ export function makeLand(map, opts = {}) {
     t = map.terrain,
     n = t.size,
     span = Math.max(map.playMax[0] - map.playMin[0], map.playMax[1] - map.playMin[1]),
-    fit = O.city || !span ? 1 : clamp(O.widest / (O.ground * span), 0.25, 1),
-    grow = O.city || !span || fit < 1 ? 1 : clamp(O.narrowest / (O.ground * span), 1, 1.25),
+    fit = O.city || O.made || !span ? 1 : clamp(O.widest / (O.ground * span), 0.25, 1),
+    grow = O.city || O.made || !span || fit < 1 ? 1 : clamp(O.narrowest / (O.ground * span), 1, 1.25),
     scale = fit * grow;
   O.ground *= scale;
   // (on huge maps capped by `widest`, keep vertical relief from flattening out unless the map set its own height scale)
@@ -249,7 +252,7 @@ export function makeLand(map, opts = {}) {
   const K = O.ground,
     KZ = O.height,
     H = t.heights,
-    border = map.made ? { H, remap: null } : cleanBorder(t);
+    border = map.made || O.made ? { H, remap: null } : cleanBorder(t);
   // the battle: the map's play area, spread out
   const w = map.playMax[0] - map.playMin[0],
     d = map.playMax[1] - map.playMin[1],
@@ -260,7 +263,7 @@ export function makeLand(map, opts = {}) {
     halfY = Math.max(O.half || 0, (d * K) / 2);
   // heights are kept from the map's middling ground, so the battle lies about height 0 as one in space does
   const sorted = Float32Array.from(H).sort(),
-    base = map.made?.base ?? sorted[sorted.length >> 1];
+    base = O.made ? -O.deepest : (map.made?.base ?? sorted[sorted.length >> 1]);
   const city = O.city ? cityPlan(map, O, cx, cy) : null;
   const last = n - 1.001,
     period = 2 * (n - 1);
@@ -336,6 +339,7 @@ export function makeLand(map, opts = {}) {
   const raw = (x, y) => {
     if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
     let z = (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ;
+    if (O.made) return z;
     if (O.rolls) z += rolling(x, y);
     const far = past(x, y);
     if (far > 0) {
@@ -380,6 +384,7 @@ export function makeLand(map, opts = {}) {
   const painted = (x, y) => beyond.cellAt(x, y, (heightAt(x + 30, y) - heightAt(x - 30, y)) / 60, (heightAt(x, y + 30) - heightAt(x, y - 30)) / 60, heightAt(x, y), r => wetBy(x, y, r));
   const cellAt = (x, y) => {
     if (city) return city.cellAt(x, y);
+    if (O.made) return 0;
     if (isBeyond(x, y)) return painted(x, y);
     // (a map's file goes on past its play area with one ground, or a straight strip of another, that nobody was to see: it
     // is painted like the land past it, but for what is built there)
@@ -426,7 +431,7 @@ export function makeLand(map, opts = {}) {
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
   // (its spikes, drops and shores: how far each corner is from the water)
-  const shore = city || map.made?.exact ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null, O.cliffs);
+  const shore = city || O.made || map.made?.exact ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null, O.cliffs);
 
   const inX = X.m * O.cell,
     inY = Y.m * O.cell,
@@ -494,7 +499,7 @@ export function makeLand(map, opts = {}) {
       }
     return o;
   };
-  const land = { deckAt: Object.assign(() => 0, { high: 0, near: () => false }) };
+  const land = { traffic: O.lanes ? trafficOf(O.lanes) : null, deckAt: Object.assign(() => 0, { high: 0, near: () => false }) };
   let top = null,
     ground = null;
   let covered = null;
@@ -510,6 +515,15 @@ export function makeLand(map, opts = {}) {
     };
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) raise(X.axis[i], Y.axis[j], h[j * nx + i]);
     ground = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
+    // (over the decks of a street with more levels under it, though there are ways down)
+    for (const d of O.decks || [])
+      for (let k = 1, p = rounded(d.p, d.r || 0); k < p.length; k++) {
+        const [a, b] = [p[k - 1], p[k]],
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        for (let s = 0; s <= l; s += FC / 2)
+          for (let o = -d.w / 2; o <= d.w / 2; o += FC / 2)
+            raise(a[0] + ((b[0] - a[0]) * s - (b[1] - a[1]) * o) / l, a[1] + ((b[1] - a[1]) * s + (b[0] - a[0]) * o) / l, (a[2] ?? d.p[0][2]) + (((b[2] ?? d.p[0][2]) - (a[2] ?? d.p[0][2])) * s) / l);
+      }
     // (a cave has the ground over it for its roof, and nobody is put, or flies on, inside that)
     const own = land.made && land.things ? new Set(land.made.types.filter(t => t.ground).map(t => t.name)) : null;
     if (own?.size)
@@ -521,6 +535,14 @@ export function makeLand(map, opts = {}) {
       }
     // (and the trees and low buildings, which it flies over: the tall ones it steers round)
     for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
+    // (over the roofs of a map of our own, whose blocks are long and cut up by its streets)
+    if (O.made && land.things)
+      // (with no enemy that keeps low there, in Free Flight, half as closely: it is a good part of the loading)
+      for (let step = land.free ? FC : FC / 2, y = -halfY - 1000; y < halfY + 1000; y += step)
+        for (let x = -halfX - 1000; x < halfX + 1000; x += step) {
+          const t = land.things.hit(x, y, 240, x + 0.1, y, 1);
+          if (t > 0) raise(x, y, 240 - 239 * t);
+        }
     const D = land.dome;
     if (D) {
       // (while a base's shield is up they keep over it, and round it)
@@ -537,6 +559,8 @@ export function makeLand(map, opts = {}) {
   const pads = [],
     flats = [];
   const level = (x, y, r, kept = true, to = null) => {
+    // (a map of our own is level where it has to be)
+    if (O.made) return pads.push({ x, y, r });
     // (as much cut away as filled in, or a building on a slope would stand on a mound)
     let z = heightAt(x, y),
       n = 1;
@@ -695,10 +719,18 @@ export function makeLand(map, opts = {}) {
     return -1;
   };
   // The same for the ground and all that stands on it (sflandthings.js).
-  const _t = { x: 0, y: 0, z: 1 };
+  const _t = { x: 0, y: 0, z: 1 },
+    _c = { x: 0, y: 0, z: 1 };
   const hit = (ax, ay, az, bx, by, bz, o = null) => {
-    const g = hitGround(ax, ay, az, bx, by, bz, o),
-      t = land.things ? land.things.hit(ax, ay, az, bx, by, bz, o ? _t : null) : -1;
+    const g = hitGround(ax, ay, az, bx, by, bz, o);
+    let t = land.things ? land.things.hit(ax, ay, az, bx, by, bz, o ? _t : null) : -1;
+    if (land.traffic) {
+      const c = land.traffic.hit(ax, ay, az, bx, by, bz, o ? _c : null);
+      if (c >= 0 && (t < 0 || c < t)) {
+        t = c;
+        if (o) Object.assign(_t, _c);
+      }
+    }
     if (t < 0 || (g >= 0 && g <= t)) return g;
     if (o) {
       o.x = _t.x;
@@ -777,7 +809,7 @@ export function makeLand(map, opts = {}) {
       }),
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
-    near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
+    near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || !!land.traffic?.near(x, y, z, room) || nearDome(x, y, z, room),
     surfaceAt,
     again,
     beyond,
@@ -912,7 +944,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null, o
   if (air?.woods) src.objects = src.objects.map(o => ({ ...o, type: db.type(air.woods[o.type?.name.toUpperCase()]) || o.type }));
   if (!src.made) sow(src, file);
   // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
-  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, mist: air.mist, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
+  const land = (map.sfLand = makeLand(src, madeOf(file) || cityOf(file) || (air ? { groves: true, sparse: !!air.woods, glow: air.glow, mist: air.mist, ...air.ground } : { cliffs: CLIFFS[file.toUpperCase()] })));
   land.map = file;
   map.objects = [];
   map.terrain = null;

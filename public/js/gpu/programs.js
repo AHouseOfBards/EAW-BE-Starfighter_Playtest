@@ -1,6 +1,8 @@
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { env } from './env.js';
 import { MAX_TEXTURES } from '../d3d9/limits.js';
+import { CITY_FAR, CITY_WGSL } from '../citysurface.js';
+import { MIST_WGSL } from '../game/grounddepths.js';
 
 export const PASS_WGSL = `
 struct Pass {
@@ -10,15 +12,17 @@ struct Pass {
   sunColor: vec3f, fowSide: f32,
   fillDir: vec3f, height: f32,
   fillColor: vec3f, soft: f32,
-  ambient: vec3f, _b: f32,
-  fogTint: vec3f, _c: f32,
-  fogRange: vec2f, _d: vec2f,
+  ambient: vec3f, lowR: f32,
+  fogTint: vec3f, lowG: f32,
+  fogRange: vec2f, lowFog: vec2f,
   fillDir2: vec3f, fillWrap: f32,
-  fillColor2: vec3f, _e: f32,
+  fillColor2: vec3f, lowB: f32,
   sunSpecular: vec3f, boltN: f32,
   boltAt: array<vec4f, 16>,
   boltTint: array<vec4f, 16>,
   shadowTint: vec3f, revNear: f32,
+  depths: vec4f, deepHaze: vec4f, deepShade: vec4f, hazeWarm: vec4f, lamps: vec4f,
+  mistAt: vec4f, mistWide: vec4f, mistThick: vec4f, mistTint: mat4x4f,
 }
 @group(0) @binding(0) var<uniform> P: Pass;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -31,6 +35,10 @@ fn glDepth(p: vec4f) -> vec4f { return select(vec4f(p.x, -p.y, (p.z + p.w) * 0.5
 // A quad given straight in clip space (z 0, w 1), drawn at the middle of the depth range in either kind of pass.
 fn glScreen(p: vec4f) -> vec4f { return vec4f(p.x, -p.y, 0.5, p.w); }
 fn glMod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
+// the haze and shade further down (DEPTHS_GLSL in game/grounddepths.js)
+fn deepAt(place: vec3f) -> f32 { return clamp((P.depths.x - place.z) * P.depths.y, 0.0, 1.0); }
+fn hazeAt(place: vec3f) -> vec3f { return mix(P.fogTint, P.deepHaze.rgb, P.deepHaze.a * deepAt(place)); }
+fn shadeShare(place: vec3f) -> f32 { return P.deepShade.a * deepAt(place); }
 fn fillTerm(n: vec3f, d: vec3f) -> f32 {
   let x = dot(n, d);
   return select(max(x, 0.0), max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5)), P.fillWrap > 0.5);
@@ -64,6 +72,8 @@ const MODEL_DEFINES = [
   'BUMP',
   'GLOSSMAP',
   'SPECGLOW',
+  'CITY',
+  'ROAD',
   'GLOSS',
   'USE_VCOLOR',
   'FOW_DIM',
@@ -74,6 +84,7 @@ const MODEL_DEFINES = [
   'SELF_SHADOW',
   'SKYDOME'
 ];
+const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { if (k <= 0.0) { return vec3f(0.0); } return select(vec3f(0.0), P.hazeWarm.rgb * k * pow(clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0), 3.0), P.lowFog.x > 0.0); }`;
 const LIGHTING_KEYS = [
   'sunDir',
   'sunColor',
@@ -90,6 +101,17 @@ const LIGHTING_KEYS = [
   'shadowTint',
   'fogTint',
   'fogRange',
+  'lowFog',
+  'lowTint',
+  'depths',
+  'deepHaze',
+  'deepShade',
+  'hazeWarm',
+  'lamps',
+  'mistAt',
+  'mistWide',
+  'mistThick',
+  'mistTint',
   'fowMap',
   'fowSide'
 ];
@@ -222,6 +244,21 @@ fn tinted(c: vec3f, t: vec4f) -> vec3f { return select(mix(c, t.rgb, t.a), c, t.
 fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0 && t.a > -4.0); }
 fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
+// (far off all of it is one haze, that of the sky's foot, also down in a street)
+// (what lies deep under the streets keeps the haze it has down there, or its openings would show the sky)
+fn underAll(at: vec3f) -> f32 { return smoothstep(0.7, 1.0, deepAt(at)); }
+fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
+// (a map with a low haze has the haze far off light up toward its sun)
+${SUN_HAZE}
+// (a haze that lies low: lighting.lowFog)
+${MIST_WGSL}
+fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
+  if (P.lowFog.x <= 0.0) { return c; }
+  let dz = at.z - P.cameraPosition.z;
+  let e = exp(-P.cameraPosition.z / P.lowFog.y);
+  let t = P.lowFog.x * distance(P.cameraPosition, at) * select(e, P.lowFog.y * (e - exp(-at.z / P.lowFog.y)) / dz, abs(dz) > 0.5);
+  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - underAll(at)));
+}
 `);
   if (depth) {
     L.push(`
@@ -253,6 +290,7 @@ fn sunlit(wp: vec3f, n: vec3f) -> f32 {
   let e = min(p.xy, 1.0 - p.xy);
   return mix(1.0, s, smoothstep(0.0, 0.06, min(e.x, e.y)));
 }`);
+  if (on('CITY')) L.push(CITY_WGSL);
   if (on('SKYDOME')) L.push(SKYDOME_WGSL);
   if (on('DETAIL'))
     L.push(`
@@ -306,7 +344,7 @@ fn rock(p: vec3f) -> f32 {
         ? 'return vec4f(col * oc.a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
         : on('ADDITIVE')
           ? 'return vec4f(col * a * D.opacity * D.glow * haze(v.vWorldPos), 1.0);'
-          : 'return vec4f(mix(P.fogTint, col, haze(v.vWorldPos)), a * D.opacity);'
+          : 'return vec4f(lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos), a * D.opacity);'
   }
 }`);
     return L.join('');
@@ -346,7 +384,8 @@ fn rock(p: vec3f) -> f32 {
   let mapShadow = P.shadowTint.x >= 0.0;
   let sun = select(mix(0.38, 1.0, shadowLit), 1.0, mapShadow);
   let sunTerm = ${on('BUMP') ? 'max(dot(n, P.sunDir), 0.0)' : 'fillTerm(gn, P.sunDir)'};
-  var light = P.ambient + P.fillColor * fillTerm(gn, P.fillDir) + P.fillColor2 * fillTerm(gn, P.fillDir2) + P.sunColor * sunTerm * sun;
+  let deepShare = shadeShare(v.vWorldPos);
+  var light = mix(P.ambient, P.deepShade.rgb, deepShare) + (P.fillColor * fillTerm(gn, P.fillDir) + P.fillColor2 * fillTerm(gn, P.fillDir2)) * (1.0 - deepShare) + P.sunColor * sunTerm * sun;
   var boltSum = vec3f(0.0);
   for (var bi = 0; bi < 16; bi++) {
     if (f32(bi) >= P.boltN) { break; }
@@ -364,8 +403,13 @@ fn rock(p: vec3f) -> f32 {
       ? 'var col = albedo * D.emissive * 2.0;'
       : on('SPECGLOW')
         ? `let st = textureSample(glossT, glossS, v.vUv);
-  let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun;
+  ${
+          on('CITY')
+            ? `${on('USE_VCOLOR') ? 'albedo *= cityTone(v.vColor);' : ''}
+  var col = citySurface(albedo * D.diffuse * ls.rgb, light, st.rgb, n, vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(${on('USE_VCOLOR') ? 'cityLight(v.vColor, D.emissive) * cityHue(base.rgb)' : 'D.emissive'}, nt.a, distance(v.vWorldPos, P.cameraPosition)) + cityFoot(albedo, n, v.vWorldPos.z)${on('ROAD') ? ' + cityRoad(v.vUv, distance(v.vWorldPos, P.cameraPosition))' : ''};`
+            : `let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun;
   var col = albedo * D.diffuse * light * ls.rgb + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`
+        }`
         : 'var col = albedo * (2.0 * D.emissive + D.diffuse * light * ls.rgb) + D.specular * P.sunSpecular * sp * gloss;'
   }
   ${on('REFLECT') ? 'col += skyAt(reflect(-vv, n)) * D.specular * nt.a;' : ''}
@@ -374,7 +418,7 @@ fn rock(p: vec3f) -> f32 {
   if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
   if (D.dissolve > 0.0 && bayer4(fc) < D.dissolve) { discard; }
   ${on('FOW_DIM') ? 'if (P.fowSide > 0.0) { col *= mix(0.3, 1.0, textureSample(fowMap, fowS, v.vWorldPos.xy / P.fowSide).r); }' : ''}
-  col = mix(P.fogTint, col, haze(v.vWorldPos));
+  col = lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos);
   if (mapShadow) { col *= mix(P.shadowTint, vec3f(1.0), shadowLit); }
   ${on('ALPHA') ? 'if (base.a * D.opacity <= D.alphaRef) { discard; }\n  return vec4f(col, base.a * D.opacity * ls.a);' : 'return vec4f(col, D.opacity * ls.a);'}
 }`);
@@ -628,7 +672,7 @@ fn layer(slot: f32) -> vec3f {
   }
   c = c * occ + glow * (vec3f(0.35) + c);
   let clear = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, vWorld)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  return vec4f(mix(P.fogTint, c * v.vShade * mix(0.3, 1.0, seen), clear), 1.0);
+  return vec4f(mix(hazeAt(vWorld), c * v.vShade * mix(0.3, 1.0, seen), clear), 1.0);
 }`;
 
 const terrain = {
@@ -1042,12 +1086,16 @@ const skydome = simple({
 struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vDir: vec3f }
 @vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.vDir = (D.model * vec4f(i.position, 1.0)).xyz - P.cameraPosition; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+${SUN_HAZE}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let base = textureSample(mapT, mapS, v.vUv).rgb;
   let c = textureSample(cloudsT, cloudsS, v.vUv * D.cloudScale + vec2f(D.time * D.cloudRate, 0.0));
   var col = base + c.rgb * c.a * 0.35;
   // the map's fog toward the horizon (see SKY_HAZE in terrain.js)
-  if (P.fogRange.y > 0.0) { col = mix(col, P.fogTint, 1.0 - smoothstep(-0.02, 0.2, normalize(v.vDir).z)); }
+  if (P.fogRange.y > 0.0) {
+    let k = 1.0 - smoothstep(-0.02, 0.2, normalize(v.vDir).z);
+    col = mix(col, P.fogTint, k) + sunHaze(v.vDir, k);
+  }
   return vec4f(col, 1.0);
 }`
 });

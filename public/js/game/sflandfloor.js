@@ -142,7 +142,7 @@ function slabMesh(s, rnd, uv, plates = false, rim = null) {
   return g;
 }
 
-function pictureFrom(data, w, h) {
+export function pictureFrom(data, w, h) {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -154,7 +154,7 @@ function pictureFrom(data, w, h) {
 }
 
 // The land game's own way to light a model, with pictures made here.
-function lit(map, normalMap) {
+export function lit(map, normalMap) {
   const v = value => ({ value }),
     m = new THREE.ShaderMaterial({
       vertexShader: programSources.VERT,
@@ -243,6 +243,7 @@ function sheetOf(parts, name) {
   g.setIndex(idx);
   g.computeBoundingSphere();
   const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.material.userData.shade = true;
   m.matrixAutoUpdate = false;
   m.renderOrder = 1;
   root.add(m);
