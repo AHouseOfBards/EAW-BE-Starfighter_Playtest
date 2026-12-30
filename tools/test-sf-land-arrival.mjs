@@ -325,7 +325,7 @@ for (const hz of [60, 144]) {
   let f = 0,
     owed = 0,
     was = null;
-  for (let i = 0; i < 4 * hz; i++) {
+  for (let i = 0; i < 4.6 * hz; i++) {
     for (owed += 1 / hz; owed >= 1 / 30 - 1e-9; owed -= 1 / 30) f++;
     if (f < 2) continue;
     was = drawnTo(was, f, 1 / hz);
