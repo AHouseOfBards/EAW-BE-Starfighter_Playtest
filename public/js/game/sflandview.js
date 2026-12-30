@@ -14,7 +14,7 @@ import { deepSeen } from './sflandmade.js';
 import { lightLamps } from './citylamps.js';
 import { setDepths, setMist } from './grounddepths.js';
 import { isBrook, noise } from './sfland.js';
-import { arrivalSight, drawnTo } from './sflandraid.js';
+import { RAID, arrivalSight, drawnTo } from './sflandraid.js';
 import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { WaterWake } from './sfwaterwake.js';
@@ -1192,7 +1192,7 @@ export async function layLandView(renderer, world) {
       else SWAY.watch.value.w = 0;
       cloud.follow(camera, renderer.chase?.inCockpit);
       const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
-      cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
+      cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - Math.min(lag, RAID.own.clear) * 30)?.cloud || 0, camera);
     },
     frame(dt, r) {
       stepWeather(world);

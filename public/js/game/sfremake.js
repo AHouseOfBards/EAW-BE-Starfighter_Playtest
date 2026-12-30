@@ -36,11 +36,20 @@ export async function poseThings(made, modelOf) {
     if (!anim) continue;
     const m = new THREE.Matrix4(),
       bones = model.bones.map(b => {
-        const o = { name: b.name, visible: b.visible, userData: {}, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
+        const o = {
+          name: b.name,
+          visible: b.visible,
+          userData: {},
+          position: new THREE.Vector3(),
+          quaternion: new THREE.Quaternion(),
+          scale: new THREE.Vector3()
+        };
         m.set(...b.matrix, 0, 0, 0, 1).decompose(o.position, o.quaternion, o.scale);
         return o;
       });
-    new AnimState({ bones, boneByName: new Map(bones.map(b => [b.name.toUpperCase(), b])), syncFromBones() {} }, anim, { whole: true }).seek(1);
+    new AnimState({ bones, boneByName: new Map(bones.map(b => [b.name.toUpperCase(), b])), syncFromBones() {} }, anim, {
+      whole: true
+    }).seek(1);
     made.posed.set(t.name, {
       ...model,
       bones: model.bones.map((b, i) => {
@@ -54,7 +63,10 @@ export async function poseThings(made, modelOf) {
 function tinted(model, tint) {
   if (!model || !tint) return model;
   const paint = m => ({ ...m, params: { ...m.params, Diffuse: (m.params?.Diffuse || [1, 1, 1, 1]).map((v, c) => v * (tint[c] ?? 1)) } });
-  return { ...model, meshes: model.meshes.map(m => ({ ...m, subs: m.subs?.map(q => (q.material ? { ...q, material: paint(q.material) } : q)) })) };
+  return {
+    ...model,
+    meshes: model.meshes.map(m => ({ ...m, subs: m.subs?.map(q => (q.material ? { ...q, material: paint(q.material) } : q)) }))
+  };
 }
 
 // Turns `map` half round about its middle, sun, sky and all.
@@ -91,9 +103,22 @@ export async function remakeOf(file, load, other = false) {
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
   if (!text) throw new Error(`the map's files could not be read (SFMAPS/${own}/LIST.BIN)`);
   const made = JSON.parse(text);
-  const like = [...db.types.values()].find(t => /^Prop/i.test(t.tag) && t.has('Land_Model_Name') && !t.made);
-  // (known before the map is read, which names them by a number)
-  for (const t of made.types) db.derive(t.name, like, { Land_Model_Name: t.model, Land_Terrain_Model_Mapping: 'None, None', Scale_Factor: t.scale || 1, ...(t.still ? { SF_Still: 'Yes' } : {}), Behavior: 'DUMMY', LandBehavior: 'DUMMY', Is_Marker: 'No' });
+  // (known before the map is read, which names them by a number. They have nothing from the game's own props: made after the
+  // first of them, a mod's prop that lets birds go gave five to every tree of a wood, until the page's memory was full)
+  for (const t of made.types)
+    db.derive(
+      t.name,
+      { tag: 'Props_Made' },
+      {
+        Land_Model_Name: t.model,
+        Land_Terrain_Model_Mapping: 'None, None',
+        Scale_Factor: t.scale || 1,
+        ...(t.still ? { SF_Still: 'Yes' } : {}),
+        Behavior: 'DUMMY',
+        LandBehavior: 'DUMMY',
+        Is_Marker: 'No'
+      }
+    ).parent = null;
   const map = await load(AT + own + '/MAP.TED').catch(e => {
     throw new Error(`the map could not be read (SFMAPS/${own}/MAP.TED): ${e?.message || e}`);
   });
