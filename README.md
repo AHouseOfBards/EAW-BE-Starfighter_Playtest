@@ -31,7 +31,7 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Every craft has its own 3D cockpit with working instruments. In-world signs use Aurebesh and other Star Wars scripts; combat labels stay in English.
 - Weather and cloud layers over Ground Base maps. Rain, snow, and sandstorms hit your canopy, hide AI pilots from each other, and shorten torpedo locks and AA range. You start Ground Base raids by diving through the clouds.
 - Engine flames track your throttle, flare on afterburner, and light the hull. Low-flying craft kick up water wakes, dust, and snow. Destroyed craft burn, break apart, scorch the ground, or throw up steam in water.
-- Ground Base attackers get 45 tickets (65 in *Humanity's Retaliation*), refilled after each phase win. Nine AA guns guard the base-game generators and command center.
+- Ground Base attackers have a pool of tickets, refilled after each phase win. Nine AA guns guard the base-game generators and command center.
 - AI pilots fly lower through canyons and valleys, spread into pairs on approach, and handle terrain better on Hard.
 - Hero Abilities have new effects and sounds, hit harder, and give targets a way to counter them.
 - Flash Action ends with both Flagships arriving at 12 minutes alongside bomber waves.
