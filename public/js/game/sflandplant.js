@@ -487,6 +487,10 @@ export async function plantOf(meshes, tree, own = false) {
 // What a plant's `seen` has more of where it takes turns with a plainer one: once this, and the plainer one twice. Four times
 // this besides where a picture of it takes its place at the end of what is said there (sffarwoods.js).
 export const SWAPS = 100000;
+// From how far to how far off that is, over a short stretch: dots in the air are not to be seen for long. A giant fills the
+// view from further off, so it changes further off too, as much further as LATER says: `seen` has ten times SWAPS more.
+export const SWAP = [616, 640];
+export const LATER = 1.5;
 
 // ---- how it is drawn (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
@@ -500,7 +504,8 @@ const VERT = `
   void main() {
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, foot = instanceMatrix[3].xyz;
     // (one of two that take turns: near by this one, past that a plainer one. How far it is gone: under 0 for the plainer)
-    float turns = floor(seen / ${SWAPS}.0), until = seen - turns * ${SWAPS}.0, off = distance(cameraPosition, foot.xyz), swap = smoothstep(370.0, 460.0, off);
+    float turns = floor(seen / ${SWAPS}.0), until = seen - turns * ${SWAPS}.0, off = distance(cameraPosition, foot.xyz), late = step(9.5, turns), swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, off / mix(1.0, ${LATER.toFixed(1)}, late));
+    turns -= 10.0 * late;
     // (one that a picture takes the place of at its end goes dot by dot: sffarwoods.js)
     float ends = step(3.5, turns), gone = until > 0.0 ? smoothstep(${FADES} * until, until, off) : 0.0; turns -= 4.0 * ends;
     vSwap = turns < 0.5 ? 0.0 : turns < 1.5 ? swap : swap - 1.0;

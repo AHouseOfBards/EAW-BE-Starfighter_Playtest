@@ -26,7 +26,7 @@ import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
 import { crownKind, crownPlant, crownSize, crownTint, keepAt } from './sfcrown.js';
-import { HEAVY, SWAPS, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
+import { HEAVY, LATER, SWAP, SWAPS, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { layRoof, noRoof } from './sflandroof.js';
@@ -61,8 +61,8 @@ const CLOUDS = 7;
 const PLAIN = 3400;
 // On a remake: how wide the pieces are that its woods are drawn in, and from how far off with their plainer trees.
 const NEAR_TILE = 800,
-  // (from how far to how far off a remake's trees turn into plainer ones: sflandplant.js)
-  SWAP = [370, 460];
+  // (how tall a tree is that fills the view from so far off that it turns into its plainer one later: sflandplant.js)
+  GIANT = 400;
 // The near plane of a camera over the land that is no craft's (units): right over the ground, where a craft's chase view has
 // about the same, and from up high, where the far ground would flicker with one so near.
 const CLOSE = [1.55, 20];
@@ -791,14 +791,16 @@ export async function layLandView(renderer, world) {
   if (plainer.size) {
     const lite = await propsOf(land, leaves, under, land.things.list.filter(o => plainer.has(o.type.name)).map(o => ({ ...o, file: plainer.get(o.type.name) })), NEAR_TILE, 0, false, true);
     soon(lite);
+    const giants = new Set(props.userData.tiles.filter(t => t.tall > GIANT).map(t => t.kindName)),
+      late = t => (giants.has(t.kindName) ? 10 * SWAPS : 0);
     // (each tree goes from the one to the other by itself, dot by dot: a whole tile at once was seen to change)
     for (const t of props.userData.tiles)
       if (t.at.length && plainer.has(t.kindName)) {
         t.full = true;
-        t.far = SWAP[1];
-        t.lists?.[2].array.fill(SWAPS);
+        t.far = SWAP[1] * (late(t) ? LATER : 1);
+        t.lists?.[2].array.fill(SWAPS + late(t));
       }
-    for (const t of lite.userData.tiles) if (t.lists) t.lists[2].array.forEach((v, i, a) => (a[i] = v + 2 * SWAPS));
+    for (const t of lite.userData.tiles) if (t.lists) t.lists[2].array.forEach((v, i, a) => (a[i] = v + 2 * SWAPS + late(t)));
     props.userData.tiles.push(...lite.userData.tiles);
   }
   // (and the lamps a map of our own has, as bright on the ground as the hour lets them be)

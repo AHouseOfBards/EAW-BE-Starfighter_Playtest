@@ -6,6 +6,7 @@ import { swaying } from './swaying.js';
 import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
 import { sfFarWoods } from './programs-farwoods.js';
 import { DETAILS } from '../game/sflandtexwork.js';
+import { LATER, SWAP } from '../game/sflandplant.js';
 import { BEDS_WGSL } from '../game/sfrock.js';
 import { sfCarpet } from './programs-carpet.js';
 import { sfCrown } from './programs-crown.js';
@@ -339,7 +340,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
-  let turns = floor(i.seen / 100000.0); let until = i.seen - turns * 100000.0; let gone = distance(P.cameraPosition, foot.xyz); let swap = smoothstep(370.0, 460.0, gone);
+  let told = floor(i.seen / 100000.0); let until = i.seen - told * 100000.0; let gone = distance(P.cameraPosition, foot.xyz); let late = told > 9.5;
+  let turns = select(told, told - 10.0, late); let swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, gone / select(1.0, ${LATER.toFixed(1)}, late));
   let ends = turns > 3.5; let going = select(0.0, smoothstep(0.82 * until, until, gone), until > 0.0); let turn0 = select(turns, turns - 4.0, ends);
   o.vSwap = select(select(swap - 1.0, swap, turn0 < 1.5), 0.0, turn0 < 0.5);
   if (ends && going > 0.0) { o.vSwap = going; }

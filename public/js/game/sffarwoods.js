@@ -20,8 +20,8 @@ export const FAR_WOODS = {
   // or further than this (units)
   turns: [3.4, 4.4, 5.6],
   nearest: 420,
-  // (nor nearer than this where a tree has a plainer model first, which takes its turn at 460)
-  plainer: 570,
+  // (nor nearer than this where a tree has a plainer model first, which takes its turn at 640)
+  plainer: 740,
   furthest: 2000,
   // of the trees past the battle's edge there are models round the eye as near as this, and stands of them are drawn tree by
   // tree as near as that (sfwoodalong.js)
@@ -32,7 +32,7 @@ export const FAR_WOODS = {
   // how wide the pieces are that they are drawn in
   tile: 3600
 };
-const floorOf = t => (Math.floor(t.lists[2].array[0] / SWAPS) === 2 ? FAR_WOODS.plainer : FAR_WOODS.nearest),
+const floorOf = t => (Math.floor(t.lists[2].array[0] / SWAPS) % 10 === 2 ? FAR_WOODS.plainer : FAR_WOODS.nearest),
   EDGE = 0.004; // of a view, which is let in at its border
 const _at = new THREE.Vector3();
 
