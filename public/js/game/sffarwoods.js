@@ -3,6 +3,7 @@
 // eye and is lit as the tree is: tens of thousands cost less than some hundred models. Past where anyone can fly whole stands
 // of trees are one picture each, and go on to where the haze hides all, wherever the country is wooded (sflandfarsow.js).
 // The same for every map: what differs is in the row FAR_WOODS, and which trees a map has.
+import { stays } from './sfstays.js';
 import * as THREE from 'three';
 import { gfx } from '../gfx.js';
 import { loadDDS } from '../dds.js';
@@ -20,12 +21,12 @@ export const FAR_WOODS = {
   // or further than this (units)
   turns: [3.4, 4.4, 5.6],
   nearest: 420,
-  // (nor nearer than this where a tree has a plainer model first, which takes its turn at 640)
-  plainer: 740,
-  furthest: 2000,
+  // (nor nearer than this where a tree has a plainer model first, which takes its turn before: SWAP)
+  plainer: 1800,
+  furthest: 2600,
   // of the trees past the battle's edge there are models round the eye as near as this, and stands of them are drawn tree by
   // tree as near as that (sfwoodalong.js)
-  beside: 600,
+  beside: 900,
   stand: 2600,
   // no more kinds of tree than this have a picture: a map's rarest keep their models
   kinds: 28,
@@ -182,7 +183,7 @@ function pieceOf(some, card, material) {
     box.expandByPoint(_at.set(s.x - s.wide, s.y - s.wide, s.z + s.low)).expandByPoint(_at.set(s.x + s.wide, s.y + s.wide, s.z + s.high));
   });
   mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-  mesh.matrixAutoUpdate = false;
+  stays(mesh).matrixAutoUpdate = false;
   mesh.userData.from = Math.min(...some.map(s => s.from));
   return mesh;
 }

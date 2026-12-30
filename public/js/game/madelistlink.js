@@ -1,27 +1,33 @@
-// Asks for a file of a map of our own from its packed list (madelistworker.js). Null where there is no such list, no such
-// file in it or no unpacking in the browser: then the file itself is read. Where the worker does not start (inside another
-// one, in the desktop app), fails or falls silent, the file is written here.
-const waiting = new Map(),
-  SILENT = 40000, // (longer than a list may take between two pieces: madelist.js)
-  IDLE = 20000; // (after so long without a question the worker goes, and the list with it)
-let worker = null,
+// Asks for a file of a map of our own from its packed list, which is fetched once; workers write the files from it
+// (madelistworker.js). Null where there is no such list, no such file in it or no unpacking in the browser: then the file
+// itself is read. Where the workers do not start (inside another one, in the desktop app), fail or fall silent, the file is
+// written here.
+const SILENT = 40000,
+  IDLE = 20000, // (after so long without a question the workers go)
+  MANY = 4,
+  lists = new Map(),
+  waiting = new Map();
+let crew = null, // the workers, each with how many files it has to write; false where there can be none
   last = 0,
   timer = 0;
-const here = ({ url, name }) =>
-  import('./madelist.js')
-    .then(m => m.listedHere(url, name))
-    .catch(e => (console.warn('packed list', name, e), null));
+// (a model asked for read is then not: null, and the page reads its file)
+const here = ({ name, part, read }) =>
+  read
+    ? Promise.resolve(null)
+    : import('./madelist.js')
+        .then(m => m.openBlock(name, part))
+        .then(b => b.buffer)
+        .catch(e => (console.warn('packed list', name, e), null));
 const failed = () => {
-  worker?.terminate();
-  worker = false;
+  for (const c of crew || []) c.worker.terminate();
+  crew = false;
   const left = [...waiting.values()];
   waiting.clear();
   for (const w of left) here(w).then(w.done);
 };
 const rest = () => {
-  if (worker) worker.terminate();
-  else import('./madelist.js').then(m => m.forgetLists());
-  worker = null;
+  for (const c of crew || []) c.worker.terminate();
+  crew = null;
 };
 const watch = () => {
   clearTimeout(timer);
@@ -33,25 +39,53 @@ const answered = ({ data: { id, buf, error } }) => {
   waiting.delete(id);
   watch();
   if (!w) return;
+  w.by.has--;
   if (error) here(w).then(w.done);
   else w.done(buf);
 };
-export function listedFile(at, name) {
-  if (typeof DecompressionStream === 'undefined' || typeof location === 'undefined') return Promise.resolve(null);
-  const url = new URL(at, location.href).href;
-  if (worker === null)
+const listAt = url => {
+  let l = lists.get(url);
+  if (!l) {
+    l = import('./madelist.js')
+      .then(m => m.openList(url))
+      // (asked for again the next time)
+      .catch(e => (console.warn('packed list', e), lists.delete(url), null));
+    lists.set(url, l);
+  }
+  return l;
+};
+// The model `name` of the list, read, or null; what stops a craft of it is told to collmesh.js. `bare`: of its corners only
+// where they are.
+export async function listedModel(at, name, bare) {
+  const [got, { stopsAre }] = await Promise.all([listedFile(at, name, { read: true, bare }), import('./collmesh.js')]);
+  if (!got) return null;
+  stopsAre(got.model, got.stops);
+  return got.model;
+}
+export async function listedFile(at, name, how = {}) {
+  if (typeof DecompressionStream === 'undefined' || typeof location === 'undefined') return null;
+  const list = await listAt(new URL(at, location.href).href),
+    [from, long] = list?.table.get(name) || [];
+  if (from === undefined) return null;
+  const part = list.blob.slice(from, from + long);
+  if (crew === null)
     try {
-      worker = new Worker(new URL('./madelistworker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = answered;
-      worker.onerror = failed;
+      crew = [];
+      for (let k = Math.max(1, Math.min(MANY, ((navigator.hardwareConcurrency || 4) >> 1) - 1)); k > 0; k--) {
+        const worker = new Worker(new URL('./madelistworker.js', import.meta.url), { type: 'module' });
+        worker.onmessage = answered;
+        worker.onerror = failed;
+        crew.push({ worker, has: 0 });
+      }
     } catch {
-      worker = false;
+      failed();
     }
-  watch();
-  if (!worker) return here({ url, name });
+  if (!crew) return here({ name, part, ...how });
   return new Promise(done => {
-    waiting.set(++last, { done, url, name });
-    worker.postMessage({ id: last, url, name });
+    const by = crew.reduce((a, b) => (b.has < a.has ? b : a));
+    by.has++;
+    waiting.set(++last, { done, name, part, by, ...how });
+    by.worker.postMessage({ id: last, name, part, ...how });
     watch();
   });
 }

@@ -48,7 +48,13 @@ function isWhole(mesh, alt) {
 // What of such a model stops a craft: not the light that is drawn as a shape, a lamp's beam or the lit panes of a window.
 const stops = new WeakMap(),
   isLight = ({ subs }) => subs.length > 0 && subs.every(s => /additive/i.test(s.material?.shader || ''));
-export const landStopsOf = model => meshSet(model, stops, mesh => isWhole(mesh, 0) && !isLight(mesh));
+// (one without any is the same shape as landSolidOf's, not a second one)
+export const landStopsOf = model =>
+  stops.has(model) ? stops.get(model) :
+  model?.meshes.some(m => isWhole(m, 0) && isLight(m)) ? meshSet(model, stops, mesh => isWhole(mesh, 0) && !isLight(mesh)) : landSolidOf(model);
+
+// (worked out elsewhere: madelistworker.js)
+export const stopsAre = (model, shape) => void stops.set(model, shape);
 
 // Makes the solid and collision shapes of `models` now (each is made once, on its first use otherwise).
 export function warmSolids(models) {

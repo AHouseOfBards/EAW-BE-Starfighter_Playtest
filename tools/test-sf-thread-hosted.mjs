@@ -4,6 +4,7 @@
 // the seat back, and the battle goes on without a word from the host's page.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { openGame } from './megfs.mjs';
 
 const GAME_DIR =
@@ -122,8 +123,22 @@ function makePage(setup, map, rows, mine) {
   return pilot;
 }
 
-const map = await loadMap(dynamicName('large', 7)),
-  setup = { starfighterMode: 'bf2_fleet_battle', teamFactions: FACTIONS, seed: 7, mapFile: map.file, players: [{ human: true, team: 0, peer: 0, name: 'Host' }, { human: false, team: 1 }], sfOptions: { variant: 'capital' }, sfNet: { role: 'host', me: 0, name: 'Host', session: room, version: 9, listing: { name: 'A battle' } } };
+// (a Fleet Battle, and then in a process of its own the raid on a ground base of the land map LAND)
+const LAND = process.env.LAND || '',
+  [map, mapT] = [await loadMap(LAND || dynamicName('large', 7)), LAND && (await loadMap(LAND))],
+  setup = {
+    starfighterMode: LAND ? 'deep_strike' : 'bf2_fleet_battle',
+    teamFactions: FACTIONS,
+    seed: 7,
+    mapFile: map.file,
+    players: [
+      { human: true, team: 0, peer: 0, name: 'Host' },
+      { human: false, team: 1 }
+    ],
+    sfOptions: LAND ? { variant: 'ground', attackerTeam: 0, landMap: LAND } : { variant: 'capital' },
+    sfNet: { role: 'host', me: 0, name: 'Host', session: room, version: 9, listing: { name: 'A battle' } }
+  };
+if (LAND) await (await import('../public/js/game/sflandraid.js')).layRaid(map, setup);
 const host = makePage(setup, map, [{ id: 0, team: 0, human: true, peer: 0, name: 'Host' }, { id: 1, team: 1, human: false, name: 'Bot 1' }], 0);
 
 // ---- the thread, as sfbattlelink.js and sfbattleworker.js make it ----
@@ -131,7 +146,7 @@ const line = new MessageChannel(),
   roomLine = new MessageChannel();
 const m = structuredClone({ ...battleSnapshot(host.page, {}, new Map()), seed: 7, room: { cfg: { listing: setup.sfNet.listing }, peers: { 0: 0 } } });
 const relay = new RoomRelay(roomLine.port1, setup.sfNet);
-const battle = await buildBattle(m, map),
+const battle = await buildBattle(m, mapT || map),
   H = battle.world,
   session = new RoomSession(roomLine.port2, HOST_PEER);
 const said = [];
@@ -266,4 +281,5 @@ relay.close();
 assert.equal(room.handlers.message.length, 0, 'the room is the page\'s again');
 console.log(`hosted: ${live(H).length} live, host flew ${host.flown} steps and hit ${host.hits} times, guest ${other.flown} and ${other.hits} (worst ${worst.toFixed(1)} off), ${asText} packets as text, delays ${host.net.delay.toFixed(3)} and ${other.net.delay.toFixed(3)} s, step ${report.step.toFixed(1)} ms (${report.net.toFixed(1)} of it the links)`);
 console.log('sf thread hosted ok');
+if (!LAND) execFileSync(process.execPath, process.argv.slice(1), { env: { ...process.env, LAND: '_MP_LAND_KESSEL.TED' }, stdio: 'inherit' });
 process.exit(0);

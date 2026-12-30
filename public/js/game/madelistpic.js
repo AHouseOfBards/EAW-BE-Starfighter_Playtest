@@ -1,6 +1,6 @@
 // The pictures of a packed list (madelist.js): kept as the browser's own small kind (WebP), and made the game's kind of file
 // when they are asked for. A block: 'SFWP', what it is (0: colours; 1: colours, and by itself how much is clear, kept
-// without loss; 2: relief, the two ways it leans one over the other in grey), its width, its mean colour, then each part's
+// without loss; 2: relief, the two ways it leans one over the other in grey, and by itself what else it holds, if anything), its width, its mean colour, then each part's
 // length and bytes. One that cannot be opened here is that mean colour all over, and the map still comes.
 import { blocksOf } from './sflandblocks.js';
 
@@ -16,8 +16,10 @@ async function dotsOf(bytes, w, h) {
   return g.getImageData(0, 0, w, h).data;
 }
 
-// Half the size; what is clear counts little for the colour, so no edge gets the colour hidden there.
-function halved(p, w, clear) {
+// Half the size; what is clear counts little for the colour, so no edge gets the colour hidden there. `lamps`: the fourth
+// number is no clearness but a lamp's, and which copy this is (from 1): the higher one of two of the four dots, never a mean,
+// so that from afar single lights are left and no even gloom (as tools/coruscant/dds.mjs does it).
+function halved(p, w, clear, lamps) {
   const t = w >> 1,
     q = new Uint8Array(t * t * 4),
     row = w * 4;
@@ -26,9 +28,15 @@ function halved(p, w, clear) {
       const b = a + 4,
         c = a + row,
         d = c + 4;
-      if (!clear) {
+      if (!clear || lamps) {
         for (let k = 0; k < 3; k++) q[i + k] = (p[a + k] + p[b + k] + p[c + k] + p[d + k] + 2) >> 2;
         q[i + 3] = 255;
+        if (lamps) {
+          const by = (Math.imul(x * 73856093 + y * 19349663 + lamps * 83492791, 2654435761) >>> 28) % 12,
+            one = by & 3,
+            of = k => p[(k & 1 ? (k & 2 ? d : b) : k & 2 ? c : a) + 3];
+          q[i + 3] = Math.max(of(one), of((one + 1 + (by >> 2)) & 3));
+        }
         continue;
       }
       const e = p[a + 3] + 1,
@@ -43,9 +51,9 @@ function halved(p, w, clear) {
 }
 
 // `rgba`, `n` across, as a file of the game's kind with all its smaller copies.
-export function fileOfDots(rgba, n, clear) {
+export function fileOfDots(rgba, n, clear, lamps = false) {
   const all = [];
-  for (let s = n, p = rgba; ; p = halved(p, s, clear), s >>= 1) {
+  for (let s = n, p = rgba; ; p = halved(p, s, clear, lamps && all.length), s >>= 1) {
     all.push(blocksOf(p, s, s, clear));
     if (s === 1) break;
   }
@@ -89,7 +97,11 @@ export async function pictureFile(name, b) {
         out[i + 2] = 128 + 127.5 * Math.sqrt(Math.max(0, 1 - x * x - y * y));
         out[i + 3] = 255;
       }
-      return fileOfDots(out, n, false);
+      if (long[1]) {
+        const a = await dotsOf(parts[1], n, n);
+        for (let i = 0; i < out.length; i += 4) out[i + 3] = a[i];
+      }
+      return fileOfDots(out, n, !!long[1], true);
     }
     const d = await dotsOf(parts[0], n, n);
     // (a browser that guards what a page can read back gives other colours than were drawn)

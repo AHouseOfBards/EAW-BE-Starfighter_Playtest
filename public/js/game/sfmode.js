@@ -11,6 +11,7 @@ import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { craftShotAtShip, gunsVsFighter, strikeHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
+import { sideOf } from './sflandmade.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { squadSizeFor, starfighterProfileForType } from './sfdefs.js';
@@ -187,7 +188,7 @@ export const MODE_RULES = {
     setup: m => m.setupFlashAction(),
     step: (m, dt) => m.updateFlashAction(dt),
     timeWinner: (m, a, b) => m.flashTimeWinner(a, b),
-    launchPoint: (m, st) => m.stagePoint(st),
+    launchPoint: (m, st, player) => m.stagePoint(st, player),
     wavePoint: (m, st) => m.wavePoint(st),
     heroMoment: (m, st) => m.flashHeroMoment(st),
     ending: (m, E, out, winSt, loseSt) => m.endReason === 'time' && m.retreatEnding(E, out, loseSt)
@@ -313,7 +314,7 @@ export const MODE_RULES = {
     step: (m, dt) => m.updateDeepStrike(dt),
     afterKill: (m, u, vicSt) => m.deepStrikeKill(u, vicSt),
     hitScale: (m, target, from, amount, opts) => m.deepStrikeHitScale(target, from, amount, opts),
-    launchPoint: (m, st) => m.stagePoint(st),
+    launchPoint: (m, st, player) => m.stagePoint(st, player),
     wavePoint: (m, st) => m.wavePoint(st),
     strikePoint: (m, st) => (m.world.sfLand ? m.landLaunch(st, RAID.strikeFrom) : m.strikePoint(st)),
     heroMoment: (m, st) => m.deepStrikeHeroMoment(st),
@@ -352,7 +353,7 @@ export const MODE_RULES = {
     side: () => ({}),
     setup: m => m.setupFlightAcademy(),
     step: m => m.academyStep(),
-    launchPoint: (m, st) => m.stagePoint(st),
+    launchPoint: (m, st, player) => m.stagePoint(st, player),
     wavePoint: (m, st) => m.stagePoint(st),
     heroMoment: () => false,
     ending: (m, E, out) => m.academyEnding(E, out)
@@ -389,7 +390,7 @@ export const MODE_RULES = {
     side: () => ({}),
     setup: () => {},
     step: m => m.freeStep(),
-    launchPoint: (m, st) => m.freeLaunch(st),
+    launchPoint: (m, st, player) => m.freeLaunch(st, player),
     wavePoint: (m, st) => m.freeLaunch(st),
     heroMoment: () => false,
     ending: () => {}
@@ -406,10 +407,13 @@ export class StarfighterMode {
     world.sfLand = world.map?.sfLand || null;
     this.kind = sfModeKey(kind) || 'bf2_fleet_battle';
     this.options = options || {};
-    // (Deep Strike on a large map is fought in the middle of it: its edges are the battle's, here and on joined pages)
-    const area = sfModeArea(this.kind, world.min, world.max);
-    world.min = area.min;
-    world.max = area.max;
+    // (Deep Strike on a large map is fought in the middle of it: its edges are the battle's, here and on joined pages. A
+    // land map is made to size: sfland.js)
+    if (!world.sfLand) {
+      const area = sfModeArea(this.kind, world.min, world.max);
+      world.min = area.min;
+      world.max = area.max;
+    }
     this.started = false;
     this.matchLive = false; // false through the Hangar countdown: no waves, and every pick is held until it ends
     this.preMatchTimer = 10.0;
@@ -485,17 +489,17 @@ export class StarfighterMode {
     // The two fleets' anchors, from the map's bounds: far enough apart that each side's ships sit deep in its own half.
     const cx = (w.min.x + w.max.x) * 0.5;
     const cy = (w.min.y + w.max.y) * 0.5;
-    const halfW = (w.max.x - w.min.x) * 0.5;
+    const halfW = w.sfLand ? w.sfLand.halfX : (w.max.x - w.min.x) * 0.5;
     const spanX = sfFleetSpan(w);
     const hangarSpanX = Math.min(halfW - 200, spanX * 1.12);
     const matchDiff = w.players.find(p => !p.human && p.difficulty)?.difficulty || 'medium';
 
     for (let i = 0; i < this.teams.length; i++) {
       const team = this.teams[i];
-      const sign = i === 0 ? -1 : 1;
-      const anchor = { x: cx + sign * spanX, y: cy, heading: i === 0 ? 0 : Math.PI };
-      const midAnchor = { x: cx + sign * spanX * 0.68, y: cy, heading: i === 0 ? 0 : Math.PI };
-      const stageAnchor = { x: cx + sign * hangarSpanX, y: cy, heading: i === 0 ? 0 : Math.PI };
+      const sign = sideOf(w, i);
+      const anchor = { x: cx + sign * spanX, y: cy, heading: sign < 0 ? 0 : Math.PI };
+      const midAnchor = { x: cx + sign * spanX * 0.68, y: cy, heading: sign < 0 ? 0 : Math.PI };
+      const stageAnchor = { x: cx + sign * hangarSpanX, y: cy, heading: sign < 0 ? 0 : Math.PI };
       const facName = team.factionName || team.faction || w.players.find(p => p.team === team)?.factionName || 'Rebel';
       const PlayerCtor = w.players[0]?.constructor;
       const baseP = w.players.find(p => p.team === team);
@@ -584,7 +588,8 @@ export class StarfighterMode {
 
     this.rules.setup(this);
     // (the land's low ways are looked for now, while the battle loads: a good part of a second, sflowways.js)
-    if (w.sfLand) lowWaysOf(w.sfLand);
+    // (Free Flight has nobody who hides)
+    if (w.sfLand && this.kind !== 'free_flight') lowWaysOf(w.sfLand);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet
@@ -659,8 +664,9 @@ export class StarfighterMode {
       return { ok: true, queued: true };
     }
 
+    if (free) this.freeClear(ps);
     // Pilots jump in clear of enemies and of their own fleet's hulls (sffleet.js).
-    const at = this.launchPoint(st);
+    const at = this.launchPoint(st, player);
     const sq = this.world.spawn(t, player, at.x, at.y, at.heading);
     if (!sq) return { ok: false, why: 'Launch failed' };
     normalizeSquadStats(sq, !!entry.hero);

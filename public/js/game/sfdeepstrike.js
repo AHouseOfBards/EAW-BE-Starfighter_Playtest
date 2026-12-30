@@ -33,6 +33,7 @@ import { sfFleetSpan } from './sffleet.js';
 import { noReinforcements } from './sfstats.js';
 import { DS_VARIANTS } from './sfmodes.js';
 import { squadSizeFor } from './sfdefs.js';
+import { sideOf } from './sflandmade.js';
 import { flakShare, GROUND_STAGES, GROUND_TARGET, RAID, raidFor } from './sflandraid.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -401,7 +402,7 @@ export const deepStrikeMethods = {
       st.attacking = st.index === atkIdx;
       if (st.attacking) {
         const a = st.stageAnchor,
-          side = st.index === 0 ? -1 : 1;
+          side = sideOf(this.world, st.index);
         st.stageAnchor = this.clearPoint(a.x - side * DS_LAUNCH_IN, a.y + (this.variant === 'station' ? side * DS_LAUNCH_ASIDE : 0), st.anchor.heading);
         continue;
       }
