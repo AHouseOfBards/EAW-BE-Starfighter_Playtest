@@ -1,7 +1,8 @@
 // The craft that wait on the landing places of a remade land map (public/js/game/sflandberths.js): the same on every page,
 // the usual shuttles of the running game and no hero's, on their deck and no larger than it. Needs no game files.
 import assert from 'node:assert/strict';
-import { Berths, berthsOf, craftOf, REACH, standOf } from '../public/js/game/sflandberths.js';
+import * as THREE from '../public/vendor/three/build/three.module.js';
+import { Berths, berthsOf, craftOf, kindsOf, posedBox, REACH, standOf } from '../public/js/game/sflandberths.js';
 
 const company = craft => ({ str: tag => (tag === 'Company_Transport_Unit' ? craft : '') }),
   many = (craft, n) => Array.from({ length: n }, () => company(craft));
@@ -10,8 +11,14 @@ assert.deepEqual(
   ['Shuttle_A', 'Shuttle_B'],
   "a hero's own ship does not wait here"
 );
-assert.equal(craftOf('ABCDEFGH'.split('').flatMap(k => many(k, 6))).length, 5);
-assert.deepEqual(craftOf([]), []);
+
+// of their models: no great ship, none twice, and no more loaded than are wanted
+const lengths = { GREAT: 340, a: 180, A: 180, B: 90, EMPTY: 0 };
+assert.deepEqual(await kindsOf(['GREAT', 'a', 'A', 'EMPTY', 'B'], async f => lengths[f]), ['a', 'B']);
+assert.deepEqual(await kindsOf(['EMPTY', 'A'], async f => lengths[f]), [], 'a game whose own craft shows nothing has none');
+let loaded = 0;
+assert.equal((await kindsOf([...'ABCDEFGH'], async () => (loaded++, 100))).length, 5);
+assert.equal(loaded, 5);
 
 const places = Array.from({ length: 200 }, (_, i) => [i * 100, 0, 12, 90, 30]),
   berths = berthsOf(places, 3);
@@ -30,6 +37,33 @@ for (const [w, d] of [
   assert.equal(s.turn !== 0, d > w);
   assert.deepEqual([s.x, s.y, s.z], [w / 2 - 10, d / 2 - 20, -39], 'its feet are on the deck and its middle over the place');
 }
+
+// its bounds are those of its pose: a wing that hangs on two bones is folded, a hidden part and a glow do not count
+const part = (at, look = {}) => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(look));
+    mesh.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    return mesh;
+  },
+  root = new THREE.Group(),
+  hull = part([0, 0, 1, 4, 2, 3]),
+  wing = part([0, 0, -30]),
+  hidden = part([0, 0, -90]),
+  mats = new Float32Array([
+    ...new THREE.Matrix4().makeTranslation(0, 0, 40).elements,
+    ...new THREE.Matrix4().makeTranslation(0, 0, 38).elements
+  ]);
+wing.geometry.setAttribute('skinIndex', new THREE.Float32BufferAttribute([0, 1, 0, 0], 4));
+wing.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([0.5, 0.5, 0, 0], 4));
+hidden.visible = false;
+root.add(hull, wing, hidden, part([0, 0, -60], { transparent: true }));
+const box = posedBox({ root, skins: [{ mesh: wing, mats }] });
+assert.deepEqual(
+  [box.min.toArray(), box.max.toArray()],
+  [
+    [0, 0, 1],
+    [4, 2, 9]
+  ]
+);
 
 // models are made only where the eye comes, and go along with it
 const row = berthsOf(places, 1),
