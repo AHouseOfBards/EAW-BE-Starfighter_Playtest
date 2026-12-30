@@ -1,0 +1,400 @@
+// WebGPU renderer: the numbers of an instanced thing marked `gpuStays` are sent to the card once and again only when their
+// version changes, and what the card holds is what each thing was drawn with, whatever else is sent, grows or goes. A group
+// marked `gpuBlock` is drawn from bundles that are kept, with what its things have now.
+import assert from 'node:assert/strict';
+
+let log = [],
+  sent = 0;
+const pipes = [];
+const recorder = (kind, colors) => ({
+  kind,
+  drawn: [],
+  now: null,
+  setPipeline(p) {
+    this.now = p;
+  },
+  setBindGroup() {},
+  setVertexBuffer() {},
+  setIndexBuffer() {},
+  setViewport() {},
+  setStencilReference() {},
+  drawIndexed() {
+    this.drawn.push(this.now);
+  },
+  drawIndexedIndirect() {
+    this.drawn.push(this.now);
+  },
+  draw() {
+    this.drawn.push(this.now);
+  },
+  executeBundles(list) {
+    for (const b of list) {
+      assert.deepEqual(b.colors, this.colors, 'a bundle is made for the pass it is played in');
+      this.drawn.push(...b.drawn);
+    }
+  },
+  finish() {
+    return { drawn: this.drawn, colors: this.colors };
+  },
+  end() {},
+  colors
+});
+const thing = extra => ({ destroy() {}, createView: () => ({}), ...extra });
+const send = (b, at, src, from, n) => {
+  const one = src.BYTES_PER_ELEMENT || 1,
+    long = (n ?? (src.length ?? src.byteLength) - from) * one;
+  b.mem.set(new Uint8Array(src.buffer || src, (src.byteOffset || 0) + from * one, long), at);
+  if (b.mem.length >= 8 << 20) sent += long;
+};
+const device = {
+  features: new Set(['depth32float-stencil8']),
+  limits: { maxTextureDimension2D: 8192 },
+  lost: new Promise(() => {}),
+  addEventListener() {},
+  queue: {
+    writeBuffer: (b, at, src, from = 0, n) => send(b, at, src, from, n),
+    writeTexture() {},
+    submit() {},
+    copyExternalImageToTexture() {},
+    onSubmittedWorkDone: async () => {}
+  },
+  createShaderModule: d => ({ code: d.code, getCompilationInfo: async () => ({ messages: [] }) }),
+  createRenderPipeline: d => (pipes.push(d), { d, getBindGroupLayout: () => ({}) }),
+  createRenderPipelineAsync: async d => device.createRenderPipeline(d),
+  createCommandEncoder: () => ({
+    beginRenderPass(d) {
+      const p = recorder(
+        'pass',
+        d.colorAttachments.map(c => c.view && 'bgra8unorm')
+      );
+      p.d = d;
+      log.push(p);
+      return p;
+    },
+    finish: () => ({})
+  }),
+  createRenderBundleEncoder: d => recorder('bundle', d.colorFormats)
+};
+for (const k of ['Buffer', 'Texture', 'Sampler', 'BindGroup', 'BindGroupLayout', 'PipelineLayout'])
+  device['create' + k] = () => thing({ getMappedRange: () => new ArrayBuffer(4), unmap() {} });
+device.createBuffer = d => thing({ mem: new Uint8Array(d.size), getMappedRange: () => new ArrayBuffer(d.size), unmap() {} });
+const flags = () => new Proxy({}, { get: (_, k) => (typeof k === 'string' ? 1 : undefined) });
+for (const k of ['GPUBufferUsage', 'GPUTextureUsage', 'GPUShaderStage', 'GPUColorWrite', 'GPUMapMode']) globalThis[k] = flags();
+Object.defineProperty(globalThis, 'navigator', {
+  value: { gpu: { getPreferredCanvasFormat: () => 'bgra8unorm' }, userAgent: '' },
+  configurable: true
+});
+
+const THREE = await import('../public/vendor/three/build/three.module.js');
+const { GPURenderer } = await import('../public/js/gpu/renderer.js');
+const { families } = await import('../public/js/gpu/programs.js');
+const { lighting } = await import('../public/js/model.js');
+const { env } = await import('../public/js/gpu/env.js');
+env.lighting = lighting;
+env.programSources ||= {};
+
+const layout = [];
+const family = (name, more) => ({
+  name,
+  match: m => m.name === name,
+  key: () => name,
+  code: () =>
+    `struct VOut { @builtin(position) pos: vec4f }\n@vertex fn vs() -> VOut {}\n@fragment fn fs(v: VOut) -> @location(0) vec4f { let a = 1; if (a > 0) { discard; }${more.cut ? ' /*DEPTH_CUT*/' : ''} return vec4f(1.0); }`,
+  attributes: () => ({ vertex: [['position', 3, 0]], instance: [] }),
+  layout,
+  textures: () => [],
+  params: (m, f, o) => (f[o] = m.uniforms.v?.value ?? 0),
+  ...more
+});
+families.unshift(
+  family('solid', { storage: true, modelView: false, depthFirst: () => true }),
+  family('holes', { depthFirst: () => true, cut: true }),
+  family('other', {})
+);
+
+const canvas = { width: 64, height: 64, style: {}, getContext: () => ({ configure() {}, getCurrentTexture: () => thing() }) };
+const r = new GPURenderer(device, canvas);
+r.syncPipelines = true;
+const scene = new THREE.Scene(),
+  camera = new THREE.PerspectiveCamera(60, 1, 1, 1000),
+  geo = new THREE.BoxGeometry(1, 1, 1),
+  put = (name, many, more = {}) => {
+    const m = Object.assign(new THREE.ShaderMaterial(), { name }, more),
+      o = many ? new THREE.InstancedMesh(geo, m, 1) : new THREE.Mesh(geo, m);
+    o.position.z = -10;
+    if (many) o.setMatrixAt(0, new THREE.Matrix4());
+    scene.add(o);
+    return o;
+  };
+
+const things = [],
+  add = (many, stays) => {
+    const o = new THREE.InstancedMesh(geo, Object.assign(new THREE.ShaderMaterial(), { name: 'solid' }), many);
+    o.frustumCulled = false;
+    o.instanceMatrix.array.forEach((_, i, a) => (a[i] = Math.random()));
+    o.instanceMatrix.gpuStays = stays;
+    scene.add(o);
+    things.push(o);
+    return o;
+  };
+// Draws a frame and gives how many bytes went to where the numbers are; every thing's are there as it has them.
+const drawn = new Map(),
+  slotOf = new Map(),
+  prepare = r.prepare;
+r.prepare = function (o, ...a) {
+  const q = prepare.call(this, o, ...a);
+  if (q) {
+    drawn.set(o, q.slot);
+    slotOf.set(o, q.slot);
+  }
+  return q;
+};
+const frame = () => {
+  sent = 0;
+  drawn.clear();
+  r.clear();
+  r.render(scene, camera);
+  r.endFrame();
+  const on = things.filter(o => o.visible && o.parent);
+  assert.equal(drawn.size, on.length);
+  const card = new Float32Array(r.arenaObj.buffer.mem.buffer);
+  for (const o of on) {
+    const at = r.pslots.u32[drawn.get(o) * (r.pslots.f32.length / r.pslots.cap) + 60] * 4,
+      n = o.count * 16;
+    assert.deepEqual(card.subarray(at, at + n), o.instanceMatrix.array.subarray(0, n), 'the card has what it is drawn with');
+  }
+  return sent;
+};
+const a = add(1000, true),
+  b = add(500, true),
+  c = add(10, false),
+  mats = 64 * 1510;
+assert(frame() >= mats, 'the first time all is sent');
+assert(frame() >= 64 * 1500, 'then to the place it keeps');
+const rest = frame();
+assert(rest < 64 * 1500 && rest >= 640, 'and no more, but for what is not marked: ' + rest);
+a.instanceMatrix.array[5] = 7;
+a.instanceMatrix.needsUpdate = true;
+assert(frame() >= 64000, 'changed: sent again');
+assert.equal(frame(), rest);
+// fewer of them, then more without a new version
+b.count = 100;
+b.instanceMatrix.array[0] = 3;
+b.instanceMatrix.needsUpdate = true;
+frame();
+b.count = 500;
+frame();
+assert.equal(frame(), rest);
+// so much that the buffer grows in the middle of a frame, and stays
+add(200000, false);
+const big = add(150000, true);
+for (let i = 0; i < 4; i++) frame();
+assert(frame() < 64 * 300000, 'the 150000 are not sent again');
+big.visible = false;
+// things that come, change and go for long enough that the old ones' places are given away
+for (let i = 0; i < 2000; i++) {
+  if (i % 97 === 0) add(1 + ((Math.random() * 3000) | 0), true);
+  if (i % 131 === 0) scene.remove(things[(3 + Math.random() * (things.length - 3)) | 0]);
+  if (i % 11 === 0) {
+    const o = things[(Math.random() * things.length) | 0];
+    o.count = 1 + ((Math.random() * (o.instanceMatrix.count - 1)) | 0);
+    o.instanceMatrix.array[(Math.random() * 16) | 0] = Math.random();
+    o.instanceMatrix.needsUpdate = true;
+  }
+  if (i % 50 === 0 || i > 1900) frame();
+  else r.clear(), r.render(scene, camera), r.endFrame();
+}
+assert(r.stay.used < 64 * 250000, 'places are given back: ' + r.stay.used);
+
+// ---- things drawn one by one in an order of their own: what is as it was is not prepared again, and what is drawn is right
+for (const o of [...scene.children]) scene.remove(o);
+things.length = 0;
+{
+  const looks = [1, 2, 3].map(() => Object.assign(new THREE.ShaderMaterial(), { name: 'solid', uniforms: { v: { value: 0 } } }));
+  for (let k = 0; k < 60; k++) {
+    const o = add(1 + (k % 9), true);
+    o.matrixAutoUpdate = false;
+    o.material = looks[k % 3];
+    o.geometry = geo.clone();
+    o.geometry.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(o.count * 4).map(Math.random), 4));
+    o.geometry.attributes.instanceTint.gpuStays = true;
+  }
+  const check = () => {
+    drawn.clear();
+    let last = null;
+    const { playRun } = r;
+    r.playRun = function (run) {
+      last = run;
+      return playRun.call(this, run);
+    };
+    r.clear();
+    r.render(scene, camera);
+    r.endFrame();
+    r.playRun = playRun;
+    const card = new Float32Array(r.arenaObj.buffer.mem.buffer),
+      u = new Uint32Array(r.pslots.buffer.mem.buffer),
+      f = new Float32Array(u.buffer),
+      ind = new Uint32Array(r.indirect.buffer.mem.buffer),
+      on = things.filter(o => o.visible && o.geometry !== geo);
+    const inOrder = on
+      .map(o => [last.sig.findIndex((x, i) => i % 6 === 2 && x === slotOf.get(o)), o.renderOrder])
+      .sort((a, b) => a[0] - b[0]);
+    assert(
+      inOrder.every(([i, k], n) => i >= 0 && (!n || k >= inOrder[n - 1][1])),
+      'each is drawn, and in the order it has now'
+    );
+    on.forEach(o => {
+      const slot = slotOf.get(o),
+        at = slot * 64;
+      assert.equal(ind[slot * 5 + 1], o.count);
+      assert.equal(ind[slot * 5], Math.min(36, o.geometry.drawRange.count));
+      assert.deepEqual(card.subarray(u[at + 60] * 4, u[at + 60] * 4 + o.count * 16), o.instanceMatrix.array.subarray(0, o.count * 16));
+      assert.deepEqual(
+        card.subarray(u[at + 61] * 4, u[at + 61] * 4 + o.count * 4),
+        o.geometry.attributes.instanceTint.array.subarray(0, o.count * 4)
+      );
+      assert.equal(f[at + 32], o.material.uniforms.v.value);
+    });
+    return drawn.size;
+  };
+  check();
+  check();
+  assert.equal(check(), 0, 'none is prepared again');
+  for (let i = 0; i < 400; i++) {
+    const o = things[(Math.random() * 60) | 0],
+      what = i % 8;
+    if (what === 0) o.visible = !o.visible;
+    if (what === 1) o.renderOrder = -Math.random();
+    if (what === 2) o.count = 1 + ((Math.random() * o.instanceMatrix.count) | 0);
+    if (what === 3) (o.instanceMatrix.array[2] = i), (o.instanceMatrix.needsUpdate = true);
+    if (what === 4) looks[i % 3].uniforms.v.value = i;
+    if (what === 5) o.geometry.setDrawRange(0, i % 3 ? 6 : Infinity);
+    if (what === 6 && i % 5 === 0) o.geometry.dispose();
+    if (what === 7 && i % 3 === 0) o.material = looks[i % 3];
+    // (the buffer grows for things that come, and those that stay as they were are not asked for again)
+    if (i % 100 === 50) add(100000 * (1 + i / 50), i % 200 === 50);
+    if (i % 100 === 60) scene.remove(things.pop());
+    check();
+  }
+  check();
+  assert.equal(check(), 0);
+}
+for (const o of [...scene.children]) scene.remove(o);
+things.length = 0;
+
+// ---- a block: drawn from bundles kept, the same things in the same numbers as without it
+for (const o of [...scene.children]) scene.remove(o);
+things.length = 0;
+const block = new THREE.Group(),
+  looks = [1, 2, 3].map(() => Object.assign(new THREE.ShaderMaterial(), { name: 'solid', uniforms: { v: { value: 0 } } })),
+  tinted = (many, k) => {
+    const o = add(many, true);
+    o.material = looks[k % 3];
+    o.geometry = geo.clone();
+    o.geometry.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(many * 4).map(Math.random), 4));
+    o.geometry.attributes.instanceTint.gpuStays = true;
+    o.visible = k % 4 !== 0;
+    block.add(o);
+    return o;
+  };
+block.gpuBlock = { version: 0 };
+scene.add(block);
+for (let k = 0; k < 700; k++) tinted(1 + (k % 9), k);
+const plays = [],
+  play = r.blockRun;
+r.blockRun = function (...a) {
+  const run = play.apply(this, a);
+  if (plays.at(-1) !== run) plays.push(run);
+  return run;
+};
+// What a block's picture was drawn with, from what the card holds.
+const seenNow = () => {
+  plays.length = 0;
+  sent = 0;
+  drawn.clear();
+  r.clear();
+  r.render(scene, camera);
+  r.endFrame();
+  if (!plays.length) return null;
+  const card = new Float32Array(r.arenaObj.buffer.mem.buffer),
+    slots = r.pslots.buffer.mem,
+    at = new Uint32Array(slots.buffer),
+    f = new Float32Array(slots.buffer),
+    ind = new Uint32Array(r.indirect.buffer.mem.buffer),
+    recs = new Map(),
+    looks = r.blockReady(block);
+  assert.equal(plays.length, looks.length, 'each material once');
+  plays.forEach((st, i) => {
+    assert(!i || looks[i].material.id > looks[i - 1].material.id, 'in the order of the materials');
+    looks[i].kids.forEach((o, k) => recs.set(o, st.parts[Math.floor(k / 256)].recs[k % 256]));
+    const held = st.parts.reduce((n, p) => n + p.recs.filter(Boolean).length, 0);
+    assert.equal(
+      st.bundles.reduce((n, q) => n + q.drawn.length, 0),
+      held
+    );
+  });
+  let many = 0;
+  for (const o of block.children) {
+    const rec = recs.get(o),
+      n = o.visible ? o.count : 0;
+    if (!rec) {
+      assert(!n, 'a thing that is seen is there');
+      continue;
+    }
+    assert.equal(ind[rec.slot * 5 + 1], n, 'as many as there are');
+    if (!n) continue;
+    many++;
+    const u = at.subarray(rec.slot * 64, rec.slot * 64 + 64);
+    assert.deepEqual(card.subarray(u[60] * 4, u[60] * 4 + n * 16), o.instanceMatrix.array.subarray(0, n * 16));
+    assert.deepEqual(card.subarray(u[61] * 4, u[61] * 4 + n * 4), o.geometry.attributes.instanceTint.array.subarray(0, n * 4));
+    assert.equal(f[rec.slot * 64 + 32], o.material.uniforms.v.value, 'its look as it is now');
+  }
+  return many;
+};
+assert.equal(seenNow(), null, 'as a plain group while its places are on their way');
+assert.equal(seenNow(), 525);
+let made = r.bundlesMade;
+drawn.clear();
+assert.equal(seenNow(), 525);
+assert.equal(r.bundlesMade, made, 'nothing is made again');
+assert.equal(drawn.size, 0, 'nor prepared');
+assert.equal(sent, 0, 'nor sent');
+looks[1].uniforms.v.value = 5;
+assert.equal(seenNow(), 525);
+assert.equal(r.bundlesMade, made);
+for (let i = 0; i < 300; i++) {
+  if (i % 3 === 0) {
+    for (let k = 0; k < 40; k++) {
+      const o = block.children[(Math.random() * block.children.length) | 0];
+      o.visible = Math.random() > 0.3;
+      o.count = 1 + ((Math.random() * o.instanceMatrix.count) | 0);
+      o.instanceMatrix.array[3] = Math.random();
+      o.geometry.attributes.instanceTint.array[1] = Math.random();
+      o.instanceMatrix.needsUpdate = o.geometry.attributes.instanceTint.needsUpdate = true;
+    }
+    block.gpuBlock.version++;
+  }
+  if (i % 40 === 20) add(20000 + i * 300, i % 80 === 20);
+  if (i === 150) tinted(5, 1);
+  if (i % 29 === 0) looks[i % 3].uniforms.v.value = i;
+  seenNow();
+}
+assert.notEqual(seenNow(), null);
+let grown = 0;
+const { makeArena } = r;
+r.makeArena = function (n) {
+  if (!this.pass) grown++;
+  return makeArena.call(this, n);
+};
+// and grows while nothing of the block changes
+for (let i = 0; i < 4; i++) {
+  add([40000, 300000, 700000, 1500000][i], true);
+  for (let k = 0; k < 4; k++) assert.notEqual(seenNow(), null);
+}
+assert(grown > 0, 'and before a frame has begun');
+// what is not fit for it makes the group a plain one
+add(1, false);
+block.add(things.at(-1));
+assert.equal(seenNow(), null);
+console.log('gpu stays: ok');
+process.exit(0);
