@@ -282,6 +282,23 @@ things.length = 0;
 for (const o of [...scene.children]) scene.remove(o);
 things.length = 0;
 
+// ---- the battle is left and another draws with the same renderer: nothing of the first is held, and all is drawn
+{
+  const old = [add(150000, true), add(9, true)]; // (one alone has no slot of its own)
+  for (let i = 0; i < 3; i++) frame();
+  assert(r.stay.used >= 150000 * 64);
+  scene.remove(...old);
+  r.forget();
+  assert.equal(r.stay.used, 0);
+  assert.equal(r.stay.at.size, 0);
+  add(20, true);
+  add(30, false);
+  for (let i = 0; i < 4; i++) frame();
+  assert(r.arenaObj.cap < 150000 * 64, 'nor is there room for it any more');
+  for (const o of [...scene.children]) scene.remove(o);
+  things.length = 0;
+}
+
 // ---- a block: drawn from bundles kept, the same things in the same numbers as without it
 for (const o of [...scene.children]) scene.remove(o);
 things.length = 0;

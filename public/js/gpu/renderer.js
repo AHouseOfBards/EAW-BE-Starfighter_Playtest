@@ -630,6 +630,10 @@ export class GPURenderer {
   forget() {
     this.lists = { opaque: [], transparent: [], items: [], n: 0 };
     this.framedAt = new WeakMap();
+    // (nor has the next one any use for the numbers that were kept, and their places are not in its arena)
+    this.stay = { at: new Map(), used: 0, coming: new Map(), dirty: [], gen: this.stay.gen + 1 };
+    this.blocks = new WeakMap();
+    this.recPool = [];
     if (this.lost || this.arenaObj.cap <= ARENA) return;
     this.later(this.arenaObj.buffer);
     this.arenaObj = this.makeArena(ARENA);
