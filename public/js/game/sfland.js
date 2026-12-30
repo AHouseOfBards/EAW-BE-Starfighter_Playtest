@@ -834,7 +834,8 @@ export function fitSkies(map, file) {
 // Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
 // keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
 export async function layLand(map, file, load, startEnvironment, ready = null, other = false) {
-  const src = (await remakeOf(file, load, other)) || (map.terrain && map.file === file ? { ...map } : await load(file));
+  // (a map of our own that the page has read already is not read again)
+  const src = (map.made && map.file === file && !other ? null : await remakeOf(file, load, other)) || (map.terrain && map.file === file ? { ...map } : await load(file));
   const name = LAND_NAMES[file.toUpperCase()];
   if (name) {
     src.planet = landPlanet(name, src.planet);
