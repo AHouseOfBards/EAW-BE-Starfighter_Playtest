@@ -97,6 +97,13 @@ export const RAID = {
   peel: 2.5,
   // how far along the edge from there they come in, at most (a share of it)
   along: 0.3,
+  // a pilot's own squadron comes in at one of these places along the whole of that edge (shares of its half), never at the
+  // one it had last, and moved along by up to `stray`; none within `clear` of an enemy gun's reach, nor so much higher
+  // than the lowest of them, over a hill, that the ground is far off
+  places: [-0.8, -0.5, -0.18, 0.18, 0.5, 0.8],
+  stray: 0.07,
+  clear: 500,
+  over: 380,
   // a bomber strike comes in over the nearest edge that is about this far from its target: from its own side's, by the
   // later stages, its time was up before all its torpedoes were away
   strikeFrom: 4400,
@@ -723,6 +730,45 @@ export const landRaidMethods = {
         heading = Math.atan2(to.y - y, to.x - x);
       return { x, y, z: this.clearHeight(x, y, heading), heading };
     });
+  },
+
+  // Where the squadron of pilot `player` comes in: over their side's edge like the others', but every time somewhere else.
+  pilotLaunch(st, player) {
+    const land = this.world.sfLand,
+      side = st.index === 0 ? -1 : 1,
+      now = this.deepStrikeShips(),
+      base = this.deepStrikeSides().def?.base || { x: 0, y: 0 },
+      guns = this.world.units.filter(u => !u.dead && u.isStructure && u.player?.team !== st.team && u.attackRange > 0);
+    const at = RAID.places.map((p, i) => {
+      const x = side * land.halfX,
+        y = (p + (simRandom() * 2 - 1) * RAID.stray) * land.halfY,
+        // (at the building nearest it of those the battle is about now)
+        to = now.reduce((a, b) => (!a || Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a), null) || base,
+        heading = Math.atan2(to.y - y, to.x - x);
+      return { i, x, y, heading, shot: guns.some(g => Math.hypot(g.x - x, g.y - y) < g.attackRange + RAID.clear) };
+    });
+    return this.elsewhere(st, player, at, p => this.clearHeight(p.x, p.y, p.heading));
+  },
+
+  // One of the places `at` ({ i, x, y, heading, shot }) for pilot `player`: by chance, but never the one they had last, none
+  // that is `shot` at or far up over a hill while there are others, and the safest of what is left. `heightOf(p)`: how high
+  // a squadron comes in there.
+  elsewhere(st, player, at, heightOf) {
+    const last = (this.cameIn ||= new Map()),
+      from = last.get(player?.id);
+    if (at.length > 1) at = at.filter(p => p.i !== from);
+    for (let k = at.length - 1; k > 0; k--) {
+      const j = Math.floor(simRandom() * (k + 1));
+      [at[k], at[j]] = [at[j], at[k]];
+    }
+    for (const p of at) p.z = heightOf(p);
+    const low = Math.min(...at.map(p => p.z)),
+      bad = p => (p.shot ? 2 : 0) + (p.z > low + RAID.over ? 1 : 0),
+      least = Math.min(...at.map(bad)),
+      good = at.filter(p => bad(p) === least),
+      p = this.safestPoint(st, k => good[k % good.length], good.length);
+    last.set(player?.id, p.i);
+    return { x: p.x, y: p.y, z: p.z, heading: p.heading };
   },
 
   // A height clear of the ground and of all that stands on it, for a whole squadron, from where it starts on its way in
