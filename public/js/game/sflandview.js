@@ -1,6 +1,7 @@
 // What a Starfighter battle over a land map looks like (sfland.js has the ground itself): the ground's mesh, its water,
 // sky, light and haze, and the map's trees, rocks and other props. The ground is drawn with a
 // material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
+import { stays } from './sfstays.js';
 import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
@@ -413,7 +414,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         // (all its parts stand in the same places: one list of them, put in order by nearestFirst)
         if (t.lists) im.instanceMatrix = t.lists[0];
         else t.lists = [im.instanceMatrix, own, seen];
-        im.computeBoundingSphere();
+        stays(im).computeBoundingSphere();
         im.matrixAutoUpdate = false;
         im.visible = false;
         im.userData.plant = true;
@@ -429,7 +430,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     if (plant?.shade) {
       const im = new THREE.InstancedMesh(plant.shade, SOLID, t.at.length);
       im.instanceMatrix = t.lists[0];
-      im.computeBoundingSphere();
+      stays(im).computeBoundingSphere();
       t.shade.push(im);
     }
     for (const o of plant && (more || plant.shade) ? [] : partsOf(t.inst)) {
@@ -464,7 +465,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (land.made?.brook && /_WATER_MOUTH/i.test(t.file)) im.renderOrder = 1.2;
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       stands.forEach((w, i) => im.setMatrixAt(i, laid ? w : m.multiplyMatrices(w, o.matrixWorld)));
-      im.computeBoundingSphere();
+      stays(im).computeBoundingSphere();
       im.matrixAutoUpdate = false;
       im.visible = false;
       im.userData.tuft = !!tuft;
@@ -483,6 +484,8 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     list.push(t);
   }
   group.userData.tiles = list;
+  // (all of it stands where its own lists say: nothing to work out again every frame for thousands of pieces)
+  group.updateMatrixWorld = () => {};
   if (land.opts.glow)
     group.userData.lights = list.flatMap(t => {
       const color = lightOf(t.inst.model);
@@ -490,6 +493,25 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
+}
+
+// What is solid of each tile of `group` (propsOf) and has no order of its own among itself, in a group of its own: the WebGPU
+// renderer draws that as one, not thing by thing (renderer.js blockReady). (Not plants, whose places are put in order.)
+function asBlocks(group) {
+  for (const t of group.userData.tiles) {
+    const some = t.lists ? [] : t.meshes.filter(o => o.instanceMatrix.gpuStays && !o.material.transparent && !o.userData.tuft && o.parent === group);
+    if (some.length < 2) continue;
+    const ball = new THREE.Sphere().makeEmpty();
+    for (const o of some) ball.union(o.boundingSphere);
+    t.block = new THREE.Group();
+    t.block.gpuBlock = { version: 0, ball };
+    t.block.visible = false;
+    t.block.children = some;
+    for (const o of some) o.parent = t.block;
+  }
+  const inside = new Set(group.userData.tiles.flatMap(t => t.block?.children || []));
+  group.children = group.children.filter(o => !inside.has(o));
+  group.add(...group.userData.tiles.map(t => t.block).filter(Boolean));
 }
 
 // The pieces of a map of our own that stand all over it, at any angle (isKit: a house, a stretch of a wall) go by blocks
@@ -1063,6 +1085,7 @@ export async function layLandView(renderer, world) {
     ? new CityCrowd(land, cellars, KIT_TILE, true, (b, eye) => deepSeen(land, { x: b.x, y: b.y, wide: KIT_TILE, lower: b.z < -700 }, eye))
     : null;
   for (const c of [crowd, below]) if (c) soon(c.root);
+  if (own) asBlocks(props);
   const haze = airs.haze ? new LandHaze(renderer, land.lo, airs.haze) : null;
   const cloud = diveCloud(renderer.scene),
     black = document.createElement('div');
@@ -1240,6 +1263,7 @@ export async function layLandView(renderer, world) {
           nearestFirst(t, eye.x, eye.y);
           sorts--;
         }
+        if (t.block) t.block.visible = on;
         for (const o of t.meshes) {
           o.visible = on;
           // (the nearest first, and all of them before the ground they hide: each dot is worked out once, not many times)

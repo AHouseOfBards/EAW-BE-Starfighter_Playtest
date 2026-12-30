@@ -3,6 +3,7 @@
 // eye and is lit as the tree is: tens of thousands cost less than some hundred models. Past where anyone can fly whole stands
 // of trees are one picture each, and go on to where the haze hides all, wherever the country is wooded (sflandfarsow.js).
 // The same for every map: what differs is in the row FAR_WOODS, and which trees a map has.
+import { stays } from './sfstays.js';
 import * as THREE from 'three';
 import { gfx } from '../gfx.js';
 import { loadDDS } from '../dds.js';
@@ -182,7 +183,7 @@ function pieceOf(some, card, material) {
     box.expandByPoint(_at.set(s.x - s.wide, s.y - s.wide, s.z + s.low)).expandByPoint(_at.set(s.x + s.wide, s.y + s.wide, s.z + s.high));
   });
   mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-  mesh.matrixAutoUpdate = false;
+  stays(mesh).matrixAutoUpdate = false;
   mesh.userData.from = Math.min(...some.map(s => s.from));
   return mesh;
 }
