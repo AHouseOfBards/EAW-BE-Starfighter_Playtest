@@ -128,20 +128,40 @@ const spaceMap = (await skirmishMaps()).space.find(m => /KUAT|CORUSCANT|DURO|MON
     assert.equal(events.at(-1)[0], 'sfRecalled');
   }
   assert(execute(w, pilot, { c: 'sfRecall' }).why, 'nobody to call back from the Hangar');
-  // a craft lost: the Hangar at once, wingmen and all
+  // a craft lost: the pilot is told as in a battle and has no wait, and the wingmen in their last view go after it
   execute(w, pilot, { c: 'sfSpawn', ship: craft[0].key });
   step(200);
   const lead = sf.playerState.get(pilot.id).squad.fighters?.[0] || sf.playerState.get(pilot.id).squad;
   w.setPossessed(pilot, lead.id);
   lead.sfPiloted = true;
   w.kill(lead, null);
+  assert.deepEqual([events.at(-1)[0], events.at(-1)[1].lost], ['sfSquadWiped', 'crash'], 'the pilot sees the crash');
   step(2);
-  assert(hud().needsPick && !hud().respawnTimer && !flying(w).length, 'a crash puts the pilot back in the Hangar at once');
+  assert(hud().needsPick && !hud().respawnTimer, 'and can fly again with no wait');
+  step(100);
+  assert(!flying(w).length, 'nobody of the lost squadron stays');
+  // out over the edge, and off again before the wingmen are gone
+  execute(w, pilot, { c: 'sfSpawn', ship: craft[0].key });
+  step(200);
+  {
+    const sq = sf.playerState.get(pilot.id).squad,
+      u = sq.fighters?.[0] || sq;
+    u.sfPiloted = true;
+    (u.fstate ||= {}).oobLost = true;
+    w.kill(u, null);
+    assert.deepEqual([events.at(-1)[0], events.at(-1)[1].lost], ['sfSquadWiped', 'out'], 'lost past the edge');
+    assert(!execute(w, pilot, { c: 'sfSpawn', ship: craft[0].key }).why);
+    const now = sf.playerState.get(pilot.id).squad;
+    assert.equal(flying(w).length, now.isSquad ? now.fighters.length : 1, 'only the new squadron flies');
+    step(120);
+    assert(!now.dead && sf.playerState.get(pilot.id).squad === now, 'and it flies on');
+    assert(!execute(w, pilot, { c: 'sfRecall' }).why);
+  }
   const ps = sf.playerState.get(pilot.id);
   assert(!ps.bp && !ps.score && !ps.kills && !ps.deaths, 'nothing is scored');
   step(30 * 60);
   assert(!w.winner && !flying(w).length, 'and it goes on for as long as the pilot likes');
-  assert(!events.some(([k]) => ['sfPhaseBanner', 'sfScore', 'sfOpening', 'sfSquadWiped', 'gameover'].includes(k)), 'no news of a battle');
+  assert(!events.some(([k]) => ['sfPhaseBanner', 'sfScore', 'sfOpening', 'gameover'].includes(k)), 'no news of a battle');
 }
 
 // ---- over a land map
