@@ -57,6 +57,7 @@ export function watchLoad(game, run, leave, { stall = STALL, tick = 1000 } = {})
     hadGpu = !gpuFallbackReason(),
     seen = [];
   let over = false,
+    gone = false,
     ask = null,
     gpuTimer = 0;
   forgetTrouble();
@@ -87,7 +88,7 @@ export function watchLoad(game, run, leave, { stall = STALL, tick = 1000 } = {})
     for (const off of offs) off();
     ask?.close();
     hint.remove();
-    drop();
+    if (!gone) drop();
     if (game.loadGuard === guard) game.loadGuard = null;
     return true;
   }
@@ -152,7 +153,7 @@ export function watchLoad(game, run, leave, { stall = STALL, tick = 1000 } = {})
     } catch {}
   };
   listen(window, 'pagehide', () => {
-    if (hadGpu && gpuFallbackReason()) keep(problem('gpu', lastGpuLoss()));
+    if (hadGpu && gpuFallbackReason()) keep(problem('gpu', lastGpuLoss())), (gone = true);
     else drop();
   });
   // (a browser that ends the page itself, mostly for want of memory, says nothing: what is kept from the start is still
