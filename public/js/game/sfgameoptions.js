@@ -85,7 +85,7 @@ export function gameOptionGroups(levels = []) {
           ? [
               {
                 label: 'Detail level',
-                note: 'Sets the Effects page as well',
+                note: 'Also changes the Effects page',
                 min: 0,
                 max: levels.length - 1,
                 step: 1,
@@ -111,7 +111,7 @@ export function gameOptionGroups(levels = []) {
           () => (gfx.aa === false ? 0 : supersampling()),
           v => setGfx(v ? { aa: true, supersample: v } : { aa: false }),
           1,
-          'Smooths edges; 1.5x and 2x run slower'
+          '1.5x and 2x run slower'
         ),
         choice(
           'Frame rate',
@@ -151,16 +151,16 @@ export function gameOptionGroups(levels = []) {
         picture('bloom', 'Bloom'),
         picture('heat', 'Heat distortion'),
         picture('flare', 'Lens flare'),
-        flip('Cinematic lighting', extraFxOn, setExtraFx, false, 'Bolts and blasts light up what is near')
+        flip('Cinematic lighting', extraFxOn, setExtraFx, false, 'Bolts and explosions light up what is near')
       ]
     },
     {
       id: 'mouse',
       title: 'Mouse',
       rows: [
-        flip('Raw mouse input', rawMouseInput, setRawMouseInput, false, 'Without the system’s mouse acceleration'),
-        flip('Keep mouse in the game', fullscreenCapture, setFullscreenCapture, false, 'So it cannot slip onto another monitor'),
-        flip('Hardware pointer', hardwareMouse, setHardwareMouse, true, 'Turn off if the pointer disappears')
+        flip('Raw mouse input', rawMouseInput, setRawMouseInput, false, 'Turns off mouse acceleration'),
+        flip('Keep pointer in the game', fullscreenCapture, setFullscreenCapture, false, 'Stops it moving onto another monitor'),
+        flip('Hardware pointer', hardwareMouse, setHardwareMouse, true, 'Turn off if it disappears')
       ]
     }
   ];
