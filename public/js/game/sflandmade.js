@@ -52,11 +52,11 @@ export const MADE = {
       },
       NIGHT: {
         // (the city lights the haze that lies over it; its canyons are full of light, and over the dark roofs it is cold)
-        sky: { haze: [0.175, 0.14, 0.15], warm: [0.01, 0.015, 0.03] },
+        sky: { haze: [0.3, 0.23, 0.2], warm: [0.01, 0.015, 0.03] },
         low: [0.00014, 600, [0.24, 0.17, 0.13]],
         mist: [
           { at: 95, wide: 70, thick: 0.0007, tint: [0.12, 0.125, 0.165], warm: 1 },
-          { at: -260, wide: 95, thick: 0.0011, tint: [0.46, 0.25, 0.11] },
+          { at: -260, wide: 95, thick: 0.0009, tint: [0.46, 0.25, 0.11] },
           { at: -690, wide: 70, thick: 0.0008, tint: [0.09, 0.13, 0.17] },
           { at: -1075, wide: 45, thick: 0.0012, tint: [0.16, 0.07, 0.05] }
         ],
