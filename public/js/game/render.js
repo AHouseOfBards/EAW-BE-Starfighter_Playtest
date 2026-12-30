@@ -979,7 +979,8 @@ export class Renderer {
     }
     this.dom.remove();
     this.overlay.remove();
-    if (keep && !this.menuOnly) {
+    // (`used`: after a very large map, whose room the driver holds on to, the next battle starts the graphics card anew)
+    if (keep && !this.menuOnly && !this.used) {
       this.gpu?.forget();
       return this.renderer;
     }

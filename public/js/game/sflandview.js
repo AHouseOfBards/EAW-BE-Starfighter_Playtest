@@ -1103,6 +1103,7 @@ export async function layLandView(renderer, world) {
     // (its shapes leave the graphics card now: nothing else would tell it that they are gone)
     root.traverse(o => o.geometry?.dispose());
     if (own) {
+      this.used = true;
       dropModels(files);
       dropOurs();
     }
