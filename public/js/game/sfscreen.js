@@ -25,6 +25,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .sfb.go{height:calc(8 * var(--u));justify-content:center;font:calc(3.6 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;letter-spacing:.06em}
 .sf-screen .sfb.go:hover{--f:#f0cd62;color:#1a1503}
 .sf-screen :is(button,input):is(:focus-visible,.eaw-gp-focus){outline:none!important;box-shadow:0 0 0 3px #ffd968,0 0 18px rgba(255,217,104,.65)!important;background:#fff6d6;color:#1a1503;z-index:2}
+.sf-screen .sfb:is(:focus-visible,.eaw-gp-focus){--f:#fff0c4;color:#1a1503}.sf-screen .sfb:is(:focus-visible,.eaw-gp-focus) i{color:#4d3f10}
 .sf-screen .card:is(:focus-visible,.eaw-gp-focus){color:var(--lit);--f:#3b3110}
 .sf-screen .top{position:absolute;left:calc(4 * var(--u));right:calc(4 * var(--u));top:calc(3 * var(--u));height:calc(6.4 * var(--u));display:flex;align-items:center;gap:calc(2.6 * var(--u));white-space:nowrap}
 .sf-screen .cols{position:absolute;left:calc(4 * var(--u));right:calc(4 * var(--u));top:calc(11.4 * var(--u));bottom:calc(4 * var(--u));display:grid;gap:calc(2.2 * var(--u))}
@@ -43,6 +44,9 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .ours{position:absolute;right:calc(.8 * var(--u));top:calc(.8 * var(--u));padding:calc(.35 * var(--u)) calc(.8 * var(--u));background:var(--lit);color:#1a1503;font-size:calc(1.75 * var(--u));line-height:1}
 .sf-screen .grid .sec{grid-column:1/-1;display:flex;align-items:baseline;gap:calc(1.6 * var(--u));margin-top:calc(1 * var(--u))}.sf-screen .grid .sec:first-child{margin-top:0}.sf-screen .grid .sec p{margin:0;color:var(--dim);font-size:calc(1.85 * var(--u))}
 .sf-screen .card:hover{--f:#2a2616}.sf-screen .card.on{background:var(--lit);--f:#43370f;color:var(--lit)}
+/* (the ring lies over the picture: a shadow outside the card would be cut off with its corners) */
+.sf-screen .card:is(.on,:focus-visible,.eaw-gp-focus)::after{--w:max(3px,calc(.4 * var(--u)));content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:var(--lit);clip-path:polygon(evenodd,var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c),var(--c) 0,calc(var(--c) + .4 * var(--w)) var(--w),calc(100% - var(--w)) var(--w),calc(100% - var(--w)) calc(100% - var(--c) - .4 * var(--w)),calc(100% - var(--c) - .4 * var(--w)) calc(100% - var(--w)),var(--w) calc(100% - var(--w)),var(--w) calc(var(--c) + .4 * var(--w)),calc(var(--c) + .4 * var(--w)) var(--w))}
+.sf-screen .card:is(:focus-visible,.eaw-gp-focus)::after{background:#fff6d6}
 .sf-screen .big{flex:1;min-height:0;background:#05060a;margin:max(1px,calc(.17 * var(--u)));margin-bottom:0;overflow:hidden}
 .sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}.sf-screen .target .sfb{flex:1 0 30%;padding:0 calc(1.1 * var(--u))}
 .sf-screen .host{display:flex;flex-direction:column;align-items:flex-start;gap:calc(1.1 * var(--u))}.sf-screen .host .row{align-self:stretch}.sf-screen .code{flex:1;font-size:calc(2 * var(--u));color:var(--dim)}.sf-screen .code b{color:var(--lit);user-select:text;font-weight:400}

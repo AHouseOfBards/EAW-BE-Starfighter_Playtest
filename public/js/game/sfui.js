@@ -37,6 +37,7 @@ import { FlightCues, alarmRoom } from './sfcues.js';
 import { slipHides, slipLook, slipOut } from './sfslip.js';
 import { weatherHides } from './sfweather.js';
 import { isField } from './sfscenery.js';
+import { drawOnce, drawWhole } from './sfwarm.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -148,10 +149,10 @@ export const uiMethods = ({ rideFrac }) => ({
         else C.exit();
       };
       C.mode = fi.cameraMode;
+      this.readyCockpit(C, lead.type?.name || ''); // (before the view goes in: it stays outside until the cockpit is there)
       // If the fighter is currently in hyperspace (scale 1e-4 until shown), defer full C.enter until hyperspace finishes.
       this.sfNeedChaseEnter = !!lead.hyper;
       if (!lead.hyper) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
-      C.prewarmCockpit(lead.type?.name || '');
       const caps = starfighterCapabilities(lead);
       this.torpAmmo = caps.torpMax;
       this.battlefrontTarget = null;
@@ -767,6 +768,15 @@ export const uiMethods = ({ rideFrac }) => ({
     CockpitView.expect([...new Set([hud?.queuedShip, last, roster[0]])].filter(k => k && (k === hud?.queuedShip || roster.includes(k))).map(craftOf).filter(Boolean));
   },
 
+  // Has the cockpit of the craft `type` made and drawn once out of sight, by this battle's renderer.
+  readyCockpit(chase, type) {
+    const R = this.r,
+      gl = R.renderer;
+    CockpitView.card = gl?.initTexture ? gl : null;
+    CockpitView.draw = gl?.render ? root => drawWhole(R, gl, root) : null;
+    chase.prewarmCockpit(type);
+  },
+
   openHangarPicker() {
     if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
     if (!this.hangarPicker) {
@@ -929,35 +939,19 @@ export const uiMethods = ({ rideFrac }) => ({
         if ((settled || hud.queuedShip) && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
           const C = (this.r.chase ||= new ChaseView(this.r.dom));
-          C.prewarmCockpit(craft);
+          this.readyCockpit(C, craft);
           C.initSpeedStreaks(this.r.scene);
           BattlefrontHUD.rehearse();
-          // (and their shaders and textures readied on the card, without drawing them: their first draw otherwise
-          // costs the first flown frame 100-200 ms)
-          const gl = this.r.renderer;
-          CockpitView.card = gl?.initTexture ? gl : null;
-          const warm = g => {
-              if (!g || !gl?.compile) return;
-              const was = g.visible;
-              g.visible = true;
-              try {
-                g.updateMatrixWorld(true);
-                gl.compile(g, this.r.camera);
-              } catch (e) {
-                console.warn('cockpit warm-up', e);
-              } finally {
-                g.visible = was;
-              }
-            };
-          warm(C.speedLines);
-          C.cockpit?.whenBuilt(() => warm(C.cockpit?.root));
+          // (drawn once out of sight: their first draw otherwise costs the first flown frame 100-200 ms. The cockpit sees to
+          // itself, CockpitView.takeCabin)
+          if (this.r.renderer && C.speedLines) drawOnce(this.r, this.r.renderer, C.speedLines);
         }
       } else if (sf.matchLive && !this.direct) {
         // (between craft, the next one's cockpit: a worker makes it, so the battle behind the Hangar goes on)
         const craft = craftOf(this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key);
         if (settled && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
-          this.r.chase?.prewarmCockpit(craft);
+          this.readyCockpit((this.r.chase ||= new ChaseView(this.r.dom)), craft);
         }
       }
     }
