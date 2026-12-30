@@ -105,7 +105,9 @@ export async function openFreeMenu({ maps, start, onClose }) {
     about.hidden = !m.beta;
     const say = () => pick.chosen === m && (about.textContent = m.beta ? `${m.beta.about}\n${downloadLine(m.beta)}`.trim() : '');
     say();
-    if (m.beta) size(m.beta).then(say);
+    // (looked at again while it is quietly loaded: the line goes once it is here)
+    const look = () => size(m.beta).then(() => say() !== false && downloadLine(m.beta) && screen.el.isConnected && setTimeout(look, 3000));
+    if (m.beta) look();
     options();
     if (moveFocus) {
       const target = (!screen.$('.opts').hidden && screen.$('.opts button')) || screen.$('[data-do="start"]');

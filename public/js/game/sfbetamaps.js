@@ -50,11 +50,13 @@ export const setToCome = (b, bytes) => void toCome.set(b.file, Math.ceil(bytes /
 export const downloadLine = b => (toCome.get(b?.file) ? `${toCome.get(b.file)} MB to download.` : '');
 
 // Those whose files this build has: [{ key, ...its row }].
+// (a site that does not answer must not hold up the choice, ms)
+const LOOK = 8000;
 let looking = null;
 export const findBetaMaps = () => (looking ||= Promise.all(Object.entries(BETA_MAPS).map(look)).then(all => all.filter(Boolean)));
 async function look([key, b]) {
   for (const path of b.at) {
-    const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD' }).catch(() => null);
+    const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD', signal: AbortSignal.timeout(LOOK) }).catch(() => null);
     if (r?.ok && r.status !== 204) return { key, ...b };
   }
   return null;

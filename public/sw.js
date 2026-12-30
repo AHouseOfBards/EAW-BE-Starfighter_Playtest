@@ -55,7 +55,7 @@ self.addEventListener('message', e => {
     e.waitUntil(loadPack().then(p => e.source && e.source.postMessage({ pack: !!p })));
   }
   const c = coming.get(e.data?.stopQuiet);
-  if (c?.quiet) c.stop.abort();
+  if (c?.quiet) c.stop();
 });
 
 const indexFor = (p, u) => (new URL(u).searchParams.get('game') === 'eaw' ? p.eaw || new Map() : p.index);
@@ -188,23 +188,54 @@ async function serveKept(event, rel, sha) {
   if (hit) return hit;
   if (headers.has('range')) return fetch(event.request);
   let c = coming.get(url);
-  if (!c) {
-    const stop = new AbortController(),
-      res = fetch(url, { cache: 'no-store', signal: stop.signal });
-    c = { stop, res, quiet: true };
-    c.kept = res
-      .then(r => r.status === 200 && keep(r.clone(), url, KEPT + rel + '@', sha))
-      .catch(() => {})
-      .finally(() => coming.delete(url));
-    coming.set(url, c);
-  }
+  if (!c) coming.set(url, (c = download(url, KEPT + rel + '@', sha)));
   if (!headers.has('x-quiet')) c.quiet = false;
   event.waitUntil(c.kept);
   return (await c.res).clone();
 }
-async function keep(res, url, prefix, sha) {
-  const bytes = await res.arrayBuffer(),
-    sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+// One download: `res` its answer (clone it), `kept` done when it is kept or has failed. It is tried again when nobody answers,
+// and stopped when nothing has come for a while: whoever asks after that gets a new one.
+const SILENT = 12000;
+function download(url, prefix, sha) {
+  const c = { quiet: true, given: false, stop: () => ((c.given = true), c.line.abort()) };
+  let late = 0;
+  const wait = () => {
+    clearTimeout(late);
+    late = setTimeout(() => c.line.abort(), SILENT);
+  };
+  c.res = (async () => {
+    for (let i = 0; ; i++) {
+      c.line = new AbortController();
+      wait();
+      try {
+        return await fetch(url, { cache: 'no-store', signal: c.line.signal });
+      } catch (err) {
+        if (i >= 2 || c.given) throw err;
+        await new Promise(r => setTimeout(r, 250 * (i + 1)));
+      } finally {
+        clearTimeout(late);
+      }
+    }
+  })();
+  c.kept = (async () => {
+    const res = await c.res;
+    if (res.status !== 200) return;
+    const parts = [],
+      from = res.clone().body.getReader();
+    wait();
+    for (let p; !(p = await from.read()).done; wait()) parts.push(p.value);
+    clearTimeout(late);
+    await keep(await new Blob(parts).arrayBuffer(), url, prefix, sha);
+  })()
+    .catch(() => {})
+    .finally(() => {
+      clearTimeout(late);
+      if (coming.get(url) === c) coming.delete(url);
+    });
+  return c;
+}
+async function keep(bytes, url, prefix, sha) {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   // (cut short, or a site that is only half replaced: not to be kept under this name)
   if (
     !Array.from(sum, b => b.toString(16).padStart(2, '0'))

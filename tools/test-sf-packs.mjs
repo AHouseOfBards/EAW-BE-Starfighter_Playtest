@@ -14,38 +14,76 @@ for (const [key, b] of Object.entries(BETA_MAPS)) if (b.at.some(p => PACKS[p])) 
 
 const SITE = 'https://x.test/repo/',
   shaOf = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16),
-  stores = new Map([['swr-shell-v4', new Map()], ['swr-kept-/repo/|SFMAPS/OTHER/LIST.BIN@1', new Map()]]),
+  stores = new Map([
+    ['swr-shell-v4', new Map()],
+    ['swr-kept-/repo/|SFMAPS/OTHER/LIST.BIN@1', new Map()]
+  ]),
   caches = {
     keys: async () => [...stores.keys()],
     delete: async k => stores.delete(k),
     match: async (url, { cacheName }) => stores.get(cacheName)?.get(url)?.clone(),
-    open: async k => (stores.has(k) || stores.set(k, new Map()), { put: async (url, res) => void stores.get(k).set(url, res), match: async url => stores.get(k).get(url)?.clone() })
+    open: async k => (
+      stores.has(k) || stores.set(k, new Map()),
+      { put: async (url, res) => void stores.get(k).set(url, res), match: async url => stores.get(k).get(url)?.clone() }
+    )
   };
 let site = {},
   asked = [],
-  gate = null;
+  gate = null,
+  line = []; // (what becomes of the next requests: 'drops', 'silent', 'halfway')
 // The worker of one build. (A page opened later has a new one: nothing but the stores is left of the last.)
 function build() {
   const on = {},
     ctx = vm.createContext({
-      URL, Map, Set, Headers, Response, AbortController, Uint8Array, Array, crypto, console, setTimeout, caches,
+      URL,
+      Map,
+      Set,
+      Headers,
+      Response,
+      AbortController,
+      Uint8Array,
+      Array,
+      Blob,
+      crypto,
+      console,
+      clearTimeout,
+      caches,
+      setTimeout: (fn, ms) => setTimeout(fn, ms / 100),
       location: new URL('sw.js', SITE),
       navigator: {},
       fetch: async (r, { signal } = {}) => {
         const rel = new URL(r.url ?? r).pathname.slice('/repo/'.length);
         asked.push(rel);
+        const now = line.shift();
+        if (now === 'drops') throw new Error('Failed to fetch');
+        const cut = new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('stopped'))));
+        cut.catch(() => {});
+        if (now === 'silent') await cut;
+        if (now === 'halfway')
+          return new Response(
+            new ReadableStream({ start: ctl => (ctl.enqueue(new TextEncoder().encode('fi')), cut.catch(e => ctl.error(e))) })
+          );
         if (gate) await Promise.race([gate, new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('stopped'))))]);
         return site[rel] ? new Response(site[rel]) : new Response('', { status: 404 });
       }
     });
-  ctx.self = { registration: { scope: SITE }, addEventListener: (k, fn) => (on[k] = fn), skipWaiting() {}, clients: { claim: async () => {} } };
+  ctx.self = {
+    registration: { scope: SITE },
+    addEventListener: (k, fn) => (on[k] = fn),
+    skipWaiting() {},
+    clients: { claim: async () => {} }
+  };
   vm.runInContext(fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), ctx);
   return {
     // (its text, once what is to be kept is)
     async get(rel, headers = {}) {
       const waits = [];
       let answer;
-      on.fetch({ request: { method: 'GET', url: SITE + rel, mode: 'cors', destination: '', headers: new Headers(headers) }, respondWith: p => (answer = p), waitUntil: p => waits.push(p) });
+      on.fetch({
+        request: { method: 'GET', url: SITE + rel, mode: 'cors', destination: '', headers: new Headers(headers) },
+        respondWith: p => (answer = p),
+        waitUntil: p => waits.push(p)
+      });
       const text = await (await answer).text();
       await Promise.all(waits);
       return text;
@@ -96,4 +134,25 @@ await soon();
 stop();
 open();
 assert.deepEqual(await Promise.all([q, battle]), ['fourth map', 'fourth map'], 'a battle that waits for it gets it');
+
+// a bad line: dropped twice, then it comes; one that never answers, and one that stops in the middle, end by themselves, and
+// the next to ask gets a new download
+gate = null;
+asked = [];
+site[L] = 'fifth map';
+line = ['drops', 'drops'];
+assert.equal(await sw.get(at('fifth map')), 'fifth map');
+assert.equal(asked.length, 3);
+site[L] = 'sixth map';
+line = ['silent'];
+assert.equal(await sw.get(at('sixth map')), 'sixth map', 'an answer that never comes is asked for again');
+site[L] = 'seventh map';
+line = ['halfway'];
+assert.equal(await sw.get(at('seventh map')).catch(e => e.message), 'stopped', 'whoever waits for it is told');
+assert.equal(await sw.get(at('seventh map')), 'seventh map');
+assert.equal(mine()[0].split('@')[1], shaOf('seventh map'));
+line = ['drops', 'drops', 'drops'];
+assert.equal(await sw.get(at('eighth')).catch(e => e.message), 'Failed to fetch');
+site = {};
+assert.equal(await sw.get(at('ninth')), '', 'none there: its answer as it is');
 console.log('sf packs: ok');
