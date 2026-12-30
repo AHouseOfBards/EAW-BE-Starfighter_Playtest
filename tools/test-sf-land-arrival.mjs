@@ -338,17 +338,21 @@ for (const hz of [60, 144]) {
 // Another pilot's craft does not appear out of nothing: first the cloud, then the craft in it, then the cloud is gone. One that
 // comes from far outside has none.
 {
-  const own = u => {
+  const own = (u, lead) => {
       const A = new Arrivals(),
         seen = [];
       for (let left = u.way, time = 5; left > 0; left -= 1 / 30, time += 1 / 30) {
         u.hyper = { fly: 1, f: 150 - left * 30 };
-        seen.push(A.look(u, time));
+        seen.push(A.look(u, time, lead));
       }
       return seen;
     },
     far = own({ way: RAID.inside + RAID.outside });
   assert.ok(far.every(s => !s), 'no cloud for one from outside');
+  // (a joined page's pilot is there up to three frames before the last of their squadron)
+  const squad = {};
+  assert.ok(own({ way: 0.1, squad }, { squad }).every(s => !s), "no wingman of the page's own pilot is hidden");
+  assert.ok(own({ way: 0.1, squad }, { squad: {} })[0].unseen, "another pilot's is");
   for (const way of [RAID.own.first, RAID.own.again]) {
     const seen = own({ way });
     assert.ok(seen[0].unseen && seen[0].cloud === 0, 'nothing at first');
