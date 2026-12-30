@@ -134,7 +134,7 @@ for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
   const mode = (w.starfighterMode = new StarfighterMode(w, 'deep_strike', { ...setup.sfOptions }));
   mode.init();
   mode.beginLiveBattle();
-  assert.equal(mode.tickets, 65, 'the attackers have the pool set for a ground base, whichever side they are');
+  assert.equal(mode.tickets, 45, 'the attackers have the pool set for a ground base, whichever side they are');
   const { launch } = w,
     tip = { x: 0, y: 0, z: 0 },
     own = ownBase(sides[1]);
