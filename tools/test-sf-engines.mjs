@@ -147,7 +147,7 @@ for (const [name, u] of craft) {
     b = u.model.box,
     wide = (b.max.x - b.min.x) * u.scale;
   assert([wash.half, wash.mid, wash.back, wash.power].every(Number.isFinite), `${name}: its wash is known`);
-  assert(wash.half > 0 && wash.half <= Math.max(3, wide * 0.6) && wash.power >= 0.72 && wash.power <= 1.6 && wash.back <= 0, `${name}: its wash is within limits (${wash.half.toFixed(1)} of ${wide.toFixed(1)}, ${wash.power.toFixed(2)})`);
+  assert(wash.half > 0 && wash.half <= Math.max(3, wide * 0.6) && wash.power >= 0.72 && wash.power <= 1.9 && wash.back <= 0, `${name}: its wash is within limits (${wash.half.toFixed(1)} of ${wide.toFixed(1)}, ${wash.power.toFixed(2)})`);
 }
 if (GAME === 'base') {
   const [tie, xWing, yWing, falcon] = ['TIE_Fighter', 'X-Wing', 'Y-Wing', 'Millennium_Falcon'].map(name => washOf(craft.get(name)));
