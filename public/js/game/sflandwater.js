@@ -46,16 +46,16 @@ const TOP = `
   ${COMMON}
   float some(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
   // What falls on it, near the eye: the slope of the rings drops make (x, y), and the light on such a ring, on a drop's
-  // splash or on a flake before it melts (z). (Under an even grey sky the slope alone does not show.)
-  vec3 falls(vec2 p) {
+  // splash or on a flake before it melts (z). (Under an even grey sky the slope alone does not show, and the side of a ring far from the eye is the brighter. toward: the way to the eye.)
+  vec3 falls(vec2 p, vec2 toward) {
     vec3 all = vec3(0.0);
     for (float i = 0.0; i < 3.0; i += 1.0) {
-      vec2 q = p / (2.6 + 1.5 * i) + i * 17.3, cell = floor(q);
+      vec2 q = p / (mix(1.8, 2.6, step(0.001, storm.y)) + 1.2 * i) + i * 17.3, cell = floor(q);
       float clock = time * mix(1.5, 0.6, step(0.001, storm.y)) + some(cell + i * 31.0) * 40.0, life = fract(clock), turn = mod(floor(clock), 97.0);
       vec2 to = q - cell - 0.32 - 0.36 * vec2(some(cell + turn), some(cell.yx + turn + 53.0));
-      float r = length(to), k = (r - life * 0.27) / 0.045;
+      float r = length(to), k = (r - life * 0.29) / 0.03;
       all.xy -= to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * storm.x;
-      all.z += storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.42 * (1.0 - life) * exp(-k * k)) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r));
+      all.z += storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.8 * (1.0 - life) * (1.0 - life) * exp(-k * k) * (0.6 - 0.4 * dot(to, toward) / max(r, 0.001))) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r));
     }
     return all;
   }
@@ -69,7 +69,7 @@ const TOP = `
     vec2 f = (texture2D(bump, slide(fine, -1.1)).xy - 0.5) * 2.0 + (texture2D(bump, slide(fine, 0.8)).xy - 0.5) * 2.0;
     f *= (1.0 + 1.3 * storm.w) / (1.0 + far * far / 810000.0);
     float close = 1.0 - smoothstep(70.0, 230.0, far);
-    vec3 hit = close > 0.0 && storm.x + storm.y > 0.0 ? falls(vWorld.xy) * close : vec3(0.0);
+    vec3 hit = close > 0.0 && storm.x + storm.y > 0.0 ? falls(vWorld.xy, eye.xy / max(length(eye.xy), 0.001)) * close : vec3(0.0);
     vec3 n = normalize(vec3(d * (0.09 + 0.05 * storm.w) + f * 0.13 + hit.xy * 0.3, 1.0));
     // (rough water shows the eye the sides of its waves, which mirror less than a flat sheet seen as low)
     float F = mirrored(clamp(dot(n, eye) + 0.14 * storm.w, 0.0, 1.0));

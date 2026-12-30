@@ -237,15 +237,15 @@ const sfWaterTop = simple({
   code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
 var<private> storm: vec4f; var<private> dull: f32;
 fn some(p: vec2f) -> f32 { return fract(sin(dot(p - 289.0 * floor(p / 289.0), vec2f(12.9898, 78.233))) * 43758.5453); }
-fn falls(p: vec2f) -> vec3f {
+fn falls(p: vec2f, toward: vec2f) -> vec3f {
   var all = vec3f(0.0);
   for (var i = 0.0; i < 3.0; i += 1.0) {
-    let q = p / (2.6 + 1.5 * i) + i * 17.3; let cell = floor(q);
+    let q = p / (mix(1.8, 2.6, step(0.001, storm.y)) + 1.2 * i) + i * 17.3; let cell = floor(q);
     let clock = D.time * mix(1.5, 0.6, step(0.001, storm.y)) + some(cell + i * 31.0) * 40.0; let life = fract(clock); let whole = floor(clock); let turn = whole - 97.0 * floor(whole / 97.0);
     let to = q - cell - 0.32 - 0.36 * vec2f(some(cell + turn), some(cell.yx + turn + 53.0));
-    let r = length(to); let k = (r - life * 0.27) / 0.045;
+    let r = length(to); let k = (r - life * 0.29) / 0.03;
     let slope = to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * storm.x;
-    all += vec3f(-slope, storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.42 * (1.0 - life) * exp(-k * k)) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r)));
+    all += vec3f(-slope, storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.8 * (1.0 - life) * (1.0 - life) * exp(-k * k) * (0.6 - 0.4 * dot(to, toward) / max(r, 0.001))) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r)));
   }
   return all;
 }
@@ -261,7 +261,7 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   var f = (textureSample(bumpT, bumpS, slide(v.vWorld, fine, -1.1)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, fine, 0.8)).xy - 0.5) * 2.0;
   f *= (1.0 + 1.3 * storm.w) / (1.0 + far * far / 810000.0);
   let close = 1.0 - smoothstep(70.0, 230.0, far);
-  var hit = vec3f(0.0); if (close > 0.0 && storm.x + storm.y > 0.0) { hit = falls(v.vWorld.xy) * close; }
+  var hit = vec3f(0.0); if (close > 0.0 && storm.x + storm.y > 0.0) { hit = falls(v.vWorld.xy, eye.xy / max(length(eye.xy), 0.001)) * close; }
   let n = normalize(vec3f(d * (0.09 + 0.05 * storm.w) + f * 0.13 + hit.xy * 0.3, 1.0));
   let F = mirrored(clamp(dot(n, eye) + 0.14 * storm.w, 0.0, 1.0));
   var r = textureSample(glassT, glassS, clamp((v.vMirror.xy + (d + f * 0.7 + hit.xy * 1.2) * D.bend) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
