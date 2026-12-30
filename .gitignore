@@ -11,4 +11,5 @@ dist-release/
 tools/baselines/
 /sf-guns/
 
-/public/SFMAPS/
+/public/SFMAPS/*
+!/public/SFMAPS/ENDOR/

@@ -13,8 +13,11 @@ export const BETA_MAPS = {
     about: 'Fly between the great trees and under the roof of the forest.',
     at: ['SFMAPS/ENDOR/LIST.BIN', 'SFMAPS/ENDOR/MAP.TED'],
     land: 'Forest',
-    times: [],
-    weather: []
+    times: ['day', 'dusk', 'night'],
+    weather: ['rain'],
+    picture: 'SFMAPS/ENDOR/CARD.WEBP',
+    // (over the roof of the forest, the shield generator ahead)
+    start: { x: -4300, y: 300, z: 650, heading: 0.07 }
   },
   CORUSCANT: {
     file: 'SF_CO_CORUSCANT.TED',
