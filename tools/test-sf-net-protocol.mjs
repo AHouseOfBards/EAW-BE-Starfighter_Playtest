@@ -152,7 +152,7 @@ const seated = (w, peer, id) => {
 {
   const { net, w } = host();
   const p = seated(w, 1, 1);
-  const fighter = { id: 50, x: 0, y: 0, z: 0, dead: false, hyper: null, netPose: null };
+  const fighter = { id: 50, type: { name: 'CRAFT' }, x: 0, y: 0, z: 0, dead: false, hyper: null, netPose: null };
   w.units.push(fighter);
   w.possessedByPlayer.set(p.id, fighter.id);
   net.hostMessage(1, { k: 'sf-in', id: 50, p: [99, 0, 0, 0, 0, 0, 100, 0] });

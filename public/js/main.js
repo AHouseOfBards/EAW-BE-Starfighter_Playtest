@@ -931,11 +931,14 @@ class Game {
         await cfg.session.connect(cfg.room, { host: true, name: cfg.name || 'Host', gated: true });
         cfg.me = 0;
       }
-      this.sfNet = new SfNet(this, cfg);
-      if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
-      this.sfNet.start();
+      // (one on its own thread has its SfNet there, and goes on by itself: sfbattlelink.js)
+      if (!this.sfThread) {
+        this.sfNet = new SfNet(this, cfg);
+        if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
+        this.sfNet.start();
+      }
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
-      if (cfg.role === 'host') {
+      if (cfg.role === 'host' && !this.sfThread) {
         this.hostRings = new HostRings(() => this.missedFrame());
         this.missTicker = ticker(TICK * 1000, () => this.hostRings.ring());
       }
@@ -952,7 +955,10 @@ class Game {
         dropLoadScreen();
         Game.loading = null;
         window.game = this;
-        stageStart({ ...this.setup, sfThread: false });
+        // (a hosted one in its room, which the others are in: it cannot be set aside for a new page)
+        this.sfThread.stop();
+        if (this.setup.sfNet) this.setup.sfNet.relaunch({ ...this.setup, sfThread: false });
+        else stageStart({ ...this.setup, sfThread: false });
         return;
       }
     }

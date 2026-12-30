@@ -7,7 +7,8 @@ import { keepPositionsOnly } from '../alo.js';
 import { loadMap } from '../ted.js';
 import { BattleHost, buildBattle, loadFleetArt } from './sfbattlehost.js';
 import { warmSolids } from './collmesh.js';
-import { PortSession, THREAD_PEER, portLink } from './sfport.js';
+import { HOST_PEER, PAGE_PEER, PortSession, THREAD_PEER, portLink } from './sfport.js';
+import { RoomSession } from './sfroomline.js';
 import { BEAT_MS } from './sfpace.js';
 import { ShotJobs } from './sfshotjobs.js';
 
@@ -59,7 +60,13 @@ async function run(m) {
     ? { ...m.map, objects: m.map.objects.map(o => ({ ...o, type: db.type(o.type) })).filter(o => o.type) }
     : await loadMap(m.mapFile);
   const built = await buildBattle(m, map, { warmLater: true }),
-    host = new BattleHost(built, new PortSession(m.port, THREAD_PEER), { link: portLink(m.shots) });
+    room = m.room && { ...m.room.cfg, session: new RoomSession(m.room.port, HOST_PEER) };
+  if (room) {
+    // (who joins or leaves is told on the host's page)
+    built.game.message = (text, tone) => postMessage({ k: 'message', text, tone });
+    await room.session.opened;
+  }
+  const host = new BattleHost(built, new PortSession(m.port, THREAD_PEER, room ? HOST_PEER : PAGE_PEER), { link: portLink(m.shots) }, room);
   // (its shots are looked at by a few threads more, where they can share memory: sfshotjobs.js)
   if (!m.noshotjobs) built.world.shotJobs = ShotJobs.create((sh, n) => postMessage({ k: 'spawnShots', sh, n }));
   globalThis.battle = host; // (for the console, as the page has window.game)
@@ -72,8 +79,8 @@ async function run(m) {
   const tick = () => {
     timer = 0;
     const now = performance.now();
-    // (the page has paused the battle, or has stopped drawing it: sfpace.js)
-    if (!pace.run || now - beat > BEAT_MS) return;
+    // (the page has paused the battle, or has stopped drawing it: sfpace.js; a hosted one goes on for the others)
+    if (!pace.run || (!room && now - beat > BEAT_MS)) return;
     for (let n = 0; n < 2 && due <= now; n++) {
       host.step();
       due += (TICK * 1000) / pace.speed;

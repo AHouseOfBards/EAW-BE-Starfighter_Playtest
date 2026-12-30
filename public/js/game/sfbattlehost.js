@@ -19,7 +19,7 @@ import { layRaid } from './sflandraid.js';
 import { sfModeKey } from './sfmodes.js';
 import { fleetTypes } from './sffactions.js';
 import { SfNet } from './sfnet.js';
-import { PAGE_PEER, PORT_LINK, THREAD_PEER } from './sfport.js';
+import { HOST_PEER, PAGE_PEER, PORT_LINK, THREAD_PEER } from './sfport.js';
 import { guard } from './spacebattlehooks.js';
 import { warmSolids } from './collmesh.js';
 
@@ -94,7 +94,8 @@ export async function buildBattle(m, map, { warmLater = false } = {}) {
     );
     player.adjust = p.adjust;
     if (p.spawn) player.spawn = p.spawn;
-    if (p.id === m.viewer) player.peer = PAGE_PEER;
+    if (m.room) player.peer = p.id === m.viewer ? HOST_PEER : m.room.peers[p.id];
+    else if (p.id === m.viewer) player.peer = PAGE_PEER;
   }
   w.viewer = w.players.find(p => p.id === m.viewer) || null;
 
@@ -168,28 +169,34 @@ export async function buildBattle(m, map, { warmLater = false } = {}) {
   return { world: w, game, scripts, warm: warmLater ? warm : [] };
 }
 
-// The battle's steps, and its news to the page on `session` (a PortSession).
+// The battle's steps, and its news to the page on `session` (a PortSession). In a hosted battle the other pilots have a
+// host of their own (`room`: its SfNet settings, with a RoomSession): they are further away, and are told less often.
 export class BattleHost {
-  constructor({ world, game, scripts }, session, cfg = {}) {
+  constructor({ world, game, scripts }, session, cfg = {}, room = null) {
     this.world = world;
     this.scripts = scripts;
     this.said = new Set();
     this.times = { n: 0, sim: 0, net: 0, scripts: 0, worst: 0 };
     // (the link's own work, inside the step's end)
-    const net = (this.net = new SfNet(game, { link: PORT_LINK, ...cfg, role: 'host', me: THREAD_PEER, session, peers: [PAGE_PEER] }));
+    const net = (this.net = new SfNet(game, { link: PORT_LINK, ...cfg, role: 'host', me: THREAD_PEER, session, peers: [session.peer], waits: !room }));
     net.start();
-    // (the page may ask for the battle before its first step)
-    net.primed = true;
-    net.scanNew([]);
-    const hostStep = net.hostStep;
-    net.hostStep = () => {
-      const from = performance.now();
-      try {
-        hostStep.call(net);
-      } finally {
-        this.times.net += performance.now() - from;
-      }
-    };
+    const others = room && new SfNet(game, { ...room, role: 'host', me: HOST_PEER });
+    others?.start();
+    if (others) game.sfNets = [net, others];
+    for (const each of others ? [net, others] : [net]) {
+      // (a page may ask for the battle before its first step)
+      each.primed = true;
+      each.scanNew([]);
+      const hostStep = each.hostStep;
+      each.hostStep = () => {
+        const from = performance.now();
+        try {
+          hostStep.call(each);
+        } finally {
+          this.times.net += performance.now() - from;
+        }
+      };
+    }
   }
 
   step() {
