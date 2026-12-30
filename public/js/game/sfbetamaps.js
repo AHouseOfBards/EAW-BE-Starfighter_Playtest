@@ -26,7 +26,17 @@ export const BETA_MAPS = {
     land: 'City',
     times: ['day', 'dusk', 'night'],
     weather: [],
-    starts: [{ x: 330, y: -1500, z: 500, heading: -Math.PI / 2 }]
+    // (along its streets: free of walls from 600 behind each to 1500 ahead, and 110 to each side)
+    starts: [
+      [-3000, -400, 60, 0],
+      [-1600, -400, 60, 180],
+      [400, -1800, 60, 75],
+      [-3000, -2000, 140, 15],
+      [2600, -2000, 140, 300],
+      [-2200, 800, 140, 315],
+      [-1400, -1800, 140, 165],
+      [-2000, 2400, 60, 30]
+    ].map(([x, y, z, deg]) => ({ x, y, z, heading: (deg * Math.PI) / 180 }))
   }
 };
 
