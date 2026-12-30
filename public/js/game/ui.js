@@ -717,6 +717,12 @@ export class UI {
       if (!e.repeat && this.sfSkipReady()) this.sfCutscene.left = 0.001;
       return;
     }
+    if ((e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.crashSkipReady()) {
+      e.preventDefault();
+      this.keys.delete(e.code);
+      this.sfDeathCam.left = 0;
+      return;
+    }
     if (e.code === 'F2') {
       e.preventDefault();
       game.toggleBenchmark();
