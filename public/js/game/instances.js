@@ -65,6 +65,20 @@ const NOT_PLANNABLE = false;
 const MOVED = 0.8,
   SEEN = 1;
 
+// The tint `u` is drawn with ([r, g, b, a], one list for all): that of a jump, or of what is about it. A craft that flies in or
+// out over land (hyper.fly) is in no jump: it has the light of its place all the way, so nothing changes as it is let go.
+const _tint = [0, 0, 0, 0];
+export function hullTint(u) {
+  _tint.fill(0);
+  if (u.hyper && !u.hyper.fly) {
+    // The starfighter modes light a jumping hull rather than darken it (sfhyperfx.js sets its glow).
+    const g = u.hyperGlow;
+    if (g) for (let i = 0; i < 4; i++) _tint[i] = g[i];
+    else _tint[3] = Math.max(0, Math.min(1, u.hyper.dark ?? 1));
+  } else if (u.haze && u.haze.color.w !== 0) u.haze.color.toArray(_tint);
+  return _tint;
+}
+
 // Whether this part and everything between it and its unit is shown. Null when one of them cannot report a change:
 // such a unit is checked part by part every frame, as before. Every node on the way learns which unit it draws for.
 function shownUnder(unit, root, part) {
@@ -508,27 +522,7 @@ export class Instances {
         put.push(obj);
         continue;
       }
-      let tr = 0,
-        tg = 0,
-        tb = 0,
-        ta = 0;
-      if (u.hyper) {
-        // The starfighter modes light a jumping hull rather than darken it (sfhyperfx.js sets its glow).
-        const g = u.hyperGlow;
-        if (g) {
-          tr = g[0];
-          tg = g[1];
-          tb = g[2];
-          ta = g[3];
-        } else ta = Math.max(0, Math.min(1, u.hyper.dark ?? 1));
-      }
-      else if (u.haze && u.haze.color.w !== 0) {
-        const c = u.haze.color;
-        tr = c.x;
-        tg = c.y;
-        tb = c.z;
-        ta = c.w;
-      }
+      const [tr, tg, tb, ta] = hullTint(u);
       const fading = ta < -1.001 && ta > -2.5; // (-3: the light where a craft is, sfcraftshade.js; below -4, the plane that cuts it: sfslipspace.js)
       // (how many pixels a unit of its own space is wide, at its nearest; 0: drawn in full)
       const pixels = focal && !fading ? (focal * obj.scale.x) / Math.max(1, Math.hypot(u.x - eye.x, u.y - eye.y, (u.z || 0) - eye.z) - (u.visualRadius || 50)) : 0;
