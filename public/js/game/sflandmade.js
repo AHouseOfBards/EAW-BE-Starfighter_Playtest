@@ -42,7 +42,7 @@ export const MADE = {
         sky: { haze: [0.25, 0.19, 0.18], warm: [0.01, 0.015, 0.03] },
         low: [0.00042, 600, [0.4, 0.27, 0.17]],
         lamps: { windows: 0.7, strength: 1.2, signs: 1.15, glow: 1.6, lit: 0.45, streets: 1.15 },
-        depths: { from: -40, to: -640, haze: [0.03, 0.06, 0.08], shade: [0.15, 0.2, 0.27] }
+        depths: { from: -40, to: -640, haze: [0.085, 0.066, 0.058], shade: [0.24, 0.25, 0.28] }
       }
     },
     foot: -1120,
