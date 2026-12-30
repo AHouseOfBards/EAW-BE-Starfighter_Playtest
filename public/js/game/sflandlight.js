@@ -15,11 +15,12 @@ const hueOf = (c, much) => {
   const l = lum(c) + 0.06;
   return c.map(v => 1 + ((v + 0.06) / l - 1) * much);
 };
-// How much of the light on level ground comes back from below.
-const BACK = 0.76;
+// How much of the light on level ground comes back from below, and from our own maps' dark soil.
+const BACK = 0.76,
+  SOIL = 0.42;
 
-// Sets it. `sky`: the colour overhead (0 to 1 each), `ground`: the ground's.
-export function skyLight(sky, ground) {
+// Sets it. `sky`: the colour overhead (0 to 1 each), `ground`: the ground's; `soil`: it is a wood of ours.
+export function skyLight(sky, ground, soil = false) {
   const A = lighting.ambient.value,
     F = lighting.fillColor.value,
     all = lum(A.toArray()) + lum(F.toArray()) * Math.max(0.35, lighting.fillDir.value.z),
@@ -33,7 +34,7 @@ export function skyLight(sky, ground) {
     cold = clamp((3 * (S[2] - S[0])) / Math.max(...S, 0.01)) * clamp((4 * (sky[0] - sky[2])) / Math.max(...sky, 0.01)),
     ice = hueOf(S, 0.36),
     up = hueOf(sky, 0.5).map((v, i) => (((v + own[i]) / 2) * (1 - cold) + ice[i] * cold) * all),
-    down = hueOf(ground, 0.25).map((v, i) => Math.min(up[i], v * all * BACK));
+    down = hueOf(ground, 0.25).map((v, i) => Math.min(up[i], v * all * (soil ? SOIL : BACK)));
   A.setRGB(...down);
   // (what fillTerm gives a face that looks straight up: model.js)
   F.setRGB(...up.map((v, i) => (v - down[i]) / 1.0625));
@@ -79,11 +80,12 @@ export function footShade(land) {
     if (t.wide > 700 || Math.abs(t.x) > reach || Math.abs(t.y) > reach) continue;
     if (TREE.test(name)) {
       // (the foot of its trunk, and all that is under its leaves)
-      dim(t.x, t.y, 1, 1, 1, 0, Math.min(10, 6 + t.tall * 0.05), 0.55);
+      if (land.made?.wood) dim(t.x, t.y, 1, 1, 1, 0, Math.max(5, Math.min(46, t.tall * 0.085)), 0.68);
+      else dim(t.x, t.y, 1, 1, 1, 0, Math.min(10, 6 + t.tall * 0.05), 0.55);
       dim(t.x, t.y, 0, 0, 1, 0, Math.max(8, Math.min(70, t.wide * 0.55)), 0.2);
-    } else if (LOW.test(name) || PLANT.test(name)) dim(t.x, t.y, 0, 0, 1, 0, Math.max(6, Math.min(26, t.wide * 0.6)), GRASS.test(name) ? 0.14 : 0.3);
+    } else if (LOW.test(name) || PLANT.test(name)) dim(t.x, t.y, 0, 0, 1, 0, Math.max(6, Math.min(26, t.wide * 0.6)), GRASS.test(name) ? 0.14 : land.made?.wood ? 0.42 : 0.3);
     // (what is made has a picture of its own shade: sflandfloor.js)
-    else if (b && t.tall > 2 && !isMade(t)) {
+    else if (b && t.tall > 2 && !t.hangs && !isMade(t)) {
       const m = t.m,
         l = Math.hypot(m[0], m[1]) || 1,
         w = Math.hypot(m[4], m[5]) || 1,

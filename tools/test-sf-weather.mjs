@@ -52,6 +52,7 @@ assert.equal(weatherLabel(undefined), 'Random');
 for (const [k, label] of WEATHER_WISHES) assert(label && weatherWish(k) === k);
 for (const k of Object.keys(WEATHER)) assert(weatherLine(k) && weatherNews(k), `${k} is told to the pilot`);
 assert.equal(weatherLine(''), '');
+assert(weatherLine('sand').startsWith('A sandstorm is covering the area.') && weatherLine('rain').startsWith('Heavy rain is'));
 
 // Every land map of the game, as the host has it and as a page that joins gets it (its set-up goes over the network as JSON).
 const maps = await findRaidMaps(),

@@ -426,6 +426,9 @@ for (const [key, texts] of Object.entries(B.BRIEFINGS)) {
           assert(!/\b[Aa] [AEIOUaeiou]|\b[Aa]n [^AEIOUaeiou]/.test(s), `${key}: a or an: ${s}`);
           assert(!/near in|near The|Rebellion|\bEmpire (convoy|fleet|flagship|starbase|squadrons)/.test(s), `${key}: ${s}`);
           assert(/(^|[.] )[a-z]/.test(s) === false, `${key}: sentences start with a capital: ${s}`);
+          // (under a title with the map's own name it names no place)
+          const unplaced = B.fillBriefing(text, setupOf(a, b), '', 'on', true);
+          assert(!/deep space|[{}]| [ .,]|\b(is|are) (with|[.,])/.test(unplaced), `${key}: ${unplaced}`);
           if (key === 'flight_academy') assert(!/near|deep space/.test(s), `${key}: names no place: ${s}`);
           else if (/:ground:/.test(key)) assert(s.includes(place ? 'on ' + place.replace('The', 'the') : 'on the planet below'), `${key}: says where: ${s}`);
           else assert(s.includes(place ? 'near ' + place.replace('The', 'the') : 'in deep space'), `${key}: says where: ${s}`);
@@ -436,6 +439,8 @@ if (!MOD) {
   assert.equal(B.sfBriefing(ds(0), 'Kamino', '', () => 0).title, 'Deep Strike: Convoy Escort at Kamino');
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'bf2_fleet_battle' }), 'Kuat').title, 'Fleet Battle at Kuat');
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'flash_action' }), '', 'Asteroid Rush').title, 'Flash Action at Asteroid Rush');
+  assert(!/deep space/.test(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'flash_action' }), '', 'Asteroid Rush').text));
+  assert(/deep space/.test(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'flash_action' })).text));
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', {}), 'Kuat'), null, 'an ordinary battle keeps its own');
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'flight_academy' }), 'Kuat').title, 'Flight Academy');
   const convoy = B.BRIEFINGS['deep_strike:convoy:attack'][0];
