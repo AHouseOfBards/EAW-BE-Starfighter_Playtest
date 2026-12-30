@@ -13,7 +13,11 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Charged linked/ion shots for craft without torpedoes or missiles (hold to charge, release to fire), and a violet missile lead marker for craft with missiles.
 - Windows desktop app (see [Desktop app](#desktop-app)).
 
-## What's new in 0.5.1
+## What's new in 0.5.2
+
+- Fixed the desktop app failing to load bundled binary map files such as Beta Endor (`MAP.TED`), which Tauri's asset resolver labeled as `text/html` and filtered out.
+
+### Earlier in 0.5.1
 
 - Fixed Free Flight Beta Endor failing with `map not found` in mods without `_MP_LAND_ENDOR.TED`.
 - Improved controller navigation on Starfighter Command menus: faster repeat, column-aware grid stepping, `LB`/`RB` tab switching, right-stick scrolling, `X`/`Y` map & start shortcuts, auto-jump to setup on map select, `B` closing the faction picker, and direct D-pad slider control.
