@@ -35,7 +35,7 @@ const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmo
 const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
-const { RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
+const { Arrivals, RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
 const { handAt, handOf, lengthOf } = await import('../public/js/game/sflandhand.js');
 const { ClearView, ownCraft } = await import('../public/js/game/sflandcam.js');
 const { ChaseView } = await import('../public/js/game/chaseview.js');
@@ -334,6 +334,33 @@ for (const hz of [60, 144]) {
   const step = seen.slice(1).map((k, i) => seen[i] - k),
     most = Math.max(...step);
   assert.ok(seen[0] === 1 && seen.at(-1) === 0 && step.every((d, i) => d >= 0 && (!i || Math.abs(d - step[i - 1]) < most * 0.2)), `the cloud thins evenly at ${hz} pictures a second`);
+}
+// Another pilot's craft does not appear out of nothing: first the cloud, then the craft in it, then the cloud is gone. One that
+// comes from far outside has none.
+{
+  const own = (u, lead) => {
+      const A = new Arrivals(),
+        seen = [];
+      for (let left = u.way, time = 5; left > 0; left -= 1 / 30, time += 1 / 30) {
+        u.hyper = { fly: 1, f: 150 - left * 30 };
+        seen.push(A.look(u, time, lead));
+      }
+      return seen;
+    },
+    far = own({ way: RAID.inside + RAID.outside });
+  assert.ok(far.every(s => !s), 'no cloud for one from outside');
+  // (a joined page's pilot is there up to three frames before the last of their squadron)
+  const squad = {};
+  assert.ok(own({ way: 0.1, squad }, { squad }).every(s => !s), "no wingman of the page's own pilot is hidden");
+  assert.ok(own({ way: 0.1, squad }, { squad: {} })[0].unseen, "another pilot's is");
+  for (const way of [RAID.own.first, RAID.own.again]) {
+    const seen = own({ way });
+    assert.ok(seen[0].unseen && seen[0].cloud === 0, 'nothing at first');
+    const out = seen.findIndex(s => !s.unseen);
+    assert.ok(out > 3 && out < 12 && seen[out].cloud > 0.65, `the craft is there once the cloud hides it (${seen[out].cloud.toFixed(2)})`);
+    assert.ok(seen.slice(out).every(s => !s.unseen) && seen.at(-1).cloud === 0, 'and the cloud goes');
+    assert.ok(seen.every((s, i) => !i || Math.abs(s.cloud - seen[i - 1].cloud) < 0.2), 'evenly');
+  }
 }
 console.log('land arrival ok: no hyperspace, each wingman in its own way, and no jump of a craft or a view on the way in, on the host and a joined page');
 process.exit(0);

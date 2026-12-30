@@ -1024,6 +1024,27 @@ export function roomBeside(u, lead, g) {
 // the picture, and never more than a step and a half behind the battle, which only moves it 30 times a second.
 export const drawnTo = (was, f, dt) => clamp((was ?? f - 1) + dt * FPS, f - 1.5, f);
 
+// What a page shows of another pilot's craft that comes in. Their way in starts over the battle, where a craft would be there all
+// at once: a small cloud forms first, the craft is in it, and it tears as they come out. (One that starts far outside needs none.)
+const FORMS = 0.25;
+export class Arrivals {
+  constructor() {
+    this.of = new WeakMap();
+  }
+  // How much cloud is round `u` at `time`, 0 to 1, and whether the craft is `unseen` as yet; null with nothing to show, and for
+  // those who fly with `lead`, the craft of this page's pilot: they come in together (on a joined page a little after them).
+  look(u, time, lead) {
+    const sight = lead && u.squad === lead.squad ? null : arrivalSight(u, time);
+    if (!sight) return null;
+    let a = this.of.get(u);
+    if (!a || sight.held || time - a.last > 0.5) this.of.set(u, (a = { at: time, far: (FRAMES - u.hyper.f) / FPS > RAID.own.first + 0.15 }));
+    a.last = time;
+    if (a.far) return null;
+    const age = sight.held ? 0 : time - a.at;
+    return { cloud: sight.cloud * Math.min(1, age / FORMS), unseen: age < FORMS };
+  }
+}
+
 // What a pilot sees of their craft `lead` coming in: `held` while it waits to start (black), then `cloud`, how much of it
 // is in front of everything, 0 to 1. Null at any other time. `f` is how far its way in is, as it is drawn (drawnTo).
 export function arrivalSight(lead, time, f = lead?.hyper?.f) {
