@@ -7,12 +7,14 @@ import { fetchText } from '../vfs.js';
 import { db } from '../gamedata.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { AnimState, loadALA } from '../ala.js';
+import { betaMap } from './sfbetamaps.js';
 
 // Ground that no height map can hold (a cave with the mountain over it, a crevasse's walls) is a thing of its own, a type
 // with `ground`, at the map's own heights; under it the map's ground is let down to the bottom of the hollow. A way has a
 // `roof` where nobody can climb out of it. `exact`: the ground is as it is meant to be, however steep.
 const AT = '../../../../SFMAPS/';
-export const REMAKES = { '_MP_LAND_ENDOR.TED': 'ENDOR', '_MP_LAND_HOTH.TED': 'HOTH', '_MP_LAND_HOTH_ECHO_BASE.TED': 'HOTH' };
+// (not finished yet: only a flight from the beta maps' own section is on it, everything else is on the game's map)
+const REMAKES = { '_MP_LAND_ENDOR.TED': 'ENDOR' };
 
 // The things of a map of our own that stand as one of the game's animations leaves them (a type's `pose`: a shuttle that has
 // landed), or whose colours are changed (`tint`: what they are multiplied by): made.posed, each such type's model that way. `modelOf` gives a model file's data, loaded before.
@@ -72,7 +74,7 @@ function turned(map) {
 // The remake of land map `file`, read by `load` (ted.js loadMap), or null where there is none. `made`: its MAP.JSON. Its
 // attackers come from the left; `other`: from the right in this battle, so it is turned round.
 export async function remakeOf(file, load, other = false) {
-  const own = REMAKES[file.toUpperCase()];
+  const own = betaMap(file) && REMAKES[file.toUpperCase()];
   if (!own) return null;
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
   if (!text) return null;
