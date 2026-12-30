@@ -27,7 +27,7 @@ import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
 import { crownKind, crownPlant, crownSize, crownTint, keepAt } from './sfcrown.js';
-import { HEAVY, LATER, SWAP, SWAPS, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
+import { HEAVY, SWAP, SWAPS, SWAY, Sway, THIN, plantOf, swapAt } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { layRoof, noRoof } from './sflandroof.js';
@@ -65,9 +65,7 @@ const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
 // On a remake: how wide the pieces are that its woods are drawn in, and from how far off with their plainer trees.
-const NEAR_TILE = 800,
-  // (how tall a tree is that fills the view from so far off that it turns into its plainer one later: sflandplant.js)
-  GIANT = 400;
+const NEAR_TILE = 800;
 // The near plane of a camera over the land that is no craft's (units): right over the ground, where a craft's chase view has
 // about the same, and from up high, where the far ground would flicker with one so near.
 const CLOSE = [1.55, 20];
@@ -168,7 +166,7 @@ async function waterOf(land) {
   const src = land.source.terrain;
   if (land.water === null) return null;
   const n = 257,
-    reach = Math.max(land.halfX, land.halfY) + 9000,
+    reach = Math.max(land.outX, land.outY) + 9000,
     step = (2 * reach) / (n - 1),
     heights = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = land.heightAt(-reach + i * step, -reach + j * step);
@@ -471,6 +469,8 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array((laid ? t.at.slice(0, 1) : t.at).flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : land.made?.brook && isBrook(t.file) ? leaves.brook(o.material, brookKind(t.file)) : about.has(t.file) ? wornPiece(o.material, about.get(t.file), { ...worn, scheme: uncolorized(about.get(t.file), side), tall: o.geometry.boundingBox.max.z * t.scale }) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, stands.length);
+      // (a stream's mouth lies on the lake, which is drawn at 1 and 1.1)
+      if (land.made?.brook && /_WATER_MOUTH/i.test(t.file)) im.renderOrder = 1.2;
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       stands.forEach((w, i) => im.setMatrixAt(i, laid ? w : m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
@@ -616,13 +616,15 @@ function pictureOf(land) {
   // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
   // it would be all but black)
   const lows = [];
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.halfX, ((j + 0.5) / 64 - 0.5) * 2 * land.halfY)));
+  for (let j = 0; j < 64; j++)
+    for (let i = 0; i < 64; i++)
+      lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.outX, ((j + 0.5) / 64 - 0.5) * 2 * land.outY)));
   const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
     lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
-      const x = ((i + 0.5) / S - 0.5) * 2 * land.halfX,
-        y = (0.5 - (j + 0.5) / S) * 2 * land.halfY,
+      const x = ((i + 0.5) / S - 0.5) * 2 * land.outX,
+        y = (0.5 - (j + 0.5) / S) * 2 * land.outY,
         h = land.heightAt(x, y),
         wet = land.water !== null && h < land.water;
       land.normalAt(x, y, n);
@@ -808,13 +810,13 @@ export async function layLandView(renderer, world) {
   if (plainer.size) {
     const lite = await propsOf(land, leaves, under, land.things.list.filter(o => plainer.has(o.type.name)).map(o => ({ ...o, file: plainer.get(o.type.name) })), NEAR_TILE, 0, false, true);
     soon(lite);
-    const giants = new Set(props.userData.tiles.filter(t => t.tall > GIANT).map(t => t.kindName)),
+    const giants = new Set(props.userData.tiles.filter(t => swapAt(t.tall)[0] > SWAP[0]).map(t => t.kindName)),
       late = t => (giants.has(t.kindName) ? 10 * SWAPS : 0);
     // (each tree goes from the one to the other by itself, dot by dot: a whole tile at once was seen to change)
     for (const t of props.userData.tiles)
       if (t.at.length && plainer.has(t.kindName)) {
         t.full = true;
-        t.far = SWAP[1] * (late(t) ? LATER : 1);
+        t.far = swapAt(t.tall)[1];
         t.lists?.[2].array.fill(SWAPS + late(t));
       }
     for (const t of lite.userData.tiles) if (t.lists) t.lists[2].array.forEach((v, i, a) => (a[i] = v + 2 * SWAPS + late(t)));

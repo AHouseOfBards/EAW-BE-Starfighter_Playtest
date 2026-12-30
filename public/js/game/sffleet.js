@@ -25,7 +25,7 @@ const JUMP_QUEUE_SHIP = 2;
 // so on a huge or massive map the fleets still face each other across one battle rather than 30 km of empty space.
 export const SF_MAX_SPAN = 6500;
 export const sfFleetSpan = w => {
-  const width = w.max.x - w.min.x;
+  const width = w.sfLand ? 2 * w.sfLand.halfX : w.max.x - w.min.x;
   return Math.min(width / 2 - 380, Math.max(1650, Math.min(SF_MAX_SPAN, width * 0.42)));
 };
 
@@ -327,14 +327,14 @@ export const fleetMethods = {
   },
 
   // Where a pilot's squadron jumps in (in a Fleet Battle, see bf2LaunchPoint).
-  launchPoint(st) {
-    return this.rules.launchPoint(this, st);
+  launchPoint(st, player = null) {
+    return this.rules.launchPoint(this, st, player);
   },
 
   // Outside a Fleet Battle: behind the side's launch point (see launchLine) in one of eight places taken in turn, or
   // when enemies are near there, further along the side's edge of the battle, at other heights.
-  stagePoint(st) {
-    if (this.world.sfLand) return this.landLaunch(st);
+  stagePoint(st, player = null) {
+    if (this.world.sfLand) return this.pilotLaunch(st, player);
     const w = this.world,
       dir = st.index === 0 ? 1 : -1,
       first = st.launchSeq++,

@@ -974,7 +974,10 @@ export class Renderer {
     }
     this.dom.remove();
     this.overlay.remove();
-    if (keep && !this.menuOnly) return this.renderer;
+    if (keep && !this.menuOnly) {
+      this.gpu?.forget();
+      return this.renderer;
+    }
     if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();
     else {
       releaseRenderer(this.renderer);
