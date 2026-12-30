@@ -3,10 +3,10 @@ import { ACADEMY_PARTS, finishedParts } from './sfacademyparts.js';
 import { academyHas } from './sfacademy.js';
 import { sfSoon } from './sffactions.js';
 import { nameTab, warmLoadLogo } from './sfloadlogo.js';
+import { openGameOptions } from './sfgameoptions.js';
 import { openSettings } from './sfsettings.js';
 import { showPilotStats } from './sfstatsui.js';
-import { confirmBox } from './multiplayer.js';
-import { esc, openScreen } from './sfscreen.js';
+import { esc, openAsk, openScreen } from './sfscreen.js';
 
 // Flight Academy's entries: the parts this game has, a finished one with its tick.
 export function academyItems(start, has = academyHas) {
@@ -50,7 +50,7 @@ export function openSfMenu(front, { host = false } = {}) {
     const mod = !front.askedSoon && sfSoon();
     if (mod) {
       show(false);
-      const yes = await confirmBox(`${mod} is not supported yet. Play anyway?`);
+      const yes = await new Promise(done => openAsk(`${mod} is not supported yet. Play anyway?`, done));
       show(true);
       if (!yes) return;
     }
@@ -62,6 +62,11 @@ export function openSfMenu(front, { host = false } = {}) {
     draw();
   };
 
+  const options = run(async back => {
+    let on = true;
+    await openGameOptions({ options: () => ((on = false), dialog(() => front.options())()), onClose: () => on && back() });
+    return true;
+  });
   const main = () => ({
     title: 'Starfighter Command',
     logo: 'icons/starfighter/name.svg',
@@ -81,13 +86,13 @@ export function openSfMenu(front, { host = false } = {}) {
         label: 'Flight Settings',
         go: run(async back => {
           let on = true;
-          openSettings({ options: () => ((on = false), dialog(() => front.options())()), onClose: () => on && back() });
+          openSettings({ options: () => ((on = false), options()), onClose: () => on && back() });
           return true;
         })
       },
       ...(host
         ? [
-            { label: 'Options', go: dialog(() => front.options()) },
+            { label: 'Options', go: options },
             { label: 'Game and Mods', go: () => front.leave('index.html') }
           ]
         : [])

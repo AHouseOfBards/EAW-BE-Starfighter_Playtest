@@ -53,7 +53,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .nav{justify-content:flex-start;width:100%}.sf-screen .page{position:absolute;inset:calc(1.9 * var(--u)) calc(2.1 * var(--u));display:flex;flex-direction:column;gap:calc(1.4 * var(--u))}
 .sf-screen .body{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--gold) #26231a;padding-right:calc(1 * var(--u))}
 .sf-screen .st{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:calc(2 * var(--u));align-items:center;min-height:calc(7 * var(--u));border-bottom:1px solid #3a3420}
-.sf-screen .st small{display:block;color:var(--dim);font-size:calc(1.75 * var(--u));margin-top:calc(.4 * var(--u))}.sf-screen .val{width:calc(8 * var(--u));text-align:right}
+.sf-screen .st small{display:block;color:var(--dim);font-size:calc(1.75 * var(--u));margin-top:calc(.4 * var(--u))}.sf-screen .val{flex:none;width:calc(10.5 * var(--u));text-align:right}
 .sf-screen .sl{position:relative;flex:1;height:calc(3 * var(--u));cursor:pointer;touch-action:none}.sf-screen .sl::before,.sf-screen .sl b{content:'';position:absolute;left:0;top:50%;height:calc(.6 * var(--u));margin-top:calc(-.3 * var(--u));background:var(--gold)}.sf-screen .sl::before{right:0;background:#3a3420}
 .sf-screen .sl i{position:absolute;top:50%;width:calc(1.4 * var(--u));height:calc(2.6 * var(--u));margin:calc(-1.3 * var(--u)) 0 0 calc(-.7 * var(--u));background:#f3ecd2}
 .sf-screen .st+.ask{margin-top:calc(2.4 * var(--u))}.sf-screen .binds{columns:calc(56 * var(--u));column-gap:calc(2.4 * var(--u));margin-top:calc(1.4 * var(--u))}.sf-screen .bind{display:flex;gap:calc(.6 * var(--u));break-inside:avoid;margin-bottom:calc(.7 * var(--u))}.sf-screen .bind [data-do="bind"]{flex:1;min-width:0}.sf-screen button:disabled{visibility:hidden}
@@ -61,6 +61,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .menu{position:absolute;right:calc(7 * var(--u));top:0;bottom:0;width:calc(64 * var(--u));display:flex;flex-direction:column;justify-content:center;gap:calc(3 * var(--u))}
 .sf-screen .menu .name{font:calc(4.3 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;text-align:center;white-space:nowrap}
 .sf-screen .menu .name img{display:block;width:100%;margin-bottom:calc(-1.9 * var(--u))}
+.sf-screen .ask-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(76 * var(--u)),92vw);padding:calc(4 * var(--u));text-align:center}.sf-screen .ask-box h2{line-height:1.25;font-size:calc(2.9 * var(--u))}.sf-screen .ask-box .row{justify-content:center;margin-top:calc(3.4 * var(--u))}.sf-screen .ask-box .sfb{width:calc(18 * var(--u))}
 .sf-screen .mi{width:100%;height:calc(6 * var(--u));margin-top:calc(1.15 * var(--u));font-size:calc(2.4 * var(--u));justify-content:flex-start;padding:0 calc(2.6 * var(--u));letter-spacing:.04em}
 .sf-screen .mi:is(:focus,.eaw-gp-focus){background:var(--lit)!important;--f:#d9b44a!important;color:#1a1503}
 .sf-screen .mi .done{color:#9fd68a;font:bold calc(2.2 * var(--u)) Tahoma,'DejaVu Sans',sans-serif}.sf-screen .mi:is(:focus,.eaw-gp-focus) .done{color:#1a1503}
@@ -124,8 +125,24 @@ export function openScreen({ id, html, acts, onClose }) {
   registerPadDialog({
     id,
     veil: el,
+    page: true,
     ctls: { get: k => (k === 'IDC_BACK_BUTTON' ? $('[data-do="back"]') : k === 'IDC_START_BUTTON' ? $('[data-do="start"],.start') : undefined) },
     api: { padScope: () => acts.scope?.() ?? true }
   });
   return { el, $, close };
+}
+
+// Asks a question with Yes and No, No chosen first (and Escape and B are No): `done` is told which, once it has closed.
+export function openAsk(question, done) {
+  const answer = yes => () => {
+    screen.close();
+    done(yes);
+  };
+  const screen = openScreen({
+    id: 'sf-ask',
+    html: `<div class="pl ask-box" role="dialog"><h2>${esc(question)}</h2><div class="row"><button class="pl sfb tall" data-do="yes"><span>Yes</span></button><button class="pl sfb tall" data-do="back"><span>No</span></button></div></div>`,
+    acts: { yes: answer(true), back: answer(false) }
+  });
+  screen.$('[data-do="back"]').focus({ focusVisible: true });
+  return screen;
 }
