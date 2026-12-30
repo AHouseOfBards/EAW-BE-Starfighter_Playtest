@@ -1,6 +1,7 @@
 // Land maps of our own, made whole: their ground, everything on it, its pictures and its sky are files that come with the
 // game (tools/coruscant makes them), which no mod can change. This is what the battle has to know of each.
 import { db, ObjType } from '../gamedata.js';
+import { betaMap } from './sfbetamaps.js';
 
 // `deepest`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
@@ -109,7 +110,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 1000, KIT: 640, BIT: 60, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 1000, KIT: 760, BIT: 60, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).
@@ -153,7 +154,8 @@ export const MADE = {
 export const sideOf = (world, index) => ((index === 0) === !world.sfLand?.turned ? -1 : 1);
 // Whether `o` is one of the pieces of such a map.
 export const isOurs = o => /^SF_CO_/.test(o.type?.name || '');
-export const madeOf = file => MADE[String(file || '').toUpperCase()] || null;
+// (only where the player has chosen it as a map to try out: sfbetamaps.js)
+export const madeOf = file => (betaMap(file) && MADE[String(file || '').toUpperCase()]) || null;
 
 // The line through the corners `p` ([x, y] each), rounded to radius `r`.
 export function rounded(p, r) {

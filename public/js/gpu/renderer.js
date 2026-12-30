@@ -239,6 +239,10 @@ export class GPURenderer {
     const requiredLimits = {};
     const maxDim = adapter.limits?.maxTextureDimension2D;
     if (maxDim > 8192) requiredLimits.maxTextureDimension2D = maxDim;
+    // (what all instances of one frame take in one buffer: a very large map's go over the ordinary 128 MB)
+    const most = Math.min(adapter.limits?.maxStorageBufferBindingSize || 0, adapter.limits?.maxBufferSize || 0, 1 << 30);
+    if (most > 134217728) requiredLimits.maxStorageBufferBindingSize = most;
+    if (most > 268435456) requiredLimits.maxBufferSize = most;
     const asked = adapter.requestDevice({ requiredFeatures, requiredLimits });
     const device = await within(asked);
     if (!device) {
@@ -2074,7 +2078,9 @@ export class GPURenderer {
       // One draw can span a resize between its transforms, tints and bones.
       // Bundles also bind the newest storage buffer for the entire run. Keep
       // every offset valid there while earlier draws still use the old buffer.
-      const replacement = this.makeArena(Math.max(a.cap * 2, need * 2));
+      // (never over what one binding may hold, while what is needed still fits)
+      const most = this.device.limits?.maxStorageBufferBindingSize || Infinity,
+        replacement = this.makeArena(Math.max(Math.min(Math.max(a.cap * 2, need * 2), most), a.used + need));
       replacement.f32.set(a.f32.subarray(0, a.used / 4));
       replacement.used = a.used;
       this.retired.push(a);

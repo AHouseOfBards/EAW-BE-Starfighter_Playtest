@@ -15,6 +15,7 @@ import { setDepths, setMist } from './grounddepths.js';
 import { arrivalSight, drawnTo } from './sflandraid.js';
 import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
+import { WaterWake } from './sfwaterwake.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { layFloors, lit, shadeThings } from './sflandfloor.js';
@@ -28,15 +29,17 @@ import { drawOnce } from './sfwarm.js';
 import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
-import { landGlow, lightOf } from './sflandglow.js';
+import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
-import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
+import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
 import { HEAVY, SWAY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
+import { overcast, weatherEnv } from './sfweatherview.js';
+import { LandClouds } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
@@ -50,8 +53,9 @@ const SEEN = [
   [1e9, 12000]
 ];
 
-// The least a map's light from all round is.
-const DIM = 0.56;
+// The least a map's light from all round is. (at 0.56 the shaded side of a hill was nearly as light as the lit one, and every
+// map one pale colour; at 0.25 it was black)
+const DIM = 0.44;
 // The same for what sflandunder.js added, which thins out evenly on the way there.
 const MORE_SEEN = [
   [12, 1700],
@@ -214,7 +218,7 @@ function light(env) {
     // (and has some of the sky's own colour)
     ambient = env.ambient.map((c, i) => Math.max(c, DIM * (0.4 + (0.2 * c) / dim + (0.4 * sky[i]) / pale)));
   lighting.sunDir.value.copy(n(sun.dir));
-  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.3));
+  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.6));
   lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
   lighting.fillDir.value.copy(n(f1.dir).add(n(f2.dir)).normalize());
   lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
@@ -299,12 +303,16 @@ function halved(g) {
   return new THREE.BufferAttribute(new Uint32Array(out), 1);
 }
 
-// The parts of model `inst` that are drawn (not the scaffold a building goes up in, which some mods leave in the ground).
+// The parts of model `inst` that are drawn (not those its file hides, such as the box round each of Remake 5.0's trees, nor
+// the scaffold a building goes up in, which some mods leave in the ground).
 function partsOf(inst) {
   const out = [];
-  inst.root.traverse(o => {
+  const walk = o => {
+    if (o.userData.hiddenByDefault) return;
     if (o.isMesh && !Array.isArray(o.material) && o.visible !== false && !/COLLISION|SHADOW|STEALTH|GIRDER/i.test(o.name || o.parent?.name || '')) out.push(o);
-  });
+    o.children.forEach(walk);
+  };
+  walk(inst.root);
   return out;
 }
 
@@ -516,7 +524,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
   if (land.opts.glow)
     group.userData.lights = list.flatMap(t => {
       const color = lightOf(t.inst.model);
-      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], color, strength: 1 })) : [];
+      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], z: w.elements[14] + lightTop(t.inst.model) * w.elements[10], color, strength: 1 })) : [];
     });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
@@ -832,7 +840,7 @@ function fadeShade(root, camera) {
 
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
-    env = land.source.environment,
+    env = weatherEnv(land.source.environment, land.weather),
     ticks = [];
   light(env);
   const own = land.opts.made ? land.opts : null,
@@ -852,6 +860,12 @@ export async function layLandView(renderer, world) {
   // (first: all that is lit or fades out goes by its colours)
   const sky = await landSky(renderer, land.source, ticks, looks?.sky),
     under = await groundUnder(land);
+  // (bad weather has its own cloud and haze, whatever sky the map has over it)
+  if (land.weather) {
+    lighting.fogTint.value.setRGB(...env.fog.color);
+    hazeSun.value.setRGB(0, 0, 0);
+    sky.above = overcast(land.weather, env);
+  }
   skyLight(sky.above, under.mean);
   const t = land.source.terrain,
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
@@ -871,7 +885,7 @@ export async function layLandView(renderer, world) {
   };
   soon(ground);
   if (own) ground.visible = false; // (its own pieces hide it everywhere)
-  const water = landWater(await waterOf(land), land, () => world.units);
+  const water = landWater(await waterOf(land), land, eye => world.units.filter(u => !kick.wake?.hides(u, eye)));
   if (water) root.add(water);
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
@@ -887,7 +901,10 @@ export async function layLandView(renderer, world) {
     );
   soon(props);
   const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
-  if (glow) root.add(glow);
+  if (glow) {
+    root.add(glow);
+    ticks.push(glow.userData.tick);
+  }
   // (the same pieces, plainer and plainer the further off they are)
   const plainer = [];
   if (own) for (const t of props.userData.tiles) t.far = 14000;
@@ -939,7 +956,7 @@ export async function layLandView(renderer, world) {
             t.near = k ? steps[k - 1] : -KIT_TILE;
             t.far = steps[k];
           }
-          soon(g);
+          root.add(g); // (drawn once further on, a kind at a time: these are many thousands)
           into.push(g);
         }
     }
@@ -974,9 +991,13 @@ export async function layLandView(renderer, world) {
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
   const sunlight = new SunShadows(land, ground, props.userData.tiles, [...dress.wrecks, ...dress.moving.map(o => ({ ...o, obj: o.holder, z: 0, visualRadius: 60 }))]),
+    clouds = new LandClouds(renderer, world, land, sky),
     usual = renderer.updateShadows;
   renderer.updateShadows = function (w, r = this.renderer) {
-    if (w === world) sunlight.draw(this, w, r);
+    if (w === world) {
+      sunlight.draw(this, w, r);
+      clouds.draw(r);
+    }
     else {
       this.updateShadows = usual;
       this.updateShadows(w, r);
@@ -988,8 +1009,11 @@ export async function layLandView(renderer, world) {
   // (what is thrown up off it, as bright as the land is lit)
   const sun = lighting.sunColor.value,
     all = lighting.ambient.value,
-    kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)));
+    kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)), Math.min(1, Math.max(sun.r, sun.g, sun.b) / 0.8));
   await kick.ready();
+  kick.wake = new WaterWake(root);
+  kick.wake.camera = renderer.camera;
+  kick.sun = [...lighting.sunDir.value, 0.3 * Math.min(1, Math.max(...['r', 'g', 'b'].map(k => sun[k])))];
   kick.burn = (x, y, size) => dress.burn(x, y, size);
   kick.shield = (x, y, z, room, size) => {
     if (!dress.shield?.on(x, y, z, room)) return false;
@@ -1046,22 +1070,24 @@ export async function layLandView(renderer, world) {
   const below = cellars.length
     ? new CityCrowd(land, cellars, KIT_TILE, true, (b, eye) => deepSeen(land, { x: b.x, y: b.y, wide: KIT_TILE, lower: b.z < -700 }, eye))
     : null;
-  for (const c of [crowd, below]) if (c) root.add(c.root);
+  for (const c of [crowd, below]) if (c) (own ? soon(c.root) : root.add(c.root));
   const cloud = diveCloud(renderer.scene),
     black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:51;opacity:0;display:none';
   document.body.append(black);
   // (what the raid's buildings change to as they are hit comes to it from there)
   const shine = (dress.shine = new LandShine());
-  await Promise.all([look.ready, leaves.ready(), sky.ready, shine.hold(root)]);
+  await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
   forgetSmalls();
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
     dress.dispose();
+    kick.wake.dispose();
     black.remove();
     cloud.dispose();
     sunlight.dispose();
+    clouds.dispose();
     look.free();
     sky.free();
     leaves.free();
@@ -1097,8 +1123,11 @@ export async function layLandView(renderer, world) {
     dress,
     street,
     crowd,
+    clouds,
     air,
     counts: props.userData.counts,
+    lit: 1, // (how much of the sun's light there is now)
+    sunny: 1,
     small,
     // All of it drawn, behind the loading screen, wherever it is: its shaders are compiled, and its shapes and pictures are
     // on the graphics card, when the battle is first seen. (Buildings and trees came a moment after the ground they stand on.)
@@ -1168,9 +1197,19 @@ export async function layLandView(renderer, world) {
       view.cloudy = k;
       air.cloud = sight ? Math.max(0, Math.min(1, -(lead.pitch || 0) * 2)) : 0;
       dress.frame(dt, r);
+      clouds.frame(dt, dress.flash.light?.strength || 0);
+      look.shaded(clouds.shadow);
+      // (deep in cloud the sun is gone from the hull and the cabin. The land loses it too, so only while cloud hides it: sunIn)
+      const sunny = clouds.sunFor(lead, dt),
+        lit = 0.12 + 0.88 * sunny;
+      for (const c of [lighting.sunColor, lighting.sunSpecular]) c.value.multiplyScalar(lit / this.lit);
+      this.lit = lit;
+      this.sunny = sunny;
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
-      lighting.fogRange.value.set(haze[0] * (1 - dress.weather.fog), haze[1]);
+      // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
+      const [clear, hidden] = dress.weather?.haze || haze;
+      lighting.fogRange.value.set(clear, hidden);
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
@@ -1186,7 +1225,7 @@ export async function layLandView(renderer, world) {
       let sorts = 2;
       for (const t of [...plainer.toReversed().flatMap(g => g.userData.tiles), ...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(streets?.paved || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = (t.on = this.whole || (d < t.far && d >= (t.near ?? -Infinity) && (!t.deep || deepSeen(land, t.deep, eye))));
+          on = (t.on = this.whole || (d < (own ? t.far : Math.min(t.far, hidden)) && d >= (t.near ?? -Infinity) && (!t.deep || deepSeen(land, t.deep, eye))));
         // (a few tiles a frame, and only those the eye has gone some way past)
         if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
           nearestFirst(t, eye.x, eye.y);

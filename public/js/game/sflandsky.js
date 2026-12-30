@@ -26,7 +26,7 @@ const VERT = `
   void main() { vUv = uv; vDir = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // (gpu/programs-sf.js has its twin: change both together)
 const FRAG = `
-  uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, fogTint, hazeSun, sunDir, sunColor;
+  uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, dye, fogTint, hazeSun, sunDir, sunColor;
   varying vec2 vUv; varying vec3 vDir;
   // How thick the clouds are at q, whose steps from dot to dot are gx and gy: their heaps, and what is finer.
   float heaps(vec2 q, vec2 gx, vec2 gy) {
@@ -66,6 +66,7 @@ const FRAG = `
       float dark = look.w > 0.5 ? (1.0 - smoothstep(0.08, 0.4, dot(col, vec3(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z) : 1.0;
       col += c.rgb * c.a * look.w * dark;
     }
+    col *= dye;
     // (nothing burns out. The haze stays as the ground has it: where it is white the far ground ended in a line under the sky)
     float low = look.x < 0.5 ? look.w : 0.0;
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col) * (1.0 - low));
@@ -163,6 +164,8 @@ function puffs() {
 // `given`: { haze, warm }, for a map that says itself what its haze is and what more of it there is toward the sun.
 export async function landSky(renderer, map, ticks, given = null) {
   const env = map.environment,
+    dye = env?.dye || [1, 1, 1],
+    own = env?.dye && lighting.fogTint.value.clone(),
     mine = [];
   let ready = null,
     above = lighting.fogTint.value.toArray();
@@ -190,11 +193,17 @@ export async function landSky(renderer, map, ticks, given = null) {
       clouds = cover && cloudsOf(cover);
       if (picture) above = overOf(picture, dome.geometry, dome.matrixWorld) || above;
       if (picture) dusk = hazeOf(rimOf(picture, dome.geometry, dome.matrixWorld), inst.root, params.made);
+      // (a map with a `dye`, sfland.js AIR: its sky has other colours than its picture, and its haze is as it is said there)
+      if (own) {
+        above = above.map((v, k) => v * dye[k]);
+        lighting.fogTint.value.copy(own);
+        hazeSun.value.setRGB(0, 0, 0);
+      }
     }
     const heaps = clouds && !clouds.stars;
     for (const [o, params] of parts) {
       if (params) {
-        o.material = skyOf(params, clouds, heaps, dusk, ticks);
+        o.material = skyOf(params, clouds, heaps, dusk, ticks, dye);
         const { puffs: slot } = o.material.uniforms;
         if (heaps && params.made) ready = puffs().then(tex => mine.push((slot.value = tex)));
         mine.push(o.material);
@@ -274,7 +283,7 @@ function hazeOf(rim, root, made) {
 // (how much the sun shows in a sky as light as that)
 const powerOf = c => clamp(lum(c.r, c.g, c.b) * 1.3, 0.06, 1);
 
-function skyOf(params, clouds, heaps, dusk, ticks) {
+function skyOf(params, clouds, heaps, dusk, ticks, dye) {
   const V = (...v) => new THREE.Vector4(...v),
     tint = lighting.fogTint.value,
     over = V(0, 0, 0, 0),
@@ -295,6 +304,7 @@ function skyOf(params, clouds, heaps, dusk, ticks) {
       range: { value: clouds ? V(clouds.lo, 1 / clouds.more, clouds.cut ? 1 : 0, clouds.cut ? 0.14 : 0.13) : V(0, 1, 0, 0) },
       over: { value: over },
       bright: { value: new THREE.Color(...['r', 'g', 'b'].map((k, i) => Math.min(0.9, tint[k] * 0.86 + (clouds?.top[i] || 0) * 0.3))) },
+      dye: { value: new THREE.Color(...dye) },
       hazeSun,
       sunDir: lighting.sunDir,
       sunColor: lighting.sunColor,

@@ -44,7 +44,9 @@ const { patchesOf } = await import('../public/js/game/sflandshape.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
+const { dsPool } = await import('../public/js/game/sfdeepstrike.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
+const { gunReach, landWind, lockRange, weatherHides, weatherTime } = await import('../public/js/game/sfweather.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
 const { forWork } = await import('../public/js/game/sflandtex.js');
@@ -143,9 +145,9 @@ const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
 for (const terrainType of ['TEMPERATE', 'SNOW', 'DESERT', 'URBAN', 'VOLCANIC', 'SWAMP', 'FOREST', ''])
   for (const t of db.types.values()) if (t.has?.('Land_Model_Name')) assert.equal(landModelOf(t, { terrainType }), landModelName(t, { terrainType }), t.name);
 
-async function lay(file, seed = 7, attackerTeam = 0) {
+async function lay(file, seed = 7, attackerTeam = 0, more = null) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
-    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file } };
+    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file, ...more } };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
 }
@@ -163,7 +165,7 @@ for (const file of MAPS) {
   }
   const D = land.dome;
   land.standing.forEach((a, i) => {
-    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${file}: its targets are apart`);
+    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > (a.stage === 4 ? 180 : RAID.apart * 0.8), `${file}: its targets are apart, and its small guns`);
     assert.ok(Math.min(land.halfX - Math.abs(a.x), land.halfY - Math.abs(a.y)) > 900, `${file}: and off the edges`);
     if (a.stage < 3) assert.ok(Math.hypot(a.x - D.x, a.y - D.y) > D.r + 300, `${file}: and outside the shield`);
   });
@@ -210,14 +212,16 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     const { land } = await lay(file, 7, attackerTeam),
       { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
     if (!attackerTeam) {
-      const bare = makeLand(await loadMap(file)).grid.h,
+      const cliffs = land.opts.cliffs || 0,
+        bare = makeLand(await loadMap(file), { cliffs }).grid.h,
+        most = Math.max(1.5, cliffs + 0.05),
         W = land.water;
       let peaks = 0;
       for (let j = 3; j < ny - 3; j++)
         for (let i = 3; i < nx - 3; i++) {
           const k = j * nx + i;
           if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
-          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
+          assert.ok(Math.abs(bare[k + 1] - bare[k]) < most * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < most * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
           if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
           let round = -Infinity;
           for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
@@ -429,6 +433,7 @@ const start = (map, options, human) => {
   return w;
 };
 
+const craftOf = w => w.units.find(u => u.isFighter);
 const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   H = start(map, setup.sfOptions),
   mode = H.starfighterMode,
@@ -436,9 +441,41 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   base = [...mode.teamState.values()].find(s => s.ground),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
-assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
-assert.equal(centre.maxHealth, RAID.stages[3].hull * RAID.tough.base.REBELLION.any, 'the base is as tough as it is set to be for them');
+assert.equal(mode.tickets, 45, 'the attackers have the pool set for a ground base');
+for (const atk of ['REBELLION', 'EMPIRE', 'ZANN'])
+  for (const def of ['REBELLION', 'EMPIRE', 'ZANN']) if (atk !== def) assert.equal(dsPool('ground', { fleet: { identity: atk } }, { fleet: { identity: def } }), 45, 'the same for every two sides');
+assert.equal(RAID.tickets, 45, 'and for every game');
+assert.deepEqual(RAID.pools, { 1886416517: { any: 65 } }, "but Humanity's Retaliation: no other game has a number of its own");
+assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
+// The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from
+// the start. And a strike's torpedoes sometimes come down beside their target, the more the easier the battle.
+{
+  const small = base.ground[4];
+  assert.equal(small.length, 9);
+  for (const u of small) {
+    assert.ok(Math.min(...[...base.ground[2], centre].map(b => Math.hypot(b.x - u.x, b.y - u.y))) < 900, 'a small gun is by what it guards');
+    assert.ok(!mode.deepStrikeShips().includes(u) && mode.closedTarget(u) && !(u.sfHullFloor > 0) && u.gunPose !== null, 'no target, but it can be destroyed');
+  }
+  assert.ok(mode.groundMarks(true).every(m => small.every(u => u.x !== m.x)), 'and it has no mark');
+  assert.ok(Math.abs(mode.deepStrikeHitScale(craftOf(H), small[0]) / mode.deepStrikeHitScale(craftOf(H), base.ground[1][0]) - RAID.stages[4].guns) < 1e-9, 'its shots do less');
+  const t = base.ground[1][0],
+    share = level => {
+      const was = H.players.map(p => p.difficulty);
+      let n = 0;
+      for (const p of H.players) p.difficulty = level;
+      for (let k = 0; k < 4000; k++) {
+        const way = mode.strikeWide({ player: H.players[0], squad: null, sfLoad: 1 }, t, t.x - 900, t.y, t.z + 300);
+        if (!way) continue;
+        n++;
+        const l = Math.hypot(way.x + (-900), way.y);
+        assert.ok(l > t.hitRadius && Math.abs(land.heightAt(t.x - 900 + way.x, t.y + way.y) - (t.z + 300 + way.z)) < 1e-6, 'into the ground beside it');
+      }
+      H.players.forEach((p, i) => (p.difficulty = was[i]));
+      return n / 4000;
+    };
+  for (const [level, k] of [['easy', 0.25], ['medium', 0.05], ['hard', 0]]) assert.ok(Math.abs(share(level) - k) < 0.025, `${level}: ${share(level)} go wide`);
+}
 {
   // (a strike comes in nearer than its squadrons do, and still from the ground raid's own places)
   const atk = [...mode.teamState.values()].find(s => s.attacking);
@@ -578,13 +615,15 @@ class Link {
     }
   }
 }
-async function join(id) {
+async function join(id, w = H, sent = setup) {
   const link = new Link(id),
-    host = new SfNet({ world: H, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: setup.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => H.time * 1000 });
+    host = new SfNet({ world: w, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: sent.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => w.time * 1000 });
   host.start();
-  const { map: own } = await lay('_MP_LAND_DANTOOINE.TED'),
-    C = world(own, setup.sfOptions),
-    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: setup.sfOptions }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => H.time * 1000 });
+  // (its set-up is the host's, as it comes over the network)
+  const { sfOptions: got } = JSON.parse(JSON.stringify(sent)),
+    { map: own } = await lay('_MP_LAND_DANTOOINE.TED', 7, 0, got),
+    C = world(own, got),
+    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: got }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => w.time * 1000 });
   host.peerOf(id, 'Joiner');
   link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
   link.client.send(0, { k: 'sf-side', team: 0 });
@@ -593,9 +632,9 @@ async function join(id) {
   link.pump();
   return { C, net, host, link, land: own.sfLand };
 }
-const run = (pages, secs) => {
+const run = (pages, secs, w = H) => {
   for (let k = 0; k < secs / STEP; k++) {
-    H.update(STEP);
+    w.update(STEP);
     for (const p of pages) {
       p.link.pump();
       p.link.pump();
@@ -609,7 +648,7 @@ const early = await join(1);
 run([early], 6);
 assert.deepEqual(early.land.standing.map(s => !!s.unit && !s.gone), land.standing.map(s => !s.gone), 'a joined page has the base as it is');
 assert.ok(early.land.dome.up, 'and its shield');
-const follows = () => early.land.standing.every(s => s.stage !== 1 || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
+const follows = () => early.land.standing.every(s => (s.stage !== 1 && s.stage !== 4) || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
 // (word of a gun's new target is a moment on its way)
 for (let k = 0; k < 30 && !follows(); k++) run([early], STEP);
 assert.ok(follows(), 'and knows what its guns follow');
@@ -628,6 +667,34 @@ assert.ok(!late.land.dome.up, 'a page that joins after that has no shield either
 centre.sfHullFloor = 0;
 assert.ok(hurt() > 0, 'and the command center can be hurt');
 assert.ok(!flyAt([D.x - 320, D.y, top - 25], [D.x + 320, D.y, top - 25]).dead, 'and craft fly through where it was');
+
+// ---- in the rain: one that joins early and one that joins late have the host's weather, wind and limits of sight
+{
+  const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED', 22, 0, { dsWeather: 'rain' }),
+    w = start(map, setup.sfOptions),
+    soon = await join(3, w, setup),
+    same = (p, name) => {
+      assert.equal(land.weather.kind, 'rain');
+      assert.deepEqual(p.land.weather, land.weather, `${name}: the weather and its limits`);
+      const off = weatherTime(p.C) - weatherTime(w);
+      assert.ok(Math.abs(off) < 0.5, `${name}: its weather is ${off.toFixed(2)} s off the host's`);
+      const [a, b] = [landWind(p.land, weatherTime(p.C)), landWind(land, weatherTime(w))];
+      assert.deepEqual([a.x, a.y], [b.x, b.y], `${name}: the wind's way`);
+      assert.ok(Math.abs(a.speed - b.speed) < 4, `${name}: how fast it blows, ${a.speed} for ${b.speed}`);
+      assert.deepEqual([lockRange(p.C, 1000), gunReach(p.C, 1000)], [lockRange(w, 1000), gunReach(w, 1000)], `${name}: torpedoes and guns`);
+      for (const x of [land.weather.sight - 5, land.weather.sight + 5]) {
+        const b = { isFighter: true, x, y: 0, z: 0 };
+        assert.equal(weatherHides(p.C, { x: 0, y: 0, z: 0 }, b), weatherHides(w, { x: 0, y: 0, z: 0 }, b), `${name}: how far one sees`);
+      }
+    };
+  run([soon], 3, w);
+  same(soon, 'an early page');
+  run([soon], 20, w);
+  const after = await join(4, w, setup);
+  run([soon, after], 3, w);
+  same(soon, 'the early page later on');
+  same(after, 'a late page');
+}
 
 console.log(`ground raid ok: ${MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
 process.exit(0);

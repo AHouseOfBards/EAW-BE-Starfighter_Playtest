@@ -108,11 +108,13 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   },
 
   // How much of its light an explosion at (x, y) adds: over a planet in a Starfighter battle, less over snow the brighter
-  // it is, as the games' fire added to it is plain white. All of it elsewhere, in space and outside the Starfighter modes.
-  sfGlow(x, y) {
+  // it is, as the games' fire added to it is plain white; and less in a building's (`size` across), whose many layers of fire
+  // on one another are plain white anywhere. All of it elsewhere, in space and outside the Starfighter modes.
+  sfGlow(x, y, size = 0) {
     if (!this.sfLandView || !this.sfFx?.on || !this.sfKick) return 1;
-    const G = this.sfKick.at(x, y);
-    return G?.kind === 'snow' ? 1 - 0.45 * Math.min(1, Math.max(0, (G.colour[0] - 0.6) / 0.3)) : 1;
+    const G = this.sfKick.at(x, y),
+      all = size < 60 ? 1 : 0.55;
+    return G?.kind === 'snow' ? all * (1 - 0.45 * Math.min(1, Math.max(0, (G.colour[0] - 0.6) / 0.3))) : all;
   },
 
   // Shot p with no model of its own (sfbolts.js); `inv` is one over its speed. The pilot's own (`own`) are as long as
@@ -166,9 +168,12 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     const kick = this.sfLandView && this.sfLandView.world === world ? this.sfLandView.kick : null;
     if (this.sfKick !== undefined) this.sfKick = kick;
     if (kick) kick.draw(world, fx, dt || 0, eye);
+    // (and what the weather leaves behind the craft near the view: sfweatherview.js)
+    if (kick) this.sfLandView.dress?.weather?.spray(fx.smoke, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
       fx.blasts.length = fx.strikes.length = fx.flaks.length = fx.bursts.length = fx.scars.length = fx.grazes.length = fx.grazeAt = 0;
+      fx.deaths.clear();
       fx.clear();
     } else fx.drawBlasts(dt || 0, eye);
     fx.end();
@@ -195,7 +200,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   updateSfBackdrop(world, dt, r) {
     if (this.disposed) return; // (a battle left while it loads)
     if (this.sfLandView?.world === world) this.sfLandView.frame(dt, r);
-    if (world?.starfighterMode) this.sunHidden = 1 - watchSun(world, this.camera.position, this.sunPoint(this.camera));
+    if (world?.starfighterMode) this.sunHidden = 1 - watchSun(world, this.camera.position, this.sunPoint(this.camera)) * (this.sfLandView?.sunny ?? 1);
     const mode = world?.starfighterMode;
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;

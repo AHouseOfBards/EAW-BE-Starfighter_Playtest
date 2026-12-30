@@ -94,6 +94,13 @@ console.warn = (...a) => warned.push(a.join(' '));
   const laned = modeFlat({ teamState: new Map([[1, { lanes: [{ slots: [{ type: 'Star_Destroyer', hull: {} }] }, { slots: [{ type: 'Acclamator_Assault_Ship' }] }] }]]) });
   assert.equal(laned.get('teamState|1|laneTypes'), '["Star_Destroyer","Acclamator_Assault_Ship"]', 'lane ship types sent');
   assert.ok(![...laned.keys()].some(k => k.endsWith('|lanes')), 'the lanes themselves are not');
+  // (a page that took over as the host passes on the types it was sent, until it has lanes of its own)
+  const own = [{ slots: [{ type: 'Star_Destroyer' }] }],
+    typesOf = st => modeFlat({ teamState: new Map([[1, st]]) }).get('teamState|1|laneTypes');
+  assert.equal(typesOf({ laneTypes: ['Old'] }), '["Old"]', 'the old host\'s types passed on');
+  assert.equal(typesOf({ laneTypes: ['Old'], lanes: own }), '["Star_Destroyer"]');
+  assert.equal(typesOf({ lanes: own, laneTypes: ['Old'] }), '["Star_Destroyer"]', 'its own lanes go first');
+  assert.equal(warned.length, 0, 'and the console is quiet');
   assert.ok(!modeFlat({ phase: 'x'.repeat(W.BIG) }).has('phase'), 'one too big is not sent');
   assert.equal(warned.length, 1);
 
@@ -121,9 +128,9 @@ console.warn = (...a) => warned.push(a.join(' '));
     player: ['sfCommander'],
     world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery', 'sfFarBolts', 'sfLand', 'sfAhead'],
     page: [
-      'sfCutscene', 'sfDeathCam', 'sfWatch', 'sfLateFor', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet',
+      'sfCutscene', 'sfDeathCam', 'sfWatch', 'sfLateFor', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet', 'sfNets',
       'sfNotices', 'sfWasHyper', 'sfRide', 'sfSettle', 'sfSlipped', 'sfArrival', 'sfFlewOut', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy', 'sfCockpitWarm',
-      'sfFlownIn', 'sfExpected', 'sfPickedOut', 'sfPickedAt', 'sfPointedAt'
+      'sfFlownIn', 'sfExpected', 'sfPickedOut', 'sfPickedAt', 'sfPointedAt', 'sfMenu', 'sfToldReturn', 'sfPick'
     ],
     setup: ['sfNetPlayers', 'sfOptions'],
     render: ['sfBackdropOf', 'sfBackdrop', 'sfBackdropArt', 'sfBackdropBlasts', 'sfBackdropBall', 'sfBackdropLink', 'sfBackdropAt', 'sfScarFires', 'sfFx', 'sfLandView', 'sfWatched', 'sfKick', 'sfHeroLight', 'sfOut']

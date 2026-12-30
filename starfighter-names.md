@@ -23,6 +23,7 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | Fleet Battle | Dogfight between two full fleets; tickets fall for fighters and corvettes only | `bf2_fleet_battle` |
 | Deep Strike | One side attacks one target, the other defends it. 5 squadrons a side | `deep_strike` |
 | Flight Academy | Lessons, alone: Basic Training, Heroes and Villains, Fighter Types | `flight_academy` |
+| Free Flight | Any craft of any faction over any map, alone: no enemies, no cost, nothing counts | `free_flight`, `sffreeflight.js` |
 | Target Practice | Any craft against four drones that don't shoot | a part of Flight Academy |
 
 `fleet_battle` in an old link or setting means **Flash Action**, not Fleet Battle: the modes were renamed. `BF2`,
@@ -48,6 +49,7 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | last fight | Flash Action | After 12 minutes: both flagships come in, and the first to fall loses | phase `last_fight` |
 | tickets | Fleet Battle, Deep Strike | What a side can lose before it is out | `tickets` |
 | phase 1, 2, 3 | Deep Strike | Its defenses, then its systems, then the target itself. At a Ground Base: anti-aircraft guns, shield generators, command center. In a convoy, 2 and 3 are the rear and front transports. Never shown to players as "phase" | `dsPhase` |
+| anti-aircraft guns, small guns | Ground Base | The four large guns of phase 1, and the nine by the generators and the command center, which are never a target | `sfGround` 1 and 4, `SMALL_GUN` |
 | bomber strike | all | A wave of AI bombers that the battle sends itself. "Strike" alone means this | `bomber_raid`, `sfEventBomber` |
 | background battle | Fleet Battle | The ships far outside the map, only to be seen | `sfbackdrop*.js` |
 | cutscene | all | The opening and ending scenes | `sfscene.js`, `sfshots.js` |
@@ -130,14 +132,16 @@ raid only (`sfsystems.js`).
 | lead marker | Where to aim so a shot meets a moving target | lead pip |
 | cinematic cameras | The views on hold N and a digit | `sfcinecams.js` |
 
-## Land maps
+## Land and space maps
 
-There are two kinds of work on them.
+A remaster and a remake are two different things. Never use one word for the other.
 
 | Name | What it is | Which maps |
 | --- | --- | --- |
-| automatic upgrades | Sharper ground, better trees and plants, clouds, weather, shadows, water: done by the code as a map loads | every land map the modes offer, modded or not |
-| remake, or remaster | A map built anew by hand. It replaces the old one for good | base game maps only |
+| remaster | The map as it was, upgraded by the code as it loads. On land: sharper ground, better trees and plants, clouds, weather, shadows, water. In space: planets, nebulas, ion storms, asteroids. The layout stays the same | every land map the modes offer, in the base game and in mods; in the end every space map too |
+| remake | A map modeled and laid out anew: Endor, Hoth, Coruscant. It replaces the old one for good | base game maps only |
+
+`Remake` with a capital letter is the mod Empire at War Remake (see below). Say "the remake of Endor" for a map and "Remake 4.0" for the mod.
 
 | Name | What it is | In the code |
 | --- | --- | --- |
@@ -145,6 +149,8 @@ There are two kinds of work on them.
 | city map | A raid map with buildings to fly between | `sflandcity.js` |
 | weather | Rain, snow or sand over a raid map. It affects both sides, and is random or chosen by the host | |
 | seating | Making everything on a land map meet the ground under it | `sflandseat.js` |
+| low way | A path below the ground, roofs or treetops round it that an AI pilot can fly: a valley, a street, a gap between buildings, an arch | `sflowways.js`, `pilotai/lowflight.js` |
+| look-ahead | What an AI pilot does over land before it turns: it checks that the way is clear, and takes the nearest clear one if not | `pilotai/foresight.js`, `sfforesee.js` |
 
 ## Factions, games and mods
 
@@ -167,6 +173,47 @@ There are two kinds of work on them.
 | RaW | Republic at War |
 | AoL | Age of Legends |
 | Revised | *Empire at War: Revised*, another project and not a mod |
+
+### Halo's space maps
+
+Most of them are the base game's. In Starfighter Command they go by names of ours, by what a pilot sees there (`sfmapnames.js`);
+the strategy game keeps the old ones.
+
+| Name | In the strategy game |
+| --- | --- |
+| Border Colony | Alderaan Defense |
+| Amber Clouds | Bespin Beatdown |
+| Twin Storms | Bothan Frenzy |
+| Silver Moon | Coruscant Siege |
+| Green Shroud | Dagobah Under Fire |
+| Debris Trail | Dathomir Hostility |
+| Giant's Shadow | Endor Ablaze |
+| Eye of the Storm | High Point Felucia |
+| Dust Ring | Battle Over Geonosis |
+| Winter Watch | Hoth Conflict |
+| Crimson Front | Hypori Heat |
+| Ocean World | Kamino Storm |
+| Storm Corridor | Chaos Above Kashyyyk |
+| Red Rock | Kessel Run II |
+| Orbital Shipyards | Shipyards of Kuat |
+| Blue Haven | Naboo Blockade |
+| Ice Moons | Peril above Polus |
+| Copper Drift | Race for Ryloth |
+| Violet Expanse | Saleucami Unseen |
+| Ember Field | Resistance Over Shola |
+| Nebula Gate | Tatooine Straits |
+| Dark Station | The Maw Installation |
+| Dusty Orbit | Utapau Insurgence |
+| Distant Giant | Yavin Lost |
+| Purple Nebula | _MP_SPACE_PURPLE_NEBULA.TED, the mod's own |
+| Gas Giant | DEMO_SPACE_GAS_GIANT.TED, the mod's own |
+| Blue Nebula | DEMO_PROMO.TED, the mod's own |
+| Pink Nebula | DEMO_SCALE_TEST.TED, the mod's own |
+| Shipyards | DEMO_SHIPYARDS.TED, the mod's own |
+| Teal Nebula | DEMO_VIDEO_UPDATE_PREVIEW.TED, the mod's own |
+| Firefight: Reach | FIREFIGHT_REACH.TED, the mod's own |
+| Low Orbit | _MP_SPACE_FIREFIGHT_TEST.TED, the mod's own |
+| Azure Veil | PLAYTESTER_MAP.TED, the mod's own |
 
 ## Online
 

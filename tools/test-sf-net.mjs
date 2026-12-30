@@ -42,6 +42,7 @@ const { SfNet, encodeRef, pilotRows, sfNetLink, modeFlat } = await import('../pu
 // The mode's fields the copy keeps going itself between the host's news: its clocks.
 const QUIET_MODE = new Set(['time', 'phaseTimer', 'eventTimer', 'preMatchTimer', 'cutsceneTimer', 'dsCourseAt']);
 const { notePast, pastPlace, seenDelay, MAX_REWIND } = await import('../public/js/game/sfhits.js');
+const { DS_POOLS } = await import('../public/js/game/sfdeepstrike.js');
 const { sfSquadsPerSide, SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { rosterForFaction, normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 
@@ -165,7 +166,10 @@ class Link {
   }
 }
 
-function world(map, fa, fb, kind, host) {
+// (a raid's are its attackers')
+const ticketsOf = h => h.deepStrike?.tickets ?? h.team0.tickets;
+
+function world(map, fa, fb, kind, host, options) {
   const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
   w.modelOpts = { headless: true };
   w.artReady = () => true;
@@ -175,7 +179,7 @@ function world(map, fa, fb, kind, host) {
     t1 = w.addTeam(new S.Team(1, fb));
   w.addPlayer(new S.Player(0, t0, { human: true, credits: 0, color: new THREE.Color(0x00aaff), name: 'Host' }));
   w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), name: 'AI' }));
-  w.starfighterMode = new StarfighterMode(w, kind);
+  w.starfighterMode = new StarfighterMode(w, kind, options);
   if (host) {
     // (a side a mod's script had made for a faction that is not in the battle: scripts.js inBattle. No page gets it.)
     w.addPlayer(new S.Player(2, w.addTeam(new S.Team(2, 'Underworld')), { credits: 0, name: 'Underworld' }));
@@ -184,10 +188,10 @@ function world(map, fa, fb, kind, host) {
   return w;
 }
 
-async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'Empire' } = {}) {
+async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'Empire', options, before } = {}) {
   S.resetEntityIds();
   seedSim(7);
-  const H = world(map, fa, fb, kind, true);
+  const H = world(map, fa, fb, kind, true, options);
   H.starfighterMode.beginLiveBattle();
   const link = new Link();
   const hostGame = { world: H, setup: { starfighterMode: kind, players: [], teamFactions: [fa, fb] }, message() {} };
@@ -195,6 +199,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   hostNet.start();
   let t = 0;
   for (; t < joinAt; t += STEP) H.update(STEP);
+  before?.(H);
   const ticketLog = [];
 
   // a page comes in with the battle well under way
@@ -261,7 +266,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   }
   for (; t < end; t += STEP) {
     H.update(STEP);
-    ticketLog.push([t, H.starfighterMode.getHudState(H.players[0]).team0.tickets]);
+    ticketLog.push([t, ticketsOf(H.starfighterMode.getHudState(H.players[0]))]);
     link.pump(t);
     for (const [id, p] of clientNet.homers) {
       if (p.dead || p.quiet > 0.2) continue;
@@ -426,10 +431,20 @@ if (MOD && !sides.length) {
   sides = Object.keys(SF_SOURCES[sfSource()].factions);
 }
 const pair = i => (MOD ? { fa: sides[(2 * i) % sides.length], fb: sides[(2 * i + 1) % sides.length] } : {});
+function wonPhase(H) {
+  const sf = H.starfighterMode;
+  sf.spendTickets(sf.tickets - 1);
+  for (const u of sf.stageParts()) H.damage(u, u.maxHealth * 10 + 99999, { shields: false });
+  H.update(STEP);
+  H.update(STEP);
+  assert.equal(sf.dsPhase, 2);
+  assert.equal(sf.tickets, DS_POOLS.capital.base.REBELLION.EMPIRE, 'the host: a phase won gives all the tickets back');
+}
 for (const [kind, map, opts] of [
   ['flash_action', small, pair(0)],
   ['bf2_fleet_battle', large, pair(1)],
-  ['deep_strike', small, pair(2)]
+  // (a raid whose attackers had few tickets left and have won a phase just before the page joins: they have them all back)
+  ['deep_strike', small, { ...pair(2), ...(MOD ? {} : { options: { variant: 'capital' }, before: wonPhase }) }]
 ]) {
   const r = await run(kind, map, opts);
   assert.ok(r.missing.length <= 2, `${kind}: the copy has every ship the host has (missing ${r.missing.slice(0, 8)})`);
@@ -443,10 +458,15 @@ for (const [kind, map, opts] of [
   assert.equal(teams, sfSquadsPerSide(kind), `${kind}: a side has one pilot seat a squadron`);
   // the copy's HUD reads as the host's
   for (const k of ['phase', 'attackerTeamIdx', 'maxTickets']) assert.deepEqual(r.ch[k], r.hh[k], `${kind}: HUD ${k}`);
+  if (opts?.before) {
+    const { phase, maxTickets, tickets } = r.ch.deepStrike;
+    assert.deepEqual([phase, maxTickets], [2, DS_POOLS.capital.base.REBELLION.EMPIRE], `${kind}: a late page has the phase and the whole pool`);
+    assert.ok(tickets > 1 && tickets <= maxTickets, `${kind}: and what is left of it (${tickets})`);
+  }
   // (its tickets come with its side, one side or pilot in MODE_SHARES every MODE_EVERY, and later still over a bad connection: the host had them then)
   const late = MODE_SHARES * MODE_EVERY + LATENCY + JITTER + 3 * STEP,
     recent = r.ticketLog.filter(([at]) => at >= r.ticketLog.at(-1)[0] - late).map(([, n]) => n);
-  assert.ok(recent.includes(r.ch.team0.tickets), `${kind}: the page's tickets (${r.ch.team0.tickets}) are the host's in the last ${late.toFixed(2)} s (${[...new Set(recent)]})`);
+  assert.ok(recent.includes(ticketsOf(r.ch)), `${kind}: the page's tickets (${ticketsOf(r.ch)}) are the host's in the last ${late.toFixed(2)} s (${[...new Set(recent)]})`);
   assert.ok(Math.abs(r.ch.objectives.length - r.hh.objectives.length) <= 1, `${kind}: objective markers match (${r.ch.objectives.length} vs ${r.hh.objectives.length})`);
   assert.ok(r.flew && r.flew.n > 30, `${kind}: the joiner got a craft and flew it`);
   assert.ok(r.flew.sunk < 300, `${kind}: and stayed at the height they came in at (${r.flew.sunk.toFixed(0)} off it)`);
@@ -741,6 +761,18 @@ if (MOD) {
   assert.ok(wait(() => (shown = C.units.find(u => u.id === falcon.id))?.sfHeroOn?.some(e => e.k === 'INVULNERABILITY'), 1), 'a page that comes in halfway is shown the Plot Armor that is on');
   assert.ok(shown.abilities.some(a => a.def.kind === 'INVULNERABILITY' && a.active), 'and has it on its own copy');
   assert.ok(wait(() => !shown.sfHeroOn.length && !shown.abilities.some(a => a.active), 6), 'until it is over');
+  // a third player takes the seat of an AI pilot: this page is told that what that pilot has in the air is the commander's
+  const side = H.starfighterMode.teams[0],
+    ai = hostNet.freeSeat(side),
+    left = H.squads.find(q => !q.dead && !q.player.human && q.player.team === side && !q.fighters.includes(falcon) && C.squads.some(c => c.id === q.id)),
+    mine = C.squads.find(q => q.id === left.id);
+  for (const o of [left, ...left.fighters]) o.player = ai;
+  for (const o of [mine, ...mine.fighters]) o.player = C.players.find(p => p.id === ai.id);
+  hostNet.peerOf(2, 'Third');
+  hostNet.hostMessage(2, { k: 'hello', name: 'Third', fmt: SF_NET_FORMAT });
+  hostNet.hostMessage(2, { k: 'sf-side', team: 0 });
+  assert.ok(ai.human && left.player !== ai, 'the seat is theirs');
+  assert.ok(wait(() => mine.player.id === left.player.id && mine.fighters.every(f => f.player === mine.player), 1), 'every page knows whose the squadron is');
   // they pick Slave I
   const me = C.players.find(p => p.human && p.peer === 1),
     seat = H.players.find(p => p.human && p.peer === 1);

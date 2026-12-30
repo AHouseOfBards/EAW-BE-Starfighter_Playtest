@@ -6,6 +6,7 @@ import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
 import { isOurs } from './sflandmade.js';
+import { comesNear, isFine } from './sflandspan.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
 import { buildingsOf, isLine, isTower, isWild, overEdge } from './sflandcity.js';
 
@@ -30,6 +31,7 @@ const LEAST = 9;
 // stand too close to steer between, over all of them.
 const LOW = 240;
 const CELL = 240;
+const LINES = [0, -1, 1, -0.5, 0.5];
 
 // How steep the ground is at (x, y): how much it rises over as far.
 function steep(land, x, y) {
@@ -538,8 +540,40 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
+  // Whether any comes within `room` of the way from a to b (sflandspan.js), a short one, or `tall` over or under it.
+  const crowds = (ax, ay, az, bx, by, bz, room, tall) => {
+    const x = (ax + bx) / 2,
+      y = (ay + by) / 2,
+      half = Math.hypot(bx - ax, by - ay) / 2 + room,
+      lo = Math.min(az, bz) - tall,
+      hi = Math.max(az, bz) + tall;
+    turn++;
+    for (let ix = Math.floor((x - half) / CELL); ix <= Math.floor((x + half) / CELL); ix++)
+      for (let iy = Math.floor((y - half) / CELL); iy <= Math.floor((y + half) / CELL); iy++) {
+        const c = cells.get(ix * 65536 + iy);
+        if (!c || lo > c.top) continue;
+        for (const t of c.list) {
+          if (t.seen === turn) continue;
+          t.seen = turn;
+          if ((t.x - x) ** 2 + (t.y - y) ** 2 >= (t.wide + half) ** 2 || lo >= t.top || hi <= t.bottom) continue;
+          if (isFine(t)) {
+            if (comesNear(t, ax, ay, az, bx, by, bz, room, tall)) return true;
+            continue;
+          }
+          // (something very large: by lines, down its middle, along both sides, over and under it, and across it where it
+          // ends: a rail on pillars is so thin that a craft flying along just under it is met by none of the others)
+          const l = Math.hypot(bx - ax, by - ay) || 1,
+            sx = ((ay - by) / l) * room,
+            sy = ((bx - ax) / l) * room;
+          for (const k of LINES) if (hitThing(t, ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz, null) >= 0) return true;
+          for (const k of [-tall, tall]) if (hitThing(t, ax, ay, az + k, bx, by, bz + k, null) >= 0) return true;
+          if (hitThing(t, bx, by, bz - tall, bx, by, bz + tall, null) >= 0 || hitThing(t, bx - sx, by - sy, bz, bx + sx, by + sy, bz, null) >= 0) return true;
+        }
+      }
+    return false;
+  };
   // (`met`: the thing that was hit last)
-  land.things = { list, solid, hit, get met() { return met; }, near, put, skyline, low: solid.filter(t => (land.opts.city || t.tall <= LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
+  land.things = { list, solid, hit, get met() { return met; }, near, crowds, put, skyline, low: solid.filter(t => (land.opts.city || t.tall <= LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
   land.levelled();
   return land.things;
 }

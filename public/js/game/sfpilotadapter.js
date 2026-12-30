@@ -6,16 +6,19 @@
 // and hardpoints, Squad (mode, order, target, sfLeash, sfPairAt...), and the tables of sfdifficulty.js and sfdefs.js.
 // What it writes: a craft's fstate.fotg (its pilot's state), partner, boostBlend and aimHp, and through sfcruise.js cruise;
 // a squadron's sfPairs; and a guided shot that is shaken off loses its target.
+import { flyLowWay, lowWaysOf } from './sflowways.js';
 import { sbfThrottle } from './sflog.js';
 import { humanRow, skillOf } from './sfdifficulty.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { safeFloorAt } from './sffloor.js';
+import { Foresight } from './sfforesee.js';
 import { floorAhead } from './sfland.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
 import { steerClear, followWays, trackWays } from './sflandways.js';
+import { weatherHides } from './sfweather.js';
 import * as AI from './pilotai/index.js';
 
 const { SHIP_ROLE, ROLE_PROFILES } = AI;
@@ -47,6 +50,11 @@ export function shipRoleProfile(u) {
   if (t) t._sbfRoleProfile = p;
   return p;
 }
+
+// The share of its full turn AI craft `u` turns at in a Starfighter mode, for an order's `factor`: never more of it than the
+// pilot's skill gives.
+export const turnShare = (world, u, factor) =>
+  Math.min(skillOf(world, u).turnSkill ?? 1, factor / Math.max(0.1, Math.min(0.74, shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5))));
 
 // Bomber hardpoint priority: a Deep Strike target's key systems (its objective) first, in their own order
 // (sfdeepstrike.js markSystems), then Shield Generators -> Hangars -> Heavy Weapons -> the rest.
@@ -86,6 +94,7 @@ class Bridge {
     this.inPass = false; // between beginDecisions and endDecisions the records are up to date
     this.partnersMoved = false; // the game has changed who fights whom since they were read
     this.looked = false;
+    this.ahead = null;
     this.player = undefined; // whose difficulty was read last, and what it was
     this.row = null;
     this.shots = { map: new Map(), at: NaN, of: null, n: 0, last: null };
@@ -346,7 +355,7 @@ class Bridge {
   sees(u, e) {
     const w = this.world,
       p = u.ref.player;
-    return !w.canSee || !p || w.canSee(p, e.ref);
+    return (!w.canSee || !p || w.canSee(p, e.ref)) && !weatherHides(w, u.ref, e.ref);
   }
 
   look(c, T) {
@@ -429,6 +438,31 @@ class Bridge {
       F.last = list[n - 1];
     }
     return F.map.get(u) || NO_SHOTS;
+  }
+
+  // The low ways of a land map (sflowways.js), for the pilots that take one (pilotai/lowflight.js).
+  hasWays() {
+    return !!this.world.sfLand;
+  }
+
+  lowWay(c, x, y, want) {
+    const ways = lowWaysOf(this.world.sfLand);
+    let guns = 0;
+    // (the guns that stand, and shoot at its side)
+    if (want.hide)
+      ways.guns.forEach((g, i) => {
+        if (this.world.sfLand.raid?.some(b => !b.dead && b.player?.team !== c.team && Math.abs(b.x - g.x) + Math.abs(b.y - g.y) < 80)) guns |= 1 << i;
+      });
+    return ways.toward(c, x, y, { ...want, turn: c.yaw * (c.skill.turnSkill ?? 1) * (c.fg.turnScale ?? 1), high: (want.room - 26) * 0.4, guns, taste: c.id });
+  }
+
+  flyWay(c, R, o, rising) {
+    const most = flyLowWay(this.world.sfLand, R.line, R.at, c, o, c.yaw * (c.skill.turnSkill ?? 1) * (c.fg.turnScale ?? 1), rising);
+    return most && Math.min(most, Math.max(60, c.ref.maxSpeed * c.pace * (rising ? 1 : c.skill.wayPace)));
+  }
+
+  clearTo(c, e) {
+    return this.world.sfLand.hit(c.x, c.y, c.z, e.x, e.y, e.z) < 0;
   }
 
   newPilot(c) {
@@ -529,6 +563,20 @@ class Bridge {
     P.ny = ny / d;
     P.nz = nz / d;
     return best;
+  }
+
+  // Over a land map, a craft's way flown ahead of time (sfforesee.js, pilotai/foresight.js).
+  foresees() {
+    return !!this.world.sfLand;
+  }
+
+  startPath(c, at) {
+    if (this.ahead?.world !== this.world) this.ahead = new Foresight(this.world);
+    this.ahead.from(c.ref, at ? at.ref : null);
+  }
+
+  clearFor(c, x, y, z, want, turn, loops, secs, room, then = null) {
+    return this.ahead.clearFor(x, y, z, want, turnShare(this.world, c.ref, turn), loops, secs, room, then);
   }
 
   floorAt(x, y) {

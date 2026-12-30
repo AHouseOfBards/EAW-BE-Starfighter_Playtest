@@ -26,7 +26,8 @@ own copy of the game.
   destroyed craft fall and burn.
 - **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
 - **Flash Action ends in a last fight:** after 12 minutes both Flagships come in and both sides send bombers.
-- **Ground Base:** buildings and guns stand properly in the ground around them.
+- **Ground Base:** buildings and guns stand properly in the ground around them. Nine small guns now guard the generators
+  and the command center, and computer bombers sometimes miss on Easy and Medium.
 - **Steadier flying:** the view no longer jumps in turns, and craft bank harder.
 - **Faster over land:** every craft flies 10% faster over a planet, and cruising builds up sooner and holds in harder turns.
 - **Deep Strike says what happens:** banners tell you when a cruiser, a system or a gun is lost, and only the current phase's
@@ -220,14 +221,12 @@ At the end of a part, go on to the next one, fly it again or leave.
 | Pause (solo) | P or Space | Menu |
 | Scoreboard, online (hold) | P | Menu, or LB + View |
 | Options menu | Esc | LB + Menu |
-| Chat (multiplayer) | Enter | - |
+| Chat (multiplayer) | Enter (Num Enter in the Hangar) | Y in the Hangar |
 
 Controller buttons are named as on an Xbox controller.
 
-You can change the flying keys in the keyboard options, on the **Flight Controls** page. **Controller** on that page
-changes the controller's buttons and what each stick does. Mouse and controller sensitivity,
-controller vibration and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**. The minimap,
-colourblind-safe markers, camera shake, flash strength and the water's detail are under **Starfighter display**.
+Keys, controller buttons, sensitivity, vibration, camera shake, flash strength, the minimap, colourblind-safe markers
+and our sounds are all in **Flight Settings**, on the Starfighter Command menu and in a battle's pause menu.
 
 ## Join a battle (multiplayer)
 

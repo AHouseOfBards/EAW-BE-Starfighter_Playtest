@@ -11,7 +11,9 @@ import * as THREE from 'three';
 import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
 import { dotsOf } from './sflandsky.js';
+import { SHADE_GLSL } from './sfclouds.js';
 import { hazeSun } from './sflandtex.js';
+import { landWind } from './sfweather.js';
 
 const TURN = 2.399963; // (the golden angle: no two near each other look the same way)
 // As many triangles as a plant is filled up to, how many more of each card there may be, and
@@ -63,15 +65,6 @@ export const SWAY_GLSL = `
     return vec3(to, -min(h * 0.75, down * 0.45 + dot(to, to) / (2.0 * max(h, 1.0))));
   }`;
 
-// The wind over the land at `time`, as sfweather.js landWind gives it: its place is there once that is merged.
-function breeze(land, time) {
-  const to = land.windTo ?? ((((land.seed ?? 1) >>> 0) * 0.618034) % 1) * Math.PI * 2,
-    s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
-    k = Math.min(1, Math.max(0, (s + 0.5) / 1.9)),
-    gust = k * k * (3 - 2 * k);
-  return { x: Math.cos(to), y: Math.sin(to), speed: 9 * (0.8 + 0.6 * gust), gust };
-}
-
 export class Sway {
   constructor(land) {
     this.land = land;
@@ -86,7 +79,7 @@ export class Sway {
   }
   frame(world, dt, eye) {
     const land = this.land,
-      W = breeze(land, world.time),
+      W = landWind(land, world.time),
       hard = Math.min(1.9, 0.12 + W.speed / 42),
       wind = SWAY.wind.value;
     this.wind += (hard - this.wind) * Math.min(1, dt * 1.5);
@@ -462,12 +455,13 @@ const FRAG = `
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
   varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
+  ${SHADE_GLSL}
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
+    return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
   void main() {
     vec4 t = texture2D(map, vUv);
@@ -492,6 +486,7 @@ const FRAG = `
     float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
     vec3 c = t.rgb * mix(vec3(1.0), look.w * vOwn.rgb, vLeaf.w);
     c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.w * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
+    c *= overcast(vWorld.xy);
     // (where the sun is not warm the sky is grey, and leaves are not as green under it: they glowed in the rain)
     float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
     c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
@@ -509,7 +504,7 @@ const FRAG = `
 // that is cut out at, `gain` how much lighter its leaves are. `tree`: a tree, which bends far less than a
 // bush; null: a stone, which does not.
 export function plantLook(from, picture, cut, gain, tree) {
-  const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn } = lighting,
+  const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt } = lighting,
     of = k => from.uniforms[k]?.value,
     // (a bush in the game's files is drawn as bright as its picture, whatever the light)
     unlit = !!from.defines?.UNLIT || !of('diffuse')?.isColor;
@@ -526,7 +521,7 @@ export function plantLook(from, picture, cut, gain, tree) {
       emissive: { value: unlit || !of('emissive')?.isColor ? new THREE.Color(0, 0, 0) : of('emissive').clone() },
       hazeSun,
       ...SWAY,
-      ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn }
+      ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt }
     }
   });
 }

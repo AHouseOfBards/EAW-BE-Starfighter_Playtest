@@ -3,23 +3,25 @@
 import { openDialog } from './dialogs.js';
 import { DS_VARIANTS, SF_MODES, findRaidMaps, raidMapsKnown, sfSquadsPerSide } from './sfmodes.js';
 import { SF_MAP_DEFAULTS } from './sfscenery.js';
+import { timeWish } from './sftimeofday.js';
+import { WEATHER_NOTE, WEATHER_WISHES, weatherWish } from './sfweather.js';
 
 // The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
 const MAP_TICKS = [
-  ['scenery', 'mapScenery', 'Scenery'],
+  ['scenery', 'mapScenery', 'Small moons and planets'],
   ['asteroids', 'mapAsteroids', 'Asteroids'],
-  ['nebulae', 'mapNebulae', 'Nebulae, ion storms'],
+  ['nebulae', 'mapNebulae', 'Nebulae and ion storms'],
   ['structures', 'mapStructures', 'Structures']
 ];
 // (titled so a tick plainly means the thing is there, an empty box that it is taken away)
 const mapGroup = below => ({
-  title: 'Shown on map',
+  title: 'Map objects',
   below,
   ticks: MAP_TICKS.map(([, key, label]) => ({ label, on: st => !!(st[key] ?? SF_OPTION_DEFAULTS[key]), pick: (st, on) => (st[key] = on) }))
 });
 
 // The Map ticks that are on, for the lobby's list of the battle's settings.
-export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'Nothing';
+export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'None';
 
 // Escape presses a set-up screen's own way out, as it goes back in the menus before it; not while anything is open over it.
 export function escapeLeaves(dlg, id) {
@@ -42,9 +44,10 @@ export function setTitle(dlg, text) {
 }
 
 // What a mode offers, as titled groups of ticks: `on` reads a tick from the lobby's settings, `pick` sets it there. In a
-// group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window.
+// group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window. A
+// `note` is written small under its ticks.
 export function sfOptionGroups(kind, { multiplayer = false } = {}) {
-  if (kind === 'flight_academy') return [];
+  if (SF_MODES[kind]?.solo) return [];
   if (kind !== 'bf2_fleet_battle' && kind !== 'deep_strike') return [mapGroup(false)];
   if (kind === 'bf2_fleet_battle')
     return [
@@ -111,17 +114,28 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
           pick: st => (st.dsVariant = key)
         }))
       },
+      ...(raidMapsKnown()?.length
+        ? [
+            {
+              title: 'Ground Base weather',
+              one: true,
+              note: WEATHER_NOTE,
+              ticks: WEATHER_WISHES.map(([key, label]) => ({ label, on: st => weatherWish(st.dsWeather) === key, pick: st => (st.dsWeather = key) }))
+            }
+          ]
+        : []),
+      mapGroup(false),
       // (on one's own it is the role picked for the battle)
       ...(multiplayer
         ? [
             {
               title: 'Attackers',
               one: true,
+              below: true,
               ticks: [0, 1].map(team => ({ label: `Team ${team + 1}`, on: st => (st.dsAttacker === 1 ? 1 : 0) === team, pick: st => (st.dsAttacker = team) }))
             }
           ]
-        : []),
-      mapGroup(false)
+        : [])
     ];
   return [];
 }
@@ -136,6 +150,8 @@ export const SF_OPTION_DEFAULTS = {
   fbMoreShips: false,
   dsVariant: '',
   dsAttacker: 0,
+  dsWeather: '',
+  dsTime: '',
   ...Object.fromEntries(MAP_TICKS.map(([kind, key]) => [key, SF_MAP_DEFAULTS[kind]]))
 };
 // Those of them in `from` (a lobby's settings, or the ones saved from the last).
@@ -150,7 +166,7 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
   // (the Map ticks, where they differ from SF_MAP_DEFAULTS)
   const changed = MAP_TICKS.filter(([kind, key]) => typeof st?.[key] === 'boolean' && st[key] !== SF_MAP_DEFAULTS[kind]),
     map = changed.length && kind !== 'flight_academy' ? { map: Object.fromEntries(changed.map(([kind, key]) => [kind, st[key]])) } : {};
-  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}), ...map };
+  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}), ...(weatherWish(st.dsWeather) ? { dsWeather: st.dsWeather } : {}), ...(st.dsVariant === 'ground' && timeWish(st.dsTime) ? { timeOfDay: st.dsTime } : {}), ...map };
   if (kind !== 'bf2_fleet_battle') return map.map ? map : undefined;
   return {
     ...map,
@@ -225,6 +241,13 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
       });
       all.push([el, t]);
     });
+    if (group.note) {
+      const note = document.createElement('div');
+      note.textContent = group.note;
+      const last = dlg.ctl(`IDC_SF_TICK_${g}_${group.ticks.length - 1}`);
+      Object.assign(note.style, { position: 'absolute', left: last.style.left, top: `calc(${last.style.top} + ${pitch}px)`, width: `${across[column + 1] - across[column] - 14}px`, font: '12px/15px Arial, sans-serif', color: '#aeb8cc', textAlign: 'left' });
+      last.parentNode.append(note);
+    }
   });
   const show = () => {
     for (const [el, t] of all) {

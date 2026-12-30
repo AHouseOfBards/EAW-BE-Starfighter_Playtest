@@ -10,7 +10,7 @@ export const SHIP_MARKS = {
   sfCruiser: [SENT, "one of the cruisers screening a Deep Strike target, or one of a convoy's escorts"],
   sfTransport: [SENT, "one of a Deep Strike convoy's transports"],
   sfRear: [SENT, 'a transport at the back of its convoy (open to attack a phase before the others)'],
-  sfGround: [SENT, "a building of a ground raid's base, by the stage of the raid it is the target of (sflandraid.js)"],
+  sfGround: [SENT, "a building of a ground raid's base, by the stage of the raid it is the target of, or 4 for a small gun (sflandraid.js)"],
   sfGunAt: [SENT, 'the id of the craft one of its anti-aircraft guns follows with its barrels, or 0 (sflandguns.js)'],
   sfRoamer: [SENT, 'a Fleet Battle corvette that roams the battle, not a lane ship'],
   sfReinforcement: [SENT, "a warship that jumps in for the defenders' win in a Starbase Deep Strike's ending"],
@@ -25,6 +25,7 @@ export const SHIP_MARKS = {
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
   sfDarkened: [HERE, 'how much of sfScar has had the lights near it put out (sfsystems.js)'],
   sfEnginesOut: [HERE, 'how many of its engines have had their light put out, destroyed (sfsystems.js)'],
+  sfNozzleOut: [HERE, 'tells whether the engine a nozzle belongs to is destroyed, by its place in the ship (sfsystems.js; sfenginelight.js leaves it dark)'],
   sfNozzleFires: [HERE, 'dead nozzles that burn in place of a cold damage effect of the model, in its own space (sfsystems.js, sfdamage.js)'],
   sfLostPlaces: [HERE, 'places on an opened target\'s hull, that its fires are laid out from (sfdamage.js)'],
   sfOpened: [HERE, 'some of its hardpoints, which its mod lets no one destroy, were opened to a raid as its key systems (sfsystems.js)'],
@@ -39,6 +40,8 @@ export const SHIP_MARKS = {
   sfFlier: [SENT, "the name of the person flying it (its teammates' HUDs show it above the craft)"],
   sfRepairing: [SENT, "a pilot's craft out of combat by its side's Hangar ship (Flash Action), being repaired and re-armed (the HUD says so)"],
   // Scenes and endings.
+  sfGlowOff: [HERE, 'the glowing cards of its model in its engines are hidden, as sfenginelight.js lights them (render.js)'],
+  sfBoosting: [HERE, "a joined page: whether its afterburner is on, from the host's snapshots (sfnetclient.js)"],
   sfWear: [SENT, 'how much battle damage a Fleet Battle ship takes on: where it starts, where it ends and over how long (sfdamage.js)'],
   sfCrippled: [SENT, 'a Fleet Battle ship that lost a scene and jumps out burning, and when its next fire is due'],
   sfNoWreck: [HERE, 'a ship lost in a corvette push: it falls away and leaves no wreck (sfpush.js pushFalls)'],
@@ -89,6 +92,7 @@ export const SHIP_MARKS = {
   sfSkill: [HERE, "the AI skill a Flight Academy practice drone flies at, whatever its side's (sfdifficulty.js)"],
   sfDrone: [HERE, 'a Flight Academy practice drone: it takes no targets, so it only evades (sfpilotadapter.js)'],
   // Each page's own: not sent.
+  sfSputter: [HERE, 'until when its shots are drawn sputtering: Corrupt Systems is on it (set by sfherofx.js, read by render.js)'],
   sfJammedAt: [HERE, "when a Hero's jamming last covered it, which makes a craft hard to hit (the host's; a joined page works it out from sfHeroOn)"],
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],

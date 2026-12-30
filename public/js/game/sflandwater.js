@@ -40,15 +40,6 @@ const BED = `
 const TOP = `
   uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend; uniform vec3 ambient, fillColor;
   ${COMMON}
-  // (ripples too small to be seen one by one draw what is mirrored out toward the eye, by a share of the picture's height.
-  // With one look for each dot the edge of a mirrored wall broke into hard-edged spots, and further off into specks)
-  vec3 mirrorOf(vec2 at, float by) {
-    vec2 size = vec2(textureSize(glass, 0)), gx = dFdx(at) * size, gy = dFdy(at) * size;
-    float lod = clamp(max(0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-6)), log2(max(by * size.y, 1.0))) - 0.3, 0.0, 6.0);
-    vec3 c = vec3(0.0);
-    for (int i = -3; i <= 3; i++) c += (4.0 - abs(float(i))) * textureLod(glass, clamp(at + vec2(0.0, float(i) * by), 0.002, 0.998), lod).rgb;
-    return c / 16.0;
-  }
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
   void main() {
     vec3 eye = cameraPosition - vWorld; float far = length(eye); eye /= far;
@@ -58,7 +49,7 @@ const TOP = `
     f *= 1.0 / (1.0 + far * far / 810000.0);
     vec3 n = normalize(vec3(d * 0.09 + f * 0.13, 1.0));
     float F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-    vec3 r = mirrorOf((vMirror.xy + (d + f * 0.7) * bend) / vMirror.w, bend * 0.28 / vMirror.w);
+    vec3 r = texture2D(glass, clamp((vMirror.xy + (d + f * 0.7) * bend) / vMirror.w, 0.002, 0.998)).rgb;
     float h = max(dot(n, normalize(eye + sunDir)), 0.0);
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
@@ -78,9 +69,7 @@ class Mirror {
     // (with a depth picture of its own, or WebGPU draws it with its depth turned about, which leaves out the near plane laid
     // along the water below: the lake's bed was mirrored too, in dark bands and slivers)
     this.target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4) });
-    this.target.texture.minFilter = THREE.LinearMipmapLinearFilter;
-    this.target.texture.magFilter = THREE.LinearFilter;
-    this.target.texture.generateMipmaps = true;
+    this.target.texture.minFilter = this.target.texture.magFilter = THREE.LinearFilter;
     this.target.texture.colorSpace = THREE.NoColorSpace;
     this.eye = new THREE.PerspectiveCamera();
     this.matrix = new THREE.Matrix4();
@@ -221,7 +210,7 @@ function pieces(geo) {
 }
 
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
-// not plain water. `units`: the battle's craft now.
+// not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
 export function landWater(sheet, land, units) {
   const plain = sheet?.children.find(o => o.material?.uniforms?.over && o.material.uniforms.ripple);
   if (!plain) {
@@ -290,7 +279,7 @@ export function landWater(sheet, land, units) {
     const full = SF_PREFS.water > 0;
     if (!full && turn++ & 1) return;
     const e = camera.matrixWorld.elements,
-      craft = full ? units().filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
+      craft = full ? units({ x: e[12], y: e[13] }).filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
     group.visible = false;
     mirror.draw(renderer, camera, !full, skyFar, sheets, eye => draw(eye, craft));
     group.visible = true;

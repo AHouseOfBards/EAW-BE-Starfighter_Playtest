@@ -4,16 +4,19 @@
 //   {enemy} {own}   each side as an adjective ("Imperial", "Separatist": SF_ADJECTIVES), always before a noun, so
 //                   nothing has to agree with it; {an enemy} adds "a" or "an". A capital ({Enemy}, {An enemy}) starts
 //                   a sentence.
-//   {near}          "near Kuat", or "in deep space" on a map with no planet
+//   {near}          "near Kuat", nothing under a title with a map's own name, or "in deep space"
 //   {six} {two}     how many transports and escorts a convoy has
 
 import { db } from '../gamedata.js';
+import { keysText } from './keybinds.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { layRaid } from './sflandraid.js';
-import { LAND_NAMES, isLandSite } from './sfland.js';
+import { weatherLine } from './sfweather.js';
+import { ownSpaceName } from './sfmapnames.js';
+import { LAND_NAMES, isLandSite, wantsLand } from './sfland.js';
 import { academyPart } from './sfacademyparts.js';
-import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
+import { DS_ESCORTS, DS_TRANSPORTS, dsPool } from './sfdeepstrike.js';
 
 export const SF_ADJECTIVES = {
   REBELLION: 'Rebel',
@@ -36,7 +39,7 @@ export const SF_ADJECTIVES = {
   VONG: 'Yuuzhan Vong'
 };
 
-const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy' };
+const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy', free_flight: 'Free Flight' };
 
 export const BRIEFINGS = {
   // (Flight Academy's texts and title name no place: where the lessons are flown does not matter to them)
@@ -56,7 +59,7 @@ export const BRIEFINGS = {
     'Our squadrons are launching against the {enemy} fleet {near}. The first side to run out of tickets loses, so shoot down all you can and save Battle Points for Elite craft and Heroes.'
   ],
   'deep_strike:capital:attack': [
-    '{An enemy} flagship is {near} with only a few cruisers to protect it. Destroy the cruisers, then its systems, and finish it before it can jump.',
+    '{An enemy} flagship {near} has only a few cruisers to protect it. Destroy the cruisers, then its systems, and finish it before it can jump.',
     'We have caught {an enemy} flagship away from its fleet {near}. Protect our bombers on their runs, because they do most of the damage.',
     'Our scouts have found {an enemy} flagship {near}. Our tickets are limited, so make each launch count and destroy it before it escapes.'
   ],
@@ -81,7 +84,7 @@ export const BRIEFINGS = {
     'We have found {an enemy} supply route {near}, and a convoy is on it now. Protect our bombers on their runs, and destroy every transport before the convoy can jump.'
   ],
   'deep_strike:convoy:defend': [
-    'Our convoy is {near}, and {enemy} squadrons have found it. Protect the transports until they can jump. If one escapes, we win.',
+    '{Enemy} squadrons have found our convoy {near}. Protect the transports until they can jump. If one escapes, we win.',
     '{An enemy} strike force is attacking our convoy {near}. Intercept its bombers, and get at least one transport to the jump point.',
     'Our {six} transports {near} have only {two} escorts, and {enemy} bombers are coming for them. Stay close and shoot the bombers down.'
   ],
@@ -107,6 +110,7 @@ const article = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
 // `map` is the battle's map, loaded: a raid on a ground base lays its ground under it (sflandraid.js layRaid), which takes a
 // while, so what this returns is waited for.
 export async function chooseVariant(setup, map = null) {
+  if (wantsLand(setup) && setup.starfighterMode === 'free_flight') return map ? layRaid(map, setup) : undefined;
   if (sfModeKey(setup.starfighterMode) !== 'deep_strike') return;
   const o = setup.sfOptions || {};
   const raids = raidMapsKnown() || (await findRaidMaps());
@@ -133,7 +137,7 @@ export async function chooseVariant(setup, map = null) {
 }
 
 // The team the viewer flies for (the first, for an observer).
-function viewerTeam(setup) {
+export function viewerTeam(setup) {
   const net = setup.net || setup.sfNet;
   const rows = (setup.sfNet && setup.sfNetPlayers) || setup.players || [];
   const me = rows.find(p => p.human && (!net || p.peer === net.me || p.peers?.includes(net.me)));
@@ -148,7 +152,8 @@ export function briefingKey(setup) {
   return `${mode}:${DS_VARIANTS[o.variant] ? o.variant : 'capital'}:${viewerTeam(setup) === (o.attackerTeam === 1 ? 1 : 0) ? 'attack' : 'defend'}`;
 }
 
-export function fillBriefing(text, setup, place, on = 'on') {
+// isNamed: the title says where the battle is, by a name that may be no place
+export function fillBriefing(text, setup, place, on = 'on', isNamed = false) {
   const mine = viewerTeam(setup),
     ids = [0, 1].map(i => sfIdentity(setup.teamFactions?.[i]));
   const own = SF_ADJECTIVES[ids[mine]] || 'our',
@@ -157,17 +162,26 @@ export function fillBriefing(text, setup, place, on = 'on') {
     own,
     // (both sides can be the same faction)
     enemy: ids[0] === ids[1] ? 'rival ' + theirs : theirs,
-    near: place ? 'near ' + place.replace(/^The /, 'the ') : 'in deep space',
+    near: place ? 'near ' + place.replace(/^The /, 'the ') : isNamed ? '' : 'in deep space',
     on: place ? on + ' ' + place.replace(/^The /, 'the ') : 'on the planet below',
     six: count(DS_TRANSPORTS),
     two: count(DS_ESCORTS)
   };
   words['an enemy'] = article(words.enemy);
-  return text.replace(/\{([^}]+)\}/g, (all, k) => {
+  return (words.near ? text : text.replaceAll(' {near}', '')).replace(/\{([^}]+)\}/g, (all, k) => {
     const word = words[k.charAt(0).toLowerCase() + k.slice(1)];
     if (word === undefined) return all;
     return /^[A-Z]/.test(k) ? start(word) : word;
   });
+}
+
+// What a raid's loading screen says of its tickets, where each objective completed gives the attackers all of them back.
+function poolLine(setup) {
+  const o = setup.sfOptions || {},
+    first = o.attackerTeam === 1 ? 1 : 0,
+    side = i => ({ fleet: { identity: sfIdentity(setup.teamFactions?.[i]) } });
+  if (sfModeKey(setup.starfighterMode) !== 'deep_strike' || !dsPool(o.variant, side(first), side(1 - first))) return '';
+  return viewerTeam(setup) === first ? 'Each objective we complete gives us all our tickets back.' : 'Each objective they complete gives them all their tickets back.';
 }
 
 // The loading screen's title and text. `place` is the planet's name, if the map has one; else the title has the
@@ -180,12 +194,16 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   // (a raid's map with a name of our giving goes by that, whatever planet its file has)
   const own = setup.sfOptions?.variant === 'ground' && LAND_NAMES[String(setup.sfOptions.landMap || '').toUpperCase()];
   if (own) place = own;
+  // (nor a space map whose name is ours)
+  else if (ownSpaceName(setup.mapFile)) [place, mapName] = ['', ownSpaceName(setup.mapFile)];
   const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
-  const where = (place || mapName).replace(/^The /, 'the ');
+  // (Remake marks its maps' names "[Re]")
+  const where = (place || mapName).replace(/^\[\w+\]\s*/, '').replace(/^The /, 'the ');
   // (Flight Academy's part has its own name, and one line on what it teaches)
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
   const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` ${setup.sfOptions?.variant === 'ground' ? on : 'at'} ${where}` : '');
+  if (mode === 'free_flight') return { title, text: `Pick a craft in the Hangar. In flight, hold ${keysText('FLIGHT_HANGAR')} to return to it.` };
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;
@@ -199,5 +217,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     sessionStorage.setItem(at, String(pick));
   } catch {}
-  return { title, text: fillBriefing(texts[pick], setup, place, on) };
+  // (and the weather over a ground base: sfweather.js)
+  const sky = setup.sfOptions?.variant === 'ground' ? weatherLine(setup.sfOptions.weatherNow) : '';
+  return { title, text: [fillBriefing(texts[pick], setup, place, on, !!where), poolLine(setup), sky].filter(Boolean).join(' ') };
 }

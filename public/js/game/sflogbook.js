@@ -5,6 +5,7 @@
 //
 // While it is flown, the battle is also kept in the browser every few seconds under its own name (KEY_OPEN). A page that
 // was closed or crashed never gets to count it: the next page that reads the stats does (settle).
+import { SF_MODES } from './sfmodes.js';
 import { db } from '../gamedata.js';
 import { contentNow } from '../content.js';
 import { fleetForFaction, rosterForFaction, sfSource } from './sffactions.js';
@@ -40,7 +41,7 @@ export function followPilot(game) {
   const mode = game.world?.starfighterMode;
   if (!mode || game.observer || !game.human) return;
   const practice = !!mode.academyScore;
-  if (mode.kind === 'flight_academy' && !practice) return;
+  if (SF_MODES[mode.kind]?.solo && !practice) return;
   settle();
   const side = fleetForFaction(game.human.team.factionName || game.human.team.faction),
     source = sfSource(),

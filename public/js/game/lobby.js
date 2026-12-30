@@ -35,7 +35,7 @@ export const listingNote = (ok, why) =>
     ? 'The game is on the game list again.'
     : `The game could not be put on the game list${why ? ' (' + why.replace(/\.$/, '') + ')' : ''}. Players can still join with the invite link or the join code.`;
 
-const loadSetup = sf => {
+export const loadSetup = sf => {
   try {
     return JSON.parse((sf && localStorage.getItem(SF_SETUP_KEY)) || localStorage.getItem(SETUP_KEY) || 'null');
   } catch {
@@ -58,7 +58,7 @@ export const loadSpaceBfPref = () => {
   } catch {}
   return false;
 };
-const saveSetup = (setup, sf) => {
+export const saveSetup = (setup, sf) => {
   try {
     localStorage.setItem(sf ? SF_SETUP_KEY : SETUP_KEY, JSON.stringify(setup));
   } catch {}

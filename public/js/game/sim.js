@@ -20,7 +20,7 @@ import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
 import { FighterDecisions } from './fighterdecisions.js';
 import { startFlight, playFlight, predictFlight } from './spaceflight.js';
-import { evaluateFotGFlightAI, beginDecisions, endDecisions, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
+import { evaluateFotGFlightAI, beginDecisions, endDecisions, turnShare, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
 import { craftVoice, sfGunPitch, sfGunReach, sfGunSound, sfShipSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
@@ -988,6 +988,13 @@ export function isFighterFlight(type) {
   return isSquadronType(type) || type.behaviors().has('FIGHTER_LOCOMOTOR') || !!createdTeam(type);
 }
 
+// The model's up in the frame of its turret `bone` at rest, for a bone whose own z lies flat; null for one that stands.
+function uprightTurn(inst, bone) {
+  const turned = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bone.getWorldQuaternion(new THREE.Quaternion())).invert(),
+    up = new THREE.Vector3(0, 0, 1).applyQuaternion(turned);
+  return Math.abs(up.z) > 0.5 ? null : up;
+}
+
 export class Unit {
   constructor(world, type, player, x, y, heading, unitEra = null) {
     this.world = world;
@@ -1817,6 +1824,8 @@ export class Unit {
         yaw: 0,
         hp,
         speed: speed(def),
+        // (a mode's own gun whose bone does not stand up turns about the model's up all the same)
+        turn: sfTurret && !hp ? uprightTurn(inst, bone) : null,
         tilt,
         tiltRest: tilt.quaternion.clone(),
         axis,
@@ -4347,13 +4356,17 @@ export class World {
       ct = this.cloneType(u.type),
       spin = ct.bool('Spin_Away_On_Death') && simRandom() <= ct.num('Spin_Away_On_Death_Chance', 0),
       boom = particleFile((this.starfighterMode && u.isFighter && u.type._sfBoom) || u.type.list('Death_Explosions')[0]);
+    // (a starfighter of a Starfighter battle has a death of its own: sfcraftdeath.js)
+    const craft = !!this.starfighterMode && u.isFighter && this.viewerSees(u),
+      way = u.l1x === undefined ? [0, 0, 0] : [(u.x - u.l1x) * LOGIC_FPS, (u.y - u.l1y) * LOGIC_FPS, (u.z - u.l1z) * LOGIC_FPS],
+      own = craft && this.fx.craftDeath?.(u, ...way, size, spin) === true;
     if (this.viewerSees(u)) {
       if (spin) {
-        this.fx.explosion(u.x, u.y, u.z, size, false, particleFile(ct.list('Spin_Away_On_Death_Explosion')[0]));
+        if (!own) this.fx.explosion(u.x, u.y, u.z, size, false, particleFile(ct.list('Spin_Away_On_Death_Explosion')[0]));
         const sfx = ct.str('Spin_Away_On_Death_SFXEvent_Start_Die');
         if (sfx) this.audio.playFrom(u, sfx, u.x, u.y);
       } else {
-        this.fx.explosion(u.x, u.y, u.z, size, big > 120, boom);
+        if (!own) this.fx.explosion(u.x, u.y, u.z, size, big > 120, boom, true);
         this.audio.play(
           u.type.str('Death_SFXEvent_Start_Die') ||
             (big > 120 ? 'Unit_Star_Destroyer_Death_SFX' : this.starfighterMode || this.fotgAI ? 'Unit_X_Wing_Death_SFX' : 'Unit_Fighter_Death_SFX'),
@@ -4369,7 +4382,7 @@ export class World {
     const wrecks = !this.netCopy && !!this.starfighterMode?.leavesWreck?.(u);
     if (wrecks) u.sfNoRemains = true;
     // A wreck tumbling away in the fog stays hidden like the ship it was.
-    if (this.viewerSees(u) && !u.sfNoRemains)
+    if (this.viewerSees(u) && !u.sfNoRemains && (spin || !own))
       this.fx.deathClone(
       u,
       ct.name,
@@ -6690,7 +6703,7 @@ export class World {
     const sound = this.starfighterMode ? sfGunSound(fireSound(unit.type, projectile), projectile) : fireSound(unit.type, projectile);
     // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
     if (sound && weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit))
-      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound) } : unit.z);
+      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound), kind: 'shot' } : unit.z);
   }
 
   canShoot(u, w) {
@@ -7167,7 +7180,8 @@ export class World {
     // An AI pilot's gun shot at anyone but a human pilot (theirs are spread below) misjudges how far its target will
     // move by up to its skill's leadError (a share of the lead), and so misses a crossing target more than one ahead.
     if (this.starfighterMode && shooter.isFighter && cat !== CAT.MISSILE && isGun(proj) && !this.isPossessed(shooter) && !this.isPossessed(target)) {
-      const e = skillOf(this, shooter).leadError || 0;
+      const sk = skillOf(this, shooter),
+        e = (this.sfLand && target.sfEventBomber && sk.leadStrike) || sk.leadError || 0;
       if (e > 0) {
         const k = 1 + e * (simRandom() + simRandom() - 1) * 2;
         lead.x = tp.x + (lead.x - tp.x) * k;
@@ -9463,7 +9477,7 @@ export class World {
       // craft at the speed it flies (fightermoves.js flies it at that rate), whatever the game's own turn rate for it.
       // (never more of it than the pilot's skill gives, whatever share of the game's turn rate a state asks for)
       if (sfAi && fg.turnFactor !== undefined)
-        k = Math.min(skillOf(this, u).turnSkill ?? 1, fg.turnFactor / clamp(shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.1, 0.74));
+        k = turnShare(this, u, fg.turnFactor);
       fireAt = fg.fireAt;
       loopAllowed = fg.loopAllowed;
       modeTag = fg.modeTag;

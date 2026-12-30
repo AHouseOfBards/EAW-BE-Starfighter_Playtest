@@ -1,4 +1,4 @@
-// The controller's buttons in the Starfighter modes, which the pilot can change (Options > Keyboard > Controller).
+// The controller's buttons in the Starfighter modes, which the pilot can change (Flight Settings: sfsettings.js).
 // Space Battlefront keeps the default buttons whatever is set here.
 //
 // A binding is a button ('RB') or the modifier and a button ('MOD+RB'), so moving the modifier moves every pair with it.
@@ -25,6 +25,7 @@ export const PAD_ACTIONS = [
   { id: 'FLIGHT_HERO_ABILITY', label: 'Hero Ability', pad: ['MOD+RB'] },
   { id: 'FLIGHT_CAMERA', label: 'Camera View', pad: ['Y'] },
   { id: 'FLIGHT_LOOK_BEHIND', label: 'Look Behind (hold)', short: 'Look Behind', pad: ['R3'], hold: true },
+  { id: 'FLIGHT_HANGAR', label: 'Free Flight: Return to Hangar (hold)', short: 'Return to Hangar', pad: ['MOD+B'], hold: true },
   { id: PAD_MODIFIER, label: 'Modifier (hold)', short: 'Modifier', pad: ['LB'], hold: true, keep: true },
   { id: 'FLIGHT_WING_ATTACK', label: 'Wing: Attack My Target', short: 'Wing: Attack', pad: ['UP'] },
   { id: 'FLIGHT_WING_COVER', label: 'Wing: Cover Me', pad: ['DOWN'] },
@@ -36,7 +37,7 @@ export const PAD_ACTIONS = [
   { id: 'FLIGHT_INVERT', label: 'Invert Pitch', pad: ['MOD+X'] },
   { id: 'FLIGHT_HUD', label: 'Hide / Show HUD', short: 'Toggle HUD', pad: ['MOD+Y'] },
   { id: 'FLIGHT_CONTROLS', label: 'Show Controls', short: 'Controls', pad: ['VIEW'] },
-  { id: 'PAUSE', label: 'Pause (online: hold for scores)', short: 'Pause', pad: ['MENU'] },
+  { id: 'PAUSE', label: 'Pause (hold for scores online)', short: 'Pause', pad: ['MENU'] },
   { id: 'PAD_SCORES', label: 'Scoreboard (hold)', short: 'Scoreboard', pad: ['MOD+VIEW'], hold: true },
   { id: 'PAD_MENU', label: 'Options Menu', pad: ['MOD+MENU'], keep: true }
 ];
@@ -45,9 +46,9 @@ const BY_ID = new Map(PAD_ACTIONS.map(a => [a.id, a]));
 // The stick layouts. `aim`: the stick that pitches (and, with the modifier held, looks around); the other one works the
 // throttle. `yaw`: the stick that turns; the other one rolls.
 export const PAD_STICKS = [
-  { id: 'RIGHT', label: 'Aim: Right Stick', aim: 'RIGHT', yaw: 'RIGHT' },
-  { id: 'LEFT', label: 'Aim: Left Stick', aim: 'LEFT', yaw: 'LEFT' },
-  { id: 'FLIGHT', label: 'Pitch and Roll: Right Stick', aim: 'RIGHT', yaw: 'LEFT' }
+  { id: 'RIGHT', label: 'Aim on the right', aim: 'RIGHT', yaw: 'RIGHT' },
+  { id: 'LEFT', label: 'Aim on the left', aim: 'LEFT', yaw: 'LEFT' },
+  { id: 'FLIGHT', label: 'Pitch and roll on the right', aim: 'RIGHT', yaw: 'LEFT' }
 ];
 
 export const padDefaults = () => ({ sticks: 'RIGHT', ...Object.fromEntries(PAD_ACTIONS.map(a => [a.id, a.pad.slice()])) });
@@ -179,3 +180,25 @@ export function padReader(buttons, prev, work) {
   };
 }
 export const padActionLabel = id => BY_ID.get(id)?.label || id;
+
+// The button pressed on the controller, or with the modifier held 'MOD+' and the button. The modifier alone counts when
+// it is let go. `now`: which are down. Returns null until there is one.
+export function padListener(modifier) {
+  let armed = false,
+    alone = false;
+  return now => {
+    const down = PAD_BUTTONS.filter((_, i) => now[i]);
+    // (whatever opened the question must be let go first)
+    if (!armed) {
+      armed = !down.length;
+      return null;
+    }
+    const other = down.find(b => b !== modifier);
+    if (other) return down.includes(modifier) ? 'MOD+' + other : other;
+    if (down.length) {
+      alone = true;
+      return null;
+    }
+    return alone ? modifier : null;
+  };
+}
