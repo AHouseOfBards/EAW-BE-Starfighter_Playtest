@@ -29,8 +29,9 @@ own copy of the game.
   other, and shorten torpedo locks and the reach of anti-aircraft guns. The host picks the weather or leaves it to chance.
 - **Clouds you can fly through:** land maps have real cloud layers above the battle. They hide craft from sight.
 - **Computer pilots fly low:** they use canyons, streets and valleys to get past the guns, and handle them better on Hard.
-- **Ground Base raids:** attackers have 45 tickets in the base game and 65 in Humanity's Retaliation, and get them all
-  back with each phase they win. In the base game, nine small guns now guard the generators and the command center.
+- **Ground Base raids:** attackers have 45 tickets in every game (65 in Humanity's Retaliation), and get them all back with
+  each phase they win. In most mods this makes it easier to attack. In the base game,
+  nine small guns now guard the generators and the command center.
 - **Land maps look better:** contrast is back, steep cliffs show rock, and Umbara has its dark colors. Remake 5.0's three
   land maps are in.
 - **Halo Flagships** have engines and a MAC gun to destroy in Humanity's Retaliation.
