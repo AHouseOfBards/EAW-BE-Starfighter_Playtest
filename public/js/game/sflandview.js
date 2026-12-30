@@ -983,7 +983,8 @@ export async function layLandView(renderer, world) {
       else if (shot) SWAY.watch.value.set(shot.of.x, shot.of.y, shot.of.z, shot.size ? shot.size * 1.4 : 30);
       else SWAY.watch.value.w = 0;
       cloud.follow(camera, renderer.chase?.inCockpit);
-      const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null,
+      const flown = renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null,
+        lead = way ? flown : null,
         round = [];
       // (the pilot's own come out one after another)
       for (const u of lead?.squad?.fighters.slice(1) || []) {
@@ -992,7 +993,7 @@ export async function layLandView(renderer, world) {
       }
       hidden.clear();
       for (const u of world.units) {
-        const come = u.hyper?.fly && (!lead || u.squad !== lead.squad) ? arrivals.look(u, world.time) : null;
+        const come = u.hyper?.fly ? arrivals.look(u, world.time, flown) : null;
         if (!come) continue;
         round.push([u, come.cloud]);
         if (come.unseen) hidden.add(u);

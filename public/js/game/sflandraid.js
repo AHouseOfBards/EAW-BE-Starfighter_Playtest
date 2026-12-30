@@ -1022,9 +1022,10 @@ export class Arrivals {
   constructor() {
     this.of = new WeakMap();
   }
-  // How much cloud is round `u` at `time`, 0 to 1, and whether the craft is `unseen` as yet; null with nothing to show.
-  look(u, time) {
-    const sight = arrivalSight(u, time);
+  // How much cloud is round `u` at `time`, 0 to 1, and whether the craft is `unseen` as yet; null with nothing to show, and for
+  // those who fly with `lead`, the craft of this page's pilot: they come in together (on a joined page a little after them).
+  look(u, time, lead) {
+    const sight = lead && u.squad === lead.squad ? null : arrivalSight(u, time);
     if (!sight) return null;
     let a = this.of.get(u);
     if (!a || sight.held || time - a.last > 0.5) this.of.set(u, (a = { at: time, far: (FRAMES - u.hyper.f) / FPS > RAID.own.first + 0.15 }));
