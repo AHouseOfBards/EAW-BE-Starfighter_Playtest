@@ -35,9 +35,10 @@ function stage(as) {
     fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(at, f));
   }
+  // (both builds ask git which files there are)
+  const env = { ...process.env, GIT_DIR: execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: ROOT, encoding: 'utf8' }).trim(), GIT_WORK_TREE: at };
   if (as === 'app') {
-    const git = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: ROOT, encoding: 'utf8' }).trim();
-    execFileSync(process.execPath, ['tools/build-app.mjs', '--stage'], { cwd: at, stdio: 'inherit', env: { ...process.env, GIT_DIR: git, GIT_WORK_TREE: at } });
+    execFileSync(process.execPath, ['tools/build-app.mjs', '--stage'], { cwd: at, stdio: 'inherit', env });
     return;
   }
   const yml = fs.readFileSync(path.join(at, '.github/workflows/pages.yml'), 'utf8').replace(/\r/g, ''),
@@ -55,7 +56,12 @@ function stage(as) {
     steps = steps.replaceAll('npx --yes ' + esbuild, `"${exe.replace(/\\/g, '/')}"`);
   }
   fs.writeFileSync(sh, 'set -e\n' + steps);
-  execFileSync(bash, ['-e', 'build.sh'], { cwd: at, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, GITHUB_SHA: '0000000', LOBBY_URL: '' } });
+  execFileSync(bash, ['-e', 'build.sh'], { cwd: at, stdio: ['ignore', 'ignore', 'inherit'], env: { ...env, GITHUB_SHA: '0000000', LOBBY_URL: '' } });
+  // (a player's browser keeps the maps by this list: one that is not on it would be loaded in another way than theirs is)
+  const list = path.join(at, 'public/js/game/sfpacklist.js'),
+    told = fs.existsSync(list) ? fs.readFileSync(list, 'utf8') : null,
+    left = told === null ? [] : fs.readdirSync(path.join(at, 'public/SFMAPS'), { recursive: true }).map(f => 'SFMAPS/' + String(f).replace(/\\/g, '/')).filter(f => /\/([^/]*LIST\.BIN|[^/]+\.TED)$/.test(f) && !told.includes(f));
+  if (left.length) throw new Error('not on the list of our own maps (sfpacklist.js): ' + left.join(', '));
 }
 
 // The page's own files: `get(name)` gives [bytes] or null. A name counts letter by letter, as on the site's server.
@@ -129,7 +135,7 @@ async function one(as, id) {
   const flown = [];
   let failed = null;
   try {
-    await openPage({ cdp, work, env, kids, url: `http://localhost:${port}${as === 'site' ? SUB : '/'}play.html${args.includes('--gl') ? '?webgl=1' : ''}`, back, flown });
+    await openPage({ as, cdp, work, env, kids, url: `http://localhost:${port}${as === 'site' ? SUB : '/'}play.html${args.includes('--gl') ? '?webgl=1' : ''}`, back, flown });
   } catch (e) {
     failed = e;
   }
@@ -154,7 +160,7 @@ async function one(as, id) {
   return 0;
 }
 
-async function openPage({ cdp, work, env, kids, url, back, flown }) {
+async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
   const program =
     process.env.CHROME ||
     ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
@@ -177,25 +183,44 @@ async function openPage({ cdp, work, env, kids, url, back, flown }) {
     said = [];
   await new Promise(r => (ws.onopen = r));
   let n = 0,
-    gone = false;
+    gone = false,
+    last = '',
+    most = 0;
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.id) waiting.get(m.id)?.(m), waiting.delete(m.id);
     else if (m.method === 'Runtime.exceptionThrown') said.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') said.push(m.params.args.map(a => a.description ?? a.value ?? '').join(' '));
     else if (m.method === 'Inspector.targetCrashed') gone = true;
+    else if (m.method === 'Debugger.paused') held?.(m.params.callFrames);
+  };
+  // where a page is that answers nothing: the lines it is held at, by their own text (they are packed small)
+  let held = null;
+  const place = async () => {
+    const at = new Promise(r => (held = r));
+    send('Debugger.pause');
+    const frames = await Promise.race([at, sleep(8000).then(() => null)]);
+    if (!frames) return 'nowhere: its script does not run';
+    return frames.slice(0, 6).map(f => {
+      const name = decodeURIComponent(new URL(f.url || 'x:/').pathname).replace(SUB, '/').slice(1),
+        file = path.join(OUT, as, as === 'app' ? 'dist-app' : 'public', name),
+        line = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n')[f.location.lineNumber] || '' : '';
+      return `${f.functionName || '?'} ${name}:${f.location.lineNumber + 1} "${line.slice(Math.max(0, f.location.columnNumber - 60), f.location.columnNumber + 60)}"`;
+    }).join(' < ');
   };
   const send = (method, params = {}) => new Promise(done => (waiting.set(++n, done), ws.send(JSON.stringify({ id: n, method, params })))),
     ask = async (expression, ms = 60000) => {
       const r = await Promise.race([send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }), sleep(ms).then(() => null)]);
-      if (gone) throw new Error('the page crashed');
-      if (!r) throw new Error('the page does not answer');
+      if (gone) throw new Error(`the page crashed (its browser ended it). Last seen: ${last}. Most memory: ${most} MB`);
+      if (!r) throw new Error(`the page does not answer for ${ms / 1000} s. Last seen: ${last}. It is at: ${await place()}`);
       if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'fault in the page');
       return r.result?.result?.value;
     },
     until = async (what, seconds, name) => {
       for (const from = Date.now(); Date.now() - from < seconds * 1000; await sleep(300)) {
         // (a page that loads itself again gives no answer for a moment)
+        const now = JSON.parse((await ask(`JSON.stringify([(window.loadLog||[]).at(-1)?.[1]||'',Math.round((performance.memory?.usedJSHeapSize||0)/1048576)])`).catch(() => null)) || 'null');
+        if (now) (last = `${now[0]}, ${now[1]} MB`), (most = Math.max(most, now[1]));
         const is = await ask(what).catch(e => (/crashed|does not answer/.test(e.message) ? Promise.reject(e) : null));
         if (is) return is;
       }
@@ -204,7 +229,7 @@ async function openPage({ cdp, work, env, kids, url, back, flown }) {
       throw new Error(`${name}: not after ${seconds} s. Loading: ${await ask('JSON.stringify((window.loadLog||[]).slice(-4))')}. Said: ${said.slice(-3).join(' | ').slice(0, 600) || 'nothing'}. Picture: ${path.join(work, 'stuck.jpg')}`);
     },
     press = (list, re) => ask(`(()=>{const l=[...document.querySelectorAll(${JSON.stringify(list)})].filter(e=>e.offsetWidth&&${re}.test((e.innerText||'').trim()));l.sort((a,b)=>a.innerText.length-b.innerText.length);l[0]?.click();return !!l[0]})()`);
-  for (const d of ['Runtime', 'Page', 'Inspector']) await send(d + '.enable');
+  for (const d of ['Runtime', 'Page', 'Inspector', 'Debugger']) await send(d + '.enable');
   await send('Page.navigate', { url });
   const START = `document.querySelector('[data-id="IDC_MAIN_MENU_STARFIGHTER"]')`,
     menu = async () => {
@@ -253,7 +278,7 @@ async function openPage({ cdp, work, env, kids, url, back, flown }) {
       const faults = said.filter(s => /exception|error|not found|did not/i.test(s) && !/lobby|websocket|ERR_CONNECTION/i.test(s));
       if (faults.length) throw new Error(`${what}: the page said ${faults.slice(0, 3).join(' | ').slice(0, 500)}`);
       flown.push(`${b.name} ${turn} ${took.toFixed(1)} s`);
-      fs.appendFileSync(path.join(work, 'times.txt'), `${what}: ${took.toFixed(1)} s (${Object.entries(long).filter(([k, v]) => k && v > 200).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}`).join(', ')})\n`);
+      fs.appendFileSync(path.join(work, 'times.txt'), `${what}: ${took.toFixed(1)} s (${Object.entries(long).filter(([k, v]) => k && v > 200).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}`).join(', ')}; most memory ${most} MB)\n`);
       await ask(`document.querySelector('#quitBtn')?.click()`);
       await until(`!window.game?.world?.sfLand`, 90, `${what}: back at the menu`);
       await sleep(2000);
