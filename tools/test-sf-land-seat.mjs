@@ -8,7 +8,6 @@ import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
 import { withMade } from './sf-made.mjs';
-import { hangsBy, offEdge, offSpan, standsOn as builtUnder } from './sf-stands.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
@@ -101,18 +100,11 @@ for (const file of maps)
       gun = baseTypes(sides[1], map.sfLand.source)[1],
       // (what a map of our own holds over the ground: what lies from bank to bank, by its two ends, what leans, by one, and what hangs)
       held = new Map((land.made?.types || []).map(t => [t.name, t.held])),
-      // (in a city one building stands on another)
-      ground = land.groundAt || land.heightAt,
-      stands = land.city ? builtUnder(land.things.list) : null,
       most = {};
     assert.ok(partsOf(gun), `${name}: its gun ${gun.name} has no turret to fire from`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const over = t.held ?? held.get(t.type.name);
-      if (over === 'edge' || over === 'span') {
-        const wrong = (over === 'edge' ? offEdge(t, ground) : offSpan(t, ground, stands(t)));
-        assert.ok(!wrong, `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0} ${wrong}`);
-      }
+      const over = held.get(t.type.name);
       if (over === 'ends' || over === 'foot') {
         const { box } = t.shape,
           e = box[3] - box[0] > box[4] - box[1] ? 0 : 1,
@@ -129,7 +121,7 @@ for (const file of maps)
         }
         assert.ok((over === 'ends' ? Math.max(...high) : Math.min(...high)) < 0, `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0} does not lie on the ground, its ends are ${high.map(v => v.toFixed(1)).join(' and ')} over it`);
       }
-      if (over && over !== 'flat') continue;
+      if (over) continue;
       const fit = on => fitOf(on, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
         plain = fit(land),
         // (what the map's own ground bears needs no look at the shapes on it)
@@ -140,11 +132,6 @@ for (const file of maps)
       if (base.has(t.x + ' ' + t.y)) {
         assert.ok(gap < flat * t.scale + 0.6 && uneven < 1, `${at} is not level on the ground (${gap.toFixed(1)} over, ${uneven.toFixed(1)} uneven)`);
         continue;
-      }
-      if (stands && gap >= 1) {
-        const by = hangsBy(t, ground, stands(t));
-        assert.ok(by.gap < 1, `${at} hangs ${by.gap.toFixed(1)} over the ground and what is built there`);
-        if (by.held) continue;
       }
       // (a stone in a cliff of a map of our own, steeper there than the stone is tall, is let into it from the side: more of it
       // lies in the rock than stands out)
@@ -160,7 +147,7 @@ for (const file of maps)
             air = Math.max(...c.ring.map(([x, y, z]) => m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13])));
           assert.ok(air < 1, `a stone of ${at} hangs ${air.toFixed(1)} over the ground`);
         }
-      if (over === 'flat' || (land.water !== null && land.heightAt(t.x, t.y) < land.water)) continue;
+      if (land.water !== null && land.heightAt(t.x, t.y) < land.water) continue;
       const [kind, , bears] = LEAST.find(([, is]) => is.test(t.type.name + ' ' + t.file));
       assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
       most[kind] = Math.max(most[kind] || 0, uneven);

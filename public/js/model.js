@@ -193,11 +193,6 @@ void main() {
 #else
   vTint = vec4(0.0);
 #endif
-#ifdef SIZED
-  // (its picture by the size it is drawn at, not the model's: sflandpave.js, 160 units to a picture's width)
-  vec3 sized = position * vec3(length(mm[0].xyz), length(mm[1].xyz), length(mm[2].xyz));
-  vUv = vec2(dot(sized, tangent) + mm[3].x + mm[3].y, dot(sized, binormal)) * uv;
-#endif
 #ifdef NEBULA
   vec3 wave = sin(6.2831853 * (nebulaWave.y * (mm * vec4(position, 1.0)).xyz + time * nebulaWave.z));
   vec4 wp = mm * vec4(position + nebulaWave.x * wave, 1.0);

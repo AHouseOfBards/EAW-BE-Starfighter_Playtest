@@ -26,6 +26,7 @@ export const BETA_MAPS = {
     land: 'City',
     times: ['day', 'dusk', 'night'],
     weather: [],
+    picture: 'coruscant/CARD.WEBP',
     // (along its streets: free of walls from 600 behind each to 1500 ahead, and 110 to each side)
     starts: [
       [-3000, -400, 60, 0],

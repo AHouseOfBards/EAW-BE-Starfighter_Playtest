@@ -35,6 +35,10 @@ export function clearProvided() {
   for (const k of provided.keys()) uncache(k);
   provided.clear();
 }
+// Forgets what was read of our own maps' files, once such a map is left.
+export function dropOurs() {
+  for (const k of [...cache.keys()]) if (oursOf(k.split('|')[0])) cache.delete(k);
+}
 export const providedFile = k => provided.get(k);
 export const hasProvided = () => provided.size > 0;
 

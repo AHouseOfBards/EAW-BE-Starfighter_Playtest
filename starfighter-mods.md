@@ -1196,8 +1196,7 @@ offers those it has.
   the battle doesn't know of it. A side with no fitting vehicles gets no fight. When a faction has two or fewer that fit
   by the base game's rule, a wider one also takes guns on hardpoints and shots that are models, as most mods have.
   `?nofight` leaves it all out.
-- **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge. Muunilinst is in every
-  game, and its buildings are the base game's own.
+- **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge.
 
 `?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one. `test-sf-ground-raid.mjs` checks the base game only, so a
 mod's bases and maps have to be flown.

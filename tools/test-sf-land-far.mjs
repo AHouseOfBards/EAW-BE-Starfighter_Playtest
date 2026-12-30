@@ -8,7 +8,6 @@ import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
 import { withMade } from './sf-made.mjs';
-import { hangsBy, standsOn } from './sf-stands.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR = [process.env.SWR_GAME, 'G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => p && fs.existsSync(p)),
@@ -69,11 +68,8 @@ for (const file of maps) {
   const land = map.sfLand,
     ground = drawn(land.grid),
     s = { n: 0, hang: 0, buried: 0, part: 0, most: 0, who: '' };
-  for (const t of land.things.skyline) t.shape ||= landSolidOf(getModelData(t.file));
-  // (in a city one building stands on another. This far off no one sees a slit between two of them, however wide)
-  const stands = land.city ? standsOn(land.things.skyline) : null;
   for (const t of land.things.skyline) {
-    const shape = t.shape,
+    const shape = landSolidOf(getModelData(t.file)),
       foot = shape && footOf(shape),
       m = t.m;
     if (!foot?.at.length) continue;
@@ -83,7 +79,6 @@ for (const file of maps) {
       gap = Math.max(gap, m[2] * x + m[6] * y + m[10] * z + m[14] - ground(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]));
     }
     const tall = foot.tall * t.scale;
-    if (stands && gap > LEAST) gap = hangsBy(t, ground, stands(t), 40).gap;
     s.n++;
     if (gap > Math.max(LEAST, PART * tall)) s.hang++;
     if (gap / tall > s.part && gap > LEAST) [s.part, s.who] = [gap / tall, `${t.type.name} at ${t.x | 0}, ${t.y | 0}`];
