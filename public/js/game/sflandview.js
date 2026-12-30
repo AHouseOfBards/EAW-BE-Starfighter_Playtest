@@ -856,7 +856,7 @@ export async function layLandView(renderer, world) {
   // (a map of our own may have its own haze; one made whole is lit as it stands)
   const own = land.opts.made ? land.opts : null,
     looks = own?.times?.[env?.name?.toUpperCase()] || own,
-    airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather || own, haze: own?.haze || land.made?.haze, whole: !!own });
+    airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather || own, haze: own?.haze || land.made?.haze, whole: own ? (looks.craft ?? 1) : 0 });
   lighting.lowFog.value.set(0, 1);
   setDepths(lighting, null);
   setMist(lighting, null);
