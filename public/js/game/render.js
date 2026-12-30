@@ -966,6 +966,11 @@ export class Renderer {
     this.dropSfBackdrop();
     this.disposed = true;
     this.instances?.jobs?.stop();
+    // (what is shared by all battles lets go of this one)
+    beginHyperFx(null, 0);
+    slipClouds(null);
+    this.sfLandView = null;
+    if (Object.hasOwn(this, 'updateShadows')) delete this.updateShadows;
     this.post.resize(1, 1);
     if (this.shadows) {
       this.shadows.target.depthTexture.dispose();
