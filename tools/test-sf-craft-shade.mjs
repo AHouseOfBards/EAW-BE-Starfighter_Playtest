@@ -33,7 +33,11 @@ ROOF.roof.value = new THREE.DataTexture(dots, n, n);
 ROOF.deep.value.set(0, 1, 0, 1 / 512);
 const under = lightAt(-150, 0, 20, 1, 1, '', false),
   over = lightAt(-150, 0, 400, 1, 1, '', false),
-  glade = lightAt(150, 0, 20, 1, 1, '', false);
+  glade = lightAt(150, 0, 20, 1, 1, '', false),
+  near = lightAt(-150, 0, 20, 1, 1, '', true),
+  lawn = lightAt(150, 0, 20, 1, 1, '', true);
+// (near by too, where the shadow map does not hold the crowns)
+assert(near[0] > 0.2 && near[0] < 0.35 && near[2] < 0.3 && lawn[0] > 0.99, `by the shadow map ${near} ${lawn}`);
 assert(under[0] < 0.2 && under[1] < 0.45, `under the crowns ${under}`);
 assert(over.every(v => v > 0.99), `over them ${over}`);
 assert(glade.every(v => v > 0.99), `in a glade ${glade}`);
