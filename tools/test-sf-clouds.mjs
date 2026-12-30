@@ -105,7 +105,7 @@ console.log('ok: both shaders have the same numbers');
 const kinds = [...part(A, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ form: (\d)/gm)].map(m => m[1]);
 assert.deepEqual(kinds, ['fair', 'rain', 'snow', 'sand']);
 const by = readdirSync(js + 'game').filter(f => /\.js$/.test(f) && /from '\.\/sfclouds\.js'/.test(read('game/' + f)));
-assert.deepEqual(by.sort(), ['sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of the clouds');
+assert.deepEqual(by.sort(), ['sffarwoods.js', 'sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of the clouds');
 // beside a cloud, as far as its heaps are pushed out, the heights have no steps: a heap would end at an upright cut
 {
   const n = 1024,

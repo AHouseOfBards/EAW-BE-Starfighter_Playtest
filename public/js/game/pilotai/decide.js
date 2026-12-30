@@ -80,7 +80,8 @@ function thinksNow(B, squad, tgt) {
 function decide(B, u, fg, dt, T) {
   B.host.look(u, T);
   const o = choose(B, u, fg, dt, T),
-    most = o && B.starfighter && B.host.hasWays?.() ? flyLow(B, u, fg, o, T) : 0; // (on a low way: the fastest it may go)
+    // (on a low way: the fastest it may go. A map with ways of its own has only those)
+    most = !o || !B.starfighter ? 0 : B.host.hasMadeWays?.() ? inWay(B, u, fg, o) : B.host.hasWays?.() ? flyLow(B, u, fg, o, T) : 0;
   if (o && B.starfighter && !most) {
     const low = B.host.takeCover ? hugGround(B, u, fg, o) : false;
     clearArrivals(B, u, o, T.top);
@@ -95,6 +96,17 @@ function decide(B, u, fg, dt, T) {
   const r = governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
   if (most) r.want = Math.min(r.want, most);
   return r;
+}
+
+// Under the trees of a map that has ways there: in one, craft u flies along it, after its target or away from a pursuer. The
+// fastest it may, or 0 when it is in none.
+function inWay(B, u, fg, o) {
+  if (!B.host.alongWay) return 0;
+  const by = fg.evadeTimer > 0 && fg.evadeThreat ? fg.evadeThreat : fg.chaser || fg.sixThreat,
+    chased = !!by && !by.dead && between(u, by) < HIDE_FROM,
+    most = B.host.alongWay(u, fg, o, fg.foe && !fg.foe.dead && !chased ? fg.foe : null, chased);
+  if (most) fg.smoothGx = null;
+  return most;
 }
 
 // Whether craft u, down among what stands there, goes round and round in too small a place to get out of level: then it

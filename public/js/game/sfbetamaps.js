@@ -1,0 +1,63 @@
+// Beta maps: land maps of our own that are not finished, to be tried in Free Flight from a section of their own in its map
+// choice (sffreemenu.js). Whoever has such a map asks betaMap(file) before loading it, and loads the ordinary map of that
+// file, or none, where the answer is no. It imports nothing, so that anything can ask it.
+
+// `file`: the land map a battle on it is said to be on. `name`, and `about`, one line for the choice. `at`: its files, from
+// the site's root, the first of them there being all or most of what is downloaded. `land`, `times` (sftimeofday.js) and
+// `weather` (sfweather.js): as the map has them, since it is not read before it is flown. `picture`: one for the choice, from
+// the site's root. `start`: where a pilot comes in, { x, y, z, heading } (z over the battle's 0, heading in radians).
+export const BETA_MAPS = {
+  ENDOR: {
+    file: '_MP_LAND_ENDOR.TED',
+    name: 'Endor',
+    about: 'Fly between the great trees and under the roof of the forest.',
+    at: ['SFMAPS/ENDOR/LIST.BIN', 'SFMAPS/ENDOR/MAP.TED'],
+    land: 'Forest',
+    times: ['day', 'dusk', 'night'],
+    weather: ['rain'],
+    picture: 'SFMAPS/ENDOR/CARD.WEBP',
+    // (over the roof of the forest, the shield generator ahead)
+    start: { x: -4300, y: 300, z: 650, heading: 0.07 }
+  },
+  CORUSCANT: {
+    file: 'SF_CO_CORUSCANT.TED',
+    name: 'Coruscant',
+    about: 'Fly the canyons of the city, down to its lowest levels.',
+    at: ['coruscant/SF_CO_LIST.BIN', 'coruscant/SF_CO_CORUSCANT.TED'],
+    land: 'City',
+    times: ['day', 'dusk', 'night'],
+    weather: [],
+    start: { x: 330, y: -1500, z: 500, heading: -Math.PI / 2 }
+  }
+};
+
+// The beta map a battle with the set-up `setup` is flown on, or null: Free Flight's only, whatever else is in the options.
+export function betaOf(setup) {
+  const o = setup?.sfOptions,
+    b = setup?.starfighterMode === 'free_flight' && o?.variant === 'ground' && Object.hasOwn(BETA_MAPS, o.beta || '') ? BETA_MAPS[o.beta] : null;
+  return b && b.file === String(o.landMap || '').toUpperCase() ? b : null;
+}
+
+// Each battle says which it is before its map is loaded (main.js, and layRaid in sflandraid.js, on the battle's thread too), so
+// one beta battle leaves nothing on for the next.
+let now = null;
+export const setBeta = setup => void (now = betaOf(setup));
+export const betaMap = file => !!now && now.file === String(file || '').toUpperCase();
+
+// What the choice and the loading screen say of its download.
+export const downloadLine = b => (b?.mb ? `The first time, about ${b.mb} MB is downloaded.` : 'The first time, its files are downloaded, which can take a while.');
+
+// Those whose files this build has: [{ key, ...its row, mb }], `mb` what it downloads the first time, where that is known.
+const sizes = {};
+export const betaSize = b => sizes[b?.file] || 0;
+let looking = null;
+export const findBetaMaps = () => (looking ||= Promise.all(Object.entries(BETA_MAPS).map(look)).then(all => all.filter(Boolean)));
+async function look([key, b]) {
+  for (const [i, path] of b.at.entries()) {
+    const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD' }).catch(() => null);
+    if (!r?.ok || r.status === 204) continue;
+    sizes[b.file] = i ? 0 : Math.round(+(r.headers.get('content-length') || 0) / 1e6);
+    return { key, ...b, mb: sizes[b.file] };
+  }
+  return null;
+}

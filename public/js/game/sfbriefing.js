@@ -11,6 +11,7 @@ import { db } from '../gamedata.js';
 import { keysText } from './keybinds.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
+import { betaOf, betaSize, downloadLine } from './sfbetamaps.js';
 import { layRaid } from './sflandraid.js';
 import { weatherLine } from './sfweather.js';
 import { ownSpaceName } from './sfmapnames.js';
@@ -193,7 +194,8 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   const variant = mode === 'deep_strike' && DS_VARIANTS[setup.sfOptions?.variant];
   // (a raid's map with a name of our giving goes by that, whatever planet its file has)
   const own = setup.sfOptions?.variant === 'ground' && LAND_NAMES[String(setup.sfOptions.landMap || '').toUpperCase()];
-  if (own) place = own;
+  const beta = betaOf(setup);
+  if (beta || own) place = beta?.name || own;
   // (nor a space map whose name is ours)
   else if (ownSpaceName(setup.mapFile)) [place, mapName] = ['', ownSpaceName(setup.mapFile)];
   const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
@@ -203,7 +205,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
   const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` ${setup.sfOptions?.variant === 'ground' ? on : 'at'} ${where}` : '');
-  if (mode === 'free_flight') return { title, text: `Pick a craft in the Hangar. In flight, hold ${keysText('FLIGHT_HANGAR')} to return to it.` };
+  if (mode === 'free_flight') return { title: title + (beta ? ' (Beta)' : ''), text: `${beta ? `This map is not finished yet. ${downloadLine({ mb: betaSize(beta) })} ` : ''}Pick a craft in the Hangar. In flight, hold ${keysText('FLIGHT_HANGAR')} to return to it.` };
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;

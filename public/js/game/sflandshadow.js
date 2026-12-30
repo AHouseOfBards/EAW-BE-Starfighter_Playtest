@@ -198,6 +198,41 @@ const HALF = { 512: 700, 1024: 1100, 2048: 1600, 4096: 2200 },
   MIDDLE = 0.6;
 // Things lower than this throw none worth drawing.
 const LOW = 12;
+// The ground and all that stands on it are drawn into a map of their own, that stays while the view moves less than AWAY of
+// `half` from its middle; the next one is drawn beside it, a part in each of STEPS frames. A view this far off (LOST) has
+// jumped, and gets its own at once.
+const AWAY = 0.06,
+  STEPS = 6,
+  LOST = 0.45;
+
+// Lays the shadow map `still` as it is into the one drawn now. (its WebGPU twin is sfShadeCopy in gpu/programs-sf.js, which
+// reads it as the pass's shadow map: change both together)
+const copyMaterial = still =>
+  new THREE.ShaderMaterial({
+    name: 'sfShadeCopy',
+    uniforms: { still },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+  uniform highp sampler2D still;
+  void main() { gl_FragDepth = texelFetch(still, ivec2(gl_FragCoord.xy), 0).r; gl_FragColor = vec4(1.0); }`,
+    depthFunc: THREE.AlwaysDepth,
+    colorWrite: false,
+    side: THREE.DoubleSide
+  });
+// A target whose depth is read as a picture.
+function depthTarget(size, compared) {
+  const t = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
+  t.depthTexture = new THREE.DepthTexture(size, size);
+  t.depthTexture.type = THREE.UnsignedIntType;
+  if (compared) t.depthTexture.compareFunction = THREE.LessEqualCompare;
+  t.depthTexture.magFilter = t.depthTexture.minFilter = compared ? THREE.LinearFilter : THREE.NearestFilter;
+  t.texture.minFilter = t.texture.magFilter = THREE.NearestFilter;
+  return t;
+}
+const drop = t => {
+  t?.depthTexture.dispose();
+  t?.dispose();
+};
 const _c = new THREE.Vector3(),
   _look = new THREE.Vector3(),
   _s = new THREE.Vector3();
@@ -209,8 +244,17 @@ export class SunShadows {
     this.more = more;
     this.land = land;
     this.scene = new THREE.Scene();
-    this.scene.matrixWorldAutoUpdate = false;
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2);
+    this.lying = new THREE.Scene();
+    this.scene.matrixWorldAutoUpdate = this.lying.matrixWorldAutoUpdate = false;
+    // the shadow map of what stands still that is shown, and the next one: { cam, at (its middle), target, left (what is not
+    // drawn into it yet) }
+    this.shown = this.next = null;
+    this.was = new THREE.Vector3(Infinity, 0, 0);
+    this.copied = { value: null };
+    this.copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial(this.copied));
+    this.copy.frustumCulled = this.copy.matrixAutoUpdate = false;
+    this.copy.renderOrder = -1;
+    this.scene.add(this.copy);
     this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     this.still = [];
@@ -221,8 +265,9 @@ export class SunShadows {
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = false;
       mesh.visible = false;
-      this.scene.add(mesh);
-      this.still.push({ mesh, ball });
+      this.lying.add(mesh);
+      const g = mesh.geometry;
+      this.still.push({ mesh, ball, load: ((g.index ?? g.attributes.position)?.count || 0) * (mesh.count ?? 1) + 3000 });
     };
     for (const m of ground.children) {
       // (the hills well past the battle's edge throw none: they are where the shadow map ends, which would cut theirs off
@@ -263,11 +308,16 @@ export class SunShadows {
 
   dispose() {
     for (const c of this.cuts.values()) c.dispose();
-    this.target?.depthTexture.dispose();
-    this.target?.dispose();
-    this.target = null;
+    this.copy.geometry.dispose();
+    this.copy.material.dispose();
+    this.forget();
     if (this.none) lighting.shadowMap.value = this.none;
     lighting.shadowOn.value = 0;
+  }
+
+  forget() {
+    for (const t of [this.target, this.shown?.target, this.next?.target]) drop(t);
+    this.target = this.shown = this.next = null;
   }
 
   partsOf(u) {
@@ -302,6 +352,78 @@ export class SunShadows {
     o.matrixWorld.toArray(b.im.instanceMatrix.array, b.n++ * 16);
   }
 
+  // Whether something `r` across at (x, y, z) could throw a shadow into the map `m`.
+  reaches(m, x, y, z, r) {
+    const e = m.cam.matrixWorld.elements,
+      dx = x - m.at.x,
+      dy = y - m.at.y,
+      dz = z - m.at.z;
+    return Math.abs(dx * e[0] + dy * e[1] + dz * e[2]) < m.half + r && Math.abs(dx * e[4] + dy * e[5] + dz * e[6]) < m.half + r;
+  }
+
+  // Begins the next shadow map of what stands still, round `at`.
+  begin(at, half, size, dir) {
+    const m = (this.next ||= { target: depthTarget(size), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2), at: new THREE.Vector3(), dir: new THREE.Vector3() }),
+      { cam } = m,
+      // (deep enough along the light for the ground across it and all that flies over it)
+      deep = half * 1.42 * Math.hypot(dir.x, dir.y) + 900,
+      up = deep + 700;
+    m.half = half;
+    m.dir.copy(dir);
+    m.at.copy(at);
+    m.at.z = this.land.heightAt(at.x, at.y);
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.near = 1;
+    cam.far = up + deep;
+    cam.up.set(0, 0, 1);
+    const place = () => {
+      cam.position.copy(m.at).addScaledVector(dir, up);
+      cam.lookAt(m.at);
+      cam.updateMatrixWorld();
+    };
+    place();
+    // (its middle is on a whole dot, across the light and along it, so no shadow's edge moves from one map to the next)
+    const e = cam.matrixWorld.elements,
+      dot = (2 * half) / size;
+    for (const [k, step] of [
+      [0, dot],
+      [4, dot],
+      [8, 64]
+    ]) {
+      const on = m.at.x * e[k] + m.at.y * e[k + 1] + m.at.z * e[k + 2],
+        by = Math.round(on / step) * step - on;
+      m.at.x += e[k] * by;
+      m.at.y += e[k + 1] * by;
+      m.at.z += e[k + 2] * by;
+    }
+    place();
+    cam.updateProjectionMatrix();
+    m.left = this.still.filter(({ ball }) => this.whole || this.reaches(m, ball.center.x, ball.center.y, ball.center.z, ball.radius));
+    m.part = m.left.reduce((sum, s) => sum + s.load, 0) / STEPS;
+    m.fresh = true;
+    return m;
+  }
+
+  // Draws a part of the next one, or all that is left of it, and shows it once it is whole.
+  go(r, all) {
+    const m = this.next;
+    for (const s of this.still) s.mesh.visible = false;
+    for (let sum = 0; m.left.length && (all || sum < m.part); ) {
+      const s = m.left.pop();
+      s.mesh.visible = true;
+      sum += s.load;
+    }
+    r.setRenderTarget(m.target);
+    if (m.fresh) r.clear();
+    m.fresh = false;
+    r.render(this.lying, m.cam);
+    if (m.left.length) return;
+    this.next = this.shown;
+    if (this.next) this.next.left = null;
+    this.shown = m;
+  }
+
   // Draws them for this frame, before the picture itself (render.js updateShadows).
   draw(renderer, world, r) {
     this.none ||= lighting.shadowMap.value;
@@ -312,69 +434,38 @@ export class SunShadows {
     }
     const size = shadowSize();
     if (this.size !== size) {
-      this.target?.depthTexture.dispose();
-      this.target?.dispose();
-      const t = (this.target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true }));
-      t.depthTexture = new THREE.DepthTexture(size, size);
-      t.depthTexture.type = THREE.UnsignedIntType;
-      t.depthTexture.compareFunction = THREE.LessEqualCompare;
-      t.depthTexture.magFilter = t.depthTexture.minFilter = THREE.LinearFilter;
-      t.texture.minFilter = t.texture.magFilter = THREE.NearestFilter;
+      this.forget();
+      this.target = depthTarget(size, true);
       this.size = size;
     }
     const half = HALF[size] || 1600,
-      cam = this.camera,
       dir = _s.copy(lighting.sunDir.value).normalize(),
-      eye = renderer.camera;
+      eye = renderer.camera,
+      flat = m => Math.hypot(m.at.x - _c.x, m.at.y - _c.y);
     eye.updateMatrixWorld();
     _look.set(0, 0, -1).transformDirection(eye.matrixWorld);
     _c.set(eye.position.x + _look.x * half * MIDDLE, eye.position.y + _look.y * half * MIDDLE, 0);
-    _c.z = this.land.heightAt(_c.x, _c.y);
-    // (deep enough along the light for the ground across it and all that flies over it)
-    const slope = Math.hypot(dir.x, dir.y),
-      deep = half * 1.42 * slope + 900,
-      up = deep + 700;
-    cam.left = cam.bottom = -half;
-    cam.right = cam.top = half;
-    cam.near = 1;
-    cam.far = up + deep;
-    cam.up.set(0, 0, 1);
-    const place = () => {
-      cam.position.copy(_c).addScaledVector(dir, up);
-      cam.lookAt(_c);
-      cam.updateMatrixWorld();
-    };
-    place();
-    // (its middle moves by whole dots, across the light and along it, so no shadow's edge crawls as the view turns)
-    const e = cam.matrixWorld.elements,
-      dot = (2 * half) / size;
-    for (const [k, step] of [
-      [0, dot],
-      [4, dot],
-      [8, 64]
-    ]) {
-      const at = _c.x * e[k] + _c.y * e[k + 1] + _c.z * e[k + 2],
-        by = Math.round(at / step) * step - at;
-      _c.x += e[k] * by;
-      _c.y += e[k + 1] * by;
-      _c.z += e[k + 2] * by;
-    }
-    place();
-    cam.updateProjectionMatrix();
-    // whether something `r` across at (x, y, z) could throw one into it
-    const reaches = (x, y, z, r) => {
-      const dx = x - _c.x,
-        dy = y - _c.y,
-        dz = z - _c.z;
-      return Math.abs(dx * e[0] + dy * e[1] + dz * e[2]) < half + r && Math.abs(dx * e[4] + dy * e[5] + dz * e[6]) < half + r;
-    };
-    for (const { mesh, ball } of this.still) mesh.visible = this.whole || reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+    // (where it will be when the next one is whole, and on by as much as it may be off)
+    const by = _look.copy(_c).sub(this.was),
+      far = by.length();
+    this.was.copy(_c);
+    if (far > 0 && far < half * 0.1) by.multiplyScalar(Math.min(half * 0.2, far * STEPS + half * AWAY) / far);
+    else by.set(0, 0, 0);
+    lighting.shadowOn.value = 0;
+    lighting.shadowMap.value = this.none;
+    const { shown } = this,
+      jumped = !shown || this.whole || flat(shown) > half * LOST;
+    if (jumped) this.begin(_c, half, size, dir);
+    else if (!this.next?.left && (flat(shown) > half * AWAY || shown.dir.dot(dir) < 0.999995)) this.begin(by.add(_c), half, size, dir);
+    if (this.next?.left) this.go(r, jumped);
+    const now = this.shown,
+      { cam } = now;
     for (const b of this.units.values()) b.n = 0;
     // (the stamp the instance pass gives this frame: render.js updateShadows)
     const next = (renderer.instances?.stamp ?? 0) + 1;
     const both = [world.units, this.more];
     for (const list of both) for (const u of list) {
-      if (u.dead || !u.obj || u.obj.visible === false || (u.hyper && !u.hyper.shown) || !reaches(u.x, u.y, u.z || 0, (u.visualRadius || 30) + 20)) continue;
+      if (u.dead || !u.obj || u.obj.visible === false || (u.hyper && !u.hyper.shown) || !this.reaches(now, u.x, u.y, u.z || 0, (u.visualRadius || 30) + 20)) continue;
       // (each placed for this frame here: the instance pass, which would, runs after this one)
       u.obj.updateWorldMatrix(true, true);
       if (!u.instStatic) u.instFresh = next;
@@ -395,8 +486,7 @@ export class SunShadows {
       b.im.count = b.n;
       b.im.instanceMatrix.needsUpdate = true;
     }
-    lighting.shadowOn.value = 0;
-    lighting.shadowMap.value = this.none;
+    this.copied.value = lighting.shadowMap.value = now.target.depthTexture;
     r.setRenderTarget(this.target);
     r.clear();
     r.render(this.scene, cam);

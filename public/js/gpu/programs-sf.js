@@ -1,6 +1,15 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { sfHaze } from './programs-sfhaze.js';
+import { swaying } from './swaying.js';
+import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
+import { sfFarWoods } from './programs-farwoods.js';
+import { DETAILS } from '../game/sflandtexwork.js';
+import { LATER, SWAP } from '../game/sflandplant.js';
+import { BEDS_WGSL } from '../game/sfrock.js';
+import { sfCarpet } from './programs-carpet.js';
+import { sfCrown } from './programs-crown.js';
 
 // game/sffx.js FxBatch: flames, smoke, scorches, sparks and wreckage, cut from one sheet of shapes.
 const sfFx = simple({
@@ -298,50 +307,18 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 }`
 });
 
-// Wind and pushes, for all that sways (game/sflandplant.js SWAY): a family made by `simple`, with a block of its own for them.
-const PUSHES = 12;
-const swaying = spec => {
-  const at = (spec.textures || []).length * 2,
-    fam = simple({ ...spec, code: (...a) => `struct Sway { wind: vec4f, push: array<vec4f, ${PUSHES}>, watch: vec4f }\n@group(1) @binding(${at}) var<uniform> S: Sway;\n${SWAY_WGSL}${spec.code(...a)}` });
-  fam.layout = [...fam.layout, { binding: at, visibility: 3, buffer: { type: 'uniform' } }];
-  fam.block = {
-    size: (PUSHES + 2) * 16,
-    fill(m, f) {
-      vec4(f, 0, m.uniforms.wind.value);
-      for (let i = 0; i < PUSHES; i++) vec4(f, i * 4 + 4, m.uniforms.push.value[i]);
-      vec4(f, PUSHES * 4 + 4, m.uniforms.watch.value);
-    }
-  };
-  return fam;
-};
-const SWAY_WGSL = `
-fn swayed(at: vec2f, h: f32, phase: f32, loose: f32, give: f32) -> vec3f {
-  let w = S.wind.xy; let a = dot(at, w); let t = S.wind.w;
-  let gust = 0.6 + 0.4 * sin(a * 0.011 - t * 1.25) + 0.22 * sin(a * 0.036 - t * 2.7 + at.x * 0.013);
-  let far = (0.035 * h + 0.00042 * h * h) * S.wind.z * loose;
-  var to = w * gust * far + vec2f(-w.y, w.x) * far * 0.3 * sin(t * 1.9 + phase * 6.3 + a * 0.02);
-  let low = min(h, 13.0); var down = 0.0;
-  for (var i = 0; i < ${PUSHES}; i++) {
-    let p = S.push[i]; let d = at - p.xy; let r = length(d);
-    let f = p.z * give * max(0.0, 1.0 - r / p.w) * (0.75 + 0.35 * sin(t * 21.0 + phase * 9.0));
-    to += d / max(r, 1.0) * f * low; down += abs(f) * low;
-  }
-  let l = length(to); let most = max(h * 0.85, 0.001);
-  to *= most / (most + l);
-  return vec3f(to, -min(h * 0.75, down * 0.45 + dot(to, to) / (2.0 * max(h, 1.0))));
-}
-`;
 
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
 const sfPlant = swaying({
   name: 'sfPlant',
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
-  textures: ['map', 'cloudMap'],
+  textures: ['map', 'roof', 'cloudMap'],
   vertex: () => [
     ['position', 3, 0],
     ['normal', 3, 1],
     ['uv', 2, 2],
-    ['leaf', 4, 3]
+    ['leaf', 4, 3],
+    ['light', 4, 6]
   ],
   perInstance: [
     ['instanceMatrix', 16, 8],
@@ -353,33 +330,38 @@ const sfPlant = swaying({
     ['diffuse', 'c3'],
     ['emissive', 'c3'],
     ['hazeSun', 'c3'],
+    ['rough', 'f'],
+    ['deep', 'v4'],
     ['cloudAt', 'v4']
   ],
-  code: () => `
-struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f }
+  code: () => `${roofWgsl('D')}
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
-  let k = select(1.0, 1.0 - smoothstep(0.82 * i.seen, i.seen, distance(P.cameraPosition.xy, foot.xy)), i.seen > 0.0);
+  let told = floor(i.seen / 100000.0); let until = i.seen - told * 100000.0; let gone = distance(P.cameraPosition, foot.xyz); let late = told > 9.5;
+  let turns = select(told, told - 10.0, late); let swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, gone / select(1.0, ${LATER.toFixed(1)}, late));
+  let ends = turns > 3.5; let going = select(0.0, smoothstep(0.82 * until, until, gone), until > 0.0); let turn0 = select(turns, turns - 4.0, ends);
+  o.vSwap = select(select(swap - 1.0, swap, turn0 < 1.5), 0.0, turn0 < 0.5);
+  if (ends && going > 0.0) { o.vSwap = going; }
+  var k = select(1.0 - going, 1.0, ends);
+  if (abs(o.vSwap) > 0.999) { k = 0.0; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
   let size = length(i.im0.xyz); let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, D.look.y, D.look.z * (0.2 + 0.8 * i.leaf.x * i.leaf.w));
   at.z += i.leaf.x * i.leaf.w * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.55 * sin(S.wind.w * (2.3 + turn) + phase * 6.283);
+  o.vLit = clamp(1.3 * (i.light.w + dot((im * vec4f(i.light.xyz, 0.0)).xyz, P.sunDir) / size), 0.0, 1.0);
   o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(P.cameraPosition, foot) - 800.0) / 1300.0, 0.0, 1.0)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec4f(i.own.yzw, h);
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
 }
-fn sunlit(wp: vec3f) -> f32 {
-  if (P.shadowOn < 0.5) { return 1.0; }
-  let p = (P.shadowMatrix * vec4f(wp, 1.0)).xyz;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
-  let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(max(P.shadowOn - 1.0, 0.0), 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
-}
+${SUNLIT_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
+  let h = fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2f(0.06711056, 0.00583715))));
+  if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; }
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
@@ -387,21 +369,126 @@ fn sunlit(wp: vec3f) -> f32 {
   if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
-  let up = n.z; let open = sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);
-  var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
-  soft = mix(soft, vec3f(dot(soft, vec3f(0.3, 0.59, 0.11))) * 1.12, 0.45 * i.vLeaf.w);
-  let sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), i.vLeaf.w); let through = pow(max(dot(v, P.sunDir), 0.0), 5.0) * i.vLeaf.w * 0.7;
-  var c = t.rgb * mix(vec3f(1.0), D.look.w * i.vOwn.rgb, i.vLeaf.w);
-  c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.w * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
-  if (D.cloudAt.z > 0.0) { c *= textureSampleLevel(cloudMapT, cloudMapS, (i.vWorld.xy + D.cloudAt.xy) / D.cloudAt.z, 0.0).rgb; }
-  let grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - P.sunColor.b / max(P.sunColor.r, 0.01));
-  c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.36 * grey * i.vLeaf.w);
-  let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
-  let most = mix(0.34, 0.44, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))));
-  if (much > most) { c = mix(c, mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), i.vLeaf.w); }
-  let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  let to = i.vWorld.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
-  return vec4f(mix(P.fogTint + D.hazeSun * side * side * side, c, clear), 1.0);
+  let gx = dpdx(i.vUv); let gy = dpdy(i.vUv); let wx = dpdx(i.vWorld); let wy = dpdy(i.vWorld);
+  var bark = t.rgb;
+  if (D.rough > 0.0 && i.vLeaf.w < 0.5) {
+    let Y = vec3f(0.3, 0.59, 0.11); let a = cross(wy, n); let b = cross(n, wx); let d = dot(wx, a); let y0 = dot(t.rgb, Y);
+    n = normalize(abs(d) * n - sign(d) * D.rough * ((dot(textureSampleGrad(mapT, mapS, i.vUv + gx, gx, gy).rgb, Y) - y0) * a + (dot(textureSampleGrad(mapT, mapS, i.vUv + gy, gx, gy).rgb, Y) - y0) * b));
+      // (moss, on what faces up, about the foot, and on the side away from the sun)
+      let low = exp(-i.vOwn.w / 34.0); let away = 0.5 - 0.5 * dot(n.xy, P.sunDir.xy) / max(length(P.sunDir.xy), 0.01); let patches = sin(i.vWorld.x * 0.19 + 2.0 * sin(i.vWorld.z * 0.11)) * sin(i.vWorld.y * 0.23 + 1.7 * sin(i.vWorld.z * 0.083 + i.vWorld.x * 0.05));
+      let moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
+      bark = mix(bark, vec3f(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
+  }
+  ${PLANT_LIGHT_WGSL}
+}`
+});
+
+// game/sflandbrook.js: the running water of our own land maps.
+const sfBrook = simple({
+  name: 'sfBrook',
+  match: m => m.isShaderMaterial && m.name === 'sfBrook',
+  textures: ['bed', 'roof'],
+  vertex: () => [
+    ['position', 3, 0],
+    ['uv', 2, 1]
+  ],
+  perInstance: [['instanceMatrix', 16, 8]],
+  params: [
+    ['time', 'f'],
+    ['runs', 'f'],
+    ['beam', 'f'],
+    ['deep', 'v4']
+  ],
+  code: () => `${roofWgsl('D')}
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let at = mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0);
+  o.vUv = i.uv; o.vWorld = at.xyz; o.pos = glDepth(P.proj * P.view * at);
+  return o;
+}
+fn sunlit(wp: vec3f) -> f32 {
+  if (P.shadowOn < 0.5) { return 1.0; }
+  let p = (P.shadowMatrix * vec4f(wp, 1.0)).xyz;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
+  let e = min(p.xy, 1.0 - p.xy);
+  return mix(1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022), smoothstep(0.0, 0.05, min(e.x, e.y)));
+}
+fn dot4(c: vec2f) -> f32 { var q = fract(vec3f(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn rise(p: vec2f) -> vec3f {
+  let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let g = 6.0 * f * (1.0 - f);
+  let a = dot4(i); let b = dot4(i + vec2f(1.0, 0.0)); let c = dot4(i + vec2f(0.0, 1.0)); let d = dot4(i + vec2f(1.0, 1.0)); let k = a - b - c + d;
+  return vec3f(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, g * (vec2f(b - a, c - a) + k * u.yx));
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let to = P.cameraPosition - v.vWorld; let far = length(to); let eye = to / far; let time = D.time; let runs = D.runs;
+    var fallen = vec4f(0.0); var turn = 0.0;
+    // (what falls or lies in the air: 2 a stream that falls, 3 the white veils before it, 4 the foam where it strikes, 5 spray, 6 a shaft of sun)
+    if (runs > 1.5) {
+      let lit = P.ambient + P.fillColor * 0.6 + P.sunColor * sunlit(v.vWorld + vec3f(0.0, 0.0, 6.0)) * 0.4;
+      let hazy = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); let soft = 1.0 - smoothstep(300.0, 900.0, far); var alpha = 0.0;
+      var col0 = vec3f(0.0);
+      if (runs > 5.5) {
+        return vec4f(textureSample(bedT, bedS, v.vUv).rgb * hazy * D.beam, smoothstep(0.08, 0.6, abs(dot(normalize(cross(dpdx(v.vWorld), dpdy(v.vWorld))), eye))));
+      } else if (runs > 4.5) {
+        let d = v.vUv * 2.0 - 1.0;
+        let puff = rise(vec2f(v.vWorld.x + v.vWorld.y, v.vWorld.z - time * 5.0) / 13.0 + time * 0.15).x * 0.65 + rise(vec2f(v.vWorld.x - v.vWorld.y, v.vWorld.z - time * 8.0) / 5.0).x * 0.35;
+        alpha = pow(max(0.0, 1.0 - length(d)), 1.3) * smoothstep(0.15, 0.85, puff) * 0.5;
+        col0 = mix(P.fogTint, vec3f(0.93, 0.96, 0.97), 0.6) * lit * 1.05;
+      } else if (runs > 3.5) {
+        let g = v.vUv.y * 96.0 / 40.0; let w = 0.55 * rise(v.vWorld.xy / 5.5 + time * vec2f(0.7, -0.5)).x + 0.45 * rise(v.vWorld.xy / 1.9 - time * vec2f(0.9, 0.6)).x;
+        alpha = smoothstep(g * 0.95 - 0.12, g * 0.95 + 0.2, w) * (1.0 - smoothstep(0.75, 1.0, g)) * 0.92;
+        col0 = mix(vec3f(0.6, 0.7, 0.7), vec3f(0.95, 0.97, 0.97), w) * lit;
+      } else {
+        // (strands of three sizes, the thin ones the faster, wavering; more and more of them apart the longer it has fallen)
+        let along = v.vUv.y * -96.0; let fell = max(0.0, along); let thin = runs - 2.0; let x = (v.vUv.x - 1.0) * 74.0 + 0.5 * (rise(vec2f(v.vUv.x * 11.4, along / 17.0 - time * 2.2)).x - 0.5);
+        let y = along - time * 46.0; turn = mix(smoothstep(-9.0, 7.0, along), 1.0, thin);
+        let f1 = rise(vec2f(x / 6.5 + 40.0, y / 90.0)); let f2 = rise(vec2f(x / 2.1 + 70.0, (y - time * 9.0) / 52.0)); let f3 = rise(vec2f(x / 0.75 + 90.0, (y - time * 17.0) / 24.0));
+        let d = 0.42 * f1.x + 0.36 * f2.x + 0.22 * mix(0.5, f3.x, soft); let apart = smoothstep(0.0, 70.0, fell);
+        let low = mix(0.14, 0.3, apart) + 0.13 * thin;
+        alpha = smoothstep(low, low + 0.2, d) * mix(0.96, 0.72, thin);
+        // (whole where it bends over; its sides are strands too, and no veil has a top edge)
+        alpha = mix(1.0, alpha, mix(smoothstep(0.0, 16.0, along), 1.0, thin));
+        alpha *= mix(smoothstep(0.0, 7.0, 46.0 - abs(v.vUv.x - 1.0) * 74.0 + 16.0 * (f1.x - 0.5) + 9.0 * (f2.x - 0.5) + 30.0 * (1.0 - turn)), smoothstep(6.0, 34.0, along + 14.0 * (f2.x - 0.5)), thin);
+        // (clear at its lip, where the rock shows dark through it, and white once it is broken up)
+        let white = clamp(smoothstep(low + 0.02, low + 0.36, d) * mix(0.1, 1.0, smoothstep(0.0, 22.0, fell)) + 0.35 * thin, 0.0, 1.0);
+        col0 = mix(vec3f(0.13, 0.19, 0.17), vec3f(0.93, 0.96, 0.97), white) * lit * mix(0.8, 1.0, f2.x);
+      }
+      fallen = vec4f(mix(P.fogTint, col0, hazy), alpha);
+      if (runs > 2.5) { return fallen; }
+    }
+  let ux = dpdx(v.vUv); let uy = dpdy(v.vUv);
+  var up = (dpdx(v.vWorld).xy * uy.x - dpdy(v.vWorld).xy * ux.x) * sign(ux.y * uy.x - uy.y * ux.x);
+  up = select(vec2f(1.0, 0.0), up / max(length(up), 1e-6), dot(up, up) > 1e-12);
+  let aside = vec2f(-up.y, up.x); var q = vec2f((v.vUv.x - 1.0) * 74.0, v.vUv.y * 96.0);
+  if (runs < 0.5) { q = v.vWorld.xy; }
+  let fade = 1.0 / (1.0 + far * far / 160000.0); let flow = min(runs, 1.0);
+  let a = rise(vec2f(q.x / 9.0, (q.y + time * 15.0 * flow) / 17.0 + time * 0.3 * (1.0 - flow))); let b = rise(vec2f(q.x / 3.7 + 5.0, (q.y + time * 24.0 * flow) / 6.0 - time * 0.5)); let c = rise(vec2f(q.x / 1.5 + 9.0, (q.y + time * 31.0 * flow) / 2.4 + time * 0.8));
+  let s = a.yz * vec2f(0.11, 0.06) + b.yz * vec2f(0.12, 0.08) + c.yz * vec2f(0.1, 0.07) * fade;
+  let n = normalize(vec3f(-(aside * s.x + up * s.y) * mix(0.16, 0.6, fade), 1.0));
+  let shoal = rise(vec2f(q.x / 23.0 + 3.0, q.y / 60.0)).x; var deep = clamp(1.0 - abs(v.vUv.x - 1.0) * 1.5, 0.0, 1.0);
+  if (runs < 0.5) { deep = 1.0 - smoothstep(0.2, 0.62, v.vUv.y); }
+  deep = deep * (0.35 + 1.1 * shoal);
+  let F = 0.03 + 0.97 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 5.0); let open = sunlit(v.vWorld);
+  let light = P.ambient + P.fillColor * 0.6 + P.sunColor * open * max(P.sunDir.z, 0.0);
+  let stones = textureSample(bedT, bedS, (v.vWorld.xy - eye.xy / max(eye.z, 0.3) * 4.0 * deep - n.xy * 9.0 * (0.4 + deep)) / 58.0).rgb;
+  let path = deep * (0.9 + 0.9 / max(eye.z, 0.35));
+  let bodyLit = stones * light * 0.8 * exp(-path * vec3f(0.8, 0.5, 0.58)) + vec3f(0.07, 0.115, 0.095) * light * (1.0 - exp(-path));
+  var r = reflect(-eye, n); r.z = max(r.z, 0.06);
+  let roof = v.vWorld.xy + r.xy / r.z * min(200.0, 60.0 + far * 0.4);
+  var gaps = 0.62 * rise(roof / 46.0).x + 0.38 * rise(roof / 13.0).x; var sky = smoothstep(0.42, 0.74, gaps + 0.12 * r.z);
+  let wide = smoothstep(2.0, 16.0, max(length(dpdx(roof)), length(dpdy(roof)))); sky = mix(sky, 0.34, wide); gaps = mix(gaps, 0.5, wide);
+  let over = mix(vec3f(0.075, 0.095, 0.06) * (0.6 + gaps) + 0.12 * P.fogTint * (1.0 - r.z), P.fogTint * 1.25, sky);
+  let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
+  var col = mix(bodyLit, over, F) + P.sunColor * open * (pow(h, 500.0) * 2.6 + pow(h, 60.0) * 0.07);
+  let rough = smoothstep(0.56, 0.98, shoal * 0.35 + 0.65 * rise(vec2f(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow; let froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
+  let w = vec2f(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6) + time * 13.0 * flow * vec2f(0.6, 0.8) + 2.6 * vec2f(rise(q / 2.7 + 11.0).x, rise(q / 2.3 + 51.0).x); var lace = 1.0 - min(abs(rise(w / vec2f(3.1, 2.6)).x - 0.5), abs(rise(w / vec2f(1.4, 1.2) + 31.0).x - 0.5) * 1.3) * 4.2;
+  lace = mix(0.45, clamp(lace, 0.0, 1.0), 1.0 / (1.0 + far * far / 40000.0));
+  col = mix(col, vec3f(0.7, 0.75, 0.74) * light, rough * froth * (0.16 + 0.5 * lace));
+  var clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  if (D.deep.y > 0.0) { let r0 = skyAt(v.vWorld.xy); col *= mix(1.0, skyOver(r0, vec3f(0.0, 0.0, 1.0), 0.0), 0.7); clear *= 1.0 - mistAt(r0, 0.0, far); }
+  return mix(vec4f(mix(P.fogTint, col, clear), 1.0), fallen, turn);
 }`
 });
 
@@ -494,11 +581,12 @@ const sfGround = {
     ...texBinding(4),
     ...GROUND_FINE.flatMap((_, k) => texBinding(6 + k * 2)),
     { binding: 14, visibility: 3, buffer: { type: 'uniform' } },
-    ...texBinding(15)
+    ...texBinding(15),
+    ...texBinding(17)
   ],
-  textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE, 'foot'].map(k => m.uniforms[k].value),
+  textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE, 'foot', 'roof'].map(k => m.uniforms[k].value),
   block: {
-    size: (GROUND_SLOTS * 4 + 3) * 16,
+    size: (GROUND_SLOTS * 4 + 5) * 16,
     fill(m, f) {
       const U = m.uniforms;
       GROUND_LISTS.forEach((name, q) => {
@@ -516,6 +604,8 @@ const sfGround = {
       f[o + 6] = s.b;
       f[o + 7] = U.wet.value;
       vec4(f, o + 8, U.footAt.value);
+      vec4(f, o + 12, U.deep.value);
+      vec4(f, o + 16, U.strata.value);
     }
   },
   params() {},
@@ -523,7 +613,7 @@ const sfGround = {
     PASS_WGSL +
     `
 struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f, deep: vec4f, strata: vec4f }
 @group(1) @binding(0) var mapT: texture_2d_array<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var bumpT: texture_2d_array<f32>;
@@ -534,7 +624,9 @@ ${GROUND_FINE.map((n, k) => `@group(1) @binding(${6 + k * 2}) var ${n}T: texture
 @group(1) @binding(14) var<uniform> G: Ground;
 @group(1) @binding(15) var footT: texture_2d<f32>;
 @group(1) @binding(16) var footS: sampler;
-@group(2) @binding(0) var<uniform> D: Draw;
+@group(1) @binding(17) var roofT: texture_2d<f32>;
+@group(1) @binding(18) var roofS: sampler;
+${roofWgsl('G')}@group(2) @binding(0) var<uniform> D: Draw;
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: vec4f, @location(4) @interpolate(flat) vLayers: vec4f }
 @vertex fn vs(i: VIn) -> VOut {
@@ -547,12 +639,12 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @locat
 fn sunlit(wp: vec3f) -> f32 {
   if (P.shadowOn < 0.5) { return 1.0; }
   let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 1.5), 1.0)).xyz;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return mix(0.5 * P.shadowOn, 1.0, inWood(wp, 0.0, P.sunDir)); }
   let d = p.z - 0.0015; let o = P.shadowTexel * 1.3;
   var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
   let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(0.5 * P.shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  return mix(0.5 * P.shadowOn, 1.0, mix(inWood(wp, 0.0, P.sunDir), s / 5.0 * mix(inWood(wp, 0.0, P.sunDir), 1.0, thrown(wp.xy)), smoothstep(0.0, 0.05, min(e.x, e.y))));
 }
 // (the haze at w: warmer toward the sun, as game/sflandsky.js has it)
 fn hazeAt(w: vec3f, more: vec3f) -> vec3f {
@@ -566,6 +658,7 @@ var<private> tint: vec3f;
 var<private> gloss: vec3f;
 var<private> bent: vec3f;
 var<private> white: f32;
+var<private> stone: f32;
 var<private> day: f32;
 var<private> calm: f32;
 var<private> more: f32;
@@ -585,6 +678,7 @@ fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
   if (kind == 2) { return textureSampleGrad(fineCT, fineCS, at, gx, gy); }
   return textureSampleGrad(fineDT, fineDS, at, gx, gy);
 }
+${BEDS_WGSL}
 fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let at = vec2f(dot(U, vWorld), dot(V, vWorld)); let gx = vec2f(dot(U, dPx), dot(V, dPx)); let gy = vec2f(dot(U, dPy), dot(V, dPy));
   let pic = i32(G.planeU[i].w + 0.5); let bum = i32(G.planeV[i].w + 0.5);
@@ -629,7 +723,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   b = vec3f(b.xy * calm * more, b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
-  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
+  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w; if (kind == ${DETAILS.indexOf('rock')} && own) { stone += w; }
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
@@ -656,21 +750,30 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
       if (abs(n.z) > 0.8) { U = vec3f(size, 0.0, 0.0); V = vec3f(0.0, -size, 0.0); } }
     if (share > 0.0) { lay(i, U, V, share); }
   }
+  if (G.strata.x + G.strata.w > 0.0 && stone > 0.02 && n.z < 0.93) {
+    let steep = stone * (1.0 - smoothstep(0.72, 0.93, n.z)); let aside = vec2f(-n.y, n.x) / max(length(n.xy), 0.001);
+    let beds = bedsOf(vWorld, aside, max(length(dPx), length(dPy)), G.strata);
+    tint *= mix(1.0, beds.x, steep); bent += (vec3f(0.0, 0.0, 1.0) * beds.y + vec3f(aside, 0.0) * beds.z) * steep;
+  }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
   if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much); }
   let damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * thick * thick, vWorld.z - G.wet)) * (0.25 + 0.75 * thick); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
+  if (G.deep.y > 0.0) { tint = mix(tint, vec3f(0.085, 0.118, 0.05) * (0.5 + 2.4 * dot(tint, vec3f(0.3, 0.59, 0.11))), 0.8 * (1.0 - thrown(vWorld.xy)) * smoothstep(600.0, 1800.0, far)); }
+  var roofed = vec4f(1.0, 0.5, 0.5, 0.0); var sky = 1.0; var mist = 0.0; var soaked = 0.0;
+  if (G.deep.y > 0.0) { roofed = skyAt(vWorld.xy); sky = skyOver(roofed, n, 0.0); mist = mistAt(roofed, 0.0, far); soaked = G.deep.x * (0.55 + 0.45 * thick); tint = max(mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, 1.0 + 0.25 * soaked), vec3f(0.0)) * (1.0 - 0.4 * soaked); }
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
-  var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
+  var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood * sky;
   let rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(P.sunColor, vec3f(0.3, 0.59, 0.11))))) * (dot(rise.xy, P.sunDir.xy) / max(length(P.sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
   soft += P.sunColor * (max(P.sunDir.z, 0.0) * 0.42 * (1.0 - n.z) * (1.0 - smoothstep(-0.05, 0.4, dot(n, P.sunDir))));
   let even = dot(soft, vec3f(0.3, 0.59, 0.11)); soft = mix(soft, even * (vec3f(0.19) + 0.56 * P.fogTint / max(dot(P.fogTint, vec3f(0.3, 0.59, 0.11)), 0.01)), white);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
+  if (soaked > 0.0) { c += wetOf(normalize(bent), (vWorld - P.cameraPosition) / far, (P.ambient + P.fillColor) * sky) * soaked * 0.75; }
   c *= cl * mix(0.87, 1.0, day);
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
   let over = max(c - 0.85, vec3f(0.0)); c = min(c, vec3f(0.85)) + 0.15 * over / (over + 0.15);
-  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear), 1.0);
+  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear * (1.0 - mist)) + (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
 }`
 };
 
@@ -1639,6 +1742,18 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 }`
 });
 
+// game/sflandshadow.js: the shadow map of what stands still, laid into the one of this frame. (It is the pass's own shadow
+// map while that is drawn.)
+const sfShadeCopy = simple({
+  name: 'sfShadeCopy',
+  match: m => m.isShaderMaterial && m.name === 'sfShadeCopy',
+  vertex: () => [['position', 3, 0]],
+  code: () => `
+struct FOut { @builtin(frag_depth) depth: f32, @location(0) color: vec4f }
+@vertex fn vs(@location(0) position: vec3f) -> @builtin(position) vec4f { return vec4f(position.xy, 0.5, 1.0); }
+@fragment fn fs(@builtin(position) at: vec4f) -> FOut { return FOut(textureLoad(shadowMap, vec2i(at.xy), 0), vec4f(1.0)); }`
+});
+
 // game/sflanddress.js: the land game's marks on the ground, which there have no haze: ours go with the air before them.
 for (const name of ['decals', 'coloredDecals']) {
   const f = families.find(f => f.name === name);
@@ -1915,4 +2030,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
 }`
 });
 
-families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass, sfEngine, waterWake);
+families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass, sfEngine, sfHaze, sfShadeCopy, sfBrook, sfCrown, sfFarWoods, sfCarpet, waterWake);
