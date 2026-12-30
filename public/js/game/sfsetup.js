@@ -102,8 +102,8 @@ const invite = host => {
   const box = (key, label, value, more = '') => `<label><span>${label}</span><input class="find" data-host="${key}" value="${esc(value)}" spellcheck="false" autocomplete="off" ${more}></label>`,
     // (mods that are not on the Workshop are only counted on the game list, unless the host says otherwise)
     locals = (contentNow()?.mods || []).some(m => !/^\d{1,20}$/.test(String(m.workshop ?? '')));
-  return `<div class="pl pad host"><div class="row"><h2>Invite friends</h2><span class="dim seats"></span><span class="sp"></span><span class="dim say" aria-live="polite"></span></div>
-    <div class="row"><div class="code">Join code: <b>${host.id}</b></div><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
+  return `<div class="pl pad host"><div class="row"><h2>Invite friends</h2><span class="sp"></span><span class="dim say" aria-live="polite"></span></div>
+    <div class="row"><div class="code">Join code: <b>${host.id}</b></div><span class="dim seats"></span><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
     <div class="fields">${box('name', 'Your name', host.name, 'maxlength="24"')}${box('title', 'Battle name', host.title, `maxlength="48" placeholder="${esc(`${host.name}'s battle`)}"`)}${box('password', 'Password', '', 'type="password" maxlength="24" autocomplete="new-password" placeholder="None"')}</div>
     ${locals ? `<button class="pl sfb${listLocalPref() ? ' on' : ''}" aria-pressed="${listLocalPref()}" data-do="locals"><span>Show my local mods by name in the game list</span></button>` : ''}</div>`;
 };
