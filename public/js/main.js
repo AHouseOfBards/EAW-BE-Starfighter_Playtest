@@ -38,7 +38,8 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
-import { setBeta } from './game/sfbetamaps.js';
+import { betaMap, setBeta } from './game/sfbetamaps.js';
+import { remakeOf } from './game/sfremake.js';
 import { freeSides } from './game/sffreeflight.js';
 import { openFreeMenu } from './game/sffreemenu.js';
 import { openSetup } from './game/sfsetup.js';
@@ -395,7 +396,9 @@ class Game {
     // (a battle on its own thread starts it now: it loads the game data and the fleets' art while this page loads)
     if (wantsThread(this.setup)) (this.sfThread = new SfBattleLink(this)).prepare();
     else if (!this.setup.attract) dropSpareBattleThread();
-    const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap });
+    const map =
+      (betaMap(mapFile) && (await remakeOf(mapFile, loadMap))) ||
+      (await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap }));
     ensureMissionPlayers(this.setup, map);
     startEnvironment(map, this.setup);
     audio.useAudioMode('Space');
