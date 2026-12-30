@@ -326,6 +326,8 @@ const FRAG = `
     // (dark and wet along the water, here far up the shore and there hardly: a band of one height was a pool's rim)
     float damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * vShade.z * vShade.z, vWorld.z - wet)) * (0.25 + 0.75 * vShade.z); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
     // (under a wood's roof: sflandroof.js)
+    // (past the map's own trees nothing low is drawn: from far off that floor is as green and dark as what would grow there)
+    if (deep.y > 0.0) tint = mix(tint, vec3(0.085, 0.118, 0.05) * (0.5 + 2.4 * dot(tint, vec3(0.3, 0.59, 0.11))), 0.8 * (1.0 - thrown(vWorld.xy)) * smoothstep(600.0, 1800.0, far));
     vec4 roofed = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, soaked = 0.0;
     if (deep.y > 0.0) { roofed = skyAt(vWorld.xy); sky = skyOver(roofed, n, 0.0); mist = mistAt(roofed, 0.0, far); soaked = deep.x * (0.55 + 0.45 * vShade.z); tint = max(mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, 1.0 + 0.25 * soaked), 0.0) * (1.0 - 0.4 * soaked); }
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out. A

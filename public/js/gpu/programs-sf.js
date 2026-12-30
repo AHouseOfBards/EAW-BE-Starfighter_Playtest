@@ -758,6 +758,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
   if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.65) / much); }
   let damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * thick * thick, vWorld.z - G.wet)) * (0.25 + 0.75 * thick); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
+  if (G.deep.y > 0.0) { tint = mix(tint, vec3f(0.085, 0.118, 0.05) * (0.5 + 2.4 * dot(tint, vec3f(0.3, 0.59, 0.11))), 0.8 * (1.0 - thrown(vWorld.xy)) * smoothstep(600.0, 1800.0, far)); }
   var roofed = vec4f(1.0, 0.5, 0.5, 0.0); var sky = 1.0; var mist = 0.0; var soaked = 0.0;
   if (G.deep.y > 0.0) { roofed = skyAt(vWorld.xy); sky = skyOver(roofed, n, 0.0); mist = mistAt(roofed, 0.0, far); soaked = G.deep.x * (0.55 + 0.45 * thick); tint = max(mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, 1.0 + 0.25 * soaked), vec3f(0.0)) * (1.0 - 0.4 * soaked); }
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
