@@ -13,6 +13,9 @@ const NEAR = 2600, // how far from the view craft are asked for (units)
   ASKED = 3, // craft asked each frame, of all near but the pilot's own: one line of sight each
   PACE = 5, // how fast the light follows (a second): a craft goes from sun to shade in about half a second
   LEAST = 0.3; // the least of the sky's light any craft gets: it must still be seen
+// What clouds leave of the sun's light and of the sky's: under rain a hull is grey, in snow and sand the air itself is bright.
+const CLOUDED = { rain: [0.5, 0.8] },
+  PALE = [0.75, 0.95];
 // What tells the shaders that a tint is this.
 export const MARK = -3;
 const _at = new THREE.Vector3(),
@@ -31,7 +34,7 @@ export function underTrees(x, y) {
 }
 
 // What of the sun, of the sky and of the highlight gets to a place `h` over the ground at (x, y): `open`, the share of the lines
-// up that meet nothing; `rayed`, whether one to the sun does; `storm`: clouds hide the sun; `mapped`: the shadow map is there.
+// up that meet nothing; `rayed`, whether one to the sun does; `storm`: the weather, if clouds hide the sun; `mapped`: the shadow map is there.
 export function lightAt(x, y, h, open, rayed, storm, mapped, to = []) {
   const deep = ROOF.deep.value.y,
     sun = lighting.sunDir.value,
@@ -42,7 +45,9 @@ export function lightAt(x, y, h, open, rayed, storm, mapped, to = []) {
   to[1] = sky;
   if (storm) {
     // (the light comes through the clouds from all over the sky, and mirrors no sun)
-    to[0] = sky;
+    const [sun, air] = CLOUDED[storm] || PALE;
+    to[0] = sun * sky;
+    to[1] = Math.max(LEAST, air * sky);
     to[2] = 0.18 * sky;
   } else {
     to[0] = mapped ? 1 : rayed * through;
@@ -62,10 +67,12 @@ export class CraftShade {
     this.world = world;
     this.dt = dt;
     this.eye = eye;
-    this.storm = !!world.sfLand.weather;
+    this.storm = world.sfLand.weather ? world.sfLand.weather.kind || 'rain' : '';
+    const [sun, air] = this.storm ? CLOUDED[this.storm] || PALE : [1, 1];
+    this.afar = this.storm ? (this.dull ||= new THREE.Vector4()).set(sun, air, 0.18, MARK) : null;
     const near = (this.near ||= []);
     near.length = 0;
-    for (const u of world.units) if (u.isFighter && !u.dead && !u.hyper && u.id !== world.possessedEntityId && this.far2(u) < NEAR * NEAR) near.push(u);
+    for (const u of world.units) if (u.isFighter && !u.dead && u.id !== world.possessedEntityId && this.far2(u) < NEAR * NEAR) near.push(u);
     this.asked = new Set();
     for (let i = 0; i < Math.min(ASKED, near.length); i++) this.asked.add(near[this.turn++ % near.length]);
     if (this.turn > 1e6) this.turn = 0;
@@ -85,10 +92,10 @@ export class CraftShade {
     if (k < UP.length) s.open[k] = shut(this.world, _at, UP[k]) ? 0 : 1;
     else s.rayed = shut(this.world, _at, lighting.sunDir.value) ? 0 : 1;
   }
-  // The light `u` is in, as a tint for its hull ([sun, sky, highlight, MARK]), or null where the open sky is all there is.
+  // The light `u` is in, as a tint for its hull ([sun, sky, highlight, MARK]), or null where the open sun is all there is.
   of(u) {
     const d2 = this.far2(u);
-    if (d2 > NEAR * NEAR) return null;
+    if (d2 > NEAR * NEAR) return this.afar;
     let s = this.known.get(u);
     const first = !s;
     if (first) {
