@@ -19,7 +19,7 @@ import { landSolidOf } from './collmesh.js';
 import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { cityModels } from './sflandcity.js';
-import { isThing, standThings } from './sflandthings.js';
+import { isThing, plainerFiles, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
 import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
@@ -225,10 +225,12 @@ export async function layRaid(map, setup, maps = undefined) {
   return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
     await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source)), ...cityModels(land)]);
     if (land.made) await poseThings(land.made, getModelData);
-    if (free) land.seed = o.landSeed;
+    if (free) (land.seed = o.landSeed), (land.free = true);
     else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     await layWeather(land, map, o);
     standThings(land, getModelData);
+    // (read meanwhile, all at once: the view asks for them one after the other)
+    if (typeof document !== 'undefined') preloadModels(plainerFiles(land));
   }, defender === 0);
 }
 

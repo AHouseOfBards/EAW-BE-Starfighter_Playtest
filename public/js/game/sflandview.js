@@ -19,7 +19,7 @@ import { WaterWake } from './sfwaterwake.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { layFloors, lit, shadeThings } from './sflandfloor.js';
-import { isBit, isMade } from './sflandthings.js';
+import { isBit, isKit, isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { CityCrowd } from './sflandcrowd.js';
 import { calmWalls } from './sflandpave.js';
@@ -528,9 +528,9 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
   return group;
 }
 
-// Whether `o` is a piece of a map of our own that stands all over it, at any angle: a house, a stretch of a wall.
-const isKit = o => /^SF_CO_KIT/i.test(o.file),
-  KIT_TILE = 400,
+// The pieces of a map of our own that stand all over it, at any angle (isKit: a house, a stretch of a wall) go by blocks
+// this wide.
+const KIT_TILE = 400,
   // (its floor lies under this: on a level below the streets)
   BELOW = -600;
 
@@ -854,7 +854,7 @@ export async function layLandView(renderer, world) {
   // (a map of our own may have its own haze; one made whole is lit as it stands)
   const own = land.opts.made ? land.opts : null,
     looks = own?.times?.[env?.name?.toUpperCase()] || own,
-    airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather || own, haze: own?.haze || land.made?.haze });
+    airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather || own, haze: own?.haze || land.made?.haze, whole: !!own });
   lighting.lowFog.value.set(0, 1);
   setDepths(lighting, null);
   setMist(lighting, null);

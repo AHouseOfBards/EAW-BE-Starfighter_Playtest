@@ -585,7 +585,8 @@ export class StarfighterMode {
 
     this.rules.setup(this);
     // (the land's low ways are looked for now, while the battle loads: a good part of a second, sflowways.js)
-    if (w.sfLand) lowWaysOf(w.sfLand);
+    // (Free Flight has nobody who hides)
+    if (w.sfLand && this.kind !== 'free_flight') lowWaysOf(w.sfLand);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet

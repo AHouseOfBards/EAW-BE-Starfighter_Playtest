@@ -10,11 +10,14 @@ const SILENT = 40000,
 let crew = null, // the workers, each with how many files it has to write; false where there can be none
   last = 0,
   timer = 0;
-const here = ({ name, part }) =>
-  import('./madelist.js')
-    .then(m => m.openBlock(name, part))
-    .then(b => b.buffer)
-    .catch(e => (console.warn('packed list', name, e), null));
+// (a model asked for read is then not: null, and the page reads its file)
+const here = ({ name, part, read }) =>
+  read
+    ? Promise.resolve(null)
+    : import('./madelist.js')
+        .then(m => m.openBlock(name, part))
+        .then(b => b.buffer)
+        .catch(e => (console.warn('packed list', name, e), null));
 const failed = () => {
   for (const c of crew || []) c.worker.terminate();
   crew = false;
@@ -51,7 +54,15 @@ const listAt = url => {
   }
   return l;
 };
-export async function listedFile(at, name) {
+// The model `name` of the list, read, or null; what stops a craft of it is told to collmesh.js. `bare`: of its corners only
+// where they are.
+export async function listedModel(at, name, bare) {
+  const [got, { stopsAre }] = await Promise.all([listedFile(at, name, { read: true, bare }), import('./collmesh.js')]);
+  if (!got) return null;
+  stopsAre(got.model, got.stops);
+  return got.model;
+}
+export async function listedFile(at, name, how = {}) {
   if (typeof DecompressionStream === 'undefined' || typeof location === 'undefined') return null;
   const list = await listAt(new URL(at, location.href).href),
     [from, long] = list?.table.get(name) || [];
@@ -69,12 +80,12 @@ export async function listedFile(at, name) {
     } catch {
       failed();
     }
-  if (!crew) return here({ name, part });
+  if (!crew) return here({ name, part, ...how });
   return new Promise(done => {
     const by = crew.reduce((a, b) => (b.has < a.has ? b : a));
     by.has++;
-    waiting.set(++last, { done, name, part, by });
-    by.worker.postMessage({ id: last, name, part });
+    waiting.set(++last, { done, name, part, by, ...how });
+    by.worker.postMessage({ id: last, name, part, ...how });
     watch();
   });
 }

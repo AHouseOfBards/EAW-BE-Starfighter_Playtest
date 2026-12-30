@@ -1,5 +1,5 @@
 import { diag } from './diag.js';
-import { ChunkReader, fetchBinary, fetchPart } from './vfs.js';
+import { ChunkReader, fetchBinary, fetchPart, ownModel } from './vfs.js';
 
 const PARAM_INT = 0x10102,
   PARAM_FLOAT = 0x10103,
@@ -223,7 +223,9 @@ export function loadALO(name) {
   const key = modelStem(name);
   let p = models.get(key);
   if (!p) {
-    p = fetchModelBytes(name).then(buf => (buf ? diag.task('model ' + name, () => parseALO(buf)) : null));
+    const read = () => fetchModelBytes(name).then(buf => (buf ? diag.task('model ' + name, () => parseALO(buf)) : null)),
+      own = ownModel('Data/Art/Models/' + name, positionsOnly);
+    p = own ? own.then(m => m || read()) : read();
     models.set(key, p);
   }
   return p;

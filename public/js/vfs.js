@@ -2,7 +2,7 @@ import { openOverlay, openStep } from './mods.js';
 import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
-import { listedFile } from './game/madelistlink.js';
+import { listedFile, listedModel } from './game/madelistlink.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
   console.warn('mods', e);
@@ -70,6 +70,12 @@ function url(path, language) {
 const ourFile = path => {
   const { at, name, list } = oursOf(path);
   return /\.TED$/i.test(path) ? Promise.resolve(null) : listedFile(at + list, name);
+};
+
+// A model of a map of our own that has a packed list, read off this thread, or null for any other.
+export const ownModel = (path, bare) => {
+  const ours = oursOf(path);
+  return ours && !provided.size ? listedModel(ours.at + ours.list, ours.name, bare).catch(() => null) : null;
 };
 
 let worker = null,

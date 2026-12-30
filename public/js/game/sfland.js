@@ -495,8 +495,9 @@ export function makeLand(map, opts = {}) {
     for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
     // (over the roofs of a map of our own, whose blocks are long and cut up by its streets)
     if (O.made && land.things)
-      for (let y = -outY; y < outY; y += FC / 2)
-        for (let x = -outX; x < outX; x += FC / 2) {
+      // (with no enemy that keeps low there, in Free Flight, half as closely: it is a good part of the loading)
+      for (let step = land.free ? FC : FC / 2, y = -halfY - 1000; y < halfY + 1000; y += step)
+        for (let x = -halfX - 1000; x < halfX + 1000; x += step) {
           const t = land.things.hit(x, y, 240, x + 0.1, y, 1);
           if (t > 0) raise(x, y, 240 - 239 * t);
         }

@@ -11,3 +11,5 @@ Pictures in the Starfighter modes that come from free libraries. All of them are
 | Forrest Ground 03 | Poly Haven | https://polyhaven.com/a/forrest_ground_03 | CC0 | The bare earth of our Endor | The same |
 | Ganges River Pebbles | Poly Haven | https://polyhaven.com/a/ganges_river_pebbles | CC0 | The stream's bed of our Endor | The same |
 | Mossy Rock | Poly Haven | https://polyhaven.com/a/mossy_rock | CC0 | The boulders of our Endor | The same |
+| Concrete Floor Worn 001 | Poly Haven | https://polyhaven.com/a/concrete_floor_worn_001 | CC0 | Fine wear on the roofs and paving of our Coruscant | Colour and all large shapes taken out, turned and mirrored piece by piece, laid thinly over our own picture |
+| Concrete Wall 006 | Poly Haven | https://polyhaven.com/a/concrete_wall_006 | CC0 | Fine wear on the walls of our Coruscant | The same |
