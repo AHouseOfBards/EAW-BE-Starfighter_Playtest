@@ -3,6 +3,7 @@
 // cannot be hurt. Solo only: it runs on the page, not on the battle thread (sfbattlelink.js wantsThread).
 
 import { simRandom } from './simrandom.js';
+import { betaOf } from './sfbetamaps.js';
 import { fleetForFaction, rosterForFaction } from './sffactions.js';
 import { isBuildPadType } from './sim.js';
 
@@ -70,10 +71,12 @@ export const freeMethods = {
     return { ok: true };
   },
 
-  // Where a pilot comes in: over the edge of a land map, heading for its middle; in space the launch point of their side.
+  // Where a pilot comes in: at a beta map's own place; over the edge of a land map, heading for its middle; in space the launch point of their side.
   freeLaunch(st) {
     const land = this.world.sfLand;
     if (!land) return this.stagePoint(st);
+    const own = betaOf({ starfighterMode: this.kind, sfOptions: this.options })?.start;
+    if (own) return { ...own };
     return this.safestPoint(st, () => {
       const x = -land.halfX,
         y = (simRandom() * 2 - 1) * land.halfY * IN * 0.5,
