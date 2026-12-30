@@ -26,8 +26,8 @@ export const MADE = {
     low: [0.00016, 1000, [0.31, 0.26, 0.24]],
     // (at the feet of its towers, in its canyons, and over the floor of both levels below)
     mist: [
-      { at: 95, wide: 75, thick: 0.00042, tint: [0.45, 0.385, 0.36], warm: 1 },
-      { at: -235, wide: 95, thick: 0.00045, tint: [0.25, 0.225, 0.235], warm: 0.4 },
+      { at: 95, wide: 75, thick: 0.0011, tint: [0.45, 0.385, 0.36], warm: 1 },
+      { at: -235, wide: 95, thick: 0.0008, tint: [0.25, 0.225, 0.235], warm: 0.4 },
       { at: -690, wide: 70, thick: 0.0008, tint: [0.075, 0.13, 0.15] },
       { at: -1075, wide: 45, thick: 0.0011, tint: [0.07, 0.115, 0.11] }
     ],
@@ -42,8 +42,8 @@ export const MADE = {
         sky: { haze: [0.6, 0.685, 0.77], warm: [0.09, 0.07, 0.03] },
         low: [0.00013, 1000, [0.42, 0.49, 0.55]],
         mist: [
-          { at: 95, wide: 75, thick: 0.00034, tint: [0.6, 0.675, 0.74], warm: 1 },
-          { at: -235, wide: 95, thick: 0.00042, tint: [0.42, 0.5, 0.56], warm: 0.5 },
+          { at: 95, wide: 75, thick: 0.0009, tint: [0.6, 0.675, 0.74], warm: 1 },
+          { at: -235, wide: 95, thick: 0.0008, tint: [0.42, 0.5, 0.56], warm: 0.5 },
           { at: -690, wide: 70, thick: 0.0008, tint: [0.2, 0.29, 0.33] },
           { at: -1075, wide: 45, thick: 0.0011, tint: [0.14, 0.21, 0.23] }
         ],
@@ -55,8 +55,8 @@ export const MADE = {
         sky: { haze: [0.175, 0.14, 0.15], warm: [0.01, 0.015, 0.03] },
         low: [0.00014, 600, [0.24, 0.17, 0.13]],
         mist: [
-          { at: 95, wide: 70, thick: 0.00032, tint: [0.12, 0.125, 0.165], warm: 1 },
-          { at: -260, wide: 95, thick: 0.00075, tint: [0.46, 0.25, 0.11] },
+          { at: 95, wide: 70, thick: 0.0007, tint: [0.12, 0.125, 0.165], warm: 1 },
+          { at: -260, wide: 95, thick: 0.0011, tint: [0.46, 0.25, 0.11] },
           { at: -690, wide: 70, thick: 0.0008, tint: [0.09, 0.13, 0.17] },
           { at: -1075, wide: 45, thick: 0.0012, tint: [0.16, 0.07, 0.05] }
         ],
