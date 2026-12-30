@@ -24,7 +24,8 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .sfb.on{background:var(--lit);color:#1a1503;--f:#d9b44a}.sf-screen .sfb.on i{color:#4d3f10}
 .sf-screen .sfb.go{height:calc(8 * var(--u));justify-content:center;font:calc(3.6 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;letter-spacing:.06em}
 .sf-screen .sfb.go:hover{--f:#f0cd62;color:#1a1503}
-.sf-screen :is(button,input):is(:focus-visible,.eaw-gp-focus){outline:none!important;box-shadow:none!important;background:#fff6d6;z-index:1}
+.sf-screen :is(button,input):is(:focus-visible,.eaw-gp-focus){outline:none!important;box-shadow:0 0 0 3px #ffd968,0 0 18px rgba(255,217,104,.65)!important;background:#fff6d6;color:#1a1503;z-index:2}
+.sf-screen .card:is(:focus-visible,.eaw-gp-focus){color:var(--lit);--f:#3b3110}
 .sf-screen .top{position:absolute;left:calc(4 * var(--u));right:calc(4 * var(--u));top:calc(3 * var(--u));height:calc(6.4 * var(--u));display:flex;align-items:center;gap:calc(2.6 * var(--u));white-space:nowrap}
 .sf-screen .cols{position:absolute;left:calc(4 * var(--u));right:calc(4 * var(--u));top:calc(11.4 * var(--u));bottom:calc(4 * var(--u));display:grid;gap:calc(2.2 * var(--u))}
 .sf-screen .col{min-height:0;min-width:0;display:flex;flex-direction:column;gap:calc(1.8 * var(--u))}

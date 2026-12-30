@@ -69,7 +69,8 @@ const ACCEPT = [
 ];
 const ITEMS =
   '.dlg-btn, .dlg-check, .dlg-radio, .dlg-combo, .dlg-row, .dlg-native-row, .dlg-slider, select, button, input:not([type="hidden"])';
-const REPEAT = 0.22; // seconds between steps with the stick or D-pad held
+const REPEAT = 0.13; // seconds between steps with the stick or D-pad held
+const INITIAL_REPEAT = 0.25; // initial delay before holding repeats
 
 // The dialogs up, the newest last: { id, veil, ctls, api }.
 const dialogs = [];
@@ -123,7 +124,7 @@ function focus(el) {
   unfocus();
   focused = el;
   el.classList.add('eaw-gp-focus');
-  el.scrollIntoView?.({ block: 'nearest' });
+  el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
 // The control chosen in `d`. A screen of our own (sfscreen.js, `d.page`) lights the one with the page's focus, so the
@@ -164,24 +165,34 @@ function items(d, scope) {
   });
 }
 
-// The nearest item that way from `cur`; `cur` itself when there is none. `boxes` gives each one's place.
+// The nearest item that way from `cur`; `cur` itself when there is none. `box` gives each one's place.
+// Prefers controls that share column/row overlap and uses edge-to-edge gap so wide buttons don't pull focus sideways.
 export function padStep(list, cur, dx, dy, box = el => el.getBoundingClientRect()) {
   if (!list.length) return null;
   if (!cur || !list.includes(cur)) return list[0];
-  const at = el => {
-    const r = box(el);
-    return [r.left + r.width / 2, r.top + r.height / 2];
-  };
-  const [cx, cy] = at(cur);
+  const cr = box(cur),
+    crR = cr.left + cr.width,
+    crB = cr.top + cr.height,
+    cx = cr.left + cr.width / 2,
+    cy = cr.top + cr.height / 2;
   let best = cur,
     score = Infinity;
   for (const el of list) {
     if (el === cur) continue;
-    const [x, y] = at(el),
-      along = (x - cx) * dx + (y - cy) * dy,
-      across = Math.abs((x - cx) * dy) + Math.abs((y - cy) * dx);
+    const r = box(el),
+      rR = r.left + r.width,
+      rB = r.top + r.height,
+      x = r.left + r.width / 2,
+      y = r.top + r.height / 2,
+      along = (x - cx) * dx + (y - cy) * dy;
     if (along <= 4) continue;
-    const s = along + across * 2.2;
+    // Edge-to-edge gap along the direction of travel, plus true cross-axis gap (0 when overlapping in the same column/row)
+    const gap = dx > 0 ? Math.max(0, r.left - crR) : dx < 0 ? Math.max(0, cr.left - rR) : dy > 0 ? Math.max(0, r.top - crB) : Math.max(0, cr.top - rB);
+    const crossGap = dx
+      ? Math.max(0, Math.max(r.top - crB, cr.top - rB))
+      : Math.max(0, Math.max(r.left - crR, cr.left - rR));
+    const across = Math.abs((x - cx) * dy) + Math.abs((y - cy) * dx);
+    const s = gap + along * 0.35 + crossGap * 3.0 + (crossGap === 0 ? across * 0.25 : across * 1.8);
     if (s < score) {
       score = s;
       best = el;
@@ -286,6 +297,21 @@ function back(d, scope) {
   press(d, scope, BACK);
 }
 
+// LB / RB (4 / 5) switch tabs, modes, or settings pages directly on our Starfighter Command screens.
+function stepTab(d, dir) {
+  if (!d.page) return;
+  for (const sel of ['[data-do="over"]', '[data-do="mode"]', '[data-do="group"]']) {
+    const tabs = [...d.veil.querySelectorAll(sel)].filter(usable);
+    if (tabs.length < 2) continue;
+    const cur = tabs.findIndex(t => t.classList.contains('on'));
+    const next = tabs[((cur < 0 ? 0 : cur) + dir + tabs.length) % tabs.length];
+    next.click();
+    if (d.veil.contains(next)) take(d, next);
+    else focus(chosen(d));
+    return;
+  }
+}
+
 function poll() {
   raf = 0;
   const i = top();
@@ -299,29 +325,38 @@ function poll() {
   const away = document.getElementById('sbf-post-scoreboard') || readsItself(d);
   if (!pad || scope === false || away || d.veil.style.display === 'none') {
     unfocus();
-    for (const n of [0, 1, 9]) prev[n] = down(n);
+    for (const n of [0, 1, 4, 5, 9]) prev[n] = down(n);
     return;
   }
   const now = performance.now() / 1000,
     ax = pad.axes[0] || 0,
-    ay = pad.axes[1] || 0;
+    ay = pad.axes[1] || 0,
+    ry = pad.axes[3] || 0;
   let dx = (down(15) ? 1 : 0) - (down(14) ? 1 : 0),
     dy = (down(13) ? 1 : 0) - (down(12) ? 1 : 0);
-  if (!dx && !dy && Math.max(Math.abs(ax), Math.abs(ay)) > 0.55) {
+  if (!dx && !dy && Math.max(Math.abs(ax), Math.abs(ay)) > 0.45) {
     if (Math.abs(ax) >= Math.abs(ay)) dx = Math.sign(ax);
     else dy = Math.sign(ay);
   }
   if (dx && dy) dy = 0;
+  // Right stick smoothly scrolls the active grid/list/settings pane on Starfighter Command screens
+  if (d.page && Math.abs(ry) > 0.22) {
+    const cur = chosen(d);
+    const scroller = cur?.closest('.grid, .body, .list') || d.veil.querySelector('.grid, .body, .list');
+    if (scroller) scroller.scrollTop += ry * 14;
+  }
   // (and whatever was pressed, the rest of what is down is not new next time)
-  const pressed = [0, 1, 9].find(just);
-  for (const n of [0, 1, 9]) prev[n] = down(n);
+  const pressed = [0, 1, 4, 5, 9].find(just);
+  for (const n of [0, 1, 4, 5, 9]) prev[n] = down(n);
   if (!dx && !dy) nextStep = 0;
   else if (now >= nextStep) {
-    nextStep = now + (nextStep ? REPEAT : REPEAT * 1.6);
+    nextStep = now + (nextStep ? REPEAT : INITIAL_REPEAT);
     step(d, scope, dx, dy);
   }
   if (pressed === 0) activate(d, scope);
   else if (pressed === 1) back(d, scope);
+  else if (pressed === 4) stepTab(d, -1);
+  else if (pressed === 5) stepTab(d, 1);
   else if (pressed === 9) press(d, scope, ACCEPT);
 }
 
@@ -329,7 +364,7 @@ export function registerPadDialog(d) {
   if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined' || !window.addEventListener) return;
   dialogs.push(d);
   // a button held as a dialog opens does nothing in it
-  prev[0] = prev[1] = prev[9] = true;
+  prev[0] = prev[1] = prev[4] = prev[5] = prev[9] = true;
   if (!hooked) {
     hooked = true;
     window.addEventListener('mousemove', e => mouseMoved(e) && unfocus(), { passive: true });
@@ -340,7 +375,7 @@ export function registerPadDialog(d) {
 export function unregisterPadDialog(veil) {
   const i = dialogs.findIndex(d => d.veil === veil);
   if (i >= 0) dialogs.splice(i, 1);
-  prev[0] = prev[1] = prev[9] = true;
+  prev[0] = prev[1] = prev[4] = prev[5] = prev[9] = true;
   if (focused && veil.contains(focused)) unfocus();
 }
 
