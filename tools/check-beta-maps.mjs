@@ -45,7 +45,16 @@ function stage(as) {
   if (!run) throw new Error('pages.yml has no step "Build" as this check knows it');
   const sh = path.join(at, 'build.sh'),
     bash = process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe', 'bash'].find(b => b === 'bash' || fs.existsSync(b)) : 'bash';
-  fs.writeFileSync(sh, 'set -e\n' + run.replace(/^ {10}/gm, ''));
+  // (npx goes through a shell here, whose lines are too short for the list of files: the same program without it)
+  const esbuild = /npx --yes (esbuild@[\d.]+)/.exec(run)?.[1],
+    box = path.join(OUT, 'esbuild');
+  let steps = run.replace(/^ {10}/gm, '');
+  if (process.platform === 'win32' && esbuild) {
+    const exe = path.join(box, 'node_modules/@esbuild/win32-x64/esbuild.exe');
+    if (!fs.existsSync(exe)) execFileSync('npm', ['install', '--no-save', '--prefix', box, esbuild], { shell: true, stdio: 'inherit' });
+    steps = steps.replaceAll('npx --yes ' + esbuild, `"${exe.replace(/\\/g, '/')}"`);
+  }
+  fs.writeFileSync(sh, 'set -e\n' + steps);
   execFileSync(bash, ['-e', 'build.sh'], { cwd: at, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, GITHUB_SHA: '0000000', LOBBY_URL: '' } });
 }
 
