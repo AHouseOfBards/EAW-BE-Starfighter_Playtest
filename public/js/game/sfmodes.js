@@ -1,8 +1,7 @@
 // The Starfighter modes as the menus know them: their keys and names, the maps they fit, and how many squadrons a side.
-import { drawnMaps, listMap, loadMapHeader, mapPlaySize, skirmishMaps } from '../ted.js';
+import { listMap, loadMapHeader, mapPlaySize, skirmishMaps } from '../ted.js';
 import { db } from '../gamedata.js';
 import { LAND_MAPS, LAND_NAMES, MORE_MAPS, OWN_MAPS, landMapNear, landPlanet, landTextOf } from './sfland.js';
-import { cityOf } from './sflandcity.js';
 import { sfOwn } from './sffactions.js';
 import { raidReady } from './sflandbase.js';
 
@@ -44,7 +43,6 @@ async function lookForRaidMaps() {
     db.text.set(textId, name);
     // (one the strategy game lists too stays as it is there, but for its name)
     listMap(m, have.has(m) ? { ...head, textId } : { ...head, planet: landPlanet(name, head.planet), textId, players: 8 });
-    if (cityOf(m)) drawnMaps.set(m, async () => (await import('./sflandpicture.js')).cityPicture(m));
     have.add(m);
   }
   return (raidMaps = raidReady() ? pool.filter(m => have.has(m)) : []);

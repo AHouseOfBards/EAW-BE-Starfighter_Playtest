@@ -22,7 +22,8 @@ const TAKEN = 0.75; // how far a map's own sun goes over to the colour of its ki
 
 // The map's light as the land game has it (landgame.js applyEnvironment), its fog's colour as haze, and what the set-up for
 // its land makes of them. `weather`: there is bad weather, which has a light of its own already; `haze`: a map of our own
-// has how far one sees in its file; `whole`: it is made whole by us. Returns how the haze that
+// has how far one sees in its file; `whole`: it is made whole by us, and the
+// share of that its craft get at this hour. Returns how the haze that
 // lies low is (sfhaze.js), or null; `shade` sets the light in the shadows, once the sky has its colour.
 export function layAir(env, { file, kind, weather, haze, whole } = {}) {
   if (!env) return { haze: null, shade() {} };
@@ -45,7 +46,7 @@ export function layAir(env, { file, kind, weather, haze, whole } = {}) {
   lighting.ambient.value.setRGB(...ambient);
   lighting.mapLights.value = { lights: env.lights.map(l => ({ direction: n(l.dir).toArray(), color: [...l.color], specular: [...(l.specular || [1, 1, 1])] })), ambient: [...ambient] };
   // (the share of it the craft take: sfcraftlook.js)
-  if (whole) lighting.mapLights.value.craft = Math.min(1, CRAFT_LIGHT / [sun.color, f1.color, f2.color, ambient].reduce((s, c) => s + lum(c), 0));
+  if (whole) lighting.mapLights.value.craft = whole * Math.min(1, CRAFT_LIGHT / [sun.color, f1.color, f2.color, ambient].reduce((s, c) => s + lum(c), 0));
   // (a space map leaves its own shadows' colour behind)
   lighting.shadowTint.value.setRGB(-1, -1, -1);
   lighting.fogTint.value.setRGB(...(env.fog?.color || [0.75, 0.8, 0.85]));

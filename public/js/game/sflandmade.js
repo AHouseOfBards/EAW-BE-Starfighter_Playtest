@@ -35,6 +35,7 @@ export const MADE = {
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
     // (the haze far off and at the foot of its sky, and what more of it there is toward the sun)
     sky: { haze: [0.52, 0.475, 0.47], warm: [0.38, 0.2, 0.02] },
+    craft: 0.85,
     lamps: { windows: 0.4, strength: 1.25, signs: 0.95, glow: 1, lit: 0.3, streets: 0.95 },
     depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
     // (the same by its other times of day, by the name of the map's light)
@@ -61,6 +62,8 @@ export const MADE = {
           { at: -690, wide: 70, thick: 0.0008, tint: [0.09, 0.13, 0.17] },
           { at: -1075, wide: 45, thick: 0.0012, tint: [0.16, 0.07, 0.05] }
         ],
+        // (the light from all round has a least amount, in which a pale hull shone over the dark city)
+        craft: 0.55,
         lamps: { windows: 0.7, strength: 1.2, signs: 1.15, glow: 1.6, lit: 0.45, streets: 1.15 },
         depths: { from: -40, to: -640, haze: [0.085, 0.066, 0.058], shade: [0.24, 0.25, 0.28] }
       }
