@@ -16,7 +16,7 @@ const KINDS = {
 const SPARK = [2, 0.8, 0.2],
   FIRE = [1.7, 0.75, 0.25],
   WIND = [0.8, 0.6],
-  MOST = 420; // puffs at once, the nearest places first
+  MOST = 1000; // puffs at once, the nearest places first
 
 const part = v => v - Math.floor(v);
 // The same number between 0 and 1 for the same place and turn on every page.
