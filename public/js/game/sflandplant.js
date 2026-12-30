@@ -13,6 +13,7 @@ import { lighting } from '../model.js';
 import { dotsOf } from './sflandsky.js';
 import { SHADE_GLSL } from './sfclouds.js';
 import { hazeSun } from './sflandtex.js';
+import { ROOF, ROOF_GLSL } from './sflandroof.js';
 import { landWind } from './sfweather.js';
 
 const TURN = 2.399963; // (the golden angle: no two near each other look the same way)
@@ -154,8 +155,24 @@ function gainOf(dots) {
 export const cutOf = material => (material.transparent ? Math.max(material.uniforms.alphaRef?.value ?? 0, 0) || CUT : 0);
 const CUT = 0.35;
 
+// The light our own trees have worked out in their files, in what is a corner's colour elsewhere: [x, y, z, w], of what comes
+// from the way d the share w + d·(x, y, z) gets there through the rest of the tree and of its wood. Null in a model with none.
+function bakedOf(color, turn) {
+  if (!color || color.itemSize < 4 || !color.array.some(q => q !== 1)) return null;
+  const out = new Float32Array(color.count * 4),
+    v = new THREE.Vector3();
+  for (let i = 0; i < color.count; i++) {
+    v.fromBufferAttribute(color, i).applyMatrix3(turn).toArray(out, i * 4);
+    out[i * 4 + 3] = color.getW(i);
+  }
+  return out;
+}
+// (how light it lies under an even sky: more of that is over it than under it)
+const openAt = (B, i) => Math.min(1, 0.12 + 0.95 * Math.max(0, B[i * 4 + 3] + 0.45 * B[i * 4 + 2]));
+
+// (`points`: with where its leaves are, [x, y, z, how much] in a row, for sfcrown.js)
 // The model's parts, `meshes`, as they stand in it: { P, N, U, idx, cut, picture, material, leaf (is it leaves) }.
-async function piecesOf(meshes) {
+export async function piecesOf(meshes, points = false) {
   const out = [],
     v = new THREE.Vector3(),
     seen = new Set();
@@ -178,6 +195,7 @@ async function piecesOf(meshes) {
       if (g.attributes.normal) v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize().toArray(N, i * 3);
       else N[i * 3 + 2] = 1;
     }
+    const B = bakedOf(g.attributes.color, nm);
     // (the backs of leaves, which some mods have as a model of their own: here a leaf is seen from both sides)
     const like = [map?.name || map?.uuid, idx.length, ...box.map(q => q.toFixed(1))].join('|');
     if (cut && seen.has(like)) continue;
@@ -207,7 +225,34 @@ async function piecesOf(meshes) {
         }
       return c / all;
     };
-    out.push({ P, N, U: U || new Float32Array(n * 2), cut, gain: gainOf(dots)[0], light: gainOf(dots)[1], material: o.material, lots: lotsOf(idx, n).map(lot => ({ lot, clear: clear(lot) })).map(l => ({ ...l, leaf: l.clear > 0.1 })) });
+    const lots = lotsOf(idx, n)
+      .map(lot => ({ lot, clear: clear(lot) }))
+      .map(l => ({ ...l, leaf: l.clear > 0.1 }));
+    out.push({ P, N, B, points: points && dots && U ? leafPoints(lots, P, U, dots) : [], U: U || new Float32Array(n * 2), cut, gain: gainOf(dots)[0], light: gainOf(dots)[1], material: o.material, lots });
+  }
+  return out;
+}
+
+// Where the leaves of `lots` are by what is not clear in their picture: [x, y, z, how much leaf] in a row.
+function leafPoints(lots, P, U, dots) {
+  const out = [],
+    N = 10;
+  for (const { lot, leaf } of lots) {
+    if (!leaf) continue;
+    for (let i = 0; i < lot.length; i += 3) {
+      const [a, b, c] = [lot[i], lot[i + 1], lot[i + 2]],
+        e = [0, 1, 2].map(k => P[b * 3 + k] - P[a * 3 + k]),
+        f = [0, 1, 2].map(k => P[c * 3 + k] - P[a * 3 + k]),
+        size = Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2 / 55;
+      for (let q = 0; q < N; q++)
+        for (let r = 0; r < N - q; r++) {
+          const s = (q + 0.33) / N,
+            t = (r + 0.33) / N,
+            [x, y] = [0, 1].map(k => U[a * 2 + k] * (1 - s - t) + U[b * 2 + k] * s + U[c * 2 + k] * t).map(v => v - Math.floor(v));
+          if (dots.px[(Math.min(dots.h - 1, Math.floor(y * dots.h)) * dots.w + Math.min(dots.w - 1, Math.floor(x * dots.w))) * 4 + 3] < 90) continue;
+          out.push(P[a * 3] + e[0] * s + f[0] * t, P[a * 3 + 1] + e[1] * s + f[1] * t, P[a * 3 + 2] + e[2] * s + f[2] * t, size);
+        }
+    }
   }
   return out;
 }
@@ -240,7 +285,9 @@ function thickOf(leaves) {
 // The plant whose drawn parts are `meshes` (placed as in its model): [{ geo, material (its model's own), cut }], one for
 // each of its materials, with how much lighter its leaves are drawn (`gain`) and how many
 // of its corners are the model's own (`own`), first of all. `tree`: a tree, else a bush.
-export async function plantOf(meshes, tree) {
+// `own`: just as it is, with no leaves added or left out.
+const ALL = [0, 0, 0, 1];
+export async function plantOf(meshes, tree, own = false) {
   const parts = await piecesOf(meshes),
     leaves = [],
     wood = [];
@@ -317,8 +364,8 @@ export async function plantOf(meshes, tree) {
     // (one whose crown hides what is behind it already gets fewer, or it is a solid shape)
     thin = Math.max(0, Math.floor(THICK / Math.max(0.01, thickOf(leaves)) - 0.5)),
     boughs = tree && leaves.filter(q => q.flat).length > leaves.length * 0.6,
-    more = !tris ? 0 : Math.min(boughs ? 1 : MORE, [0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
-  const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], idx: [] }));
+    more = !tris || own ? 0 : Math.min(boughs ? 1 : MORE, [0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
+  const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], light: [], idx: [] }));
   // Puts lot `q` into the shape, `f` moving each of its corners.
   // `leaf`: it is one, and its picture is let in a little at its edges: what lies past them in the file (the other side of
   // it, or a strip of bark) came through there as a row of dots in the air.
@@ -352,13 +399,15 @@ export async function plantOf(meshes, tree) {
         put(out[k], p, lot, i => {
           out[k].pos.push(p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]);
           out[k].nrm.push(p.N[i * 3], p.N[i * 3 + 1], p.N[i * 3 + 2]);
-          out[k].leaf.push(0, 1, 0, 0);
+          const B = own && p.B;
+          out[k].leaf.push(0, B ? openAt(B, i) : 1, 0, 0);
+          out[k].light.push(...(B ? B.subarray(i * 4, i * 4 + 4) : ALL));
         });
   });
   const mid = (under + over) / 2,
     half = Math.max(1, (over - under) / 2);
   // (all of its own first, so a tree far off is drawn without the rest)
-  const spare = j => tris > HEAVY && j % 2 > 0;
+  const spare = j => !own && tris > HEAVY && j % 2 > 0;
   leaves.forEach((q, j) => spare(j) || leafOf(q, j, 0));
   for (const o of out) o.own = o.idx.length;
   leaves.forEach((q, j) => spare(j) && leafOf(q, j, 0, true));
@@ -407,11 +456,16 @@ export async function plantOf(meshes, tree) {
         ny = (y + q.at[1] - (tree ? q.at[1] : my)) / wide,
         nz = 0.35 + 0.55 * up,
         L = Math.hypot(nx, ny, nz) || 1;
-      o.nrm.push(nx / L, ny / L, nz / L);
+      const B = own && p.B;
+      // (one of ours has its boughs' own ways, and its own light)
+      if (B) o.nrm.push(p.N[i * 3], p.N[i * 3 + 1], p.N[i * 3 + 2]);
+      else o.nrm.push(nx / L, ny / L, nz / L);
+      o.light.push(...(B ? B.subarray(i * 4, i * 4 + 4) : ALL));
       // (a fir's boughs are told apart by the dark between them: each is light at its tips and dark at its trunk)
       const tier = tree && q.flat,
         outer = tier ? Math.min(1, r / q.out) ** 1.5 : Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
-      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (tier ? 0.44 + 0.66 * outer : 0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
+      if (B) o.leaf.push(Math.min(1, r / q.out), openAt(B, i) * (0.92 + 0.16 * phase), phase, 1);
+      else o.leaf.push(Math.min(1, r / q.out), Math.min(1, (tier ? 0.44 + 0.66 * outer : 0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
     }, true);
   }
   return out
@@ -423,47 +477,112 @@ export async function plantOf(meshes, tree) {
       geo.setAttribute('normal', f(o.nrm, 3));
       geo.setAttribute('uv', f(o.uv, 2));
       geo.setAttribute('leaf', f(o.leaf, 4));
+      geo.setAttribute('light', f(o.light, 4));
       geo.setIndex(o.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(o.idx), 1) : new THREE.BufferAttribute(new Uint16Array(o.idx), 1));
       geo.computeBoundingBox();
       return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, light: o.p.cut ? o.p.light : 0, own: o.own };
     });
 }
 
+// What a plant's `seen` has more of where it takes turns with a plainer one: once this, and the plainer one twice. Four times
+// this besides where a picture of it takes its place at the end of what is said there (sffarwoods.js).
+export const SWAPS = 100000;
+// From how far to how far off that is, over a short stretch: dots in the air are not to be seen for long. A giant fills the
+// view from further off, so it changes further off too, as much further as LATER says: `seen` has ten times SWAPS more.
+export const SWAP = [616, 640];
+export const LATER = 1.5;
+
 // ---- how it is drawn (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
+// From where on, as a share of how far it is drawn, a plant goes.
+export const FADES = 0.82;
 const VERT = `
-  attribute vec4 leaf; attribute vec4 own; attribute float seen;
-  uniform vec4 look;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
+  attribute vec4 leaf; attribute vec4 light; attribute vec4 own; attribute float seen;
+  uniform vec4 look; uniform vec3 sunDir;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap; varying float vLit;
   ${SWAY_GLSL}
   void main() {
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, foot = instanceMatrix[3].xyz;
+    // (one of two that take turns: near by this one, past that a plainer one. How far it is gone: under 0 for the plainer)
+    float turns = floor(seen / ${SWAPS}.0), until = seen - turns * ${SWAPS}.0, off = distance(cameraPosition, foot.xyz), late = step(9.5, turns), swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, off / mix(1.0, ${LATER.toFixed(1)}, late));
+    turns -= 10.0 * late;
+    // (one that a picture takes the place of at its end goes dot by dot: sffarwoods.js)
+    float ends = step(3.5, turns), gone = until > 0.0 ? smoothstep(${FADES} * until, until, off) : 0.0; turns -= 4.0 * ends;
+    vSwap = turns < 0.5 ? 0.0 : turns < 1.5 ? swap : swap - 1.0;
+    if (ends > 0.5 && gone > 0.0) vSwap = gone;
     // (far off it is let down into the ground, and gone before its tile is)
-    float k = seen > 0.0 ? 1.0 - smoothstep(0.82 * seen, seen, distance(cameraPosition.xy, foot.xy)) : 1.0;
+    float k = 1.0 - gone * (1.0 - ends);
+    if (abs(vSwap) > 0.999) k = 0.0;
     at = mix(foot, at, k);
     float size = length(instanceMatrix[0].xyz), h = max(0.0, at.z - foot.z), turn = fract(leaf.z), phase = turn + own.x;
     at += swayed(mix(foot.xy, at.xy, look.z), h, own.x, look.y, look.z * (0.2 + 0.8 * leaf.x * leaf.w));
     // (its leaves on their own, up and down)
     at.z += leaf.x * leaf.w * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.55 * sin(wind.w * (2.3 + turn) + phase * 6.283);
     vUv = uv; vWorld = at; vLeaf = leaf;
+    // (how much of the sun its own crown and the wood about it let through)
+    vLit = clamp(1.3 * (light.w + dot(mat3(instanceMatrix) * light.xyz, sunDir) / size), 0.0, 1.0);
     // (leaf by leaf, each at its own distance)
     vLeaf.z = leaf.z < 1.5 ? 0.0 : smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(cameraPosition, foot) - ${THIN[0]}.0) / ${THIN[1] - THIN[0]}.0, 0.0, 1.0)); vNormal = normalize(mat3(instanceMatrix) * normal); vOwn = vec4(own.yzw, h);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
+// The light a plant is in, for all that draws one (sffarwoods.js has the far ones). SUNLIT: whether the sun gets to a place;
+// PLANT_LIGHT: from its picture `t`, its way `n`, the look at it `v` and how far off it is (`far`) to what is seen of it, by
+// vLeaf (y: how light it lies in its crown, w: is it leaf), vOwn (its own colour, and how high over its foot) and `look`.
+export const SUNLIT = `float sunlit(vec3 wp, float h) {
+    if (shadowOn < 0.5) return 1.0;
+    float least = max(shadowOn - 1.0, 0.0), past = mix(least, 1.0, inWood(wp, h, sunDir)); vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return past;
+    vec2 e = min(p.xy, 1.0 - p.xy);
+    return mix(past, mix(past, 1.0, thrown(wp.xy)) * mix(least, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  }`;
+export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
+    // is splashed up its foot, and rain has made it darker)
+    vec4 over = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, wet = 0.0, bushy = step(1.3, look.y);
+    if (deep.y > 0.0) {
+      over = skyAt(vWorld.xy); sky = skyOver(over, n, vOwn.w) * (1.0 - deep.y * mix(0.72 * exp(-vOwn.w / 5.0), 0.6 * exp(-vOwn.w / 3.0) * bushy, vLeaf.w)); mist = mistAt(over, vOwn.w, far);
+      float grey0 = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+      t.rgb = mix(t.rgb, vec3(0.2, 0.14, 0.09) * (0.5 + 2.0 * grey0), 0.75 * (1.0 - vLeaf.w) * exp(-vOwn.w / 2.6));
+      wet = deep.x * mix(0.6, 1.0, max(over.r, smoothstep(60.0, 260.0, vOwn.w)));
+      t.rgb = max(mix(vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))), t.rgb, 1.0 + 0.3 * wet), 0.0) * (1.0 - wet * mix(0.26, 0.12, vLeaf.w));
+    }
+    // (a crown's outer leaves on the sun's side are in it, whatever hangs before them)
+    float up = n.z, open = vLit * sunlit(vWorld + n * 2.0 + sunDir * 12.0 * vLeaf.w, vOwn.w), s = dot(n, sunDir);
+    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
+    // (a leaf keeps its own colour under a coloured sky)
+    soft = mix(soft, vec3(dot(soft, vec3(0.3, 0.59, 0.11))) * 1.12, 0.45 * vLeaf.w);
+    vec3 above = (ambient + fillColor) * sky; soft *= sky;
+    float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
+    vec3 c = t.rgb * mix(vec3(1.0), look.w * vOwn.rgb, vLeaf.w);
+    c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.w * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
+    // (thin fronds let the sky's light through)
+    c += t.rgb * look.w * vOwn.rgb * above * vec3(0.16, 0.18, 0.08) * (deep.y * bushy * vLeaf.w * vLeaf.y);
+    // (and the shade of a cloud over it)
+    c *= overcast(vWorld.xy);
+    // (where the sun is not warm the sky is grey, and leaves are not as green under it: they glowed in the rain)
+    float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w * (1.0 - 0.5 * deep.y));
+    // (nor ever one loud green, and by night a colour is hardly seen)
+    float most = mix(0.34, 0.44, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
+    most = mix(most, 0.5, deep.y);
+    float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+    if (much > most) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), vLeaf.w);
+    if (wet > 0.0) c += wetOf(n, v, above) * wet * mix(0.55 + 0.45 * smoothstep(0.1, 0.4, dot(t.rgb, vec3(1.0))), 0.4 * smoothstep(0.35, 0.8, dot(t.rgb, vec3(1.0)) * look.w), vLeaf.w);
+    vec2 to = vWorld.xy - cameraPosition.xy;
+    float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
+    float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
+    gl_FragColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear * (1.0 - mist)), 1.0);`;
+
 const FRAG = `
-  uniform sampler2D map; uniform vec4 look, watch; uniform vec3 diffuse, emissive, hazeSun;
+  uniform sampler2D map; uniform vec4 look, watch; uniform float rough; uniform vec3 diffuse, emissive, hazeSun;
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap; varying float vLit;
+  ${ROOF_GLSL}
   ${SHADE_GLSL}
-  float sunlit(vec3 wp) {
-    if (shadowOn < 0.5) return 1.0;
-    vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
-    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
-    vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
-  }
+  ${SUNLIT}
   void main() {
+    // (the two have each other's gaps)
+    if (vSwap != 0.0) { float h = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
     vec4 t = texture2D(map, vUv);
     float far = distance(cameraPosition, vWorld);
     // (from far off a dot of its picture is a mean of leaf and gaps: a little less is cut away there. Much less, and
@@ -478,32 +597,27 @@ const FRAG = `
     if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board)))) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
-    // (a crown's outer leaves on the sun's side are in it, whatever hangs before them)
-    float up = n.z, open = sunlit(vWorld + n * 2.0 + sunDir * 12.0 * vLeaf.w), s = dot(n, sunDir);
-    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
-    // (a leaf keeps its own colour under a coloured sky)
-    soft = mix(soft, vec3(dot(soft, vec3(0.3, 0.59, 0.11))) * 1.12, 0.45 * vLeaf.w);
-    float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
-    vec3 c = t.rgb * mix(vec3(1.0), look.w * vOwn.rgb, vLeaf.w);
-    c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.w * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
-    c *= overcast(vWorld.xy);
-    // (where the sun is not warm the sky is grey, and leaves are not as green under it: they glowed in the rain)
-    float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
-    c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
-    // (nor ever one loud green, and by night a colour is hardly seen)
-    float most = mix(0.34, 0.44, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
-    float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
-    if (much > most) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), vLeaf.w);
-    vec2 to = vWorld.xy - cameraPosition.xy;
-    float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
-    float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    gl_FragColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
+    // (the furrows of its bark, dark in the picture as they are deep: the light goes over them)
+    vec2 gx = dFdx(vUv), gy = dFdy(vUv);
+    vec3 wx = dFdx(vWorld), wy = dFdy(vWorld);
+    if (rough > 0.0 && vLeaf.w < 0.5) {
+      const vec3 Y = vec3(0.3, 0.59, 0.11);
+      vec3 a = cross(wy, n), b = cross(n, wx);
+      float d = dot(wx, a), y0 = dot(t.rgb, Y);
+      n = normalize(abs(d) * n - sign(d) * rough * ((dot(textureGrad(map, vUv + gx, gx, gy).rgb, Y) - y0) * a + (dot(textureGrad(map, vUv + gy, gx, gy).rgb, Y) - y0) * b));
+      // (moss, on what faces up, about the foot, and on the side away from the sun)
+      float low = exp(-vOwn.w / 34.0), away = 0.5 - 0.5 * dot(n.xy, sunDir.xy) / max(length(sunDir.xy), 0.01), patches = sin(vWorld.x * 0.19 + 2.0 * sin(vWorld.z * 0.11)) * sin(vWorld.y * 0.23 + 1.7 * sin(vWorld.z * 0.083 + vWorld.x * 0.05));
+      float moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
+      t.rgb = mix(t.rgb, vec3(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
+    }
+    ${PLANT_LIGHT}
   }`;
 
 // What a plant is drawn with: `from` its model's own material, `picture` the uniform that has its picture, `cut` the alpha
 // that is cut out at, `gain` how much lighter its leaves are. `tree`: a tree, which bends far less than a
 // bush; null: a stone, which does not.
-export function plantLook(from, picture, cut, gain, tree) {
+// `rough`: how deep the relief of a solid part is (units, from its picture's black to its white).
+export function plantLook(from, picture, cut, gain, tree, rough = 0) {
   const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt } = lighting,
     of = k => from.uniforms[k]?.value,
     // (a bush in the game's files is drawn as bright as its picture, whatever the light)
@@ -519,7 +633,9 @@ export function plantLook(from, picture, cut, gain, tree) {
       look: { value: new THREE.Vector4(cut || -1, tree === null ? 0 : tree ? 1 : 1.6, tree === null ? 0 : tree ? 0.4 : 1, gain) },
       diffuse: { value: unlit ? new THREE.Color(1, 1, 1) : of('diffuse').clone() },
       emissive: { value: unlit || !of('emissive')?.isColor ? new THREE.Color(0, 0, 0) : of('emissive').clone() },
+      rough: { value: rough },
       hazeSun,
+      ...ROOF,
       ...SWAY,
       ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt }
     }

@@ -3,8 +3,9 @@
 // steps (a power of two of a unit), so a corner is exactly the same number in every browser: nothing here that a battle
 // meets is worked out. Only the way a face looks (its normal and how its picture lies) is, and that is for the eye alone.
 //
-// The list: 'SFML', how many files, then of each its name, where its block starts, how long it is; the blocks, each on its
-// own deflated. A block that is neither a model's nor a picture's is the file itself. A model's: how many meshes, then of each its name, its material as the model file has it, and its columns.
+// The list: 'SFM2', how many files, then of each its name, where its block starts, how long it is; the blocks, each on its
+// own deflated (with a checksum, which the browser tests). A block that is not a model's is the file itself, or a picture (madelistpic.js). A model's: how many meshes, then of each its name, its material as the model file has it, and its columns.
+import { isPicture, pictureFile } from './madelistpic.js';
 
 const END = true;
 export class Reader {
@@ -41,7 +42,7 @@ export class Reader {
 // Its table: name to [from, long].
 export function tableOf(bytes) {
   const r = new Reader(bytes);
-  if (r.u32() !== 0x4c4d4653) throw new Error('not a list of models');
+  if (r.u32() !== 0x324d4653) throw new Error('not a list of models');
   const n = r.u32(),
     out = new Map();
   for (let i = 0; i < n; i++) out.set(r.text(), [r.u32(), r.u32()]);
@@ -247,26 +248,46 @@ export function pictureOf(bytes) {
   for (let k = 4; k < 8; k++) for (let i = 0, q = column(); i < n; i++) out[128 + i * long + c + k] = q[i];
   return out;
 }
-// A file from its block, unpacked: a model or a picture is written from it; anything else (the map, a text) is the block.
+// A file from its block, unpacked: a model or a picture kept without loss is written from it; anything else (a text, another picture) is the block.
 export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : /\.DDS$/i.test(name) ? pictureOf(block) : block);
 // The same from the whole list `bytes`: opens the block of the file `name` with the browser's own unpacking.
 export async function writeFile(bytes, table, name) {
   const at = table.get(name);
   if (!at) return null;
-  const open = new Blob([bytes.subarray(at[0], at[0] + at[1])]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return fileOf(name, new Uint8Array(await new Response(open).arrayBuffer()));
+  const open = new Blob([bytes.subarray(at[0], at[0] + at[1])]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const block = new Uint8Array(await new Response(open).arrayBuffer());
+  return isPicture(block) ? pictureFile(name, block) : fileOf(name, block);
 }
-// The file `name` of the list at `url`, as its bytes; null where there is none.
-const lists = new Map();
-const open = async url => {
-  const r = await fetch(url);
-  if (!r.ok || r.status === 204) return null;
-  const bytes = new Uint8Array(await r.arrayBuffer());
-  return { bytes, table: tableOf(bytes) };
+// The file `name` of the list at `url`, as its bytes; null where there is no list, or none of that name in it. `alive` is
+// told of every piece of the list that comes in. A list that stops coming, or is broken, fails (and is not asked for again
+// until forgetLists).
+const lists = new Map(),
+  SILENT = 30000;
+const open = async (url, alive) => {
+  const stop = new AbortController();
+  let late = 0;
+  const wait = () => {
+    clearTimeout(late);
+    late = setTimeout(() => stop.abort(new Error('the list stopped coming')), SILENT);
+    alive?.();
+  };
+  wait();
+  try {
+    const r = await fetch(url, { signal: stop.signal });
+    if (!r.ok || r.status === 204) return null;
+    const parts = [],
+      from = r.body.getReader();
+    for (let p; !(p = await from.read()).done; wait()) parts.push(p.value);
+    const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+    return { bytes, table: tableOf(bytes) };
+  } finally {
+    clearTimeout(late);
+  }
 };
-export async function listedHere(url, name) {
-  if (!lists.has(url)) lists.set(url, open(url));
-  const l = await lists.get(url).catch(e => (lists.delete(url), Promise.reject(e))),
+export async function listedHere(url, name, alive) {
+  if (!lists.has(url)) lists.set(url, open(url, alive));
+  const l = await lists.get(url),
     out = l && (await writeFile(l.bytes, l.table, name));
   return out ? out.buffer : null;
 }
+export const forgetLists = () => lists.clear();

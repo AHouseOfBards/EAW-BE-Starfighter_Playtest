@@ -13,8 +13,11 @@ export const BETA_MAPS = {
     about: 'Fly between the great trees and under the roof of the forest.',
     at: ['SFMAPS/ENDOR/LIST.BIN', 'SFMAPS/ENDOR/MAP.TED'],
     land: 'Forest',
-    times: [],
-    weather: []
+    times: ['day', 'dusk', 'night'],
+    weather: ['rain'],
+    picture: 'SFMAPS/ENDOR/CARD.WEBP',
+    // (over the roof of the forest, the shield generator ahead)
+    start: { x: -4300, y: 300, z: 650, heading: 0.07 }
   },
   CORUSCANT: {
     file: 'SF_CO_CORUSCANT.TED',
@@ -41,14 +44,20 @@ let now = null;
 export const setBeta = setup => void (now = betaOf(setup));
 export const betaMap = file => !!now && now.file === String(file || '').toUpperCase();
 
+// What the choice and the loading screen say of its download.
+export const downloadLine = b => (b?.mb ? `The first time, about ${b.mb} MB is downloaded.` : 'The first time, its files are downloaded, which can take a while.');
+
 // Those whose files this build has: [{ key, ...its row, mb }], `mb` what it downloads the first time, where that is known.
+const sizes = {};
+export const betaSize = b => sizes[b?.file] || 0;
 let looking = null;
 export const findBetaMaps = () => (looking ||= Promise.all(Object.entries(BETA_MAPS).map(look)).then(all => all.filter(Boolean)));
 async function look([key, b]) {
   for (const [i, path] of b.at.entries()) {
     const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD' }).catch(() => null);
     if (!r?.ok || r.status === 204) continue;
-    return { key, ...b, mb: i ? 0 : Math.round(+(r.headers.get('content-length') || 0) / 1e6) };
+    sizes[b.file] = i ? 0 : Math.round(+(r.headers.get('content-length') || 0) / 1e6);
+    return { key, ...b, mb: sizes[b.file] };
   }
   return null;
 }

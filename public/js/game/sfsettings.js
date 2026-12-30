@@ -191,13 +191,15 @@ export function openSettings({ id = 'sf-settings', title = 'Flight Settings', gr
   }
 
   const acts = {
-    group(b) {
+    group(b, e) {
       if (wait) end();
       last[id] = b.dataset.group;
       group = groups.find(g => g.id === last[id]);
       draw();
       screen.$('.body').scrollTop = 0;
-      keep(`[data-group="${group.id}"]`);
+      // If chosen by pressing A/Enter (not LB/RB tab cycle), jump straight into the first setting control
+      if (!e?.detail && screen.$('.body button')) screen.$('.body button').focus({ focusVisible: true });
+      else keep(`[data-group="${group.id}"]`);
     },
     pick(b) {
       const r = group.rows[b.dataset.row];

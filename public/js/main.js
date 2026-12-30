@@ -38,7 +38,8 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
-import { setBeta } from './game/sfbetamaps.js';
+import { betaMap, setBeta } from './game/sfbetamaps.js';
+import { remakeOf } from './game/sfremake.js';
 import { freeSides } from './game/sffreeflight.js';
 import { openFreeMenu } from './game/sffreemenu.js';
 import { openSetup } from './game/sfsetup.js';
@@ -395,7 +396,9 @@ class Game {
     // (a battle on its own thread starts it now: it loads the game data and the fleets' art while this page loads)
     if (wantsThread(this.setup)) (this.sfThread = new SfBattleLink(this)).prepare();
     else if (!this.setup.attract) dropSpareBattleThread();
-    const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap });
+    const map =
+      (betaMap(mapFile) && (await remakeOf(mapFile, loadMap))) ||
+      (await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap }));
     ensureMissionPlayers(this.setup, map);
     startEnvironment(map, this.setup);
     audio.useAudioMode('Space');
@@ -3472,7 +3475,7 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : params.has('sfmode') && params.has('sfhost') && p.human ? { peer: 0 } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
-      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time= and &weather= (&beta= and the key of a beta map: sfbetamaps.js)
+      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time=, &weather= and &beta= (its key)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'free_flight'
         ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '', beta: params.get('beta') || '' })
         : {}),

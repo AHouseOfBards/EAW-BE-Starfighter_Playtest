@@ -45,21 +45,31 @@ const base = () => globalThis.SWR_BASE || '';
 const pageEdition = typeof window !== 'undefined' ? expansion() : null;
 const gameQuery = (prefix = '') => (pageEdition ?? expansion()) ? '' : prefix + 'game=eaw';
 // Files of our own (tools/coruscant), which come with the game: never read from it, nor from a mod. Each map of ours
-// has its letters, its folder and, in that, one packed list of its files.
+// has its letters, its folder and, in that, one packed list of its files; one that stands in for a map of the game's
+// (sfremake.js) has a folder in SFMAPS, by its name.
 const OURS = /(?:^|[\\/])((SF_CO_)[^\\/]*)$/i,
   FOLDERS = { SF_CO_: 'coruscant/' },
-  folderOf = ours => base() + FOLDERS[ours[2].toUpperCase()];
-function url(path, language) {
+  folderOf = ours => base() + FOLDERS[ours[2].toUpperCase()],
+  REMADE = /(?:^|[\\/])SFMAPS[\\/]([^\\/]+)[\\/]([^\\/]+)$/i;
+// Where file `path` of our own is: its folder, its name and that of the folder's list; null for any other file.
+const oursOf = path => {
   const ours = OURS.exec(path);
-  if (ours) return folderOf(ours) + ours[1].toUpperCase();
+  if (ours) return { at: folderOf(ours), name: ours[1].toUpperCase(), list: ours[2].toUpperCase() + 'LIST.BIN' };
+  const made = REMADE.exec(path);
+  return made && { at: base() + 'SFMAPS/' + made[1].toUpperCase() + '/', name: made[2].toUpperCase(), list: 'LIST.BIN' };
+};
+function url(path, language) {
+  const ours = oursOf(path);
+  if (ours) return ours.at + ours.name;
   const q = [language === undefined ? '' : 'language=' + language, gameQuery()].filter(Boolean).join('&');
   return base() + 'asset/' + String(path).replace(/[\\/]+/g, '/').split('/').map(encodeURIComponent).join('/') + (q ? '?' + q : '');
 }
 
-// (null where there is no list, or no such file in it: then the file itself is read)
+// (null where there is no list, or no such file in it: then the file itself is read. The map is always a file of its own:
+// the menus read its first bytes, and must not fetch the whole list for them)
 const ourFile = path => {
-  const ours = OURS.exec(path);
-  return listedFile(folderOf(ours) + ours[2].toUpperCase() + 'LIST.BIN', ours[1].toUpperCase());
+  const { at, name, list } = oursOf(path);
+  return /\.TED$/i.test(path) ? Promise.resolve(null) : listedFile(at + list, name);
 };
 
 let worker = null,
@@ -134,7 +144,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
     const mine = provided.get(keyOf(path));
     p = mine
       ? Promise.resolve(mine)
-      : OURS.test(path)
+      : oursOf(path)
         ? ourFile(path).then(b => b || own())
       : overlay.then(o => (o ? o.read(keyOf(path), language) : undefined)).then(b => (b !== undefined ? b : own()));
     cache.set(key, p);
@@ -168,9 +178,9 @@ const totalOf = response => {
 };
 
 export async function fetchPart(path, from, length) {
-  const local = await overlay,
-    ours = OURS.test(path) && (await ourFile(path));
+  const ours = oursOf(path) && (await ourFile(path));
   if (ours) return { bytes: ours.slice(from, from + length), total: ours.byteLength };
+  const local = await overlay;
   if (local) {
     const mine = local.readPart
       ? await local.readPart(keyOf(path), from, length)

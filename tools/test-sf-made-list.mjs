@@ -1,7 +1,7 @@
 // A map of our own as one packed list (tools/coruscant/pack.mjs, public/js/game/madelist.js): a model written from it is the
 // model it was made of, corner for corner on the list's steps. Needs no game files.
 import assert from 'node:assert/strict';
-import { inflateRawSync } from 'node:zlib';
+import { inflateSync } from 'node:zlib';
 import { Shape, aloOf } from './coruscant/shape.mjs';
 import { figure } from './coruscant/folk.mjs';
 import { dds } from './coruscant/dds.mjs';
@@ -28,7 +28,7 @@ const models = { 'A.ALO': aloOf(figure()), 'B.ALO': aloOf(block), 'C.ALO': aloOf
 assert.deepEqual([...table.keys()], Object.keys(models));
 for (const [name, file] of Object.entries(models)) {
   const [at, long] = table.get(name),
-    made = Buffer.from(modelOf(inflateRawSync(list.subarray(at, at + long))));
+    made = Buffer.from(modelOf(inflateSync(list.subarray(at, at + long))));
   assert.equal(made.length, file.length, name + ': another length');
   assert.ok(
     made.equals(Buffer.from(await writeFile(new Uint8Array(list), table, name))),

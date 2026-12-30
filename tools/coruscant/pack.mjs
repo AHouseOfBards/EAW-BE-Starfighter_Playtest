@@ -1,8 +1,9 @@
-// Packs the files of a map of our own into one list (public/js/game/madelist.js writes them from it again).
-// node tools/coruscant/pack.mjs <folder with .ALO, .TED, .DDS and .JSON> <list> [steps to a unit, 64]
+// Packs the files of a map of our own into one list (public/js/game/madelist.js writes them from it again); the map
+// itself, the .TED, stays a file of its own.
+// node tools/coruscant/pack.mjs <folder with .ALO, .DDS and .JSON> <list> [steps to a unit, 64]
 // node tools/coruscant/pack.mjs --files <list> <folder>: writes the ordinary files from it, the ones every browser writes
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 import { TONE, faceLook, fileOf, modelOf, pictureOf, tableOf } from '../../public/js/game/madelist.js';
 
 const F = 32,
@@ -145,12 +146,10 @@ export function picked(b) {
 }
 export function listOf(files, step) {
   const names = Object.keys(files).sort(),
-    blocks = names.map(n =>
-      deflateRawSync(/\.ALO$/.test(n) ? packed(files[n], step) : /\.DDS$/.test(n) ? picked(files[n]) : files[n], { level: 9 })
-    ),
+    blocks = names.map(n => deflateSync(/\.ALO$/.test(n) ? packed(files[n], step) : /\.DDS$/.test(n) ? picked(files[n]) : files[n], { level: 9 })),
     head = new Writer();
   let at = 8 + names.reduce((s, n) => s + 12 + n.length, 0);
-  head.u32(0x4c4d4653, names.length);
+  head.u32(0x324d4653, names.length);
   names.forEach((n, i) => {
     head.text(n);
     head.u32(at, blocks[i].length);
@@ -163,12 +162,12 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('coruscant/pack.mjs')) {
   if (args[0] === '--files') {
     const list = readFileSync(args[1]);
     for (const [name, [at, long]] of tableOf(list))
-      writeFileSync(args[2] + '/' + name, fileOf(name, inflateRawSync(list.subarray(at, at + long))));
+      writeFileSync(args[2] + '/' + name, fileOf(name, inflateSync(list.subarray(at, at + long))));
     console.log(tableOf(list).size, 'files written');
   } else {
     const [dir, to, step] = args,
       files = {};
-    for (const f of readdirSync(dir)) if (/\.(ALO|TED|DDS|JSON)$/i.test(f)) files[f.toUpperCase()] = readFileSync(dir + '/' + f);
+    for (const f of readdirSync(dir)) if (/\.(ALO|DDS|JSON)$/i.test(f)) files[f.toUpperCase()] = readFileSync(dir + '/' + f);
     const list = listOf(files, step ? Number(step) : 64);
     writeFileSync(to, list);
     console.log(
