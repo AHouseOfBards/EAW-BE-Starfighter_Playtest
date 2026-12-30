@@ -21,7 +21,7 @@ const ease = t => t * t * (3 - 2 * t);
 export const SRC_CELL = 20; // (a land map's own grid: terrain.js CELL)
 
 // Whether the model `file` is running water of one of our own maps, or a shaft of sun there (sflandbrook.js).
-export const isBrook = file => /_WATER_(\d+|POOL|LIP|FALL\d|VEIL\d+|FOAM|MIST)\.ALO$|_SHAFT_\w\.ALO$/i.test(file || '');
+export const isBrook = file => /_WATER_(\d+|POOL|MOUTH|LIP|FALL\d|VEIL\d+|FOAM|MIST)\.ALO$|_SHAFT_\w\.ALO$/i.test(file || '');
 
 // The model `type` has on land map `map`: a mod's own for its kind of terrain, or its usual one. (As land.js
 // landModelName, which a battle thread cannot load; test-sf-ground-raid.mjs holds the two together.)

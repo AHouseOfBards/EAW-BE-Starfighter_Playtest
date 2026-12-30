@@ -21,8 +21,8 @@ export function shaftLight(own, now) {
   return beam.value;
 }
 export const brookTick = dt => (time.value = (time.value + dt) % 3600);
-// What of it the model `file` is: 0 a pool, 1 a stream, 2 a stream and its fall, 3 a veil before one, 4 foam, 5 spray, 6 a shaft of sun.
-export const brookKind = file => (/_SHAFT_/i.test(file) ? 6 : /POOL/i.test(file) ? 0 : /LIP|FALL/i.test(file) ? 2 : /VEIL/i.test(file) ? 3 : /FOAM/i.test(file) ? 4 : /MIST/i.test(file) ? 5 : 1);
+// What of it the model `file` is: 0 a pool, 1 a stream, 1.25 its mouth, which lies on a lake and thins out over it (along it 0 is where nothing of it is left), 2 a stream and its fall, 3 a veil before one, 4 foam, 5 spray, 6 a shaft of sun.
+export const brookKind = file => (/_SHAFT_/i.test(file) ? 6 : /POOL/i.test(file) ? 0 : /MOUTH/i.test(file) ? 1.25 : /LIP|FALL/i.test(file) ? 2 : /VEIL/i.test(file) ? 3 : /FOAM/i.test(file) ? 4 : /MIST/i.test(file) ? 5 : 1);
 
 // (gpu/programs-sf.js has its twin for WebGPU: change both together)
 const VERT = `
@@ -118,17 +118,22 @@ const FRAG = `
     float h = max(dot(n, normalize(eye + sunDir)), 0.0001);
     vec3 col = mix(bodyLit, over, F) + sunColor * open * (pow(h, 500.0) * 2.6 + pow(h, 60.0) * 0.07);
     // (white where it runs over stones just under it: a lace of bubbles, torn open, whose holes show the water)
-    float rough = smoothstep(0.56, 0.98, shoal * 0.35 + 0.65 * rise(vec2(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow, froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
+    // (and all over it where it runs down a step)
+    float tilt = runs > 1.5 ? 0.0 : smoothstep(0.05, 0.17, length(vec2(dFdx(vWorld.z) * dFdy(vWorld).y - dFdy(vWorld.z) * dFdx(vWorld).y, dFdy(vWorld.z) * dFdx(vWorld).x - dFdx(vWorld.z) * dFdy(vWorld).x)) / max(abs(dFdx(vWorld).x * dFdy(vWorld).y - dFdx(vWorld).y * dFdy(vWorld).x), 1e-9));
+    float rough = smoothstep(0.56, 0.98, 0.42 * tilt + shoal * 0.35 + 0.65 * rise(vec2(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow, froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
     vec2 w = vec2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6) + time * 13.0 * flow * vec2(0.6, 0.8) + 2.6 * vec2(rise(q / 2.7 + 11.0).x, rise(q / 2.3 + 51.0).x); float lace = 1.0 - min(abs(rise(w / vec2(3.1, 2.6)).x - 0.5), abs(rise(w / vec2(1.4, 1.2) + 31.0).x - 0.5) * 1.3) * 4.2;
     lace = mix(0.45, clamp(lace, 0.0, 1.0), 1.0 / (1.0 + far * far / 40000.0));
     col = mix(col, vec3(0.7, 0.75, 0.74) * light, rough * froth * (0.16 + 0.5 * lace));
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     if (deep.y > 0.0) { vec4 r0 = skyAt(vWorld.xy); col *= mix(1.0, skyOver(r0, vec3(0.0, 0.0, 1.0), 0.0), 0.7); clear *= 1.0 - mistAt(r0, 0.0, far); }
-    gl_FragColor = mix(vec4(mix(fogTint, col, clear), 1.0), fallen, turn);
+    // (a mouth: less of it the further out it is, torn by the lake's own water, and none along its sides)
+    float left = 1.0;
+    if (runs > 1.1 && runs < 1.5) left = smoothstep(0.0, 190.0, q.y + 90.0 * (rise(vWorld.xy / 41.0).x - 0.6) + 26.0 * (rise(vWorld.xy / 9.0).x - 0.5)) * mix(1.0 - smoothstep(0.4, 0.95, abs(vUv.x - 1.0)), 1.0, smoothstep(110.0, 210.0, q.y));
+    gl_FragColor = mix(vec4(mix(fogTint, col, clear), left), fallen, turn);
   }`;
 
 // What such water is drawn with, `from` its model's own material, whose picture is its bed. `kind`: brookKind.
 export function brookLook(from, kind) {
   const { sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn } = lighting;
-  return new THREE.ShaderMaterial({ name: 'sfBrook', vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, blending: kind === 6 ? THREE.AdditiveBlending : THREE.NormalBlending, transparent: kind > 1, depthWrite: kind < 2, uniforms: { bed: from.uniforms.map, time, runs: { value: kind }, beam, ...ROOF, sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn } });
+  return new THREE.ShaderMaterial({ name: 'sfBrook', vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, blending: kind === 6 ? THREE.AdditiveBlending : THREE.NormalBlending, transparent: kind > 1, depthWrite: kind <= 1 || kind === 2, uniforms: { bed: from.uniforms.map, time, runs: { value: kind }, beam, ...ROOF, sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn } });
 }
