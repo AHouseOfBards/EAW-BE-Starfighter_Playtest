@@ -38,9 +38,10 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
-import { betaMap, setBeta } from './game/sfbetamaps.js';
 import { beat, checkFiles } from './game/sfalive.js';
 import { isWatched, watchLoad } from './game/sfloadguard.js';
+import { betaMap, betaOf, setBeta } from './game/sfbetamaps.js';
+import { stopQuietly } from './game/sfpacks.js';
 import { remakeOf } from './game/sfremake.js';
 import { freeSides } from './game/sffreeflight.js';
 import { openFreeMenu } from './game/sffreemenu.js';
@@ -3039,6 +3040,7 @@ async function boot() {
       return Promise.resolve();
     }
     setBeta(setup);
+    if (!setup.attract) stopQuietly(betaOf(setup)?.at);
     autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
     const game =
       setup.mode === 'land'

@@ -64,7 +64,7 @@ export function mapPicture({ file, beta }) {
 }
 
 export class MapPick {
-  // `box`: where the filters (`.pick-top`) and the grid (`.grid`) are. `onPick(map, again)`: a map chosen ({ file, name,
+  // `box`: where the filters (`.pick-top`) and the grid (`.grid`) are. `onPick(map)`: a map chosen ({ file, name,
   // land }, and the rest once read).
   constructor(box, onPick) {
     this.box = box;
@@ -178,7 +178,7 @@ export class MapPick {
       m.el.hidden = !on;
       m.el.style.display = on ? '' : 'none';
       shown += on;
-      m.el.querySelector('.nm span').textContent = (this.land ? [m.land, m.times?.includes('night') && TIMES.night] : [m.size, m.nebulae && 'nebulae']).filter(Boolean).join(', ');
+      m.el.querySelector('.nm span').textContent = (this.land ? [m.land !== true && m.land, m.times?.includes('night') && TIMES.night] : [m.size, m.nebulae && 'nebulae']).filter(Boolean).join(', ');
     }
     // (no heading over none)
     for (const s of this.secs) s.style.display = this.maps.some(m => !m.el.hidden && !!m.beta === (s.dataset.sec === 'beta')) ? '' : 'none';
