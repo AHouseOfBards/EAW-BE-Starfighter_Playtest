@@ -7,7 +7,7 @@ import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildWater, drawSky } from './terrain.js';
 import { isBrook, noise } from './sfland.js';
-import { RAID, arrivalSight, drawnTo } from './sflandraid.js';
+import { Arrivals, RAID, arrivalSight, drawnTo } from './sflandraid.js';
 import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { WaterWake } from './sfwaterwake.js';
@@ -663,10 +663,9 @@ function diveCloud(scene) {
     _to = new THREE.Vector3();
   return {
     root,
-    // The last of it round each of the pilot's `mates`, who come out one after another: `sight(lag)` is how much cloud there
-    // is `lag` seconds before now.
-    round(mates, sight, cam) {
-      mates.forEach((u, i) => {
+    // The last of it round craft that come in, each with how much there is of it: [[craft, 0 to 1]].
+    round(crafts, cam) {
+      crafts.forEach((_, i) => {
         if (tufts.length <= i) {
           const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
           m.frustumCulled = false;
@@ -676,10 +675,8 @@ function diveCloud(scene) {
         }
       });
       tufts.forEach((m, i) => {
-        const u = mates[i],
-          hand = u?.obj && !u.dead && u.hyper?.fly && !u.hyper.out ? handOf(u) : null,
-          k = hand ? sight(hand.lag) : 0;
-        m.visible = k > 0;
+        const [u, k] = crafts[i] || [];
+        m.visible = !!u?.obj && k > 0;
         if (!m.visible) return;
         const L = lengthOf(u);
         _to.copy(cam.position).sub(u.obj.position).normalize();
@@ -695,9 +692,9 @@ function diveCloud(scene) {
     // bright that it glows
     set(k, dt, air) {
       root.visible = k > 0;
+      whole.material.color.setRGB(...[air.r, air.g, air.b].map(v => Math.min(0.84, 0.46 + 0.54 * v)));
       if (!(k > 0)) return;
       gone += dt * 1.1;
-      whole.material.color.setRGB(...[air.r, air.g, air.b].map(v => Math.min(0.84, 0.46 + 0.54 * v)));
       const all = Math.max(0, Math.min(1, (k - 0.4) * 2.8));
       whole.material.opacity = all * all * (3 - 2 * all);
       puffs.forEach((p, i) => {
@@ -895,7 +892,9 @@ export async function layLandView(renderer, world) {
     air.draw(fx, eye);
   };
   const haze = airs.haze ? new LandHaze(renderer, land.lo, airs.haze) : null;
-  const cloud = diveCloud(renderer.scene),
+  const arrivals = new Arrivals(),
+    hidden = new Set(),
+    cloud = diveCloud(renderer.scene),
     black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:51;opacity:0;display:none';
   document.body.append(black);
@@ -967,6 +966,8 @@ export async function layLandView(renderer, world) {
         for (const o of cut) o.frustumCulled = true;
       }
     },
+    // (another pilot's craft in the cloud it comes out of: clearView)
+    unseen: u => hidden.has(u),
     // (from its cockpit or its hull the pilot sees what the craft does)
     clearView(dt) {
       const { chase, camera, cameraOverride } = renderer,
@@ -980,8 +981,21 @@ export async function layLandView(renderer, world) {
       else if (shot) SWAY.watch.value.set(shot.of.x, shot.of.y, shot.of.z, shot.size ? shot.size * 1.4 : 30);
       else SWAY.watch.value.w = 0;
       cloud.follow(camera, renderer.chase?.inCockpit);
-      const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
-      cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - Math.min(lag, RAID.own.clear) * 30)?.cloud || 0, camera);
+      const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null,
+        round = [];
+      // (the pilot's own come out one after another)
+      for (const u of lead?.squad?.fighters.slice(1) || []) {
+        const hand = !u.dead && u.hyper?.fly && !u.hyper.out ? handOf(u) : null;
+        if (hand) round.push([u, arrivalSight(lead, world.time, way.f - Math.min(hand.lag, RAID.own.clear) * 30)?.cloud || 0]);
+      }
+      hidden.clear();
+      for (const u of world.units) {
+        const come = u.hyper?.fly && (!lead || u.squad !== lead.squad) ? arrivals.look(u, world.time) : null;
+        if (!come) continue;
+        round.push([u, come.cloud]);
+        if (come.unseen) hidden.add(u);
+      }
+      cloud.round(round, camera);
     },
     frame(dt, r) {
       stepWeather(world);
