@@ -3,7 +3,7 @@
 
 import { db } from '../gamedata.js';
 import { OVER_LAND } from './sfcruise.js';
-import { starfighterProfileForType } from './sfdefs.js';
+import { craftPace, starfighterProfileForType } from './sfdefs.js';
 import { SF_SOURCES, sfIsRemake, sfLiving, sfSource } from './sffactions.js';
 import { isGun } from './sfheat.js';
 import { boundHeroAbilities } from './sfheroabilities.js';
@@ -127,7 +127,7 @@ export function normalizeFighterStats(u, lead = null) {
   u.maxShield = Math.round((p.sfShield || 0) * k);
   u.shield = u.maxShield;
   u.shieldRate = (p.sfShieldRegen || 0) * k;
-  if (p.sfEffSpeed > 0) u.maxSpeed = ((REF_PACE * (p.sfEffSpeed / REF_EFF)) / (own.speedScale || 1)) * (u.world?.sfLand ? OVER_LAND.pace : 1);
+  if (p.sfEffSpeed > 0) u.maxSpeed = ((REF_PACE * (craftPace(p) / REF_EFF)) / (own.speedScale || 1)) * (u.world?.sfLand ? OVER_LAND.pace : 1);
   // (`craftGunRange` in its source: how far its craft's guns reach)
   const reach = SF_SOURCES[sfSource()]?.craftGunRange;
   if (reach) for (const h of u.hardpoints || []) if (h.isWeapon && h.proj && isGun(h.proj)) h.range = reach;
