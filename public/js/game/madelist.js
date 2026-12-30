@@ -4,7 +4,7 @@
 // meets is worked out. Only the way a face looks (its normal and how its picture lies) is, and that is for the eye alone.
 //
 // The list: 'SFML', how many files, then of each its name, where its block starts, how long it is; the blocks, each on its
-// own deflated. A block that is not a model's is the file itself. A model's: how many meshes, then of each its name, its material as the model file has it, and its columns.
+// own deflated. A block that is neither a model's nor a picture's is the file itself. A model's: how many meshes, then of each its name, its material as the model file has it, and its columns.
 
 const END = true;
 export class Reader {
@@ -49,6 +49,7 @@ export function tableOf(bytes) {
 }
 
 const F = 32; // (numbers to a corner in the model file)
+export const TONE = 256; // (steps to 1 in the colours of a mesh with lamps in it)
 // The columns of a mesh as the corners and triangles of a model file.
 export function cornersOf(r) {
   const nv = r.u32(),
@@ -78,7 +79,7 @@ export function cornersOf(r) {
   if (has & 1)
     for (let a = 0; a < 4; a++) {
       const c = r.ints(nv, false);
-      for (let i = 0; i < nv; i++) V[i * F + 20 + a] = c[i] / 255;
+      for (let i = 0; i < nv; i++) V[i * F + 20 + a] = c[i] / (has & 2 ? TONE : 255);
     }
   else for (let i = 0; i < nv; i++) V.fill(1, i * F + 20, i * F + 24);
   look(V, idx, how, given);
@@ -212,8 +213,42 @@ export function modelOf(bytes) {
     )
   ]);
 }
-// A file from its block, unpacked: a model is written from it; anything else (the map, a picture, a text) is the block.
-export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : block);
+// The bytes of a picture from its columns (pack.mjs picked), or the block itself where it is the picture.
+export function pictureOf(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (v.getUint32(0, END) !== 0x50424453) return bytes;
+  const long = v.getUint32(4, END),
+    n = v.getUint32(8, END),
+    out = new Uint8Array(128 + n * long),
+    c = long - 8;
+  out.set(bytes.subarray(12, 140));
+  let at = 140;
+  const column = () => bytes.subarray(at, (at += n));
+  if (c) {
+    for (let k = 0; k < 2; k++) for (let i = 0, x = 0, q = column(); i < n; i++) out[128 + i * long + k] = x += q[i];
+    for (let k = 2; k < 8; k++) for (let i = 0, q = column(); i < n; i++) out[128 + i * long + k] = q[i];
+  }
+  const C = Array.from({ length: 6 }, column),
+    most = [31, 63, 31];
+  for (let i = 0, was = [0, 0, 0]; i < n; i++) {
+    const b = [0, 0, 0];
+    for (let a = 0; a < 3; a++) {
+      was[a] = (was[a] + C[2 * a][i]) & most[a];
+      b[a] = (was[a] + C[2 * a + 1][i]) & most[a];
+    }
+    const o = 128 + i * long + c,
+      p = (was[0] << 11) | (was[1] << 5) | was[2],
+      q = (b[0] << 11) | (b[1] << 5) | b[2];
+    out[o] = p;
+    out[o + 1] = p >> 8;
+    out[o + 2] = q;
+    out[o + 3] = q >> 8;
+  }
+  for (let k = 4; k < 8; k++) for (let i = 0, q = column(); i < n; i++) out[128 + i * long + c + k] = q[i];
+  return out;
+}
+// A file from its block, unpacked: a model or a picture is written from it; anything else (the map, a text) is the block.
+export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : /\.DDS$/i.test(name) ? pictureOf(block) : block);
 // The same from the whole list `bytes`: opens the block of the file `name` with the browser's own unpacking.
 export async function writeFile(bytes, table, name) {
   const at = table.get(name);
