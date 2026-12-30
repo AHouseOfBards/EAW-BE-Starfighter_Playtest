@@ -243,9 +243,17 @@ function pieces(geo) {
   });
 }
 
+const WAVES = 'W_WaterBump00.tga',
+  BLUE = 'w_water_fallback_blue.tga';
 // The picture of the waves for a map that names `textures` for its water. (Where the first is none, all its water was as flat as
 // a mirror, and its foam an unbroken line along the shore: a made map can name pictures no game has.)
-export const wavesOf = textures => (/bump/i.test(textures[0]) ? textures[0].replace(/(\.\w+)?$/, m => m || '.tga') : 'W_WaterBump00.tga');
+export const wavesOf = textures => (/bump/i.test(textures[0]) ? textures[0].replace(/(\.\w+)?$/, m => m || '.tga') : WAVES);
+// The picture `name`, or `spare` once it shows that the game has none of that name.
+export const pictureOr = (name, spare) => {
+  const u = { value: loadTexture(name) };
+  u.value.userData.ready?.then(t => { if (t.userData.missing) u.value = loadTexture(spare); });
+  return u;
+};
 
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
 // not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
@@ -261,7 +269,7 @@ export function landWater(sheet, land, units) {
     tint = new THREE.Vector3(...land.source.terrain.water.tint),
     // (many maps name the picture of the waves there, whose colours are slopes and no colour of water)
     named = land.source.terrain.water.textures[1],
-    own = named && !/bump/i.test(named) ? named : 'w_water_fallback_blue',
+    own = named && !/bump/i.test(named) ? named : BLUE,
     mirror = new Mirror(land.water),
     time = { value: 0 },
     light = lighting.ambient.value.clone().add(lighting.fillColor.value),
@@ -276,14 +284,14 @@ export function landWater(sheet, land, units) {
       'sfWaterTop',
       TOP,
       {
-        bump: { value: loadTexture(wavesOf(land.source.terrain.water.textures)) },
+        bump: pictureOr(wavesOf(land.source.terrain.water.textures), WAVES),
         // (the map's own picture of its water, for its colour)
-        own: { value: loadTexture(/\.\w+$/.test(own) ? own : own + '.tga') },
+        own: pictureOr(/\.\w+$/.test(own) ? own : own + '.tga', BLUE),
         glass: { value: mirror.target.texture },
         // (what it mirrors keeps its own colours, but for a little of the water's)
         sheen: { value: tint.clone().lerp(new THREE.Vector3(1, 1, 1), 0.65) },
-        // (its own colour, deep down, as the light has it)
-        body: { value: tint.clone().multiply(lit).multiplyScalar(0.85) },
+        // (its own colour, deep down, as the light has it: water takes red away first)
+        body: { value: tint.clone().multiply(lit).multiply(new THREE.Vector3(0.52, 0.86, 1.03)) },
         sunDir: lighting.sunDir,
         sunColor: lighting.sunColor,
         wave: U.ripple,
