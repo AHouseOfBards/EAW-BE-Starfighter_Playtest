@@ -200,6 +200,7 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
     const at = new Promise(r => (held = r));
     send('Debugger.pause');
     const frames = await Promise.race([at, sleep(8000).then(() => null)]);
+    send('Debugger.resume');
     if (!frames) return 'nowhere: its script does not run';
     return frames.slice(0, 6).map(f => {
       const name = decodeURIComponent(new URL(f.url || 'x:/').pathname).replace(SUB, '/').slice(1),
@@ -219,13 +220,14 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
     until = async (what, seconds, name) => {
       for (const from = Date.now(); Date.now() - from < seconds * 1000; await sleep(300)) {
         // (a page that loads itself again gives no answer for a moment)
-        const now = JSON.parse((await ask(`JSON.stringify([(window.loadLog||[]).at(-1)?.[1]||'',Math.round((performance.memory?.usedJSHeapSize||0)/1048576)])`).catch(() => null)) || 'null');
+        const lost = e => (/crashed|does not answer/.test(e.message) ? Promise.reject(e) : null),
+          now = JSON.parse((await ask(`JSON.stringify([(window.loadLog||[]).at(-1)?.[1]||'',Math.round((performance.memory?.usedJSHeapSize||0)/1048576)])`).catch(lost)) || 'null');
         if (now) (last = `${now[0]}, ${now[1]} MB`), (most = Math.max(most, now[1]));
-        const is = await ask(what).catch(e => (/crashed|does not answer/.test(e.message) ? Promise.reject(e) : null));
+        const is = await ask(what).catch(lost);
         if (is) return is;
       }
-      const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
-      if (r.result?.data) fs.writeFileSync(path.join(work, 'stuck.jpg'), Buffer.from(r.result.data, 'base64'));
+      const r = await Promise.race([send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }), sleep(20000)]);
+      if (r?.result?.data) fs.writeFileSync(path.join(work, 'stuck.jpg'), Buffer.from(r.result.data, 'base64'));
       throw new Error(`${name}: not after ${seconds} s. Loading: ${await ask('JSON.stringify((window.loadLog||[]).slice(-4))')}. Said: ${said.slice(-3).join(' | ').slice(0, 600) || 'nothing'}. Picture: ${path.join(work, 'stuck.jpg')}`);
     },
     press = (list, re) => ask(`(()=>{const l=[...document.querySelectorAll(${JSON.stringify(list)})].filter(e=>e.offsetWidth&&${re}.test((e.innerText||'').trim()));l.sort((a,b)=>a.innerText.length-b.innerText.length);l[0]?.click();return !!l[0]})()`);
@@ -273,8 +275,8 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
       const now = JSON.parse(await ask(`(()=>{const u=game.ui.flownLead?.(),L=game.world.sfLand;return JSON.stringify({flies:!!u&&!u.dead,map:String(L?.map||''),own:!!L?.made||/^SF_/.test(L?.map||''),things:L?.things?.list.length||0,x:Math.round(u?.x),y:Math.round(u?.y),z:Math.round(u?.z)})})()`));
       if (now.map.toUpperCase() !== b.file.toUpperCase() || !now.own || now.things < 1000) throw new Error(`${what}: another map was loaded (${JSON.stringify(now)})`);
       if (!now.flies) throw new Error(`${what}: the pilot was lost at once`);
-      const pic = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
-      if (pic.result?.data) fs.writeFileSync(path.join(work, `${b.key}-${turn}.jpg`), Buffer.from(pic.result.data, 'base64'));
+      const pic = await Promise.race([send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }), sleep(20000)]);
+      if (pic?.result?.data) fs.writeFileSync(path.join(work, `${b.key}-${turn}.jpg`), Buffer.from(pic.result.data, 'base64'));
       const faults = said.filter(s => /exception|error|not found|did not/i.test(s) && !/lobby|websocket|ERR_CONNECTION/i.test(s));
       if (faults.length) throw new Error(`${what}: the page said ${faults.slice(0, 3).join(' | ').slice(0, 500)}`);
       flown.push(`${b.name} ${turn} ${took.toFixed(1)} s`);
