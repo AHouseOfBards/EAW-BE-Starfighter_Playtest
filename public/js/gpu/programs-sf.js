@@ -254,7 +254,7 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   f *= 1.0 / (1.0 + far * far / 810000.0);
   let n = normalize(vec3f(d * 0.09 + f * 0.13, 1.0));
   let F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-  let r = textureSample(glassT, glassS, clamp((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
+  let r = textureSample(glassT, glassS, 0.998 - abs(0.996 - abs((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w - 0.002))).rgb;
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
   let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;

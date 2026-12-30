@@ -966,6 +966,11 @@ export class Renderer {
     this.dropSfBackdrop();
     this.disposed = true;
     this.instances?.jobs?.stop();
+    // (what is shared by all battles lets go of this one)
+    beginHyperFx(null, 0);
+    slipClouds(null);
+    this.sfLandView = null;
+    if (Object.hasOwn(this, 'updateShadows')) delete this.updateShadows;
     this.post.resize(1, 1);
     if (this.shadows) {
       this.shadows.target.depthTexture.dispose();
@@ -974,7 +979,10 @@ export class Renderer {
     }
     this.dom.remove();
     this.overlay.remove();
-    if (keep && !this.menuOnly) return this.renderer;
+    if (keep && !this.menuOnly) {
+      this.gpu?.forget();
+      return this.renderer;
+    }
     if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();
     else {
       releaseRenderer(this.renderer);
@@ -2812,6 +2820,7 @@ export class Renderer {
           seen = !(u._hidesBuilt ??= u.type.bool('Hides_When_Built_On', true)) ||
             (!!viewer && c.player.team !== viewer.team && !spaceModelVisible(c, viewer, this.scriptedCamera, fullSight));
         }
+        if (seen && this.sfLandView?.unseen(u)) seen = false;
         if (seen && this.chase?.inCockpit && u.id === world.possessedEntityId) {
           seen = false;
         }
