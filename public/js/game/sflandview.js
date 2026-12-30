@@ -174,7 +174,7 @@ async function waterOf(land) {
   const src = land.source.terrain;
   if (land.water === null) return null;
   const n = 257,
-    reach = Math.max(land.halfX, land.halfY) + 9000,
+    reach = Math.max(land.outX, land.outY) + 9000,
     step = (2 * reach) / (n - 1),
     heights = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = land.heightAt(-reach + i * step, -reach + j * step);
@@ -705,13 +705,15 @@ function pictureOf(land) {
   // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
   // it would be all but black)
   const lows = [];
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.halfX, ((j + 0.5) / 64 - 0.5) * 2 * land.halfY)));
+  for (let j = 0; j < 64; j++)
+    for (let i = 0; i < 64; i++)
+      lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.outX, ((j + 0.5) / 64 - 0.5) * 2 * land.outY)));
   const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
     lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
-      const x = ((i + 0.5) / S - 0.5) * 2 * land.halfX,
-        y = (0.5 - (j + 0.5) / S) * 2 * land.halfY,
+      const x = ((i + 0.5) / S - 0.5) * 2 * land.outX,
+        y = (0.5 - (j + 0.5) / S) * 2 * land.outY,
         h = land.heightAt(x, y),
         wet = land.water !== null && h < land.water;
       land.normalAt(x, y, n);
