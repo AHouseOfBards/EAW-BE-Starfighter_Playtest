@@ -205,7 +205,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
   const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` ${setup.sfOptions?.variant === 'ground' ? on : 'at'} ${where}` : '');
-  if (mode === 'free_flight') return { title: title + (beta ? ' (Beta)' : ''), text: `${beta ? `This map is not finished yet. ${downloadLine({ mb: betaSize(beta) })} ` : ''}Pick a craft in the Hangar. In flight, hold ${keysText('FLIGHT_HANGAR')} to return to it.` };
+  if (mode === 'free_flight') return { title: title + (beta ? ' (Beta)' : ''), text: `${beta ? `${['This map is still being worked on.', downloadLine({ mb: betaSize(beta) })].filter(Boolean).join(' ')} ` : ''}Pick a craft in the Hangar. In flight, hold ${keysText('FLIGHT_HANGAR')} to return to it.` };
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;

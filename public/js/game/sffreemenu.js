@@ -63,7 +63,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
       both ? `<div class="row">${[SPACE, GROUND].map(k => `<button class="pl sfb tall" data-do="over" data-over="${k}"><span>${k === SPACE ? 'Space' : 'Ground'}</span></button>`).join('')}</div>` : ''
     }</div>
     <div class="cols" style="grid-template-columns:1fr 1fr"><div class="col"><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(22 * var(--u)),1fr))"></div></div>
-    <div class="col"><div class="pl" style="flex:1;min-height:0"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1><p class="about dim" style="margin:calc(1 * var(--u)) 0 0;font-size:calc(2.1 * var(--u));line-height:1.35" hidden></p></div></div></div>
+    <div class="col"><div class="pl" style="flex:1;min-height:0"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1><p class="about dim" style="margin:calc(1 * var(--u)) 0 0;font-size:calc(2.1 * var(--u));line-height:1.35;white-space:pre-line" hidden></p></div></div></div>
     <div class="pl pad opts" hidden></div><button class="pl sfb go on" data-do="start"><span>Fly</span></button></div></div>`
   });
   const close = screen.close;
@@ -86,16 +86,19 @@ export async function openFreeMenu({ maps, start, onClose }) {
             ...(m.times?.length > 1 ? [row('time', 'Time of day', [['', 'Random'], ...m.times.map(t => [t, TIMES[t]])])] : []),
             ...(m.weather?.length ? [row('weather', 'Weather', [['', 'Random'], ['none', 'Clear'], ...m.weather.map(k => [k, WEATHER[k].label])])] : [])
           ];
-    const box = screen.$('.opts');
+    const box = screen.$('.opts'),
+      was = box.contains(document.activeElement) && document.activeElement.dataset;
     box.hidden = !rows.length;
     box.innerHTML = rows.length ? `<div class="opt">${rows.join('')}</div>` : '';
+    // (drawn anew, it keeps the focus)
+    if (was) (box.querySelector(`[data-key="${was.key}"][data-value="${was.value}"]`) || screen.$('[data-do="start"]')).focus({ focusVisible: true });
   }
   async function choose(m, moveFocus = false) {
     at[m.land ? 'groundMap' : 'spaceMap'] = m.id;
     screen.$('.name').textContent = m.name;
     const about = screen.$('.about');
     about.hidden = !m.beta;
-    about.textContent = m.beta ? `${m.beta.about} ${downloadLine(m.beta)}` : '';
+    about.textContent = m.beta ? `${m.beta.about}\n${downloadLine(m.beta)}`.trim() : '';
     options();
     if (moveFocus) {
       const target = (!screen.$('.opts').hidden && screen.$('.opts button')) || screen.$('[data-do="start"]');
@@ -113,8 +116,8 @@ export async function openFreeMenu({ maps, start, onClose }) {
   function fill() {
     const land = at.over === GROUND;
     for (const b of screen.el.querySelectorAll('[data-over]')) b.classList.toggle('on', b.dataset.over === at.over);
-    // (a map picked again is flown: Enter or A twice, or a double click)
-    pick = new MapPick(screen.el, (m, again) => (again ? acts.start() : choose(m, true)));
+    // (picking a map never flies it, however often: only the button does)
+    pick = new MapPick(screen.el, m => choose(m, true));
     pick.show(files[at.over], land, at[land ? 'groundMap' : 'spaceMap'], land ? beta : []);
     if (pick.chosen) choose(pick.chosen, false);
   }

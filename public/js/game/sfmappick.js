@@ -65,7 +65,7 @@ export function mapPicture({ file, beta }) {
 
 export class MapPick {
   // `box`: where the filters (`.pick-top`) and the grid (`.grid`) are. `onPick(map, again)`: a map chosen ({ file, name,
-  // land }, and the rest once read), `again` when it was the chosen one already.
+  // land }, and the rest once read).
   constructor(box, onPick) {
     this.box = box;
     this.onPick = onPick;
@@ -96,7 +96,7 @@ export class MapPick {
       cards = this.maps.map(card);
     if (beta.length) {
       cards.splice(beta.length, 0, listed ? `<div class="sec" data-sec="all"><h2>All Maps</h2></div>` : '');
-      cards.unshift(`<div class="sec" data-sec="beta"><h2>Beta Maps</h2><p>Not finished yet, and here to be tried.</p></div>`);
+      cards.unshift(`<div class="sec" data-sec="beta"><h2>Beta Maps</h2><p>Still being worked on.</p></div>`);
     }
     grid.innerHTML = cards.join('');
     const els = [...grid.children].filter(e => !e.dataset?.sec);
@@ -196,11 +196,10 @@ export class MapPick {
   acts() {
     return {
       map: b => {
-        const m = this.maps[+b.dataset.i],
-          again = m === this.chosen;
+        const m = this.maps[+b.dataset.i];
         this.chosen = m;
         this.mark();
-        this.onPick(m, again);
+        this.onPick(m);
       },
       filter: b => {
         const { set, label } = b.dataset;

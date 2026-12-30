@@ -28,7 +28,7 @@ assert.deepEqual((await findBetaMaps()).map(b => [b.key, b.mb]), [['CORUSCANT', 
 assert.equal(betaSize(BETA_MAPS.CORUSCANT), 88);
 const text = sfBriefing(battle('CORUSCANT', { landMap: BETA_MAPS.CORUSCANT.file }));
 assert.equal(text.title, 'Free Flight on Coruscant (Beta)');
-assert(/not finished yet.* 88 MB /.test(text.text) && /Hangar/.test(text.text), text.text);
+assert(/still being worked on\. First load: 88 MB download\. /.test(text.text) && /Hangar/.test(text.text), text.text);
 assert(!/Beta|MB/.test(JSON.stringify(sfBriefing(battle()))));
 assert.equal(betaOf(battle('ENDOR')).name, 'Endor');
 console.log('sf beta maps: ok');

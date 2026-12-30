@@ -10,7 +10,7 @@ export const BETA_MAPS = {
   ENDOR: {
     file: '_MP_LAND_ENDOR.TED',
     name: 'Endor',
-    about: 'Fly between the great trees and under the roof of the forest.',
+    about: 'The forest around the shield generator, with ways to fly under the trees.',
     at: ['SFMAPS/ENDOR/LIST.BIN', 'SFMAPS/ENDOR/MAP.TED'],
     land: 'Forest',
     times: ['day', 'dusk', 'night'],
@@ -22,7 +22,7 @@ export const BETA_MAPS = {
   CORUSCANT: {
     file: 'SF_CO_CORUSCANT.TED',
     name: 'Coruscant',
-    about: 'Fly the canyons of the city, down to its lowest levels.',
+    about: 'The city, from the rooftops down to its lowest streets.',
     at: ['coruscant/SF_CO_LIST.BIN', 'coruscant/SF_CO_CORUSCANT.TED'],
     land: 'City',
     times: ['day', 'dusk', 'night'],
@@ -45,7 +45,7 @@ export const setBeta = setup => void (now = betaOf(setup));
 export const betaMap = file => !!now && now.file === String(file || '').toUpperCase();
 
 // What the choice and the loading screen say of its download.
-export const downloadLine = b => (b?.mb ? `The first time, about ${b.mb} MB is downloaded.` : 'The first time, its files are downloaded, which can take a while.');
+export const downloadLine = b => (b?.mb ? `First load: ${b.mb} MB download.` : '');
 
 // Those whose files this build has: [{ key, ...its row, mb }], `mb` what it downloads the first time, where that is known.
 const sizes = {};
