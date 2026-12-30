@@ -97,15 +97,15 @@ const FRAG = `
     vec3 a = rise(vec2(q.x / 9.0, (q.y + time * 15.0 * flow) / 17.0 + time * 0.3 * (1.0 - flow))), b = rise(vec2(q.x / 3.7 + 5.0, (q.y + time * 24.0 * flow) / 6.0 - time * 0.5)), c = rise(vec2(q.x / 1.5 + 9.0, (q.y + time * 31.0 * flow) / 2.4 + time * 0.8));
     vec2 s = a.yz * vec2(0.11, 0.06) + b.yz * vec2(0.12, 0.08) + c.yz * vec2(0.1, 0.07) * fade;
     vec3 n = normalize(vec3(-(aside * s.x + up * s.y) * mix(0.16, 0.6, fade), 1.0));
-    float shoal = rise(vec2(q.x / 23.0 + 3.0, q.y / 60.0)).x, deep = clamp(1.0 - abs(vUv.x - 1.0) * 1.5, 0.0, 1.0);
+    float shoal = rise(vec2(q.x / 23.0 + 3.0, q.y / 60.0)).x, depth = clamp(1.0 - abs(vUv.x - 1.0) * 1.5, 0.0, 1.0);
     // (a pool is shallow at its edge)
-    if (runs < 0.5) deep = 1.0 - smoothstep(0.2, 0.62, vUv.y);
-    deep = deep * (0.35 + 1.1 * shoal);
+    if (runs < 0.5) depth = 1.0 - smoothstep(0.2, 0.62, vUv.y);
+    depth = depth * (0.35 + 1.1 * shoal);
     float down = max(eye.z, 0.0), F = 0.03 + 0.97 * pow(1.0 - max(dot(n, eye), 0.0), 5.0), open = sunlit(vWorld);
     vec3 light = ambient + fillColor * 0.6 + sunColor * open * max(sunDir.z, 0.0);
     // (its bed, seen where the ripples bend it to)
-    vec3 stones = texture2D(bed, (vWorld.xy - eye.xy / max(eye.z, 0.3) * 4.0 * deep - n.xy * 9.0 * (0.4 + deep)) / 58.0).rgb;
-    float path = deep * (0.9 + 0.9 / max(eye.z, 0.35));
+    vec3 stones = texture2D(bed, (vWorld.xy - eye.xy / max(eye.z, 0.3) * 4.0 * depth - n.xy * 9.0 * (0.4 + depth)) / 58.0).rgb;
+    float path = depth * (0.9 + 0.9 / max(eye.z, 0.35));
     vec3 bodyLit = stones * light * 0.8 * exp(-path * vec3(0.8, 0.5, 0.58)) + vec3(0.07, 0.115, 0.095) * light * (1.0 - exp(-path));
     // (what stands and shines over it, 200 up: boughs, and the sky between them)
     vec3 r = reflect(-eye, n); r.z = max(r.z, 0.06);

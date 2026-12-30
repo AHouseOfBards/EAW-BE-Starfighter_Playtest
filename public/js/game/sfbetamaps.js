@@ -5,29 +5,38 @@
 // `file`: the land map a battle on it is said to be on. `name`, and `about`, one line for the choice. `at`: its files, from
 // the site's root, the first of them there being all or most of what is downloaded. `land`, `times` (sftimeofday.js) and
 // `weather` (sfweather.js): as the map has them, since it is not read before it is flown. `picture`: one for the choice, from
-// the site's root. `start`: where a pilot comes in, { x, y, z, heading } (z over the battle's 0, heading in radians).
+// the site's root. `starts`: where a pilot can come in, a list of { x, y, z, heading } (z over the battle's 0, heading in
+// radians), for a map whose streets a craft has to come in along; over any other it is anywhere round it (sffreeflight.js).
 export const BETA_MAPS = {
   ENDOR: {
     file: '_MP_LAND_ENDOR.TED',
     name: 'Endor',
-    about: 'Fly between the great trees and under the roof of the forest.',
+    about: 'The forest around the shield generator, with ways to fly under the trees.',
     at: ['SFMAPS/ENDOR/LIST.BIN', 'SFMAPS/ENDOR/MAP.TED'],
     land: 'Forest',
     times: ['day', 'dusk', 'night'],
     weather: ['rain'],
-    picture: 'SFMAPS/ENDOR/CARD.WEBP',
-    // (over the roof of the forest, the shield generator ahead)
-    start: { x: -4300, y: 300, z: 650, heading: 0.07 }
+    picture: 'SFMAPS/ENDOR/CARD.WEBP'
   },
   CORUSCANT: {
     file: 'SF_CO_CORUSCANT.TED',
     name: 'Coruscant',
-    about: 'Fly the canyons of the city, down to its lowest levels.',
+    about: 'The city, from the rooftops down to its lowest streets.',
     at: ['coruscant/SF_CO_LIST.BIN', 'coruscant/SF_CO_CORUSCANT.TED'],
     land: 'City',
     times: ['day', 'dusk', 'night'],
     weather: [],
-    start: { x: 330, y: -1500, z: 500, heading: -Math.PI / 2 }
+    // (along its streets: free of walls from 600 behind each to 1500 ahead, and 110 to each side)
+    starts: [
+      [-3000, -400, 60, 0],
+      [-1600, -400, 60, 180],
+      [400, -1800, 60, 75],
+      [-3000, -2000, 140, 15],
+      [2600, -2000, 140, 300],
+      [-2200, 800, 140, 315],
+      [-1400, -1800, 140, 165],
+      [-2000, 2400, 60, 30]
+    ].map(([x, y, z, deg]) => ({ x, y, z, heading: (deg * Math.PI) / 180 }))
   }
 };
 
@@ -44,20 +53,20 @@ let now = null;
 export const setBeta = setup => void (now = betaOf(setup));
 export const betaMap = file => !!now && now.file === String(file || '').toUpperCase();
 
-// What the choice and the loading screen say of its download.
-export const downloadLine = b => (b?.mb ? `The first time, about ${b.mb} MB is downloaded.` : 'The first time, its files are downloaded, which can take a while.');
+// What the choice and the loading screen say of its download, while some of it is still to come (sfpacks.js bytesToCome).
+const toCome = new Map();
+export const setToCome = (b, bytes) => void toCome.set(b.file, Math.ceil(bytes / 1e6));
+export const downloadLine = b => (toCome.get(b?.file) ? `${toCome.get(b.file)} MB to download.` : '');
 
-// Those whose files this build has: [{ key, ...its row, mb }], `mb` what it downloads the first time, where that is known.
-const sizes = {};
-export const betaSize = b => sizes[b?.file] || 0;
+// Those whose files this build has: [{ key, ...its row }].
+// (a site that does not answer must not hold up the choice, ms)
+const LOOK = 8000;
 let looking = null;
 export const findBetaMaps = () => (looking ||= Promise.all(Object.entries(BETA_MAPS).map(look)).then(all => all.filter(Boolean)));
 async function look([key, b]) {
-  for (const [i, path] of b.at.entries()) {
-    const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD' }).catch(() => null);
-    if (!r?.ok || r.status === 204) continue;
-    sizes[b.file] = i ? 0 : Math.round(+(r.headers.get('content-length') || 0) / 1e6);
-    return { key, ...b, mb: sizes[b.file] };
+  for (const path of b.at) {
+    const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD', signal: AbortSignal.timeout(LOOK) }).catch(() => null);
+    if (r?.ok && r.status !== 204) return { key, ...b };
   }
   return null;
 }
