@@ -35,8 +35,10 @@ export function landModelOf(type, map) {
 
 export const LAND = {
   ground: 2,
-  // (less for a map this makes larger than so many units across: a mod may have some of twice the usual size)
+  // (less for a map this makes larger than so many units across: a mod may have some of twice the usual size;
+  // more for a very small map so pilots still have room to turn)
   widest: 11200,
+  narrowest: 8800,
   height: 2,
   cell: 40, // the ground's grid, over the battle and `margin` past it on every side (units)
   margin: 3400,
@@ -202,17 +204,52 @@ function freeOf(map, to) {
   };
 }
 
+// Cleans 1-2 cell border artifacts before mirroring past a map's edge:
+// (1) rim cells left above water level where adjacent water reaches the edge (otherwise mirroring turns them into a
+// straight dike across the lake), and (2) sudden 1-cell border cliffs. Returns a cleaned height copy and a cell remap.
+function cleanBorder(t) {
+  const n = t.size,
+    H = Float32Array.from(t.heights),
+    remap = new Int32Array(n * n).fill(-1),
+    W = t.water?.mode ? t.water.level : null;
+  if (n < 8) return { H, remap };
+  const fix = (e0, e1, e2, in3) => {
+    if (W !== null && (H[e2] < W || H[in3] < W)) {
+      const ref = H[e2] < W ? e2 : in3;
+      if (H[e2] >= W - 1) (H[e2] = H[ref]), (remap[e2] = ref);
+      if (H[e1] >= W - 1) (H[e1] = H[ref]), (remap[e1] = ref);
+      if (H[e0] >= W - 1) (H[e0] = H[ref]), (remap[e0] = ref);
+    } else {
+      const jump = Math.abs(H[e0] - H[e1]),
+        inner = Math.abs(H[e1] - H[e2]);
+      if (jump > 25 && inner < jump * 0.5) (H[e0] = H[e1]), (remap[e0] = e1);
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    fix(i, n + i, 2 * n + i, 3 * n + i);
+    fix((n - 1) * n + i, (n - 2) * n + i, (n - 3) * n + i, (n - 4) * n + i);
+    fix(i * n, i * n + 1, i * n + 2, i * n + 3);
+    fix(i * n + n - 1, i * n + n - 2, i * n + n - 3, i * n + n - 4);
+  }
+  return { H, remap };
+}
+
 // The ground made from a land map (ted.js loadMap), its middle at (0, 0).
 export function makeLand(map, opts = {}) {
   const O = { ...LAND, ...opts },
     t = map.terrain,
     n = t.size,
-    less = O.city ? 1 : Math.min(1, O.widest / (O.ground * Math.max(map.playMax[0] - map.playMin[0], map.playMax[1] - map.playMin[1])));
-  O.ground *= less;
-  O.height *= less;
+    span = Math.max(map.playMax[0] - map.playMin[0], map.playMax[1] - map.playMin[1]),
+    fit = O.city || !span ? 1 : clamp(O.widest / (O.ground * span), 0.25, 1),
+    grow = O.city || !span || fit < 1 ? 1 : clamp(O.narrowest / (O.ground * span), 1, 1.25),
+    scale = fit * grow;
+  O.ground *= scale;
+  // (on huge maps capped by `widest`, keep vertical relief from flattening out unless the map set its own height scale)
+  O.height *= fit < 1 && opts.height === undefined ? Math.sqrt(fit) : scale;
   const K = O.ground,
     KZ = O.height,
-    H = t.heights;
+    H = t.heights,
+    border = map.made ? { H, remap: null } : cleanBorder(t);
   // the battle: the map's play area, spread out
   const w = map.playMax[0] - map.playMin[0],
     d = map.playMax[1] - map.playMin[1],
@@ -232,7 +269,7 @@ export function makeLand(map, opts = {}) {
     v = ((v % period) + period) % period;
     return clamp(v > n - 1 ? period - v : v, 0, last);
   };
-  const sample = (gx, gy, H = t.heights) => {
+  const sample = (gx, gy, H = border.H) => {
     gx = mir(gx);
     gy = mir(gy);
     const ix = gx | 0,
@@ -241,6 +278,10 @@ export function makeLand(map, opts = {}) {
       fy = gy - iy,
       i = iy * n + ix;
     return (H[i] * (1 - fx) + H[i + 1] * fx) * (1 - fy) + (H[i + n] * (1 - fx) + H[i + n + 1] * fx) * fy;
+  };
+  const gridCell = (gx, gy) => {
+    const c = Math.round(mir(gy)) * n + Math.round(mir(gx));
+    return border.remap && border.remap[c] >= 0 ? border.remap[c] : c;
   };
   // the map's own edges in the battle's units, and how far past them (x, y) is
   const x0 = -cx * K,
@@ -252,7 +293,7 @@ export function makeLand(map, opts = {}) {
   // meets it without a step, soon gives way to it
   const wetAt = t.water?.mode ? (t.water.level - base) * KZ : null,
     salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
-    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)), floor: O.floor }, sample, salt),
+    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: gridCell, floor: O.floor }, sample, salt),
     mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
   // Low hills over a map that is flat but for its edges (`rolls`: { high, but: the grounds that stay as they are }).
   let still = null;
