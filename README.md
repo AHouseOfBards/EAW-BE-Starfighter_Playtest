@@ -13,7 +13,19 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Charged linked/ion shots for craft without torpedoes or missiles (hold to charge, release to fire), and a violet missile lead marker for craft with missiles.
 - Windows desktop app (see [Desktop app](#desktop-app)).
 
-## What's new in 0.5.2
+## What's new in 0.5.3
+
+- **Coruscant (Beta):** our remade Coruscant is playable in Free Flight under Ground (day, dusk, and night), with faster city rendering and sky-high starts.
+- Beta maps (Endor and Coruscant) load across all supported mods, including *Humanity's Retaliation*, and in WebGL. Each map is downloaded once and kept locally.
+- Shorter wait in the clouds before a land battle, varied starting positions, and other pilots arriving out of a small cloud.
+- Bombers fly about 30% faster (cruise included).
+- Land maps: higher ceiling (1,320), 15% more room past the edge, cleaner water/cliff border expansion without edge dikes, better texture slot budgeting on dense maps, fewer floating props, and larger play area on small maps like Hoth.
+- Endor: trees keep their detail further out, and the lake no longer smears and shows ripples again.
+- Choosing a beta map opens the set-up screen instead of launching immediately, with plainer loading texts.
+- No pop-in when switching to cockpit view.
+- Free Flight shows your craft's crash before returning to the Hangar. Less memory is kept after leaving a battle. Softer cloud edges.
+
+### Earlier in 0.5.2
 
 - Fixed the desktop app failing to load bundled binary map files such as Beta Endor (`MAP.TED`), which Tauri's asset resolver labeled as `text/html` and filtered out.
 
