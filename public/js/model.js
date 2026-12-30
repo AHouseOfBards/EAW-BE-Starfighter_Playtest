@@ -317,6 +317,8 @@ varying vec4 vTint;
 vec3 tinted(vec3 c, vec4 t) { return t.a < 0.0 ? c : mix(c, t.rgb, t.a); }
 vec4 objectTint(vec4 t) { return t.a < 0.0 && t.a > -2.5 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
 // (alpha -3: a craft over a land map, where it is: how much of the sun, of the sky and of the highlight it gets, game/sfcraftshade.js)
+// (and in full sun the light on it levels off toward white: the land's is up to twice what a white hull can show, and burnt it flat)
+vec3 hullLight(vec3 c, float own) { float p = max(max(c.r, c.g), max(c.b, 0.001)); return own > 0.5 && p > 0.7 ? c * ((0.7 + 0.35 * (1.0 - exp((0.7 - p) * 2.0))) / p) : c; }
 vec4 placeShade(vec4 t, vec4 s) { return t.a < -2.5 && t.a > -3.5 ? vec4(t.rgb, 1.0) : s.a < -2.5 && s.a > -3.5 ? vec4(s.rgb, 1.0) : vec4(1.0, 1.0, 1.0, 0.0); }
 varying vec2 vUv;
 varying vec3 vNormal, vTangent, vBinormal, vWorldPos;
@@ -467,10 +469,10 @@ void main() {
   #endif
   #else
   float sh = pow(max(dot(n, normalize(sunDir + v)), 1e-4), st.a * 32.0) * sun * own.z;
-  vec3 col = albedo * diffuse * light * ls.rgb + sunSpecular * st.rgb * sh + emissive * nt.a;
+  vec3 col = albedo * hullLight(diffuse * light * ls.rgb, own.w) + sunSpecular * st.rgb * sh + emissive * nt.a;
   #endif
   #else
-  vec3 col = albedo * (2.0 * emissive + diffuse * light * ls.rgb) + specular * sunSpecular * sp * gloss;
+  vec3 col = albedo * (2.0 * emissive + hullLight(diffuse * light * ls.rgb, own.w)) + specular * sunSpecular * sp * gloss;
   #endif
   #ifdef REFLECT
   col += skyAt(reflect(-v, n)) * specular * nt.a * own.y;
