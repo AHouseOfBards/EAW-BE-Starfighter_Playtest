@@ -1,6 +1,7 @@
 // Free Flight's map choice: space or ground, the map by its picture, and over land the time of day and the weather.
 import { skirmishMaps } from '../ted.js';
 import { findRaidMaps, isRaidMap, isSceneMap } from './sfmodes.js';
+import { downloadLine, findBetaMaps } from './sfbetamaps.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
 import { WEATHER } from './sfweather.js';
 import { TIMES } from './sftimeofday.js';
@@ -10,22 +11,23 @@ const KEY = 'sbf.freeFlight';
 const SPACE = 'space',
   GROUND = 'ground';
 
-// Opens it. `maps`: the space maps this game has. `start({ mapFile, land, timeOfDay, weather })` when the pilot flies;
+// Opens it. `maps`: the space maps this game has. `start({ mapFile, land, timeOfDay, weather, beta })` when the pilot flies;
 // `onClose` when they go back.
 export async function openFreeMenu({ maps, start, onClose }) {
-  const lands = await findRaidMaps().catch(() => []),
+  const [lands, beta] = await Promise.all([findRaidMaps().catch(() => []), findBetaMaps().catch(() => [])]),
     files = { [SPACE]: maps.filter(m => !isRaidMap(m) && !isSceneMap(m)), [GROUND]: lands || [] };
   let at = { over: SPACE, time: '', weather: '' };
   try {
     at = { ...at, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
   } catch {}
-  if (!files[at.over]?.length) at.over = files[SPACE].length ? SPACE : GROUND;
+  const any = { [SPACE]: files[SPACE].length, [GROUND]: files[GROUND].length + beta.length };
+  if (!any[at.over]) at.over = any[SPACE] ? SPACE : GROUND;
   const keep = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(at));
     } catch {}
   };
-  const both = files[SPACE].length && files[GROUND].length;
+  const both = any[SPACE] && any[GROUND];
   let pick = null;
   const acts = {
     start() {
@@ -34,7 +36,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
       keep();
       screen.close(true);
       const can = (v, list) => (list?.includes(v) ? v : '');
-      start({ mapFile: m.file, land: m.land, ...(m.land ? { timeOfDay: can(at.time, m.times), weather: at.weather === 'none' ? 'none' : can(at.weather, m.weather) } : {}) });
+      start({ mapFile: m.file, land: m.land, ...(m.beta ? { beta: m.beta.key } : {}), ...(m.land ? { timeOfDay: can(at.time, m.times), weather: at.weather === 'none' ? 'none' : can(at.weather, m.weather) } : {}) });
     },
     over(b) {
       at.over = b.dataset.over;
@@ -61,7 +63,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
       both ? `<div class="row">${[SPACE, GROUND].map(k => `<button class="pl sfb tall" data-do="over" data-over="${k}"><span>${k === SPACE ? 'Space' : 'Ground'}</span></button>`).join('')}</div>` : ''
     }</div>
     <div class="cols" style="grid-template-columns:1fr 1fr"><div class="col"><div class="pl pad pick-top"></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(calc(22 * var(--u)),1fr))"></div></div>
-    <div class="col"><div class="pl" style="flex:1;min-height:0"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1></div></div></div>
+    <div class="col"><div class="pl" style="flex:1;min-height:0"><div style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="big"></div><div class="pad"><h1 class="name" style="font-size:calc(3.6 * var(--u));color:#f6efd8"></h1><p class="about dim" style="margin:calc(1 * var(--u)) 0 0;font-size:calc(2.1 * var(--u));line-height:1.35" hidden></p></div></div></div>
     <div class="pl pad opts" hidden></div><button class="pl sfb go on" data-do="start"><span>Fly</span></button></div></div>`
   });
   const close = screen.close;
@@ -89,12 +91,15 @@ export async function openFreeMenu({ maps, start, onClose }) {
     box.innerHTML = rows.length ? `<div class="opt">${rows.join('')}</div>` : '';
   }
   async function choose(m) {
-    at[m.land ? 'groundMap' : 'spaceMap'] = m.file;
+    at[m.land ? 'groundMap' : 'spaceMap'] = m.id;
     screen.$('.name').textContent = m.name;
+    const about = screen.$('.about');
+    about.hidden = !m.beta;
+    about.textContent = m.beta ? `${m.beta.about} ${downloadLine(m.beta)}` : '';
     options();
-    const cv = await mapPicture(m.file);
+    const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
-    Object.assign(m, await mapFacts(m.file, m.land));
+    Object.assign(m, await mapFacts(m));
     if (pick.chosen === m) options();
   }
   function fill() {
@@ -102,7 +107,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
     for (const b of screen.el.querySelectorAll('[data-over]')) b.classList.toggle('on', b.dataset.over === at.over);
     // (a map picked again is flown: Enter or A twice, or a double click)
     pick = new MapPick(screen.el, (m, again) => (again ? acts.start() : choose(m)));
-    pick.show(files[at.over], land, at[land ? 'groundMap' : 'spaceMap']);
+    pick.show(files[at.over], land, at[land ? 'groundMap' : 'spaceMap'], land ? beta : []);
     if (pick.chosen) choose(pick.chosen);
   }
   fill();

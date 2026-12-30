@@ -2,6 +2,7 @@ import { db } from '../gamedata.js';
 import { iconUrl, iconCanvasRect } from '../icons.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { openDialog } from './dialogs.js';
+import { betaOf } from './sfbetamaps.js';
 import { sfBriefing } from './sfbriefing.js';
 import { loadFacts } from './sfloadfacts.js';
 import { loadLogo, nameTab } from './sfloadlogo.js';
@@ -64,7 +65,9 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
     .split(/[\\/]/)
     .pop()
     .replace(/\.ted$/i, '');
-  textureUrl(mapName + '.dds').then(url => {
+  // (a beta map has a still of our own, or none: the game's picture is of its old map)
+  const beta = betaOf(setup);
+  (beta ? Promise.resolve(beta.picture && (globalThis.SWR_BASE || '') + beta.picture) : textureUrl(mapName + '.dds')).then(url => {
     if (url && active?.dlg === dlg) {
       dlg.setImage('IDC_MAP_ICON', url);
       dlg.show('IDC_MAP_ICON', true);
