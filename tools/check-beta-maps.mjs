@@ -7,7 +7,7 @@
 //   SWR_GAME=<game folder> node tools/check-beta-maps.mjs [--as site,app] [--games base,1770851727] [--maps ENDOR] [--gl] [--jobs 2]
 //   --maps: beta maps that must be there (without it: those whose files are in this build). --gl: with WebGL. CHROME: the
 //   browser's program. GATE: a command put before each browser's own (a queue for browsers). OUT: where it works (tmp folder).
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -133,11 +133,17 @@ async function one(as, id) {
   } catch (e) {
     failed = e;
   }
-  for (const k of kids) k.kill();
+  // (a browser has programs of its own, which hold its files)
+  for (const k of kids) process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(k.pid), '/T', '/F']) : k.kill();
   front.close();
   front.closeAllConnections?.();
   await sleep(1500);
-  fs.rmSync(path.join(work, 'profile'), { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  // (what cannot be cleared away now is cleared by the next run: it must not hide the result)
+  try {
+    fs.rmSync(path.join(work, 'profile'), { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  } catch (e) {
+    console.log(`(left behind: ${work}/profile, ${e.code})`);
+  }
   // (what a page asks for that is not there: only the maps' own files count)
   const maps = [...lost].filter(n => /SFMAPS|coruscant/i.test(n) && !flown.known?.has(n));
   if (failed || maps.length) {
