@@ -39,6 +39,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .im canvas,.sf-screen .big canvas{display:block;width:100%;height:100%;object-fit:cover}
 .sf-screen .card .nm{display:block;padding:calc(.6 * var(--u)) calc(.9 * var(--u)) calc(.8 * var(--u));font-size:calc(1.85 * var(--u));line-height:1.15}
 .sf-screen .card .nm span{color:var(--dim);font-size:calc(1.75 * var(--u));display:block;margin-top:calc(.3 * var(--u));min-height:1.15em}
+.sf-screen .ours{position:absolute;right:calc(.8 * var(--u));top:calc(.8 * var(--u));padding:calc(.35 * var(--u)) calc(.8 * var(--u));background:var(--lit);color:#1a1503;font-size:calc(1.75 * var(--u));line-height:1}
 .sf-screen .card:hover{--f:#2a2616}.sf-screen .card.on{background:var(--lit);--f:#43370f;color:var(--lit)}
 .sf-screen .big{flex:1;min-height:0;background:#05060a;margin:max(1px,calc(.17 * var(--u)));margin-bottom:0;overflow:hidden}
 .sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}.sf-screen .target .sfb{flex:1 0 30%;padding:0 calc(1.1 * var(--u))}
