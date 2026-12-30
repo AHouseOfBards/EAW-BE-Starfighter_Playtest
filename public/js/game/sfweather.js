@@ -83,7 +83,7 @@ export async function layWeather(land, map, o) {
     all = src.environments || [],
     // (`?dsweather=rain` asks for one, as `?dsmap=` does for a map: sfland.js)
     // (a map of our own is lit as it stands: none there yet)
-    kind = land.opts.made ? '' : pickWeather(weatherWish((o.dsWeather ??= url?.get('dsweather') || '')), weatherKinds(src.terrainType, all, tables?.scenarios), o.landSeed);
+    kind = land.opts?.made ? '' : pickWeather(weatherWish((o.dsWeather ??= url?.get('dsweather') || '')), weatherKinds(src.terrainType, all, tables?.scenarios), o.landSeed);
   o.weatherNow = kind;
   // (one way all battle: landWind)
   land.windTo = (((o.landSeed >>> 0) * 0.618034) % 1) * Math.PI * 2;

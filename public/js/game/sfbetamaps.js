@@ -27,16 +27,16 @@ export const BETA_MAPS = {
     times: ['day', 'dusk', 'night'],
     weather: [],
     picture: 'coruscant/CARD.WEBP',
-    // (along its streets: free of walls from 600 behind each to 1500 ahead, and 110 to each side)
+    // (along its avenues above the low canyon walls so an unsteered pilot never clips a building right after launch)
     starts: [
-      [-3000, -400, 60, 0],
-      [-1600, -400, 60, 180],
-      [400, -1800, 60, 75],
-      [-3000, -2000, 140, 15],
-      [2600, -2000, 140, 300],
-      [-2200, 800, 140, 315],
-      [-1400, -1800, 140, 165],
-      [-2000, 2400, 60, 30]
+      [-3000, -400, 260, 0],
+      [-1600, -400, 260, 180],
+      [400, -1800, 260, 75],
+      [-3000, -2000, 280, 15],
+      [2600, -2000, 280, 300],
+      [-2200, 800, 280, 315],
+      [-1400, -1800, 280, 165],
+      [-2000, 2400, 260, 30]
     ].map(([x, y, z, deg]) => ({ x, y, z, heading: (deg * Math.PI) / 180 }))
   }
 };
