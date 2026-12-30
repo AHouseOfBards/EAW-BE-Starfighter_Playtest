@@ -662,6 +662,8 @@ export async function layFloors(land, ground = null) {
       earth = soils.map((v, k) => v * tint[k]),
       open = land.city ? 0 : [0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a + bareAt(o.x + 0.8 * r * Math.cos(k * 0.785), o.y + 0.8 * r * Math.sin(k * 0.785)) / 8, 0),
       made = open < 0.5;
+    // (the building on it has the same on its walls: sflanddress.js)
+    o.earth = made ? stone.map((v, k) => (v + dirt[k]) * 0.36) : soils.map((v, k) => (v + earth[k]) / 2);
     if (o.slab) {
       const { f, S } = o.slab,
         seed = 1000 + n * 7919,
