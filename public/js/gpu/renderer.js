@@ -12,6 +12,10 @@ const BONES = 1536;
 // persistent slots changed this many apart or nearer are sent in one write (sendSlots)
 const SLOT_RUN_GAP = 8;
 const ARENA = 8 << 20;
+const STAY = 600; // (frames)
+const STAY_GAP = 4096; // (bytes)
+// (so many things of a block to a bundle: what is made again when one more of them is seen)
+const BLOCK_PART = 256;
 const MSAA = 4;
 const START_WAIT_MS = 5000;
 const RESTORE_WAIT_MS = 15000;
@@ -210,6 +214,8 @@ const _proj = new THREE.Matrix4(),
   _v4 = new THREE.Vector4(),
   _cam = new THREE.Vector3();
 
+// (what a family writes of a material: programs.js params: 28 to 30 are where its places are, prepare)
+const _look = new Float32Array(32);
 let geoIds = 0;
 export class GPURenderer {
   static async open(wait = START_WAIT_MS, acceptAdapter = null) {
@@ -418,6 +424,11 @@ export class GPURenderer {
       entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }]
     });
     this.arenaObj = this.makeArena(ARENA);
+    // what stays in it from frame to frame, at its start (stayed)
+    this.stays = true; // (false: all is sent anew every frame, to compare. Turned on again, stay.gen has to go up)
+    this.stay = { at: new Map(), used: 0, coming: new Map(), dirty: [], gen: 0 };
+    this.blocks = new WeakMap();
+    this.recPool = [];
     this.makeSlots(1024);
     this.passChunk = this.makePassChunk(PASSES);
     this.retiredPass = [];
@@ -619,6 +630,10 @@ export class GPURenderer {
   forget() {
     this.lists = { opaque: [], transparent: [], items: [], n: 0 };
     this.framedAt = new WeakMap();
+    // (nor has the next one any use for the numbers that were kept, and their places are not in its arena)
+    this.stay = { at: new Map(), used: 0, coming: new Map(), dirty: [], gen: this.stay.gen + 1 };
+    this.blocks = new WeakMap();
+    this.recPool = [];
     if (this.lost || this.arenaObj.cap <= ARENA) return;
     this.later(this.arenaObj.buffer);
     this.arenaObj = this.makeArena(ARENA);
@@ -733,8 +748,8 @@ export class GPURenderer {
     this.passAt = 0;
     this.canvasTex = null;
     for (const c of this.chunks) c.used = 0;
-    this.arenaObj.used = 0;
     this.retired.length = 0;
+    this.beginStay();
     if (GPU_TIME) this.gtBegin();
   }
 
@@ -765,7 +780,16 @@ export class GPURenderer {
       q.writeBuffer(P.buffer, 0, P.f32, 0, (n * SLOT) / 4);
       q.writeBuffer(I.buffer, 0, I.u32, 0, n * 5);
     }
-    if (this.arenaObj.used) q.writeBuffer(this.arenaObj.buffer, 0, this.arenaObj.f32, 0, this.arenaObj.used / 4);
+    // (those near each other in one: a write has a cost of its own)
+    const parts = [];
+    for (const p of this.stay.dirty.sort((x, y) => x[0] - y[0])) {
+      const last = parts.at(-1);
+      if (last && p[0] - last[1] < STAY_GAP) last[1] = Math.max(last[1], p[1]);
+      else parts.push(p);
+    }
+    for (const [from, to] of [...parts, [this.stay.used, this.arenaObj.used]])
+      if (to > from) q.writeBuffer(this.arenaObj.buffer, from, this.arenaObj.f32, from / 4, (to - from) / 4);
+    this.stay.dirty.length = 0;
     if (this.pslots.used) this.sendSlots(q);
     for (const [C, n] of this.retiredPass) q.writeBuffer(C.buffer, 0, C.f32, 0, (n * PASS) / 4);
     if (this.passAt) q.writeBuffer(this.passChunk.buffer, 0, this.passChunk.f32, 0, (this.passAt * PASS) / 4);
@@ -881,7 +905,11 @@ export class GPURenderer {
         gen: (this.targetGen = (this.targetGen || 0) + 1),
         levels
       };
-      s.color = this.device.createTexture({ size: [t.width, t.height], format: 'rgba8unorm', mipLevelCount: levels, usage });
+      // (`depthOnly`: only its depth is ever read, so it has no colours, which take as much room, nor a stencil)
+      const only = t.depthOnly === true && !!t.depthTexture && samples === 1,
+        depthFormat = only ? 'depth32float' : this.depthFormat;
+      if (only) s.format = null;
+      else s.color = this.device.createTexture({ size: [t.width, t.height], format: 'rgba8unorm', mipLevelCount: levels, usage });
       if (samples > 1) {
         s.multisampled = this.device.createTexture({
           size: [t.width, t.height],
@@ -891,29 +919,30 @@ export class GPURenderer {
         });
         s.colorView = s.multisampled.createView();
         s.resolve = s.color.createView({ baseMipLevel: 0, mipLevelCount: 1 });
-      } else s.colorView = s.color.createView({ baseMipLevel: 0, mipLevelCount: 1 });
-      s.depthFormat = t.depthBuffer ? this.depthFormat : undefined;
+      } else if (!only) s.colorView = s.color.createView({ baseMipLevel: 0, mipLevelCount: 1 });
+      s.depthFormat = t.depthBuffer ? depthFormat : undefined;
       if (t.depthBuffer) {
         s.depth = this.device.createTexture({
           size: [t.width, t.height],
-          format: this.depthFormat,
+          format: depthFormat,
           sampleCount: samples,
           usage: samples > 1 ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING : usage
         });
         s.depthView = s.depth.createView();
       }
-      s.key = 'rt|rgba8unorm|' + (t.depthBuffer ? 'd' : '') + (samples > 1 ? '|ms' + samples : '');
+      s.key = (only ? 'rt|depth|' : 'rt|rgba8unorm|') + (t.depthBuffer ? 'd' : '') + (samples > 1 ? '|ms' + samples : '');
       this.targets.set(t, s);
       if (t.depthTexture && s.depth)
         this.depthViews.set(t.depthTexture, { view: s.depth.createView({ aspect: 'depth-only' }), gen: s.gen });
-      this.textures.set(t.texture, {
-        view: levels > 1 ? s.color.createView() : s.resolve || s.colorView,
-        gen: s.gen,
-        version: t.texture.version,
-        rt: true,
-        dim: '2d',
-        levels
-      });
+      if (!only)
+        this.textures.set(t.texture, {
+          view: levels > 1 ? s.color.createView() : s.resolve || s.colorView,
+          gen: s.gen,
+          version: t.texture.version,
+          rt: true,
+          dim: '2d',
+          levels
+        });
     }
     return s;
   }
@@ -1016,16 +1045,14 @@ export class GPURenderer {
     };
     const pass = this.encoder.beginRenderPass({
       timestampWrites: GPU_TIME ? this.gtStamp() : undefined,
-      colorAttachments: [color],
+      colorAttachments: T.format ? [color] : [],
       depthStencilAttachment: T.depthView
         ? {
             view: T.depthView,
             depthLoadOp: owed && owed.depth ? 'clear' : 'load',
             depthStoreOp: 'store',
             depthClearValue: this.rev ? 0 : 1,
-            stencilLoadOp: owed && owed.depth ? 'clear' : 'load',
-            stencilStoreOp: 'store',
-            stencilClearValue: 0
+            ...(T.format ? { stencilLoadOp: owed && owed.depth ? 'clear' : 'load', stencilStoreOp: 'store', stencilClearValue: 0 } : {})
           }
         : undefined
     });
@@ -1043,6 +1070,13 @@ export class GPURenderer {
     this.curLight = this.lighting;
     const O = L.opaque;
     for (let i = 0; i < O.length; ) {
+      if (O[i].block !== null) {
+        // (one after the other in one go: each time has a cost of its own)
+        const all = [];
+        while (i < O.length && O[i].block !== null) all.push(...this.blockRun(O[i++].block, ctx).bundles);
+        if (all.length) this.playRun({ bundles: all });
+        continue;
+      }
       if (this.bundles && this.bundleable(O[i])) {
         let j = i + 1;
         while (j < O.length && this.bundleable(O[j])) j++;
@@ -1055,11 +1089,165 @@ export class GPURenderer {
       this.renderObject(O[i++]);
     }
     if (soft) this.softSplit(T, ctx);
-    for (const it of L.transparent) this.renderObject(it);
+    const G = L.transparent,
+      steady = it => it.object.instanceMatrix?.gpuStays === true && this.bundleable(it);
+    for (let i = 0; i < G.length; ) {
+      let j = i;
+      if (this.bundles && this.stays) while (j < G.length && steady(G[j])) j++;
+      if (j - i >= 2) {
+        this.drawRun(G, i, j, ctx);
+        i = j;
+      } else this.renderObject(G[i++]);
+    }
     this.pass.end();
     this.pass = null;
     this.softNow = false;
     if (T.levels > 1) this.mipmaps(T.color, T.levels, this.encoder);
+  }
+
+  // A group with `gpuBlock` ({ version }) holds instanced things only, very many of them, whose places have `gpuStays`: a city's
+  // houses by their kinds. It is not looked through every frame: those of one material are drawn as one, at that material's
+  // place in the order, from bundles made once, and only when the version changes is each asked how many of it there are now.
+  // (`ball`: the sphere round all of it, if none of it is to be drawn where that is out of view.)
+  // This gives them by material and order, or null while not all their places are on the card (or if one of them cannot be
+  // drawn so): until then it is a group as any.
+  blockReady(group) {
+    const S = this.stay,
+      kids = group.children;
+    const B = this.blocks.get(group);
+    if (B && B.gen === S.gen && B.n === kids.length) return B.looks;
+    let ok = true;
+    const looks = new Map();
+    for (const o of kids) {
+      const tint = o.geometry?.attributes.instanceTint,
+        { material } = o;
+      if (
+        !o.isInstancedMesh ||
+        !o.instanceMatrix.gpuStays ||
+        !tint?.gpuStays ||
+        material.transparent ||
+        !this.bundleable({ object: o, geometry: o.geometry, material, group: null })
+      ) {
+        this.blocks.set(group, { gen: S.gen, n: kids.length, looks: null });
+        return null;
+      }
+      for (const a of [o.instanceMatrix, tint])
+        if (S.at.get(a)?.src !== a.array) {
+          S.coming.set(a, 1);
+          ok = false;
+        }
+      const key = material.id + '|' + o.renderOrder,
+        b = looks.get(key);
+      if (b) b.kids.push(o);
+      else looks.set(key, { group, material, first: o, kids: [o] });
+    }
+    if (!ok) return null;
+    this.blocks.set(group, { gen: S.gen, n: kids.length, looks: [...looks.values()] });
+    return this.blocks.get(group).looks;
+  }
+
+  // The bundles of those of one material of a block for this pass, in `bundles`.
+  blockRun(block, ctx) {
+    const S = this.stay,
+      P = this.pslots,
+      I = this.indirect,
+      W = SLOT / 4,
+      { material, kids } = block,
+      { version } = block.group.gpuBlock,
+      state = this.stateOf(material),
+      on = [ctx.group, this.arenaObj.group, P.group, I.buffer, this.passT];
+    ctx.blocks ||= new WeakMap();
+    let st = ctx.blocks.get(block);
+    if (!st || st.state !== state) {
+      st = { state, version: NaN, done: false, on, parts: [], g1: null, turn: 0, touched: 0, calls: 0, triangles: 0, bundles: [] };
+      for (let i = 0; i < kids.length; i += BLOCK_PART)
+        st.parts.push({ from: i, to: Math.min(kids.length, i + BLOCK_PART), recs: [], stale: true, bundle: null });
+      ctx.blocks.set(block, st);
+    }
+    if (st.on.some((x, i) => x !== on[i])) for (const p of st.parts) p.stale = true;
+    st.on = on;
+    // what a material may change from frame to frame
+    const L = this.lookOf(material, ctx);
+    if (L && L.g1 !== st.g1) {
+      st.g1 = L.g1;
+      for (const p of st.parts) for (const r of p.recs) if (r) (r.g1 = L.g1), (p.stale = true);
+    }
+    if (L && L.turn !== st.turn) {
+      st.turn = L.turn;
+      for (const p of st.parts)
+        for (const r of p.recs)
+          if (r) {
+            state.fam.params(material, P.f32, r.slot * W + PARAMS);
+            P.touched.push(r.slot);
+          }
+    }
+    if (st.version !== version || !st.done) {
+      st.version = version;
+      st.done = true;
+      st.calls = st.triangles = 0;
+      for (const p of st.parts)
+        for (let i = p.from; i < p.to; i++) {
+          const o = kids[i],
+            { geometry } = o,
+            n = o.visible && material.visible ? o.count : 0;
+          let r = p.recs[i - p.from];
+          if (!r) {
+            if (!n) continue;
+            const q = this.prepare(o, geometry, material, null, material.side, ctx);
+            if (!q) {
+              st.done = false;
+              continue;
+            }
+            r = p.recs[i - p.from] = { ...q, vb: q.vb.slice(), vo: q.vo.slice() };
+            p.stale = true;
+          } else if (n) {
+            this.stayed(o.instanceMatrix, n * 16);
+            this.stayed(geometry.attributes.instanceTint, n * 4);
+          }
+          const { u32 } = this.indirect;
+          if (u32[r.slot * 5 + 1] !== n) {
+            u32[r.slot * 5 + 1] = n;
+            this.pslots.touched.push(r.slot);
+          }
+          if (n) {
+            st.calls++;
+            st.triangles += n * (r.count / 3);
+          }
+        }
+    }
+    // (room for more slots was made: all of them are elsewhere now)
+    if (this.pslots !== P) return this.blockRun(block, ctx);
+    if (this.frameNo - st.touched > STAY / 4) {
+      st.touched = this.frameNo;
+      for (const o of kids) for (const a of [o.instanceMatrix, o.geometry.attributes.instanceTint]) S.at.get(a).frame = this.frameNo;
+    }
+    let changed = false;
+    for (const p of st.parts) {
+      if (!p.stale) continue;
+      p.stale = false;
+      changed = true;
+      const list = p.recs.filter(Boolean);
+      for (const r of list) r.slotGroup = P.group;
+      p.bundle = list.length ? this.bundleOf(list, ctx) : null;
+    }
+    if (changed) st.bundles = st.parts.map(p => p.bundle).filter(Boolean);
+    this.info.render.calls += st.calls;
+    this.info.render.triangles += st.triangles;
+    return st;
+  }
+
+  bundleOf(list, ctx) {
+    const T = this.passT,
+      enc = this.device.createRenderBundleEncoder({
+        colorFormats: T.format ? [T.format] : [],
+        depthStencilFormat: T.depthFormat,
+        sampleCount: T.samples
+      }),
+      last = { pipeline: null, g1: null, g3: null, vb: [], vo: [], ib: null };
+    enc.setBindGroup(0, ctx.group, [0]);
+    for (const r of list) this.encode(enc, r, last, true);
+    this.bundlesMade++;
+    return enc.finish();
   }
 
   softWanted(list, T) {
@@ -1311,6 +1499,15 @@ export class GPURenderer {
 
   project(object, camera, groupOrder) {
     if (object.visible === false) return;
+    if (object.gpuBlock !== undefined && this.bundles && this.stays) {
+      const { ball } = object.gpuBlock;
+      if (ball && object.children[0]?.frustumCulled && !_frustum.intersectsSphere(ball)) return;
+      const looks = this.blockReady(object);
+      if (looks) {
+        for (const b of looks) this.push(b.first, b.first.geometry, b.material, object.renderOrder, 0, null, b);
+        return;
+      }
+    }
     if (object.layers.test(camera.layers)) {
       if (object.isGroup) groupOrder = object.renderOrder;
       else if (object.isMesh || object.isLine || object.isPoints || object.isSprite) {
@@ -1341,10 +1538,21 @@ export class GPURenderer {
     for (let i = 0, l = ch.length; i < l; i++) this.project(ch[i], camera, groupOrder);
   }
 
-  push(object, geometry, material, groupOrder, z, group) {
+  push(object, geometry, material, groupOrder, z, group, block = null) {
     const L = this.lists;
     let it = L.items[L.n];
-    if (!it) L.items[L.n] = it = { id: 0, object: null, geometry: null, material: null, groupOrder: 0, renderOrder: 0, z: 0, group: null };
+    if (!it)
+      L.items[L.n] = it = {
+        id: 0,
+        object: null,
+        geometry: null,
+        material: null,
+        groupOrder: 0,
+        renderOrder: 0,
+        z: 0,
+        group: null,
+        block: null
+      };
     L.n++;
     it.id = object.id;
     it.object = object;
@@ -1354,6 +1562,7 @@ export class GPURenderer {
     it.renderOrder = object.renderOrder;
     it.z = z;
     it.group = group;
+    it.block = block;
     const U = object.userData;
     if (U.sid !== undefined) {
       it.id = U.sid;
@@ -1585,7 +1794,7 @@ export class GPURenderer {
   bundleable(it) {
     const o = it.object,
       m = it.material;
-    if (!o.isInstancedMesh || it.group !== null || it.geometry.index === null) return false;
+    if (!o.isInstancedMesh || it.group !== null || it.block || it.geometry.index === null) return false;
     if (o.onBeforeRender !== NOOP_OBJECT || o.onAfterRender !== NOOP_OBJECT_AFTER || m.onBeforeRender !== NOOP_MATERIAL) return false;
     const S = this.stateOf(m);
     return S.fam !== null && S.fam.storage === true && S.light === null && !(m.transparent === true && m.side === THREE.DoubleSide);
@@ -1602,10 +1811,16 @@ export class GPURenderer {
     for (let k = i; k < j; k++) {
       const { object, geometry, material } = O[k];
       if (!object.layers.test(camera.layers)) continue;
+      const kept = this.stays && object.instanceMatrix.gpuStays ? this.keptOf(object, geometry, material, ctx) : null;
+      if (kept) {
+        recs[n++] = kept;
+        sig.push(kept.pipe.pipeline, kept.g1, kept.slot, kept.ib, kept.vb[0], kept.slotGroup);
+        continue;
+      }
       const r = this.prepare(object, geometry, material, null, material.side, ctx);
       if (!r) continue;
-      let c = recs[n];
-      if (!c) recs[n] = c = { vb: [], vo: [] };
+      if (this.stays && object.instanceMatrix.gpuStays) this.keep(object, geometry, material, ctx, r);
+      const c = (recs[n] = this.recPool[n] ||= { vb: [], vo: [] });
       c.pipe = r.pipe;
       c.g1 = r.g1;
       c.slotGroup = r.slotGroup;
@@ -1646,7 +1861,7 @@ export class GPURenderer {
     if (!same) {
       const T = this.passT;
       const enc = this.device.createRenderBundleEncoder({
-        colorFormats: [T.format],
+        colorFormats: T.format ? [T.format] : [],
         depthStencilFormat: T.depthFormat,
         sampleCount: T.samples
       });
@@ -1665,8 +1880,111 @@ export class GPURenderer {
       this.info.render.calls++;
       this.info.render.triangles += recs[k].instances * (recs[k].count / 3);
     }
+    this.playRun(run);
+  }
+
+  // What a thing whose places stay (stayed) was last drawn with in this pass, if all of it is still so: then nothing of it is
+  // worked out again, nor sent. Null if it has to be prepared.
+  keptOf(object, geometry, material, ctx) {
+    const k = ctx.kept?.get(object),
+      S = this.stay;
+    if (!k || k.gen !== S.gen || k.slotGroup !== this.pslots.group || k.material !== material || k.geometry !== geometry) return null;
+    const m = object.instanceMatrix,
+      t = geometry.attributes.instanceTint,
+      { index, drawRange } = geometry;
+    if (
+      k.instances !== object.count ||
+      k.mv !== m.version ||
+      k.t !== t ||
+      k.tv !== t.version ||
+      k.index !== index ||
+      k.iv !== index.version ||
+      k.from !== drawRange.start ||
+      k.many !== drawRange.count ||
+      k.pv !== geometry.attributes.position.version ||
+      (geometry.gpuLast !== k.seen && this.geoSeen.get(geometry)?.get(k.pipe.vertex) !== k.seen)
+    )
+      return null;
+    const L = this.lookOf(material, ctx);
+    if (L === null || L.pipe !== k.pipe) return null;
+    k.g1 = L.g1;
+    if (k.turn !== L.turn) {
+      k.turn = L.turn;
+      this.stateOf(material).fam.params(material, this.pslots.f32, k.slot * (SLOT / 4) + PARAMS);
+      this.pslots.touched.push(k.slot);
+    }
+    k.e.frame = k.te.frame = this.frameNo;
+    return k;
+  }
+
+  // Keeps what `object` has just been prepared to, if its places are on the card and nothing else of it changes from frame to frame.
+  keep(object, geometry, material, ctx, r) {
+    const t = geometry.attributes.instanceTint,
+      S = this.stay,
+      e = S.at.get(object.instanceMatrix),
+      te = t && S.at.get(t),
+      { fam } = this.stateOf(material);
+    if (
+      !t?.gpuStays ||
+      !e ||
+      !te ||
+      object.matrixAutoUpdate !== false ||
+      fam.modelView !== false ||
+      r.pipe.bones ||
+      e.src !== object.instanceMatrix.array ||
+      te.src !== t.array
+    )
+      return;
+    const L = this.lookOf(material, ctx);
+    if (L === null || L.pipe !== r.pipe) return;
+    const { index, drawRange } = geometry;
+    ctx.kept ||= new WeakMap();
+    ctx.kept.set(object, {
+      ...r,
+      vb: r.vb.slice(),
+      vo: r.vo.slice(),
+      material,
+      geometry,
+      gen: S.gen,
+      mv: object.instanceMatrix.version,
+      t,
+      tv: t.version,
+      index,
+      iv: index.version,
+      pv: geometry.attributes.position.version,
+      from: drawRange.start,
+      many: drawRange.count,
+      seen: geometry.gpuLast,
+      turn: L.turn,
+      e,
+      te
+    });
+  }
+
+  // A material's pipeline, pictures and numbers in this pass, worked out once a frame. `turn` goes up when the numbers change.
+  lookOf(material, ctx) {
+    ctx.looks ||= new WeakMap();
+    let L = ctx.looks.get(material);
+    if (L && L.frame === this.frameNo) return L.pipe ? L : null;
+    if (!L) ctx.looks.set(material, (L = { frame: 0, pipe: null, g1: null, params: new Float32Array(_look.length), turn: 0 }));
+    L.frame = this.frameNo;
+    const S = this.stateOf(material),
+      pipe = this.pipeline(S, material, true, material.side, false, this.passT);
+    L.pipe = pipe?.ready ? pipe : null;
+    if (!L.pipe) return null;
+    L.g1 = this.materialGroup(S, material, pipe);
+    _look.set(L.params);
+    S.fam.params(material, _look, 0);
+    if (_look.some((v, i) => v !== L.params[i])) {
+      L.params.set(_look);
+      L.turn++;
+    }
+    return L;
+  }
+
+  playRun(run) {
     const pass = this.pass;
-    pass.executeBundles([run.bundle]);
+    pass.executeBundles(run.bundles || [run.bundle]);
     const L = this.last;
     L.pipeline = null;
     L.g1 = null;
@@ -1680,7 +1998,7 @@ export class GPURenderer {
   }
 
   // The persistent slots go to the card at the end of the frame: only those written this frame whose bytes (slot or
-  // indirect draw) differ from what the card holds, in runs. A slot not written this frame is drawn by no one.
+  // indirect draw) differ from what the card holds, in runs. A slot not written this frame is drawn by no one, or is as it was.
   sendSlots(q) {
     const P = this.pslots,
       I = this.indirect,
@@ -1826,7 +2144,7 @@ export class GPURenderer {
       fragment: {
         module: mod,
         entryPoint: 'fs',
-        targets: [{ format: T.format, blend: blendOf(m), writeMask: m.colorWrite === false ? 0 : GPUColorWrite.ALL }]
+        targets: T.format ? [{ format: T.format, blend: blendOf(m), writeMask: m.colorWrite === false ? 0 : GPUColorWrite.ALL }] : []
       },
       primitive: { topology: 'triangle-list', cullMode: side === THREE.DoubleSide ? 'none' : 'back', frontFace: flip ? 'ccw' : 'cw' },
       depthStencil: T.depthFormat
@@ -2093,6 +2411,7 @@ export class GPURenderer {
       replacement.used = a.used;
       this.retired.push(a);
       a = this.arenaObj = replacement;
+      if (this.stay.used) this.stay.dirty = [[0, this.stay.used]];
     }
     const at = a.used;
     a.used += need;
@@ -2110,7 +2429,69 @@ export class GPURenderer {
     };
   }
 
+  // Numbers that seldom change (an attribute with `gpuStays`: whoever writes to it says so by needsUpdate, as for WebGL) are not
+  // copied and sent again every frame: from the frame after they are first asked for they have a place of their own at the
+  // arena's start, and are sent only when their version changes. Null while they have none.
+  stayed(key, n) {
+    if (!this.stays) return null;
+    const S = this.stay,
+      e = S.at.get(key);
+    if (!e || e.src !== key.array) {
+      S.coming.set(key, 1);
+      return null;
+    }
+    if (e.version !== key.version || e.n < n) {
+      this.arenaObj.f32.set(n < e.src.length ? e.src.subarray(0, n) : e.src, e.at / 4);
+      S.dirty.push([e.at, e.at + n * 4]);
+      e.version = key.version;
+      e.n = n;
+    }
+    e.a = this.arenaObj;
+    e.frame = this.frameNo;
+    return e;
+  }
+
+  // Gives those asked for in the last frame their places, before anything of this one is in the arena.
+  beginStay() {
+    const S = this.stay;
+    let a = this.arenaObj;
+    if (S.coming.size || this.frameNo % 256 === 0) {
+      // (those nobody has drawn for a while make room, once they are half of it)
+      let old = 0;
+      for (const e of S.at.values()) if (e.frame < this.frameNo - STAY) old += e.size;
+      if (old > S.used / 2) {
+        S.at.clear();
+        S.used = 0;
+        S.gen++;
+      }
+      const was = S.used,
+        drawn = Math.max(0, a.used - S.used);
+      for (const key of S.coming.keys()) {
+        if (S.at.has(key)) S.gen++;
+        const size = Math.ceil(key.array.byteLength / 256) * 256;
+        S.at.set(key, { src: key.array, at: S.used, size, version: -1, n: 0, a: null, frame: this.frameNo });
+        S.used += size;
+      }
+      S.coming.clear();
+      if (S.used + drawn > a.cap) {
+        const need = S.used + drawn,
+          most = this.device.limits?.maxStorageBufferBindingSize || Infinity,
+          more = this.makeArena(Math.max(need, Math.min(Math.ceil((need * 1.25) / 256) * 256, most)));
+        // (with all that has a place already: whoever is drawn from what was kept does not ask for it again)
+        more.f32.set(a.f32.subarray(0, was / 4));
+        S.dirty = [[0, was]];
+        this.later(a.buffer);
+        a = this.arenaObj = more;
+      }
+    }
+    a.used = S.used;
+  }
+
   framed(key, src, n) {
+    if (key.gpuStays) {
+      const e = this.stayed(key, n);
+      if (e) return e;
+    }
     let e = this.framedAt.get(key);
     if (e && e.frame === this.frameNo && e.a === this.arenaObj && e.n >= n) return e;
     if (!e) this.framedAt.set(key, (e = { frame: 0, n: 0, a: null, at: 0 }));
