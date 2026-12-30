@@ -54,6 +54,8 @@ self.addEventListener('message', e => {
     hasPack = null;
     e.waitUntil(loadPack().then(p => e.source && e.source.postMessage({ pack: !!p })));
   }
+  const c = coming.get(e.data?.stopQuiet);
+  if (c?.quiet) c.stop();
 });
 
 const indexFor = (p, u) => (new URL(u).searchParams.get('game') === 'eaw' ? p.eaw || new Map() : p.index);
@@ -175,6 +177,78 @@ async function serveImmutable(event, prefix, version) {
   return res;
 }
 
+// A large file of the site that is asked for by its content (?sha=, the start of its SHA-256) comes down once and is kept
+// in a store of its own, until the site asks for another of that name. Whoever asks while it is coming gets the same.
+const KEPT = 'swr-kept-' + SCOPE + '|';
+const coming = new Map();
+async function serveKept(event, rel, sha) {
+  const { url, headers } = event.request,
+    name = KEPT + rel + '@' + sha;
+  const hit = await caches.match(url, { cacheName: name }).catch(() => null);
+  if (hit) return hit;
+  if (headers.has('range')) return fetch(event.request);
+  let c = coming.get(url);
+  if (!c) coming.set(url, (c = download(url, KEPT + rel + '@', sha)));
+  if (!headers.has('x-quiet')) c.quiet = false;
+  event.waitUntil(c.kept);
+  return (await c.res).clone();
+}
+// One download: `res` its answer (clone it), `kept` done when it is kept or has failed. It is tried again when nobody answers,
+// and stopped when nothing has come for a while: whoever asks after that gets a new one.
+const SILENT = 12000;
+function download(url, prefix, sha) {
+  const c = { quiet: true, given: false, stop: () => ((c.given = true), c.line.abort()) };
+  let late = 0;
+  const wait = () => {
+    clearTimeout(late);
+    late = setTimeout(() => c.line.abort(), SILENT);
+  };
+  c.res = (async () => {
+    for (let i = 0; ; i++) {
+      c.line = new AbortController();
+      wait();
+      try {
+        return await fetch(url, { cache: 'no-store', signal: c.line.signal });
+      } catch (err) {
+        if (i >= 2 || c.given) throw err;
+        await new Promise(r => setTimeout(r, 250 * (i + 1)));
+      } finally {
+        clearTimeout(late);
+      }
+    }
+  })();
+  c.kept = (async () => {
+    const res = await c.res;
+    if (res.status !== 200) return;
+    const parts = [],
+      from = res.clone().body.getReader();
+    wait();
+    for (let p; !(p = await from.read()).done; wait()) parts.push(p.value);
+    clearTimeout(late);
+    await keep(await new Blob(parts).arrayBuffer(), url, prefix, sha);
+  })()
+    .catch(() => {})
+    .finally(() => {
+      clearTimeout(late);
+      if (coming.get(url) === c) coming.delete(url);
+    });
+  return c;
+}
+async function keep(bytes, url, prefix, sha) {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  // (cut short, or a site that is only half replaced: not to be kept under this name)
+  if (
+    !Array.from(sum, b => b.toString(16).padStart(2, '0'))
+      .join('')
+      .startsWith(sha)
+  )
+    return;
+  for (const k of await caches.keys()) if (k.startsWith(prefix)) await caches.delete(k);
+  await (
+    await caches.open(prefix + sha)
+  ).put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.byteLength } }));
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -185,6 +259,11 @@ self.addEventListener('fetch', event => {
   }
   const url = new URL(req.url);
   if (url.origin !== location.origin || !url.pathname.startsWith(SCOPE)) return;
+  const sha = url.searchParams.get('sha');
+  if (/^[0-9a-f]{16,64}$/.test(sha)) {
+    event.respondWith(serveKept(event, url.pathname.slice(SCOPE.length), sha));
+    return;
+  }
   const wants = req.mode === 'navigate' || ISOLATED.has(req.destination);
   if (hasPack === false && !(HOST && /^(asset|api)\//.test(url.pathname.slice(SCOPE.length)))) {
     if (wants)

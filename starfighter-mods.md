@@ -496,6 +496,10 @@ the size. Don't change them to fix a wrong size.
   the strategy game.
 - **Craft take their speed from their profile.** `speedScale` in a craft's profile is a different value. Don't use the
   source's for craft.
+- **Bombers fly 1.3 times their profile's `sfEffSpeed`** (`BOMBER_PACE`), in every game and mode, whether a player or the AI
+  flies them. No other craft is slower than the X-wing (`SLOWEST_FIGHTER`), so every fighter outruns every bomber.
+  `craftPace()` in `sfdefs.js` holds both rules. Don't raise a single bomber with a `tweak`: the mod test expects each one
+  between the B-wing's speed and the Y-wing's.
 
 The mod test expects each flagship's speed scale to be above 0 and below 1. If a mod already flies at the right pace,
 change the test, not the value.
