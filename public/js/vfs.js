@@ -3,6 +3,7 @@ import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
 import { listedFile } from './game/madelistlink.js';
+import { packQuery } from './game/sfpacks.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
   console.warn('mods', e);
@@ -58,9 +59,10 @@ const oursOf = path => {
   const made = REMADE.exec(path);
   return made && { at: base() + 'SFMAPS/' + made[1].toUpperCase() + '/', name: made[2].toUpperCase(), list: 'LIST.BIN' };
 };
+const addressOf = (at, name) => at + name + packQuery(at.slice(base().length) + name);
 function url(path, language) {
   const ours = oursOf(path);
-  if (ours) return ours.at + ours.name;
+  if (ours) return addressOf(ours.at, ours.name);
   const q = [language === undefined ? '' : 'language=' + language, gameQuery()].filter(Boolean).join('&');
   return base() + 'asset/' + String(path).replace(/[\\/]+/g, '/').split('/').map(encodeURIComponent).join('/') + (q ? '?' + q : '');
 }
@@ -69,7 +71,7 @@ function url(path, language) {
 // the menus read its first bytes, and must not fetch the whole list for them)
 const ourFile = path => {
   const { at, name, list } = oursOf(path);
-  return /\.TED$/i.test(path) ? Promise.resolve(null) : listedFile(at + list, name);
+  return /\.TED$/i.test(path) ? Promise.resolve(null) : listedFile(addressOf(at, list), name);
 };
 
 let worker = null,
