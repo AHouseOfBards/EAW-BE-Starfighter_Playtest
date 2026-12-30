@@ -1100,8 +1100,9 @@ export async function layLandView(renderer, world) {
   const files = own ? [...new Set([...land.things.list.map(o => o.file), ...plainerFiles(land)])] : [],
     { dispose } = renderer;
   renderer.dispose = function (...a) {
+    // (its shapes leave the graphics card now: nothing else would tell it that they are gone)
+    root.traverse(o => o.geometry?.dispose());
     if (own) {
-      root.traverse(o => o.geometry?.dispose());
       dropModels(files);
       dropOurs();
     }
