@@ -275,7 +275,7 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   let lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(D.time * 0.55 + lump * 14.0);
   let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
   let deepest = mix(D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * (1.0 - 0.35 * storm.y), P.fogTint * 0.4, 0.6 * storm.z) * deep(v.vDepth);
-  let lies = P.fogTint * 0.3 * storm.z * smoothstep(0.35, 0.7, lump);
+  let lies = P.fogTint * 0.1 * storm.z * smoothstep(0.15, 0.95, lump);
   return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * (0.4 * white + 0.55 * hit.z) + r * D.sheen * F + deepest * (1.0 - F) + lies + glare) * cover(v.vWorld, v.vDepth), 1.0);
 }`
 });

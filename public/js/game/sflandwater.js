@@ -86,7 +86,7 @@ const TOP = `
     float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
     vec3 deepest = mix(body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * (1.0 - 0.35 * storm.y), fogTint * 0.4, 0.6 * storm.z) * deep();
     // (dust lies on it in drifts)
-    vec3 lies = fogTint * 0.3 * storm.z * smoothstep(0.35, 0.7, lump);
+    vec3 lies = fogTint * 0.1 * storm.z * smoothstep(0.15, 0.95, lump);
     gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * (0.4 * white + 0.55 * hit.z) + r * sheen * F + deepest * (1.0 - F) + lies + glare) * cover(), 1.0);
   }`;
 
