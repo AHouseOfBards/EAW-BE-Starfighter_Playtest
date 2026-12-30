@@ -16,9 +16,10 @@ async function dotsOf(bytes, w, h) {
   return g.getImageData(0, 0, w, h).data;
 }
 
-// Half the size; what is clear counts little for the colour, so no edge gets the colour hidden there (`even`: that is no
-// clearness, and counts for nothing).
-function halved(p, w, clear, even) {
+// Half the size; what is clear counts little for the colour, so no edge gets the colour hidden there. `lamps`: the fourth
+// number is no clearness but a lamp's, and which copy this is (from 1): the higher one of two of the four dots, never a mean,
+// so that from afar single lights are left and no even gloom (as tools/coruscant/dds.mjs does it).
+function halved(p, w, clear, lamps) {
   const t = w >> 1,
     q = new Uint8Array(t * t * 4),
     row = w * 4;
@@ -27,9 +28,15 @@ function halved(p, w, clear, even) {
       const b = a + 4,
         c = a + row,
         d = c + 4;
-      if (!clear || even) {
+      if (!clear || lamps) {
         for (let k = 0; k < 3; k++) q[i + k] = (p[a + k] + p[b + k] + p[c + k] + p[d + k] + 2) >> 2;
-        q[i + 3] = even ? (p[a + 3] + p[b + 3] + p[c + 3] + p[d + 3] + 2) >> 2 : 255;
+        q[i + 3] = 255;
+        if (lamps) {
+          const by = (Math.imul(x * 73856093 + y * 19349663 + lamps * 83492791, 2654435761) >>> 28) % 12,
+            one = by & 3,
+            of = k => p[(k & 1 ? (k & 2 ? d : b) : k & 2 ? c : a) + 3];
+          q[i + 3] = Math.max(of(one), of((one + 1 + (by >> 2)) & 3));
+        }
         continue;
       }
       const e = p[a + 3] + 1,
@@ -44,9 +51,9 @@ function halved(p, w, clear, even) {
 }
 
 // `rgba`, `n` across, as a file of the game's kind with all its smaller copies.
-export function fileOfDots(rgba, n, clear, even = false) {
+export function fileOfDots(rgba, n, clear, lamps = false) {
   const all = [];
-  for (let s = n, p = rgba; ; p = halved(p, s, clear, even), s >>= 1) {
+  for (let s = n, p = rgba; ; p = halved(p, s, clear, lamps && all.length), s >>= 1) {
     all.push(blocksOf(p, s, s, clear));
     if (s === 1) break;
   }

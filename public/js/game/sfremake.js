@@ -75,8 +75,8 @@ function turned(map) {
 // The remake of land map `file`, read by `load` (ted.js loadMap), or null where there is none. `made`: its MAP.JSON. Its
 // attackers come from the left; `other`: from the right in this battle, so it is turned round.
 export async function remakeOf(file, load, other = false) {
-  // (one that is no game's map has its things made known here, before it is read)
-  madeTypes(file);
+  // (one that is no game's map has its things made known here, before it is read; one read earlier than that is read again)
+  if (madeTypes(file)) return load(file);
   const own = betaMap(file) && REMAKES[file.toUpperCase()];
   if (!own) return null;
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');

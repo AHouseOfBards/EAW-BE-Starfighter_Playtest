@@ -32,7 +32,7 @@ const NEAR = 1.2,
   CELL = 48;
 
 const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
-await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: ['Rebel', 'Empire'], seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: FILE } });
+await layRaid(map, { starfighterMode: 'free_flight', teamFactions: ['Rebel', 'Empire'], seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: FILE, beta: 'CORUSCANT' } });
 const land = map.sfLand,
   ground = land.groundAt || land.heightAt;
 

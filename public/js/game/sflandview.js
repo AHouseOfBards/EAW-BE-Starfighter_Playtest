@@ -988,8 +988,10 @@ export async function layLandView(renderer, world) {
       ])
         for (const [k, end] of many.length ? ends.entries() : []) {
           const come = many.filter(o => isLow(o) === low).map(o => ({ ...o, file: o.file.replace(/\.ALO$/i, end + '.ALO') })),
-            g = await propsOf(land, leaves, under, come, KIT_TILE);
+            // (in one piece: they are parted by blocks of the map in the crowd, not here)
+            g = await propsOf(land, leaves, under, come, 1e6);
           for (const t of g.userData.tiles) {
+            t.wide = KIT_TILE;
             t.near = k ? steps[k - 1] : -KIT_TILE;
             t.far = steps[k];
           }

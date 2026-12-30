@@ -164,7 +164,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
 
 export async function fetchHead(path, bytes) {
   const o = await overlay;
-  const mine = OURS.test(path) ? (await ourFile(path)) || undefined : o ? await o.read(keyOf(path), undefined, bytes) : undefined;
+  const mine = oursOf(path) ? (await ourFile(path)) || undefined : o ? await o.read(keyOf(path), undefined, bytes) : undefined;
   if (mine !== undefined) return mine ? mine.slice(0, bytes) : null;
   const r = await fetch(url(path), { headers: { Range: 'bytes=0-' + (bytes - 1) } }).catch(() => null);
   if (!r || !there(r)) return null;

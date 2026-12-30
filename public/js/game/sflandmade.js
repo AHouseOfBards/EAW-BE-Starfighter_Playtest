@@ -236,11 +236,13 @@ const kind = name => {
   const base = new ObjType('Prop', name);
   db.derive(name, base, { Land_Model_Name: name + '.ALO', Scale_Factor: 1 });
 };
-// Makes the types of the pieces of map `file`, which the map names.
+// Makes the types of the pieces of map `file`, which the map names. Says whether there were any to make: a map read before
+// that has none of its pieces.
 export function madeTypes(file) {
   const M = madeOf(file);
-  if (!M) return;
+  if (!M || db.types.has('SF_CO_SKY')) return false;
   for (const [k, n] of Object.entries(M.kinds)) for (let i = 0; i < n; i++) kind('SF_CO_' + k + i);
   for (const [k, n] of Object.entries(M.others)) for (let i = 0; i < n; i++) kind('SF_CO_' + k + i);
   for (const time of ['', 'DAY', 'NIGHT']) kind('SF_CO_SKY' + time);
+  return true;
 }

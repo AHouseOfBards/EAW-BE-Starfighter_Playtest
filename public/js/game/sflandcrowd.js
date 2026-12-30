@@ -82,7 +82,8 @@ export class CityCrowd {
     this.way = new THREE.Vector3();
     this.fov = 0;
     const kinds = new Map();
-    for (const group of groups)
+    for (const group of groups) {
+      const taken = new Set();
       for (const t of group.userData.tiles)
         t.meshes = t.meshes.filter(o => {
           const m = o.material,
@@ -110,9 +111,13 @@ export class CityCrowd {
             k.ball.push(_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius);
           }
           k.tint.push(...from.attributes.instanceTint.array);
-          group.remove(o);
+          taken.add(o);
           return false;
         });
+      // (all at once: one by one, each time the whole list was looked through)
+      group.children = group.children.filter(o => !taken.has(o));
+      for (const o of taken) o.parent = null;
+    }
     this.kinds = [...kinds.values()].flatMap(by => [...by.values()]);
     this.blocks = blocksOf(this.kinds, wide);
     for (const k of this.kinds) {

@@ -1,11 +1,11 @@
-// Writes the files of a map of our own from its packed list, one when it is asked for, off the page's and the battle's
-// thread. The list stays packed here (some megabytes); a file written is handed over and not kept.
-import { listedHere } from './madelist.js';
+// Writes files of a map of our own from their blocks in its packed list, off the page's and the battle's thread. A file
+// written is handed over and not kept.
+import { openBlock } from './madelist.js';
 
-self.onmessage = async ({ data: { id, url, name } }) => {
+self.onmessage = async ({ data: { id, name, part } }) => {
   try {
-    const buf = await listedHere(url, name, () => postMessage({}));
-    postMessage({ id, buf }, buf ? [buf] : []);
+    const { buffer } = await openBlock(name, part);
+    postMessage({ id, buf: buffer }, [buffer]);
   } catch (e) {
     postMessage({ id, error: String(e?.message || e) });
   }

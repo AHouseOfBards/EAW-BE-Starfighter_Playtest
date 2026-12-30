@@ -250,26 +250,26 @@ export function pictureOf(bytes) {
 }
 // A file from its block, unpacked: a model or a picture kept without loss is written from it; anything else (a text, another picture) is the block.
 export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : /\.DDS$/i.test(name) ? pictureOf(block) : block);
-// The same from the whole list `bytes`: opens the block of the file `name` with the browser's own unpacking.
-export async function writeFile(bytes, table, name) {
-  const at = table.get(name);
-  if (!at) return null;
-  const open = new Blob([bytes.subarray(at[0], at[0] + at[1])]).stream().pipeThrough(new DecompressionStream('deflate'));
-  const block = new Uint8Array(await new Response(open).arrayBuffer());
+// The file `name` from its block as it lies in the list: opened with the browser's own unpacking.
+export async function openBlock(name, part) {
+  const block = new Uint8Array(await new Response(part.stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
   return isPicture(block) ? pictureFile(name, block) : fileOf(name, block);
 }
-// The file `name` of the list at `url`, as its bytes; null where there is no list, or none of that name in it. `alive` is
-// told of every piece of the list that comes in. A list that stops coming, or is broken, fails (and is not asked for again
-// until forgetLists).
-const lists = new Map(),
-  SILENT = 30000;
-const open = async (url, alive) => {
+// The same from the whole list `bytes`.
+export async function writeFile(bytes, table, name) {
+  const at = table.get(name);
+  return at ? openBlock(name, new Blob([bytes.subarray(at[0], at[0] + at[1])])) : null;
+}
+// The list at `url`: { blob, table }, or null where there is none. It stays packed, with the browser, not in the page's own
+// memory. One that stops coming, or is broken, fails.
+const SILENT = 30000,
+  HEAD = 1 << 20;
+export async function openList(url) {
   const stop = new AbortController();
   let late = 0;
   const wait = () => {
     clearTimeout(late);
     late = setTimeout(() => stop.abort(new Error('the list stopped coming')), SILENT);
-    alive?.();
   };
   wait();
   try {
@@ -278,16 +278,9 @@ const open = async (url, alive) => {
     const parts = [],
       from = r.body.getReader();
     for (let p; !(p = await from.read()).done; wait()) parts.push(p.value);
-    const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
-    return { bytes, table: tableOf(bytes) };
+    const blob = new Blob(parts);
+    return { blob, table: tableOf(new Uint8Array(await blob.slice(0, HEAD).arrayBuffer())) };
   } finally {
     clearTimeout(late);
   }
-};
-export async function listedHere(url, name, alive) {
-  if (!lists.has(url)) lists.set(url, open(url, alive));
-  const l = await lists.get(url),
-    out = l && (await writeFile(l.bytes, l.table, name));
-  return out ? out.buffer : null;
 }
-export const forgetLists = () => lists.clear();
