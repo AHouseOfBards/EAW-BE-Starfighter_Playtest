@@ -243,6 +243,10 @@ function pieces(geo) {
   });
 }
 
+// The picture of the waves for a map that names `textures` for its water. (Where the first is none, all its water was as flat as
+// a mirror, and its foam an unbroken line along the shore: a made map can name pictures no game has.)
+export const wavesOf = textures => (/bump/i.test(textures[0]) ? textures[0].replace(/(\.\w+)?$/, m => m || '.tga') : 'W_WaterBump00.tga');
+
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
 // not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
 export function landWater(sheet, land, units) {
@@ -272,7 +276,7 @@ export function landWater(sheet, land, units) {
       'sfWaterTop',
       TOP,
       {
-        bump: U.bump,
+        bump: { value: loadTexture(wavesOf(land.source.terrain.water.textures)) },
         // (the map's own picture of its water, for its colour)
         own: { value: loadTexture(/\.\w+$/.test(own) ? own : own + '.tga') },
         glass: { value: mirror.target.texture },
