@@ -3,6 +3,7 @@
 // meets them, and the battle never asks for them. Where they can stand comes with the map (SF_CO_BERTHS.JSON).
 import { db } from '../gamedata.js';
 import { loadModel } from '../model.js';
+import { AnimState, animName, loadALA } from '../ala.js';
 import { fetchText } from '../vfs.js';
 import * as THREE from 'three';
 import { rand } from './sflandmade.js';
@@ -10,6 +11,7 @@ import { rand } from './sflandmade.js';
 export const REACH = 2200; // (from here on none is drawn: it is some ten dots long there)
 const TAKEN = 0.72, // (how many of the places have a craft on them)
   KINDS = 5, // (the most kinds: each is a model of its own in memory)
+  LONGEST = 260, // (a craft that is longer than this in the land battles is a great ship, no shuttle: it would stand here as a toy)
   LOOK = 0.4, // (seconds between two looks at which are near)
   NEW = 3, // (the most models made at one look)
   SLACK = 200; // (one that stands is kept this much further out, so none comes and goes at the edge)
@@ -23,8 +25,24 @@ export function craftOf(types) {
   return [...used]
     .filter(([, n]) => n > 4)
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .slice(0, KINDS)
     .map(([name]) => name);
+}
+
+// Which of the models `files` (the usual ones first) wait here, each once. lengthOf(file) loads one and says how long it is in
+// the land battles, 0 without anything to show; no more are loaded than it takes. None at all where the most usual one has
+// nothing to show: such a game brings its troops down in a way of its own, and what is left is not its own.
+export async function kindsOf(files, lengthOf) {
+  const kinds = [],
+    seen = new Set();
+  for (const file of files) {
+    if (kinds.length === KINDS) break;
+    if (seen.has(file.toUpperCase())) continue;
+    seen.add(file.toUpperCase());
+    const length = await lengthOf(file);
+    if (seen.size === 1 && !(length > 0)) break;
+    if (length > 0 && length <= LONGEST) kinds.push(file);
+  }
+  return kinds;
 }
 
 // Which of `n` kinds stands where: { x, y, z, a (radians), long, kind } for every place of `places` ([x, y, z, degrees the
@@ -54,11 +72,56 @@ export function standOf(box, long) {
   };
 }
 
-const modelOf = async name => {
-  const t = db.type(name),
-    file = t?.str('Land_Model_Name') || t?.str('Space_Model_Name');
-  return file ? loadModel(file).catch(() => null) : null;
-};
+// The model a craft lands with in the land battles, and its scale there. Null without one.
+function landerOf(name) {
+  const craft = db.type(name),
+    lander = craft && (db.type(craft.str('Landing_Transport_Variant')) || craft),
+    file = craft && (craft.str('Land_Model_Name') || lander.str('Land_Model_Name'));
+  return file ? { file, scale: lander.num('Scale_Factor', craft.num('Scale_Factor', 1)) } : null;
+}
+
+// The bounds of a model as it is posed now, of what one sees of it: its hidden parts and its glows are left out, and the
+// parts that hang on several bones (its folded wings) are where those bones have them.
+export function posedBox({ root, skins }) {
+  const box = new THREE.Box3(),
+    at = new THREE.Vector3(),
+    part = new THREE.Vector3(),
+    bone = new THREE.Matrix4(),
+    matsOf = new Map(skins.map(s => [s.mesh, s.mats]));
+  root.traverseVisible(o => {
+    if (!o.isMesh || o.material.transparent) return;
+    const { position, skinIndex, skinWeight } = o.geometry.attributes,
+      mats = matsOf.get(o);
+    for (let i = 0; i < position.count; i++) {
+      at.fromBufferAttribute(position, i);
+      if (mats) {
+        const x = at.clone();
+        at.set(0, 0, 0);
+        for (let k = 0; k < 4; k++) {
+          const weight = skinWeight.getComponent(i, k);
+          if (weight) at.addScaledVector(part.copy(x).applyMatrix4(bone.fromArray(mats, skinIndex.getComponent(i, k) * 16)), weight);
+        }
+      }
+      box.expandByPoint(at.applyMatrix4(o.matrixWorld));
+    }
+  });
+  return box;
+}
+
+const boxes = new Map(); // (file -> its bounds once it is down, the same for each copy)
+
+// Such a model as it stands once it is down, its wings folded and its feet out, and its bounds. Null without the clip.
+async function landed(file) {
+  const [inst, clip] = await Promise.all([
+    loadModel(file).catch(() => null),
+    Promise.resolve(loadALA(animName(file, 'LAND'))).catch(() => null)
+  ]);
+  if (!inst || !clip) return null;
+  new AnimState(inst, clip).step(1e4);
+  inst.root.updateMatrixWorld(true);
+  if (!boxes.has(file)) boxes.set(file, posedBox(inst));
+  return { root: inst.root, box: boxes.get(file) };
+}
 
 // Which craft stands on which of `berths` as the eye moves. `make(kind)` gives a new model, or a promise of one. Only the
 // places near the eye have one, and one that is left behind goes on to the next place that wants its kind.
@@ -110,19 +173,23 @@ export class Berths {
 export async function berthView() {
   const text = await fetchText('SF_CO_BERTHS.JSON').catch(() => null);
   if (!text) return null;
-  const names = [];
-  for (const name of craftOf(db.types.values())) if (await modelOf(name)) names.push(name);
-  if (!names.length) return null;
+  const landers = craftOf(db.types.values()).map(landerOf).filter(Boolean),
+    scales = new Map(landers.map(l => [l.file, l.scale])),
+    kinds = await kindsOf([...scales.keys()], async file => {
+      const model = await landed(file),
+        size = model && !model.box.isEmpty() ? model.box.getSize(new THREE.Vector3()) : null;
+      return size ? Math.max(size.x, size.y) * scales.get(file) : 0;
+    });
+  if (!kinds.length) return null;
   const root = new THREE.Group(),
     make = async kind => {
-      const inst = await modelOf(names[kind]);
-      if (!inst) return null;
-      inst.root.updateMatrixWorld(true);
+      const model = await landed(kinds[kind]);
+      if (!model) return null;
       const place = new THREE.Group(),
         craft = new THREE.Group(); // (a model may have a size of its own)
-      place.userData.box = new THREE.Box3().setFromObject(inst.root);
+      place.userData.box = model.box;
       place.userData.craft = craft;
-      craft.add(inst.root);
+      craft.add(model.root);
       place.add(craft);
       root.add(place);
       return place;
@@ -139,7 +206,7 @@ export async function berthView() {
     drop = place => {
       place.visible = false;
     },
-    berths = new Berths(berthsOf(JSON.parse(text), names.length), make);
+    berths = new Berths(berthsOf(JSON.parse(text), kinds.length), make);
   let wait = 0;
   return {
     root,
