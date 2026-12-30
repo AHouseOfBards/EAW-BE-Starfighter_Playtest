@@ -73,7 +73,7 @@ export class MapPick {
     this.find = '';
   }
 
-  // Shows `files`, with the map `file` chosen, or else the first. `beta`: beta maps (sfbetamaps.js findBetaMaps), which get a
+  // Shows `files`, with the map `file` chosen, or else the first of them. `beta`: beta maps (sfbetamaps.js findBetaMaps), which get a
   // section of their own over the others; each goes by `id`, as the ordinary map of its file is in the list too.
   show(files, land, file = null, beta = []) {
     this.land = land;
@@ -84,7 +84,7 @@ export class MapPick {
     this.maps.unshift(...beta.map(b => ({ file: b.file, land: true, name: b.name, planet: '', ours: true, beta: b, id: 'beta ' + b.key })));
     this.sets = {};
     this.find = '';
-    this.chosen = this.maps.find(m => m.id === file) || this.maps[0] || null;
+    this.chosen = this.maps.find(m => m.id === file) || this.maps[beta.length] || this.maps[0] || null;
     this.box.querySelector('.pick-top').innerHTML = `<div class="row"><h2>Maps</h2><span class="dim" data-count></span><span class="sp"></span><input class="find" placeholder="Search by name" spellcheck="false" autocomplete="off"></div><div class="set" data-sets></div>`;
     const input = this.box.querySelector('.find');
     input.oninput = () => {
