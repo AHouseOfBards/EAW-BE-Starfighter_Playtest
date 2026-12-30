@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
 import { berthView } from './sflandberths.js';
-import { buildModel, lighting, loadModel } from '../model.js';
+import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
@@ -19,7 +19,7 @@ import { WaterWake } from './sfwaterwake.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { layFloors, lit, shadeThings } from './sflandfloor.js';
-import { isBit, isKit, isMade } from './sflandthings.js';
+import { isBit, isKit, isMade, plainerFiles } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { CityCrowd } from './sflandcrowd.js';
 import { calmWalls } from './sflandpave.js';
@@ -1127,8 +1127,14 @@ export async function layLandView(renderer, world) {
   await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
   forgetSmalls();
   renderer.scene.add(root);
-  const { dispose } = renderer;
+  // (hundreds of MB of models nobody else has: they go with the battle)
+  const files = own ? [...new Set([...land.things.list.map(o => o.file), ...plainerFiles(land)])] : [],
+    { dispose } = renderer;
   renderer.dispose = function (...a) {
+    if (own) {
+      root.traverse(o => o.geometry?.dispose());
+      dropModels(files);
+    }
     dress.dispose();
     kick.wake.dispose();
     black.remove();
@@ -1200,6 +1206,7 @@ export async function layLandView(renderer, world) {
         this.whole = sunlight.whole = false;
         for (const o of cut) o.frustumCulled = true;
       }
+      if (own) lightenModels(files);
     },
     // (from its cockpit or its hull the pilot sees what the craft does)
     clearView(dt) {

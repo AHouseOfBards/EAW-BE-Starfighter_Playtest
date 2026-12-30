@@ -219,6 +219,9 @@ function fetchModelBytes(name) {
   );
 }
 
+// The next one who asks for it reads it anew.
+export const dropALO = name => void models.delete(modelStem(name));
+
 export function loadALO(name) {
   const key = modelStem(name);
   let p = models.get(key);
