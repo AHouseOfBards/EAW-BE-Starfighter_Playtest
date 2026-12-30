@@ -3,7 +3,7 @@
 // node tools/coruscant/pack.mjs --files <list> <folder>: writes the ordinary files from it, the ones every browser writes
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { faceLook, fileOf, modelOf, tableOf } from '../../public/js/game/madelist.js';
+import { TONE, faceLook, fileOf, modelOf, pictureOf, tableOf } from '../../public/js/game/madelist.js';
 
 const F = 32,
   FINE = 16384;
@@ -64,7 +64,9 @@ export function packed(b, STEP = 64) {
     w.bytes(b.subarray(own[0x10100].from, own[0x10100].to));
     w.text(b.toString('latin1', data[0x10002].from, data[0x10002].to - 1));
     const colour = [20, 21, 22, 23].some(a => col(a).some(x => x !== 1));
-    w.u32(nv, idx.length / 3, STEP, FINE, colour ? 1 : 0);
+    // (a lamp's colour, and what marks it as one, go over 1: those of such a mesh are kept in finer and wider steps)
+    const over = colour && [20, 21, 22, 23].some(a => col(a).some(x => x < 0 || x > 1));
+    w.u32(nv, idx.length / 3, STEP, FINE, colour ? (over ? 3 : 1) : 0);
     const P = [0, 1, 2].map(a => whole(a, STEP)),
       U = [6, 7].map(a => whole(a, FINE));
     for (const c of [...P, ...U]) w.ints(steps(c));
@@ -103,7 +105,7 @@ export function packed(b, STEP = 64) {
     if (colour)
       for (let a = 0; a < 4; a++)
         w.ints(
-          col(20 + a).map(x => Math.round(Math.max(0, Math.min(1, x)) * 255)),
+          col(20 + a).map(x => Math.round(over ? Math.max(0, x) * TONE : x * 255)),
           false
         );
   }
@@ -112,9 +114,40 @@ export function packed(b, STEP = 64) {
   if (modelOf(out).length !== b.length) throw new Error('this model has parts the list cannot hold');
   return out;
 }
+// A picture in blocks (DXT1, DXT5) as its columns: the like of every block together, its colours as steps from the block
+// before. Another kind of picture stays the file it is.
+export function picked(b) {
+  const four = b.toString('latin1', 84, 88),
+    long = { DXT1: 8, DXT5: 16 }[four];
+  if (b.toString('latin1', 0, 4) !== 'DDS ' || !long || (b.length - 128) % long) return b;
+  const n = (b.length - 128) / long,
+    w = new Writer(),
+    at = (i, k) => b[128 + i * long + k],
+    c = long - 8,
+    column = f => w.bytes(Uint8Array.from({ length: n }, (_, i) => f(i) & 255));
+  w.u32(0x50424453, long, n);
+  w.bytes(b.subarray(0, 128));
+  if (c) {
+    for (const k of [0, 1]) column(i => at(i, k) - (i ? at(i - 1, k) : 0));
+    for (let k = 2; k < 8; k++) column(i => at(i, k));
+  }
+  const col = (i, k) => (i < 0 ? 0 : at(i, c + k) | (at(i, c + k + 1) << 8)),
+    three = x => [x >> 11, (x >> 5) & 63, x & 31];
+  // (the first colour from that of the block before, the second from the first; red and blue have 5 bits, green 6)
+  for (let a = 0; a < 3; a++) {
+    column(i => three(col(i, 0))[a] - three(col(i - 1, 0))[a]);
+    column(i => three(col(i, 2))[a] - three(col(i, 0))[a]);
+  }
+  for (let k = 4; k < 8; k++) column(i => at(i, c + k));
+  const out = w.all();
+  if (!Buffer.from(pictureOf(out)).equals(b)) throw new Error('this picture does not come back whole');
+  return out;
+}
 export function listOf(files, step) {
   const names = Object.keys(files).sort(),
-    blocks = names.map(n => deflateRawSync(/\.ALO$/.test(n) ? packed(files[n], step) : files[n], { level: 9 })),
+    blocks = names.map(n =>
+      deflateRawSync(/\.ALO$/.test(n) ? packed(files[n], step) : /\.DDS$/.test(n) ? picked(files[n]) : files[n], { level: 9 })
+    ),
     head = new Writer();
   let at = 8 + names.reduce((s, n) => s + 12 + n.length, 0);
   head.u32(0x4c4d4653, names.length);
