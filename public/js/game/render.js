@@ -2845,7 +2845,7 @@ export class Renderer {
         if (!world.starfighterMode) {
           if (u.inNebula || u.haze || opacity < 1) this.updateHaze(u, dt, opacity);
         } else if (u.cloaked || u.fogFading) this.updateHaze(u, dt, u.cloaked ? 0.28 : 1, false); // (a Hero hidden: its own side sees through it)
-        else if (craftShade && u.isFighter && !u.hyper) this.shadeCraft(u);
+        else if (craftShade && u.isFighter) this.shadeCraft(u);
         // (a Hero's abilities have looks of their own in the Starfighter modes: sfherofx.js)
         if (u.modeProxies && !(world.starfighterMode && u.isFighter))
           for (const px of u.modeProxies)

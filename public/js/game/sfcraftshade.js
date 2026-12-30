@@ -72,7 +72,7 @@ export class CraftShade {
     this.afar = this.storm ? (this.dull ||= new THREE.Vector4()).set(sun, air, 0.18, MARK) : null;
     const near = (this.near ||= []);
     near.length = 0;
-    for (const u of world.units) if (u.isFighter && !u.dead && !u.hyper && u.id !== world.possessedEntityId && this.far2(u) < NEAR * NEAR) near.push(u);
+    for (const u of world.units) if (u.isFighter && !u.dead && u.id !== world.possessedEntityId && this.far2(u) < NEAR * NEAR) near.push(u);
     this.asked = new Set();
     for (let i = 0; i < Math.min(ASKED, near.length); i++) this.asked.add(near[this.turn++ % near.length]);
     if (this.turn > 1e6) this.turn = 0;

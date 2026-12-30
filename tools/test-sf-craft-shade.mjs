@@ -62,6 +62,14 @@ assert.equal(frame(), null);
 land.weather = { kind: 'rain' };
 assert.deepEqual(frame().toArray(), [...wet, MARK]);
 
+// One that still arrives is seen by then, and is lit like the others: its light does not jump as it is let go.
+land.weather = null;
+const late = { id: 2, isFighter: true, hyper: { f: 10 }, x: -150, y: 0, z: 20 };
+world.units.push(late);
+S.begin(world, 1 / 60, { x: 0, y: 0, z: 40 });
+assert(S.of(late).y < 0.45);
+assert(/craftShade && u\.isFighter\) this\.shadeCraft/.test((await import('node:fs')).readFileSync(new URL('../public/js/game/render.js', import.meta.url), 'utf8')));
+
 // The three shaders of a hull all know the mark.
 const { readFileSync } = await import('node:fs');
 for (const f of ['model.js', 'gpu/programs.js', 'd3d9/material.js']) assert(/t\.a < -2\.5/.test(readFileSync(new URL('../public/js/' + f, import.meta.url), 'utf8')), f);
