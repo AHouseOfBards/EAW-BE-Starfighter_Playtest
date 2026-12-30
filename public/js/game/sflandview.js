@@ -11,7 +11,7 @@ import { buildWater, drawSky } from './terrain.js';
 import { noise } from './sfland.js';
 import { deepSeen } from './sflandmade.js';
 import { lightLamps } from './citylamps.js';
-import { setDepths } from './grounddepths.js';
+import { setDepths, setMist } from './grounddepths.js';
 import { arrivalSight, drawnTo } from './sflandraid.js';
 import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
@@ -228,6 +228,7 @@ function light(env) {
   lighting.fogRange.value.set(...HAZE);
   lighting.lowFog.value.set(0, 1);
   setDepths(lighting, null);
+  setMist(lighting, null);
 }
 
 // A plant whose leaves only fade out hides nothing behind it: a city's shade on the ground, and the bed beyond, showed
@@ -842,6 +843,7 @@ export async function layLandView(renderer, world) {
     lighting.lowFog.value.set(thick * Math.exp((own.foot ?? own.floor) / high), high);
     lighting.lowTint.value.setRGB(...tint);
     setDepths(lighting, looks.depths);
+    setMist(lighting, looks.mist);
   }
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;

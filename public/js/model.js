@@ -10,7 +10,7 @@ import { planetEnvironment } from './planetlighting.js';
 import { env as gpuEnv } from './gpu/env.js';
 import { skyAtlas } from './skyreflect.js';
 import { CITY_FAR, CITY_GLSL, CITY_SHADER } from './citysurface.js';
-import { DEPTHS_GLSL } from './game/grounddepths.js';
+import { DEPTHS_GLSL, MIST_GLSL } from './game/grounddepths.js';
 import { loadModEffect, modEffectNow, effectUniforms } from './d3d9/material.js';
 
 const noShadow = new THREE.DepthTexture(1, 1);
@@ -44,6 +44,11 @@ export const lighting = {
   deepShade: { value: new THREE.Vector4(0, 0, 0, 0) },
   // what the haze far off has more of toward the sun, on a map with a low haze
   hazeWarm: { value: new THREE.Color(0, 0, 0) },
+  // layers of mist (setMist in game/grounddepths.js): height, reach and thickness of four, and a column of colour for each
+  mistAt: { value: new THREE.Vector4(0, 0, 0, 0) },
+  mistWide: { value: new THREE.Vector4(1, 1, 1, 1) },
+  mistThick: { value: new THREE.Vector4(0, 0, 0, 0) },
+  mistTint: { value: new THREE.Matrix4().multiplyScalar(0) },
   // the lamps of a city (citysurface.js): how many of its windows are lit, and how strongly
   lamps: { value: new THREE.Vector4(0.36, 1, 0, 0) },
   lowTint: { value: new THREE.Color(1, 1, 1) },
@@ -293,6 +298,7 @@ uniform vec3 hazeWarm;
 // the haze it has down there, or its openings would show the sky)
 float underAll(vec3 at) { return smoothstep(0.7, 1.0, deepAt(at)); }
 vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
+${MIST_GLSL}
 vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
   float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);
@@ -387,7 +393,7 @@ void main() {
   #elif defined(ADDITIVE)
   gl_FragColor = vec4(col * a * opacity * glow * haze(vWorldPos), 1.0);
   #else
-  gl_FragColor = vec4(lowHaze(mix(hazeOff(vWorldPos), col, haze(vWorldPos)), vWorldPos), a * opacity);
+  gl_FragColor = vec4(lowHaze(mix(hazeOff(vWorldPos), inMist(col, vWorldPos, cameraPosition, sunDir.xy, hazeWarm), haze(vWorldPos)), vWorldPos), a * opacity);
   #endif
 #else
   vec3 n = normalize(vNormal);
@@ -478,7 +484,7 @@ void main() {
   #ifdef FOW_DIM
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
   #endif
-  col = lowHaze(mix(hazeOff(vWorldPos), col, haze(vWorldPos)), vWorldPos);
+  col = lowHaze(mix(hazeOff(vWorldPos), inMist(col, vWorldPos, cameraPosition, sunDir.xy, hazeWarm), haze(vWorldPos)), vWorldPos);
   if (mapShadow) col *= mix(shadowTint, vec3(1.0), shadowLit);
   #ifdef ALPHA
   if (base.a * opacity <= alphaRef) discard;
