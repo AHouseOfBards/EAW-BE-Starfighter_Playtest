@@ -5,7 +5,8 @@
 // `file`: the land map a battle on it is said to be on. `name`, and `about`, one line for the choice. `at`: its files, from
 // the site's root, the first of them there being all or most of what is downloaded. `land`, `times` (sftimeofday.js) and
 // `weather` (sfweather.js): as the map has them, since it is not read before it is flown. `picture`: one for the choice, from
-// the site's root. `start`: where a pilot comes in, { x, y, z, heading } (z over the battle's 0, heading in radians).
+// the site's root. `starts`: where a pilot can come in, a list of { x, y, z, heading } (z over the battle's 0, heading in
+// radians), for a map whose streets a craft has to come in along; over any other it is anywhere round it (sffreeflight.js).
 export const BETA_MAPS = {
   ENDOR: {
     file: '_MP_LAND_ENDOR.TED',
@@ -15,9 +16,7 @@ export const BETA_MAPS = {
     land: 'Forest',
     times: ['day', 'dusk', 'night'],
     weather: ['rain'],
-    picture: 'SFMAPS/ENDOR/CARD.WEBP',
-    // (over the roof of the forest, the shield generator ahead)
-    start: { x: -4300, y: 300, z: 650, heading: 0.07 }
+    picture: 'SFMAPS/ENDOR/CARD.WEBP'
   },
   CORUSCANT: {
     file: 'SF_CO_CORUSCANT.TED',
@@ -27,7 +26,17 @@ export const BETA_MAPS = {
     land: 'City',
     times: ['day', 'dusk', 'night'],
     weather: [],
-    start: { x: 330, y: -1500, z: 500, heading: -Math.PI / 2 }
+    // (along its streets: free of walls from 600 behind each to 1500 ahead, and 110 to each side)
+    starts: [
+      [-3000, -400, 60, 0],
+      [-1600, -400, 60, 180],
+      [400, -1800, 60, 75],
+      [-3000, -2000, 140, 15],
+      [2600, -2000, 140, 300],
+      [-2200, 800, 140, 315],
+      [-1400, -1800, 140, 165],
+      [-2000, 2400, 60, 30]
+    ].map(([x, y, z, deg]) => ({ x, y, z, heading: (deg * Math.PI) / 180 }))
   }
 };
 

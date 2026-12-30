@@ -16,8 +16,11 @@ export function freeSides(factions) {
   });
 }
 
-// How far inside a land map's edge a craft may come in at most, as a share of half its width.
-const IN = 0.9;
+// How far out a craft comes in over a land map (a share of the way to its edge), at so many places round it, each moved to
+// either side by up to `STRAY` of the way to the next.
+const IN = 0.92,
+  PLACES = 10,
+  STRAY = 0.35;
 // How long after a craft is lost its wingmen fly on (s): they are in the pilot's last view of it (sfui.js DEATH_CAM).
 const WINGMEN_STAY = 3;
 
@@ -100,17 +103,27 @@ export const freeMethods = {
     return { ok: true };
   },
 
-  // Where a pilot comes in: at a beta map's own place; over the edge of a land map, heading for its middle; in space the launch point of their side.
-  freeLaunch(st) {
+  // Where pilot `player` comes in: over a land map from any side of it, every time from another, heading for its middle; on
+  // a beta map at one of its own places, where it names some; in space at the launch point of their side.
+  freeLaunch(st, player = null) {
     const land = this.world.sfLand;
-    if (!land) return this.stagePoint(st);
-    const own = betaOf({ starfighterMode: this.kind, sfOptions: this.options })?.start;
-    if (own) return { ...own };
-    return this.safestPoint(st, () => {
-      const x = -land.halfX,
-        y = (simRandom() * 2 - 1) * land.halfY * IN * 0.5,
-        heading = Math.atan2(-y * 0.4, land.halfX);
-      return { x, y, z: this.clearHeight(x, y, heading), heading };
+    if (!land) return this.stagePoint(st, player);
+    const own = betaOf({ starfighterMode: this.kind, sfOptions: this.options })?.starts;
+    if (own)
+      return this.elsewhere(
+        st,
+        player,
+        own.map((p, i) => ({ ...p, i })),
+        p => p.z
+      );
+    const at = Array.from({ length: PLACES }, (_, i) => {
+      const a = ((i + (simRandom() * 2 - 1) * STRAY) / PLACES) * 2 * Math.PI,
+        // (on the edge of the field, which is no circle)
+        out = IN / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))),
+        x = Math.cos(a) * out * land.halfX,
+        y = Math.sin(a) * out * land.halfY;
+      return { i, x, y, heading: Math.atan2(-y, -x) };
     });
+    return this.elsewhere(st, player, at, p => this.clearHeight(p.x, p.y, p.heading));
   }
 };
