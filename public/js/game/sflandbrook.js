@@ -16,7 +16,8 @@ export function shaftLight(own, now) {
   const was = lit(own),
     through = was > 0 ? lit(now) / was : 0,
     k = Math.min(1, Math.max(0, (through - 0.45) / 0.5));
-  beam.value = k * Math.min(1, Math.max(0, (was - 0.2) / 0.5));
+  // (the sun's alone, high or low: by moonlight, 0.36 on Endor, there are none)
+  beam.value = k * Math.min(1, Math.max(0, (was - 0.42) / 0.24));
   return beam.value;
 }
 export const brookTick = dt => (time.value = (time.value + dt) % 3600);
