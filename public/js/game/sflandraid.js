@@ -17,6 +17,7 @@ import { SETS, fallOf, firstOf, gunsAt, pickSet } from './sflandsets.js';
 import { gunStep } from './sflandguns.js';
 import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
+import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
@@ -24,6 +25,7 @@ import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 import { layWeather } from './sfweather.js';
+import { poseThings } from './sfremake.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -218,6 +220,7 @@ export async function layRaid(map, setup, maps = undefined) {
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
   setup.mapFile = o.landMap;
+  setBeta(setup);
   // (where a mod's custom maps are, which a battle's own thread has not looked for yet)
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
@@ -228,11 +231,12 @@ export async function layRaid(map, setup, maps = undefined) {
   if (!free) o.raidSetNow = first;
   return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
     await preloadModels([...(free ? [] : [...baseModels([faction], land.source, first), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    if (land.made) await poseThings(land.made, getModelData);
     if (free) land.seed = o.landSeed;
     else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed, first);
     await layWeather(land, map, o);
     standThings(land, getModelData);
-  });
+  }, defender === 0);
 }
 
 // What a base has lying about, of the props this game has: walls of sandbags, and crates and barrels.
@@ -362,9 +366,11 @@ export function planBase(land, faction, side, seed, first = 'guns') {
     if (stage === 1) land.lift = (SETS[first].lift || 0) * (types[1]?.num('Scale_Factor', 1) || 0);
     // (level for the whole of it, and for the shield's edge)
     const r = Math.max(S.level, spread(types[stage], land) + 60, stage === 3 ? domeOf(types[3], { x: 0, y: 0 }, 0).r + 40 : 0);
-    for (const [u, v] of S.at) {
-      const p = siteNear(land, side * land.halfX * u, way * land.halfY * v, r * 1.3, placed, rnd);
-      land.level(p.x, p.y, r);
+    const own = land.made?.sites[stage];
+    for (const [u, v] of own || S.at) {
+      // (a map of our own has places for them, each at the height it has there)
+      const p = own ? { x: u, y: v } : siteNear(land, side * land.halfX * u, way * land.halfY * v, r * 1.3, placed, rnd);
+      land.level(p.x, p.y, r, true, own ? land.heightAt(u, v) : null);
       sites[stage].push(p);
       placed.push(Object.assign(p, { r }));
     }
@@ -394,6 +400,8 @@ export function planBase(land, faction, side, seed, first = 'guns') {
       for (const p of placed) if (p !== at) bad += Math.max(0, p.r * 1.35 + r - Math.hypot(px - p.x, py - p.y));
       if (bad < least) (least = bad), (x = px), (y = py), (to = near ? land.dome.z : null);
     }
+    const own = land.made?.sites.around[k];
+    if (own) [x, y, to] = [...own, land.dome.z];
     land.level(x, y, r, true, to);
     stood.push({ x, y, r });
     return { type, x, y, z: land.heightAt(x, y), heading: face };

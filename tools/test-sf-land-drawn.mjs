@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { withMade } from './sf-made.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR = [process.env.SWR_GAME, 'G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => p && fs.existsSync(p)),
@@ -17,6 +18,7 @@ if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
   process.exit(0);
 }
 installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+withMade();
 
 const { loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -53,7 +55,8 @@ for (const file of maps) {
   // (as if every one of them were in flower, and all the map lay in snow)
   for (const t of land.things.solid) if (!hasParts(t.file) || (drawn.has(t) && !t.moves && !(await isDrawn(t, async () => true, () => true)))) add(unseen, t);
   let tallest = 0;
-  const grown = undergrowth(land);
+  // (a map of our own has all of it as its own things: sflandview.js)
+  const grown = land.made ? [] : undergrowth(land);
   for (const t of grown) {
     const top = (landSolidOf(getModelData(t.file))?.box[5] ?? Infinity) * t.scale;
     tallest = Math.max(tallest, top);

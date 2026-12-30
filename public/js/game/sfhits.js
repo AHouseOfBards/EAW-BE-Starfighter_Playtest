@@ -11,6 +11,9 @@ const KEEP = Math.ceil((MAX_REWIND + 0.15) * 30);
 
 // Notes where every starfighter is now (once a step of the host's battle).
 export function notePast(world) {
+  // (once a step, though two hosts may ask: sfbattlehost.js)
+  if (world.pastNoted === world.time) return;
+  world.pastNoted = world.time;
   for (const u of world.units) {
     if (u.dead || !u.isFighter) continue;
     // (a ring of KEEP steps, four numbers each)

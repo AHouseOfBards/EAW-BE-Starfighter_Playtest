@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
+import { withMade } from './sf-made.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -21,6 +22,7 @@ globalThis.fetch = async input => {
     data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
+withMade();
 
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
@@ -31,8 +33,9 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
 const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
-const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
+const { isBrook, landModelOf, makeLand } = await import('../public/js/game/sfland.js');
 const { loadMap } = await import('../public/js/ted.js');
+const { remakeOf } = await import('../public/js/game/sfremake.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { patchesOf } = await import('../public/js/game/sflandshape.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
@@ -52,7 +55,7 @@ const { lighting, getModelData } = await import('../public/js/model.js');
 
 // (the ones this game has: the list has the mods' too)
 const MAPS = await findRaidMaps();
-assert.equal(MAPS.length, 6, 'every map of the base game');
+assert.equal(MAPS.length, 7, 'every map of the base game, and our Hoth');
 
 // a mod's ground picture with no smaller copies is drawn as itself, not as plain grey, whatever size it is wanted at
 {
@@ -197,27 +200,37 @@ for (const file of MAPS)
       { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
     if (!attackerTeam) {
       const cliffs = land.opts.cliffs || 0,
-        bare = makeLand(await loadMap(file), { cliffs }).grid.h,
-        most = Math.max(1.5, cliffs + 0.05),
-        W = land.water;
+        bare = makeLand((await remakeOf(file, loadMap)) || (await loadMap(file)), { cliffs }).grid.h,
+        // (a map of our own whose ground stays as it was drawn has rock faces on purpose)
+        most = land.made?.exact ? 6 : Math.max(1.5, cliffs + 0.05),
+        W = land.water,
+        // (under a shape of ours that is ground itself, the map's own lies out of sight)
+        over = land.made?.exact ? land.things.list.filter(o => o.ground && o.shape) : [];
       let peaks = 0;
       for (let j = 3; j < ny - 3; j++)
         for (let i = 3; i < nx - 3; i++) {
           const k = j * nx + i;
           if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
+          if (over.some(o => Math.abs(X[i] - o.x) < o.wide && Math.abs(Y[j] - o.y) < o.wide)) continue;
           assert.ok(Math.abs(bare[k + 1] - bare[k]) < most * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < most * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
           if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
           let round = -Infinity;
           for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
           if (bare[k] - round > 45) peaks++;
         }
-      assert.ok(peaks < 12, `${file}: ${peaks} lone spikes`);
-      if (W !== null) assert.match(land.source.terrain.layers[land.source.terrain.layerIndex[land.beyond.beach]].texture, /riverbed|rivrock|mud/i, `${file}: its shores are pebbles or mud`);
+      // (the towers of a broken glacier, of our Hoth, are such spikes on purpose: 23)
+      assert.ok(peaks < (land.made?.exact ? 32 : 12), `${file}: ${peaks} lone spikes`);
+      if (W !== null && !land.made) assert.match(land.source.terrain.layers[land.source.terrain.layerIndex[land.beyond.beach]].texture, /riverbed|rivrock|mud/i, `${file}: its shores are pebbles or mud`);
       if (W !== null) patchesOf(bare.map(z => z - W), X, Y, (list, area, dry) => assert.ok(area > 60000 || !dry, `${file}: an island of ${area | 0}`));
     }
-    const base = new Set(land.base.map(b => b.x + ' ' + b.y));
+    const base = new Set(land.base.map(b => b.x + ' ' + b.y)),
+      // (what a map of our own holds over the ground: test-sf-land-seat.mjs has rules of its own for it)
+      held = new Set((land.made?.types || []).filter(t => t.held).map(t => t.name));
+    for (const t of land.things.solid) assert.ok(!land.made?.brook || !isBrook(t.file), `${file}: craft fly through ${t.type.name}`);
     for (const t of land.things.list) {
-      if (!t.shape || !footOf(t.shape).at.length) continue;
+      if (!t.shape || !footOf(t.shape).at.length || held.has(t.type.name)) continue;
+      // (nor what stands on ground of our own shapes, a ledge or a snow bridge: the same test measures down to those)
+      if (land.made && !base.has(t.x + ' ' + t.y)) continue;
       const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
       assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }
@@ -341,6 +354,8 @@ assert.equal(mode.variant, 'ground');
 assert.equal(mode.tickets, 45, 'the attackers have the pool set for a ground base');
 for (const atk of ['REBELLION', 'EMPIRE', 'ZANN'])
   for (const def of ['REBELLION', 'EMPIRE', 'ZANN']) if (atk !== def) assert.equal(dsPool('ground', { fleet: { identity: atk } }, { fleet: { identity: def } }), 45, 'the same for every two sides');
+assert.equal(RAID.tickets, 45, 'and for every game');
+assert.deepEqual(RAID.pools, { 1886416517: { any: 65 } }, "but Humanity's Retaliation: no other game has a number of its own");
 assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
 // The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from

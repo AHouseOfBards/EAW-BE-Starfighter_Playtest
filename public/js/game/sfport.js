@@ -3,10 +3,11 @@
 
 import { FAR, SHIP_SHOTS_FAR } from './sfnetwire.js';
 
-// The peer ids of its two ends. (A hosted battle's pilots have the host's page at 0 and their own ids from the relay:
-// the page that holds the thread is neither.)
+// The peer ids of its two ends. (In a hosted battle the thread knows the page as HOST_PEER, the id the host's pilot has
+// for everyone; the others have their own ids from the relay, and a line of their own: sfroomline.js.)
 export const THREAD_PEER = 0;
 export const PAGE_PEER = 1;
+export const HOST_PEER = 0;
 
 // What this link does differently from one to another computer (SfNet `link`, sfnetwire.js LINK): every step's news
 // goes out, with every ship in it, each step's snapshot whole, and the copy is drawn little more than a step behind
@@ -22,10 +23,10 @@ export function portLink({ all = false, shipFar = 0, noBolts = false } = {}) {
 }
 
 export class PortSession {
-  constructor(port, id) {
+  constructor(port, id, peer = id === THREAD_PEER ? PAGE_PEER : THREAD_PEER) {
     this.port = port;
     this.id = id;
-    this.peer = id === THREAD_PEER ? PAGE_PEER : THREAD_PEER;
+    this.peer = peer;
     this.heard = { message: new Set(), bytes: new Set(), join: new Set(), leave: new Set(), closed: new Set() };
     port.onmessage = e => {
       const m = e.data;

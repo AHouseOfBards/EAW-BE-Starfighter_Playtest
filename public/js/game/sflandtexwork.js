@@ -2,6 +2,9 @@
 // ones, making the smaller copies a file lacks, and the ground's fine detail, which is made here from numbers. Nothing of
 // three.js or the page: a worker of its own runs it, or the page itself where there are none.
 import { decodeDXT } from '../ddsdecode.js';
+import { blocksOf } from './sflandblocks.js';
+import { colorsOf, nearer, sprigsOf } from './plantsprig.js';
+import { bakeTree } from './farbake.js';
 import { aboutPicture, floorPicture, footPicture } from './sflandfloorwork.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
@@ -125,128 +128,6 @@ function stretched(src, w, h, W, H) {
         fy = v - j,
         p = (a, b) => (((b + h) % h) * w + ((a + w) % w)) * 4;
       for (let c = 0; c < 4; c++) out[(y * W + x) * 4 + c] = (src[p(i, j) + c] * (1 - fx) + src[p(i + 1, j) + c] * fx) * (1 - fy) + (src[p(i, j + 1) + c] * (1 - fx) + src[p(i + 1, j + 1) + c] * fx) * fy;
-    }
-  return out;
-}
-
-// `rgba` as DXT5 blocks. The page has one for all kinds (ddsmips.js); this one is many times as quick, which counts when a
-// battle waits for a hundred pictures. Each block's colours lie on the line that runs through most of them.
-export function blocksOf(rgba, W, H) {
-  const bw = Math.max(1, (W + 3) >> 2),
-    bh = Math.max(1, (H + 3) >> 2),
-    out = new Uint8Array(bw * bh * 16),
-    R = new Float32Array(16),
-    G = new Float32Array(16),
-    Q = new Float32Array(16),
-    A = new Uint8Array(16);
-  let p = 0;
-  for (let by = 0; by < bh; by++)
-    for (let bx = 0; bx < bw; bx++, p += 16) {
-      let mr = 0,
-        mg = 0,
-        mb = 0,
-        lo = 255,
-        hi = 0;
-      for (let i = 0; i < 16; i++) {
-        const x = Math.min(W - 1, bx * 4 + (i & 3)),
-          o = (Math.min(H - 1, by * 4 + (i >> 2)) * W + x) * 4,
-          a = rgba[o + 3];
-        mr += R[i] = rgba[o];
-        mg += G[i] = rgba[o + 1];
-        mb += Q[i] = rgba[o + 2];
-        A[i] = a;
-        if (a < lo) lo = a;
-        if (a > hi) hi = a;
-      }
-      out[p] = hi;
-      out[p + 1] = lo;
-      if (hi > lo) {
-        const step = 7 / (hi - lo);
-        for (let half = 0; half < 2; half++) {
-          let bits = 0;
-          for (let i = 0; i < 8; i++) {
-            const k = ((A[half * 8 + i] - lo) * step + 0.5) | 0;
-            bits |= (k === 7 ? 0 : k === 0 ? 1 : 8 - k) << (3 * i);
-          }
-          out[p + 2 + half * 3] = bits;
-          out[p + 3 + half * 3] = bits >> 8;
-          out[p + 4 + half * 3] = bits >> 16;
-        }
-      }
-      mr /= 16;
-      mg /= 16;
-      mb /= 16;
-      let xx = 0,
-        xy = 0,
-        xz = 0,
-        yy = 0,
-        yz = 0,
-        zz = 0;
-      for (let i = 0; i < 16; i++) {
-        const r = (R[i] -= mr),
-          g = (G[i] -= mg),
-          b = (Q[i] -= mb);
-        xx += r * r;
-        xy += r * g;
-        xz += r * b;
-        yy += g * g;
-        yz += g * b;
-        zz += b * b;
-      }
-      let vr = 1,
-        vg = 1,
-        vb = 1;
-      for (let k = 0; k < 4; k++) {
-        const r = xx * vr + xy * vg + xz * vb,
-          g = xy * vr + yy * vg + yz * vb,
-          b = xz * vr + yz * vg + zz * vb,
-          m = Math.max(Math.abs(r), Math.abs(g), Math.abs(b));
-        if (m < 1e-6) break;
-        vr = r / m;
-        vg = g / m;
-        vb = b / m;
-      }
-      const l = 1 / Math.sqrt(vr * vr + vg * vg + vb * vb);
-      vr *= l;
-      vg *= l;
-      vb *= l;
-      let s0 = 1e9,
-        s1 = -1e9;
-      for (let i = 0; i < 16; i++) {
-        const t = R[i] * vr + G[i] * vg + Q[i] * vb;
-        if (t < s0) s0 = t;
-        if (t > s1) s1 = t;
-      }
-      const pack = t => (Math.round((clamp(mr + vr * t, 0, 255) * 31) / 255) << 11) | (Math.round((clamp(mg + vg * t, 0, 255) * 63) / 255) << 5) | Math.round((clamp(mb + vb * t, 0, 255) * 31) / 255);
-      let a = pack(s1),
-        b = pack(s0);
-      if (a < b) [a, b] = [b, a];
-      out[p + 8] = a;
-      out[p + 9] = a >> 8;
-      out[p + 10] = b;
-      out[p + 11] = b >> 8;
-      if (a === b) continue;
-      const r0 = ((a >> 11) * 255) / 31,
-        g0 = (((a >> 5) & 63) * 255) / 63,
-        b0 = ((a & 31) * 255) / 31;
-      let dr = ((b >> 11) * 255) / 31 - r0,
-        dg = (((b >> 5) & 63) * 255) / 63 - g0,
-        db = ((b & 31) * 255) / 31 - b0;
-      const f = 3 / (dr * dr + dg * dg + db * db);
-      dr *= f;
-      dg *= f;
-      db *= f;
-      const from = (mr - r0) * dr + (mg - g0) * dg + (mb - b0) * db + 0.5;
-      let bits = 0;
-      for (let i = 0; i < 16; i++) {
-        const t = R[i] * dr + G[i] * dg + Q[i] * db + from;
-        // (first end, second end, then the two between)
-        bits |= (t < 1 ? 0 : t < 2 ? 2 : t < 3 ? 3 : 1) << (2 * i);
-      }
-      out[p + 12] = bits;
-      out[p + 13] = bits >> 8;
-      out[p + 14] = bits >> 16;
-      out[p + 15] = bits >> 24;
     }
   return out;
 }
@@ -1465,8 +1346,26 @@ function coverOf(n, share, single) {
         y = (o / small) | 0,
         at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
       return 1 - ss(0.13, 0.33, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE);
-    }),
-    whole = drawnOut(steep, small),
+    });
+  // (a cloud's heaps are pushed out over the gap beside it, and take the heights there: from the one cloud's to the next one's
+  // these go evenly over all of it. In steps, the heaps ended at a straight upright cut)
+  const free = [];
+  for (let o = 0; o < all.length; o++) {
+    const x = (o % small) * 4,
+      y = ((o / small) | 0) * 4;
+    let most = 0;
+    for (let k = 0; k < 16; k++) most = Math.max(most, much[(y + (k >> 2)) * n + x + (k & 3)]);
+    if (most * steep[o] < 0.03) free.push(o);
+  }
+  for (const F of [foot, top])
+    for (let k = 0; k < 160; k++)
+      for (const o of free) {
+        const x = o % small,
+          row = o - x,
+          mean = (F[row + ((x + 1) % small)] + F[row + ((x + small - 1) % small)] + F[(o + small) % all.length] + F[(o + all.length - small) % all.length]) / 4;
+        F[o] += 1.6 * (mean - F[o]);
+      }
+  const whole = drawnOut(steep, small),
     footAt = drawnOut(foot, small),
     topAt = drawnOut(top, small);
   for (let y = 0, o = 0; y < n; y++)
@@ -1528,7 +1427,23 @@ export const SMALL = [
   ['low', 128]
 ];
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, cloud: cloudOf, cloudhigh: cloudHighOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
+// The leaves of a crown (plantsprig.js) in the colours of the picture `mips` its plant has in the game, brought nearer to `to`.
+export function sprigPictureOf({ mips, kind, n, cut, to }) {
+  const colors = nearer(colorsOf(mips?.length ? rgbaOf(mips[0], kind) : new Uint8Array(0)), to);
+  return leafOf({ mips: [{ data: sprigsOf({ n, colors }), width: n, height: n }], kind: 0, cut, most: n });
+}
+
+// A tree as far off (farbake.js), whose leaves may be of such a picture.
+function treeOf({ parts, to }) {
+  const made = new Map(),
+    sprigs = ({ picture }) => {
+      if (!made.has(picture)) made.set(picture, { kind: 0, mips: [{ width: 256, height: 256, data: sprigsOf({ n: 256, colors: nearer(colorsOf(picture ? rgbaOf(picture.mips[0], picture.kind) : new Uint8Array(0)), to) }) }] });
+      return made.get(picture);
+    };
+  return bakeTree({ parts: parts.map(part => (part.sprigs ? { ...part, picture: sprigs(part) } : part)) });
+}
+
+export const WORK = { tree: treeOf, sprigs: sprigPictureOf, picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, cloud: cloudOf, cloudhigh: cloudHighOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {

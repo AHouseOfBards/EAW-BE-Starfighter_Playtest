@@ -412,24 +412,35 @@ export function landBeyond(map, M, sample, salt) {
   return { terrain, floors, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, lakes, withLakes, kinds: pool };
 }
 
+// How much of each a place of each kind has: trees, rocks, low plants
+const HAS = {
+  plain: [0.03, 0.03, 0.2],
+  ridge: [0.12, 0.1, 0.1],
+  mesa: [0.05, 0.12, 0.1],
+  canyon: [0.04, 0.14, 0.08],
+  river: [0.14, 0.06, 0.22],
+  lake: [0.16, 0.06, 0.2],
+  wood: [0.95, 0.02, 0.14],
+  dunes: [0, 0.03, 0.03],
+  rocks: [0.02, 0.4, 0.1]
+};
+// How thick a wood of country `kind` is at (x, y), to a share of its trees: woods have clearings, and thin out.
+const thickAt = (kind, x, y) => (kind === 'wood' ? (noise(x / 640, y / 640 + 20) > -0.22 ? 1 : 0.05) : noise(x / 520 + 60, y / 520) > 0.05 ? 1.7 : 0.35);
+// (none up on the mountains)
+const underTop = (land, x, y) => 1 - ss(650, 1100, land.heightAt(x, y) + 160 * noise(x / 300, y / 300));
+// How much of the land about (x, y), past the edges, is under trees: 0 to 1.
+export function woodedAt(land, x, y) {
+  const { kind } = land.beyond.regionAt(x, y),
+    has = HAS[kind];
+  return has ? Math.min(1, has[0] * thickAt(kind, x, y)) * underTop(land, x, y) : 0;
+}
+
 // What stands past the edges besides the map's own things again: `put(type, x, y, turn, size)` for each. By the kind of
 // country: woods with clearings, rocks where it is rocky, and here and there a few of the map's buildings together.
 export function sowBeyond(land, classes, reach, treesTo, put) {
   const { beyond, halfX, halfY } = land,
     STEP = 150,
     pick = (list, u) => list[Math.floor(u * list.length) % list.length];
-  // how much of each a place of each kind has: trees, rocks, low plants
-  const HAS = {
-    plain: [0.03, 0.03, 0.2],
-    ridge: [0.12, 0.1, 0.1],
-    mesa: [0.05, 0.12, 0.1],
-    canyon: [0.04, 0.14, 0.08],
-    river: [0.14, 0.06, 0.22],
-    lake: [0.16, 0.06, 0.2],
-    wood: [0.95, 0.02, 0.14],
-    dunes: [0, 0.03, 0.03],
-    rocks: [0.02, 0.4, 0.1]
-  };
   const u = (x, y, k) => (((noise(x * 0.0131 + k * 3.7, y * 0.0137 - k * 1.9) + 1) / 2) * 7919.7) % 1;
   for (let i = -Math.ceil((halfX + treesTo) / STEP); i * STEP < halfX + treesTo; i++)
     for (let j = -Math.ceil((halfY + treesTo) / STEP); j * STEP < halfY + treesTo; j++) {
@@ -444,10 +455,8 @@ export function sowBeyond(land, classes, reach, treesTo, put) {
       const a = u(i * 31, j * 71, 3),
         turn = 360 * u(i * 17, j * 29, 4),
         size = 0.85 + 0.35 * u(i * 13, j * 19, 5),
-        // (woods have clearings, and thin out)
-        thick = r.kind === 'wood' ? (noise(x / 640, y / 640 + 20) > -0.22 ? 1 : 0.05) : noise(x / 520 + 60, y / 520) > 0.05 ? 1.7 : 0.35;
-      // (none up on the mountains)
-      if (classes.tree.length && a < has[0] * thick * (1 - ss(650, 1100, land.heightAt(x, y) + 160 * noise(x / 300, y / 300)))) put(pick(classes.tree, u(i * 7, j * 11, 6)), x, y, turn, size);
+        thick = thickAt(r.kind, x, y);
+      if (classes.tree.length && a < has[0] * thick * underTop(land, x, y)) put(pick(classes.tree, u(i * 7, j * 11, 6)), x, y, turn, size);
       else if (past < reach && classes.rock.length && a > 1 - has[1] * thick) put(pick(classes.rock, u(i * 7, j * 11, 6)), x, y, turn, size);
       else if (past < reach && classes.soft.length && a > 0.45 && a < 0.45 + has[2] * thick) put(pick(classes.soft, u(i * 7, j * 11, 6)), x, y, turn, size);
     }
