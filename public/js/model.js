@@ -276,7 +276,9 @@ ${SKYDOME_GLSL}
 #endif
 varying vec4 vTint;
 vec3 tinted(vec3 c, vec4 t) { return t.a < 0.0 ? c : mix(c, t.rgb, t.a); }
-vec4 objectTint(vec4 t) { return t.a < 0.0 && t.a > -4.0 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
+vec4 objectTint(vec4 t) { return t.a < 0.0 && t.a > -2.5 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
+// (alpha -3: a craft over a land map, where it is: how much of the sun, of the sky and of the highlight it gets, game/sfcraftshade.js)
+vec4 placeShade(vec4 t, vec4 s) { return t.a < -2.5 && t.a > -3.5 ? vec4(t.rgb, 1.0) : s.a < -2.5 && s.a > -3.5 ? vec4(s.rgb, 1.0) : vec4(1.0, 1.0, 1.0, 0.0); }
 varying vec2 vUv;
 varying vec3 vNormal, vTangent, vBinormal, vWorldPos;
 // (a hull coming through a slipspace portal: a tint below -4 is the plane that cuts it, sfslipspace.js)
@@ -389,13 +391,14 @@ void main() {
   if (shadowOn > 0.5) shadowLit = min(shadowLit, smoothstep(-0.05, 0.05, dot(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), sunDir)));
   #endif
   bool mapShadow = shadowTint.x >= 0.0;
-  float sun = mapShadow ? 1.0 : mix(0.38, 1.0, shadowLit);
+  vec4 own = placeShade(vTint, tint);
+  float sun = (mapShadow && own.w < 0.5 ? 1.0 : mix(mix(0.38, 0.12, own.w), 1.0, shadowLit)) * own.x;
   #ifdef BUMP
   float sunTerm = max(dot(n, sunDir), 0.0);
   #else
   float sunTerm = fillTerm(gn, sunDir);
   #endif
-  vec3 light = ambient + fillColor * fillTerm(gn, fillDir) + fillColor2 * fillTerm(gn, fillDir2) + sunColor * sunTerm * sun;
+  vec3 light = (ambient + fillColor * fillTerm(gn, fillDir) + fillColor2 * fillTerm(gn, fillDir2)) * own.y + sunColor * sunTerm * sun;
   vec3 boltSum = vec3(0.0);
   for (int i = 0; i < 16; i++) {
     if (float(i) >= boltN) break;
@@ -405,19 +408,19 @@ void main() {
   }
   light += min(boltSum, vec3(1.4));
   vec3 v = normalize(cameraPosition - vWorldPos);
-  float sp = pow(max(dot(n, normalize(sunDir + v)), 0.0), 16.0) * sun;
+  float sp = pow(max(dot(n, normalize(sunDir + v)), 0.0), 16.0) * sun * own.z;
   vec4 ls = objectTint(tint) * objectTint(vTint);
   #ifdef NATIVE_MESH_GLOSS_EMISSIVE
   vec3 col = albedo * emissive * 2.0;
   #elif defined(SPECGLOW)
   vec4 st = texture2D(glossMap, vUv);
-  float sh = pow(max(dot(n, normalize(sunDir + v)), 1e-4), st.a * 32.0) * sun;
+  float sh = pow(max(dot(n, normalize(sunDir + v)), 1e-4), st.a * 32.0) * sun * own.z;
   vec3 col = albedo * diffuse * light * ls.rgb + sunSpecular * st.rgb * sh + emissive * nt.a;
   #else
   vec3 col = albedo * (2.0 * emissive + diffuse * light * ls.rgb) + specular * sunSpecular * sp * gloss;
   #endif
   #ifdef REFLECT
-  col += skyAt(reflect(-v, n)) * specular * nt.a;
+  col += skyAt(reflect(-v, n)) * specular * nt.a * own.y;
   #endif
   col = tinted(col, tint);
   col = tinted(col, vTint);
@@ -427,7 +430,7 @@ void main() {
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
   #endif
   col = mix(fogTint, col, haze(vWorldPos));
-  if (mapShadow) col *= mix(shadowTint, vec3(1.0), shadowLit);
+  if (mapShadow && own.w < 0.5) col *= mix(shadowTint, vec3(1.0), shadowLit);
   #ifdef ALPHA
   if (base.a * opacity <= alphaRef) discard;
   gl_FragColor = vec4(col, base.a * opacity * ls.a);
