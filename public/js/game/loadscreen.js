@@ -71,7 +71,8 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
     if (url && active?.dlg === dlg) {
       dlg.setImage('IDC_MAP_ICON', url);
       dlg.show('IDC_MAP_ICON', true);
-      mapShown?.(url);
+      const el = mapShown?.(url);
+      if (beta && el?.style) el.style.backgroundSize = 'cover';
     }
   });
   picture('IDC_NATIVE_ICON', str('Native_Icon_Name'));
