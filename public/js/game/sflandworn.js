@@ -49,9 +49,9 @@ vec3 worn(vec4 base) {
   vec2 e = min(fract(p), 1.0 - fract(p)) * vec2(13.0, 9.0);
   float gap = min(e.x, e.y);
   c *= 1.0 + close * (0.14 * dHash(vec3(floor(p), 3.0)) - 0.07) - close * 0.34 * (1.0 - smoothstep(0.05, 0.22, gap));
-  // and a bolt in each corner of them
-  float bolt = length(e - 1.3);
-  c *= 1.0 + close * (0.22 * (1.0 - smoothstep(0.3, 0.42, bolt)) - 0.4 * smoothstep(0.38, 0.46, bolt) * (1.0 - smoothstep(0.55, 0.72, bolt)));
+  // and a small bolt in each corner of them, seen from near by only
+  float bolt = length(e - 0.75);
+  c *= 1.0 + (1.0 - smoothstep(110.0, 330.0, distance(cameraPosition, vWorldPos))) * (0.1 * (1.0 - smoothstep(0.1, 0.16, bolt)) - 0.3 * smoothstep(0.1, 0.16, bolt) * (1.0 - smoothstep(0.18, 0.28, bolt)));
   // a gun has its side's mark as a band of plates round its drum, a few of them bare, and a groove round its foot
   if (kind > 0.5 && kind < 1.5) {
     float bar = smoothstep(0.36, 0.37, share) * (1.0 - smoothstep(0.51, 0.52, share)) * smoothstep(0.3, 0.5, wall) * step(0.2, dHash(vec3(along, floor(atan(N.y, N.x) * 2.0), 7.0)));

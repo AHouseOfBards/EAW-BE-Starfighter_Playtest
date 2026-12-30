@@ -2063,8 +2063,8 @@ fn worn(base: vec4f, v: VOut, front: bool) -> vec3f {
   let e = min(fract(p), 1.0 - fract(p)) * vec2f(13.0, 9.0);
   let gap = min(e.x, e.y);
   c *= 1.0 + close * (0.14 * dHash(vec3f(floor(p), 3.0)) - 0.07) - close * 0.34 * (1.0 - smoothstep(0.05, 0.22, gap));
-  let bolt = length(e - 1.3);
-  c *= 1.0 + close * (0.22 * (1.0 - smoothstep(0.3, 0.42, bolt)) - 0.4 * smoothstep(0.38, 0.46, bolt) * (1.0 - smoothstep(0.55, 0.72, bolt)));
+  let bolt = length(e - 0.75);
+  c *= 1.0 + (1.0 - smoothstep(110.0, 330.0, distance(P.cameraPosition, v.vWorldPos))) * (0.1 * (1.0 - smoothstep(0.1, 0.16, bolt)) - 0.3 * smoothstep(0.1, 0.16, bolt) * (1.0 - smoothstep(0.18, 0.28, bolt)));
   if (kind > 0.5 && kind < 1.5) {
     var bar = smoothstep(0.36, 0.37, share) * (1.0 - smoothstep(0.51, 0.52, share)) * smoothstep(0.3, 0.5, wall) * step(0.2, dHash(vec3f(along, floor(atan2(N.y, N.x) * 2.0), 7.0)));
     bar *= 1.0 - smoothstep(-0.1, 0.1, big * 0.35 + grit * 0.45 + mid * 0.2 + fine * 0.2 - 0.66);
