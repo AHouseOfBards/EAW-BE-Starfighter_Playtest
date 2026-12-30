@@ -61,7 +61,7 @@ for (let i = 0; i < 120; i++) {
 }
 assert(was < 0.45, `two seconds later it is in the shade: ${was}`);
 u.x = 9000;
-assert.equal(frame(), null);
+assert.deepEqual(frame().toArray(), [1, 1, 1, MARK]);
 // (in rain a craft far off has the light it would have near by over the roofs: nothing jumps as it comes closer)
 land.weather = { kind: 'rain' };
 assert.deepEqual(frame().toArray(), [...wet, MARK]);
@@ -74,6 +74,12 @@ S.begin(world, 1 / 60, { x: 0, y: 0, z: 40 });
 assert(S.of(late).y < 0.45);
 assert(/craftShade && u\.isFighter\) this\.shadeCraft/.test((await import('node:fs')).readFileSync(new URL('../public/js/game/render.js', import.meta.url), 'utf8')));
 
+// In full sun the light on a hull levels off below what burns white, evenly, and what is under it is let be.
+const level = p => (p > 0.7 ? 0.7 + 0.35 * (1 - Math.exp((0.7 - p) * 2)) : p);
+for (let p = 0, was = -1; p < 4; p += 0.01) {
+  assert(level(p) > was && level(p) <= 1.05 && level(p) <= p + 1e-9);
+  was = level(p);
+}
 // The three shaders of a hull all know the mark.
 const { readFileSync } = await import('node:fs');
 for (const f of ['model.js', 'gpu/programs.js', 'd3d9/material.js']) assert(/t\.a < -2\.5/.test(readFileSync(new URL('../public/js/' + f, import.meta.url), 'utf8')), f);

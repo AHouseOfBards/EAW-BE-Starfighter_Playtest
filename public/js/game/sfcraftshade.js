@@ -70,7 +70,7 @@ export class CraftShade {
     this.eye = eye;
     this.storm = world.sfLand.weather ? world.sfLand.weather.kind || 'rain' : '';
     const [sun, air] = this.storm ? CLOUDED[this.storm] || PALE : [1, 1];
-    this.afar = this.storm ? (this.dull ||= new THREE.Vector4()).set(sun, air, 0.18, MARK) : null;
+    this.afar = (this.open ||= new THREE.Vector4()).set(sun, air, this.storm ? 0.18 : 1, MARK);
     const near = (this.near ||= []);
     near.length = 0;
     for (const u of world.units) if (u.isFighter && !u.dead && u.id !== world.possessedEntityId && this.far2(u) < NEAR * NEAR) near.push(u);
@@ -93,7 +93,7 @@ export class CraftShade {
     if (k < UP.length) s.open[k] = shut(this.world, _at, UP[k]) ? 0 : 1;
     else s.rayed = shut(this.world, _at, lighting.sunDir.value) ? 0 : 1;
   }
-  // The light `u` is in, as a tint for its hull ([sun, sky, highlight, MARK]), or null where the open sun is all there is.
+  // The light `u` is in, as a tint for its hull ([sun, sky, highlight, MARK]), far off that of the open sky.
   of(u) {
     const d2 = this.far2(u);
     if (d2 > NEAR * NEAR) return this.afar;

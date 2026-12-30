@@ -221,6 +221,7 @@ fn bayer4(a: vec2f) -> f32 { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 fn tinted(c: vec3f, t: vec4f) -> vec3f { return select(mix(c, t.rgb, t.a), c, t.a < 0.0); }
 fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0 && t.a > -2.5); }
 // (alpha -3: a craft over a land map, where it is: how much of the sun, of the sky and of the highlight it gets, game/sfcraftshade.js)
+fn hullLight(c: vec3f, own: f32) -> vec3f { let p = max(max(c.r, c.g), max(c.b, 0.001)); return c * select(1.0, (0.7 + 0.35 * (1.0 - exp((0.7 - p) * 2.0))) / p, own > 0.5 && p > 0.7); }
 fn placeShade(t: vec4f, s: vec4f) -> vec4f { return select(select(vec4f(1.0, 1.0, 1.0, 0.0), vec4f(s.rgb, 1.0), s.a < -2.5 && s.a > -3.5), vec4f(t.rgb, 1.0), t.a < -2.5 && t.a > -3.5); }
 fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
@@ -368,8 +369,8 @@ fn rock(p: vec3f) -> f32 {
       : on('SPECGLOW')
         ? `let st = textureSample(glossT, glossS, v.vUv);
   let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun * own.z;
-  var col = albedo * D.diffuse * light * ls.rgb + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`
-        : 'var col = albedo * (2.0 * D.emissive + D.diffuse * light * ls.rgb) + D.specular * P.sunSpecular * sp * gloss;'
+  var col = albedo * hullLight(D.diffuse * light * ls.rgb, own.w) + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`
+        : 'var col = albedo * (2.0 * D.emissive + hullLight(D.diffuse * light * ls.rgb, own.w)) + D.specular * P.sunSpecular * sp * gloss;'
   }
   ${on('REFLECT') ? 'col += skyAt(reflect(-vv, n)) * D.specular * nt.a * own.y;' : ''}
   col = tinted(col, D.tint);
