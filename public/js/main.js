@@ -38,6 +38,7 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
+import { setBeta } from './game/sfbetamaps.js';
 import { freeSides } from './game/sffreeflight.js';
 import { openFreeMenu } from './game/sffreemenu.js';
 import { openSetup } from './game/sfsetup.js';
@@ -199,15 +200,15 @@ function academySetup(part) {
   };
 }
 // Free Flight's (sffreeflight.js): the pilot alone; the other side has a seat and nothing that flies. `pick`: the map, and
-// over land its time of day and weather, from sffreemenu.js.
-function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '' }) {
+// over land its time of day and weather and whether it is a beta map (its key), from sffreemenu.js.
+function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '', beta = '' }) {
   const sides = sfFactionsOf(FACTIONS);
   return {
     ...academySetup(),
     mapFile,
     teamFactions: [sides[0], sides[1] || sides[0]],
     starfighterMode: 'free_flight',
-    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather } : {}) }
+    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather, ...(beta ? { beta } : {}) } : {}) }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -3027,6 +3028,7 @@ async function boot() {
       startGalaxyFrame(setup);
       return Promise.resolve();
     }
+    setBeta(setup);
     autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
     const game =
       setup.mode === 'land'
