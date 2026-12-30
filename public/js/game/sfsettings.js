@@ -108,7 +108,7 @@ export function bindKey(work, id, k, add = false) {
 }
 
 export function resetGroup(group) {
-  for (const r of group.rows) r.set(r.normal);
+  for (const r of group.rows) if (!r.stays) r.set(r.normal);
   if (group.binds === 'keys') {
     const fresh = defaultBindings();
     setBindings({ ...bindings(), ...Object.fromEntries(FLIGHT_KEYS.map(a => [a.id, fresh[a.id]])) });
@@ -191,13 +191,15 @@ export function openSettings({ id = 'sf-settings', title = 'Flight Settings', gr
   }
 
   const acts = {
-    group(b) {
+    group(b, e) {
       if (wait) end();
       last[id] = b.dataset.group;
       group = groups.find(g => g.id === last[id]);
       draw();
       screen.$('.body').scrollTop = 0;
-      keep(`[data-group="${group.id}"]`);
+      // If chosen by pressing A/Enter (not LB/RB tab cycle), jump straight into the first setting control
+      if (!e?.detail && screen.$('.body button')) screen.$('.body button').focus({ focusVisible: true });
+      else keep(`[data-group="${group.id}"]`);
     },
     pick(b) {
       const r = group.rows[b.dataset.row];
