@@ -76,4 +76,43 @@ for (let f = 0; f < 9000; f++) {
   assert.equal(drawn.size, mesh.count, 'none is drawn twice');
 }
 assert.ok(seen > 1e5 && gathered > 100 && gathered < 7000, 'pieces were in view');
+
+// What it has gathered is what one that has never looked elsewhere gathers, however the eye jumps.
+{
+  const box = new THREE.BoxGeometry(5, 5, 5),
+    make = () => {
+      const all = new THREE.Group();
+      all.userData.tiles = [];
+      seed = 5;
+      for (let i = 0; i < 200; i++) {
+        const n = 1 + Math.floor(rnd() * 5),
+          g = box.clone(),
+          x = (rnd() - 0.5) * 8000,
+          y = (rnd() - 0.5) * 8000;
+        for (const k in box.attributes) g.setAttribute(k, box.attributes[k]);
+        g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map(rnd), 4));
+        const o = new THREE.InstancedMesh(g, solid, n);
+        for (let k = 0; k < n; k++) o.setMatrixAt(k, m.makeTranslation(x + rnd() * 700, y + rnd() * 700, rnd() * 50));
+        all.add(o);
+        all.userData.tiles.push({ x, y, wide: 700, far: 3000, meshes: [o] });
+      }
+      return all;
+    },
+    live = new CityCrowd({ water: null }, [make()]);
+  for (let f = 0; f < 80; f++) {
+    cam.position.set(Math.sin(f * 7.1) * 2000, Math.cos(f * 3.3) * 2000, 60);
+    cam.up.set(0, 0, 1);
+    cam.lookAt(cam.position.x + Math.sin(f * 5.7), cam.position.y + Math.cos(f * 5.7), 60);
+    live.frame(cam);
+    const fresh = new CityCrowd({ water: null }, [make()]);
+    fresh.frame(cam);
+    live.kinds.forEach((k, i) => {
+      const q = fresh.kinds[i],
+        n = q.mesh.visible ? q.mesh.count : 0;
+      assert.equal(k.mesh.visible ? k.mesh.count : 0, n);
+      assert.deepEqual(k.mesh.instanceMatrix.array.subarray(0, n * 16), q.mesh.instanceMatrix.array.subarray(0, n * 16));
+      assert.deepEqual(k.tints.array.subarray(0, n * 4), q.tints.array.subarray(0, n * 4));
+    });
+  }
+}
 console.log(`land crowd ok: ${all.length} pieces, ${seen} sightings in 9000 frames, gathered ${gathered} times, none missing`);

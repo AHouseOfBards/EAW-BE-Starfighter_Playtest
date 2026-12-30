@@ -193,15 +193,15 @@ export class CityCrowd {
       const { parts, m, tint, drawn } = k,
         { on } = k.reach;
       let many = 0,
-        same = true;
+        same = -1;
       for (const close of [1, 2])
         for (let i = 0; i < parts.length; i += 3)
           if (on[parts[i]] === close) {
-            if (drawn[many] !== i) same = false;
+            if (same < 0 && (many >= k.many || drawn[many] !== i)) same = many;
             drawn[many++] = i;
           }
       // (most have the very pieces they had: nothing to copy, nor to send again)
-      if (same && many === k.many) continue;
+      if (same < 0 && many === k.many) continue;
       k.many = many;
       const to = k.mesh.instanceMatrix.array,
         tints = k.tints.array;
@@ -209,13 +209,18 @@ export class CityCrowd {
       for (let q = 0; q < many; q++) {
         const from = parts[drawn[q] + 1],
           end = from + parts[drawn[q] + 2];
+        // (those before the first that is another are there already)
+        if (q < same || same < 0) {
+          n += end - from;
+          continue;
+        }
         to.set(m.subarray(from * 16, end * 16), n * 16);
         tints.set(tint.subarray(from * 4, end * 4), n * 4);
         n += end - from;
       }
       k.mesh.count = n;
       k.mesh.visible = n > 0;
-      if (n) k.mesh.instanceMatrix.needsUpdate = k.tints.needsUpdate = true;
+      if (same >= 0) k.mesh.instanceMatrix.needsUpdate = k.tints.needsUpdate = true;
     }
   }
 }
