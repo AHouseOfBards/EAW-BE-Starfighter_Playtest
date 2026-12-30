@@ -50,7 +50,8 @@ export function lightAt(x, y, h, open, rayed, storm, mapped, to = []) {
     to[1] = Math.max(LEAST, air * sky);
     to[2] = 0.18 * sky;
   } else {
-    to[0] = mapped ? 1 : rayed * through;
+    // (the shadow map holds the trunks and what stands about, but not all of the crowns: some sun still gets in where it lies)
+    to[0] = mapped ? 0.22 + 0.78 * through : rayed * through;
     // (a highlight is of the sun and the bright sky round it: with little sky it is faint)
     to[2] = to[0] * (0.25 + 0.75 * sky);
   }
