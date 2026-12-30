@@ -20,61 +20,36 @@ own copy of the game.
 
 ## What's new in this version
 
-**Newest on the site, after 0.4.1:**
+**New in 0.5.0:**
 
-- **A new front end:** Starfighter Command has its own menu, logo and loading screen. Mode, faction, craft and battle are
-  chosen on one set-up screen, and every flying setting is in **Flight Settings**.
+- **A new front end:** Starfighter Command has its own menu, logo and loading screen. You choose mode, faction, craft and
+  battle on one set-up screen, and every flying setting is in **Flight Settings**.
 - **Free Flight:** pick any craft and any map and fly alone, with no enemies, no clock and no score.
+- **Engines you can read:** engine flames follow your throttle, flare with the afterburner and light the hull around them.
+- **Craft break apart:** a destroyed craft burns, falls and leaves pieces that keep its speed. A crash scorches the ground,
+  and a crash into water throws up steam.
+- **Spray and dust:** craft flying low leave a wake on water and throw up dust or snow behind their engines.
 - **Weather over Ground Base:** rain, snow and sandstorms run over your cockpit glass, hide computer pilots from each
   other, and shorten torpedo locks and the reach of anti-aircraft guns. The host picks the weather or leaves it to chance.
-- **Clouds you can fly through:** land maps have real cloud layers above the battle. They hide craft from sight.
-- **Computer pilots fly low:** they use canyons, streets and valleys to get past the guns, and handle them better on Hard.
+- **Clouds you can fly through:** land maps have cloud layers above the battle that hide craft from sight. You start a
+  Ground Base raid by diving out of them.
 - **Ground Base raids:** attackers have 45 tickets in every game (65 in Humanity's Retaliation), and get them all back with
-  each phase they win. In most mods this makes it easier to attack. In the base game,
-  nine small guns now guard the generators and the command center.
-- **Land maps look better:** contrast is back, steep cliffs show rock, and Umbara has its dark colors. Remake 5.0's three
-  land maps are in.
-- **Halo Flagships** have engines and a MAC gun to destroy in Humanity's Retaliation.
-- **Hero Stealth** shakes off torpedoes and ship guns that were already on you.
-- **Louder, clearer sound:** the loudest moments of a battle no longer crackle, alarms are heard over the music, and you
-  hear shots that just miss you.
-- **Smoother flying:** hyperspace ends without a jump, and the chase camera eases back when you boost.
-- **Steady camera under trees:** in Ground Base the view stays behind your craft when you fly under trees, and a cinematic
-  camera no longer breaks the picture there.
-- **Clearer combat screen:** warnings and distances stay readable over snow and bright skies, enemy Heroes have a double
-  outline, and the marks keep out of each other's way.
-- **When you are lost:** you see your own craft go, then who shot you down, and the screen says whether you were shot down,
-  crashed or left the battlefield.
-- **Republic at War is playable:** fly for the Republic or the Separatists in every mode. The mod is not
-  balanced yet, so one side may win more often than the other.
-- **Cleaner cockpits:** panels, levers and lamps no longer cut through each other, and the trim matches each craft's paint.
-- **Missiles leave one smooth trail of smoke.** Vapor from the wingtips is thinner and fades sooner.
-- **Hero Abilities do what they say:** each one is strong enough to turn a fight, but gives its target a way out, and the
-  warning tells you what to do.
-- **Real cockpit lettering:** signs and labels are written in Aurebesh and other alphabets of the galaxy, and say real
-  things. Labels you need stay in English.
-- **Ground Base targets** are marked as you come out of the clouds.
-- **Age of Legends is playable:** the New Republic, the Empire, the Yuuzhan Vong and the mod's other factions fly in every
-  mode, with cockpits of their own. The mod is not balanced yet, so some of its factions win more often than others.
-- **Arriving at a Ground Base:** you dive out of the clouds with your squadron, and each wingman flies in their own way.
-- **Rebuilt cockpits:** every craft has a new cockpit made for it, with working instruments and warning lamps that flash more
-  calmly.
-- **Marks stay out of the way:** aim at a target and its name moves below it, and the arrows at the screen's edge keep off
-  the minimap and your ship's card.
-- **Halo hits:** shots in Humanity's Retaliation have full flashes and trails, and scorch only the ship they hit.
-- **Flying low over snow** throws up more of it at cruising speed.
-- **Explosions over snow** show their fire, not a white patch.
-- **Flying over a planet:** you hear the wind, haze and thin cloud stream past, wingtips leave vapor in hard turns, and
-  destroyed craft fall and burn.
-- **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
+  each phase they win. Nine small guns guard the generators and the command center in the base game.
+- **Computer pilots fly low:** they use canyons, streets and valleys to get past the guns, and handle them better on Hard.
+  Their squadrons spread out as pairs on the way to a fight.
+- **Two more mods:** Republic at War and Age of Legends are playable in every mode. Neither is balanced yet, so some sides
+  win more often than others. Remake 5.0's three land maps are in too.
+- **New cockpits:** every craft has one made for it, with working instruments, and signs written in Aurebesh and other
+  alphabets of the galaxy. Labels you need stay in English.
+- **Hero Abilities** are strong enough to turn a fight and give their target a way out. Each has a new look and sound.
 - **Flash Action ends in a last fight:** after 12 minutes both Flagships come in and both sides send bombers.
-- **Ground Base:** buildings and guns stand properly in the ground around them. Nine small guns now guard the generators
-  and the command center, and computer bombers sometimes miss on Easy and Medium.
-- **Steadier flying:** the view no longer jumps in turns, and craft bank harder.
-- **Faster over land:** every craft flies 10% faster over a planet, and cruising builds up sooner and holds in harder turns.
-- **Deep Strike says what happens:** banners tell you when a cruiser, a system or a gun is lost, and only the current phase's
-  targets are marked, with an arrow at the screen's edge to the nearest one.
-- **Squadrons fly in pairs:** computer squadrons spread out as pairs on their way to a fight, not as one group.
+- **Deep Strike says what happens:** banners tell you when a cruiser, a system or a gun is lost, and an arrow points to the
+  nearest target. Halo Flagships have engines and a MAC gun to destroy.
+- **Steadier flying:** the view no longer jumps in turns, craft bank harder and fly 10% faster over a planet.
+- **Clearer combat screen:** marks stay readable over snow and bright skies and keep out of each other's way. When you are
+  lost, the screen says who shot you down, or that you crashed or left the battlefield.
+- **Louder, clearer sound:** the loudest moments no longer crackle, and you hear shots that just miss you.
+- **Online:** battles you host run apart from the page, so your own screen slows them down less.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
 
 Still in work: more city maps, and remade Endor, Hoth and Coruscant.
