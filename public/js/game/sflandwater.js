@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { loadTexture } from '../dds.js';
 import { lighting } from '../model.js';
 import { SF_PREFS } from './sfprefs.js';
+import { weatherOnWater } from './sfweatherview.js';
 
 // How far from the eye, and how high over the water, a craft is mirrored (units).
 const CRAFT_FAR = 1500,
@@ -37,29 +38,53 @@ const BED = `
     float a = cover(), c = clamp(normalize(cameraPosition - vWorld).z, 0.0, 1.0);
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
+// (storm: how much rain, snow and dust falls on it, 0 to 1 each, and how much rougher the wind makes it; dull: how much of
+// what it mirrors is lost in the grey of the air)
 const TOP = `
-  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend; uniform vec3 ambient, fillColor;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave, storm; uniform float time, bend, dull; uniform vec3 ambient, fillColor;
   ${COMMON}
+  float some(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
+  // What falls on it, near the eye: the slope of the rings drops make (x, y), and the white of a drop's splash or of a flake
+  // before it melts (z).
+  vec3 falls(vec2 p) {
+    vec3 all = vec3(0.0);
+    for (float i = 0.0; i < 3.0; i += 1.0) {
+      vec2 q = p / (2.1 + 1.3 * i) + i * 17.3, cell = floor(q);
+      float clock = time * mix(1.5, 0.6, step(0.001, storm.y)) + some(cell + i * 31.0) * 40.0, life = fract(clock), turn = mod(floor(clock), 97.0);
+      vec2 to = q - cell - 0.32 - 0.36 * vec2(some(cell + turn), some(cell.yx + turn + 53.0));
+      float r = length(to), k = (r - life * 0.27) / 0.045;
+      all.xy -= to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * storm.x;
+      all.z += storm.x * (1.0 - smoothstep(0.0, 0.16, life)) * (1.0 - smoothstep(0.015, 0.05, r)) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r));
+    }
+    return all;
+  }
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
   void main() {
     vec3 eye = cameraPosition - vWorld; float far = length(eye); eye /= far;
     vec4 fine = vec4(wave.x * 0.21, wave.y + 0.9, wave.z * 2.3, wave.w + 0.5);
     vec2 d = (texture2D(bump, slide(wave, -0.7853982)).xy - 0.5) * 2.0 + (texture2D(bump, slide(wave, 0.7853982)).xy - 0.5) * 2.0;
     vec2 f = (texture2D(bump, slide(fine, -1.1)).xy - 0.5) * 2.0 + (texture2D(bump, slide(fine, 0.8)).xy - 0.5) * 2.0;
-    f *= 1.0 / (1.0 + far * far / 810000.0);
-    vec3 n = normalize(vec3(d * 0.09 + f * 0.13, 1.0));
-    float F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-    vec3 r = texture2D(glass, clamp((vMirror.xy + (d + f * 0.7) * bend) / vMirror.w, 0.002, 0.998)).rgb;
+    f *= (1.0 + 1.3 * storm.w) / (1.0 + far * far / 810000.0);
+    float close = 1.0 - smoothstep(70.0, 230.0, far);
+    vec3 hit = close > 0.0 && storm.x + storm.y > 0.0 ? falls(vWorld.xy) * close : vec3(0.0);
+    vec3 n = normalize(vec3(d * (0.09 + 0.05 * storm.w) + f * 0.13 + hit.xy * 0.3, 1.0));
+    // (rough water shows the eye the sides of its waves, which mirror less than a flat sheet seen as low)
+    float F = mirrored(clamp(dot(n, eye) + 0.14 * storm.w, 0.0, 1.0));
+    vec3 r = texture2D(glass, clamp((vMirror.xy + (d + f * 0.7 + hit.xy * 1.2) * bend) / vMirror.w, 0.002, 0.998)).rgb;
     float h = max(dot(n, normalize(eye + sunDir)), 0.0);
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
-    vec3 glare = sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
+    vec3 glare = sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open * (1.0 - 0.8 * dull);
+    r = mix(r, fogTint * 0.8, dull) * (1.0 - 0.3 * storm.y);
     // (thin foam where it laps at the land, broken up, coming and going: how far out by how flat its shore is)
     float side = vDepth / clamp(length(vec2(dFdx(vDepth), dFdy(vDepth))) / max(length(vec2(length(dFdx(vWorld)), length(dFdy(vWorld)))), 0.0001), 0.1, 0.8);
     float lump = texture2D(bump, vWorld.xy / 130.0).x, froth = texture2D(bump, vWorld.xy / 23.0 + vec2(time * 0.011, -time * 0.008)).x + 0.5 * texture2D(bump, vWorld.yx / 9.0 - vec2(time * 0.017, time * 0.012)).y;
     float lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(time * 0.55 + lump * 14.0);
     float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
-    gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * 0.4 * white + r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
+    vec3 deepest = mix(body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * (1.0 - 0.35 * storm.y), fogTint * 0.4, 0.6 * storm.z) * deep();
+    // (dust lies on it in drifts)
+    vec3 lies = fogTint * 0.3 * storm.z * smoothstep(0.35, 0.7, lump);
+    gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * (0.4 * white + 0.55 * hit.z) + r * sheen * F + deepest * (1.0 - F) + lies + glare) * cover(), 1.0);
   }`;
 
 // The scene mirrored in the water at height `level`, for a camera over it.
@@ -210,8 +235,9 @@ function pieces(geo) {
 }
 
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
-// not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
-export function landWater(sheet, land, units) {
+// not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`. `clock()`: the battle's
+// time for the weather (weatherTime).
+export function landWater(sheet, land, units, clock) {
   const plain = sheet?.children.find(o => o.material?.uniforms?.over && o.material.uniforms.ripple);
   if (!plain) {
     // (ice has its own mirror, which the land game calls without the sky's reach)
@@ -250,6 +276,8 @@ export function landWater(sheet, land, units) {
         sunColor: lighting.sunColor,
         wave: U.ripple,
         bend: { value: U.bend.value * 200 },
+        storm: { value: new THREE.Vector4() },
+        dull: { value: 0 },
         ambient: lighting.ambient,
         fillColor: lighting.fillColor
       },
@@ -266,7 +294,10 @@ export function landWater(sheet, land, units) {
     });
   sheet.traverse(o => o.geometry?.dispose());
   let turn = 0;
-  group.userData.tick = dt => (time.value = (time.value + dt) % 36000);
+  group.userData.tick = dt => {
+    time.value = (time.value + dt) % 36000;
+    if (land.weather) top.uniforms.dull.value = weatherOnWater(land, clock(), top.uniforms.storm.value);
+  };
   // `draw(eye, craft)`: draws the scene, and those craft, for the mirrored camera
   group.userData.mirror = (renderer, camera, skyFar, draw) => {
     if (camera.matrixWorld.elements[14] <= land.water) return;

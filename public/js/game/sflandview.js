@@ -30,6 +30,7 @@ import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
+import { weatherTime } from './sfweather.js';
 import { overcast, weatherEnv } from './sfweatherview.js';
 import { LandClouds } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
@@ -756,7 +757,7 @@ export async function layLandView(renderer, world) {
     if (renderer.gpu) drawOnce(renderer, renderer.gpu, o);
   };
   soon(ground);
-  const water = landWater(await waterOf(land), land, eye => world.units.filter(u => !kick.wake?.hides(u, eye)));
+  const water = landWater(await waterOf(land), land, eye => world.units.filter(u => !kick.wake?.hides(u, eye)), () => weatherTime(world));
   if (water) root.add(water);
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);

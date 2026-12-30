@@ -231,9 +231,24 @@ const sfWaterTop = simple({
     ['body', 'c3'],
     ['bend', 'f'],
     ['wave', 'v4'],
-    ['shore', 'v2']
+    ['storm', 'v4'],
+    ['shore', 'v2'],
+    ['dull', 'f']
   ],
   code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
+fn some(p: vec2f) -> f32 { return fract(sin(dot(p - 289.0 * floor(p / 289.0), vec2f(12.9898, 78.233))) * 43758.5453); }
+fn falls(p: vec2f) -> vec3f {
+  var all = vec3f(0.0);
+  for (var i = 0.0; i < 3.0; i += 1.0) {
+    let q = p / (2.1 + 1.3 * i) + i * 17.3; let cell = floor(q);
+    let clock = D.time * mix(1.5, 0.6, step(0.001, D.storm.y)) + some(cell + i * 31.0) * 40.0; let life = fract(clock); let whole = floor(clock); let turn = whole - 97.0 * floor(whole / 97.0);
+    let to = q - cell - 0.32 - 0.36 * vec2f(some(cell + turn), some(cell.yx + turn + 53.0));
+    let r = length(to); let k = (r - life * 0.27) / 0.045;
+    let slope = to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * D.storm.x;
+    all += vec3f(-slope, D.storm.x * (1.0 - smoothstep(0.0, 0.16, life)) * (1.0 - smoothstep(0.015, 0.05, r)) + D.storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r)));
+  }
+  return all;
+}
 fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   return vec2f((at.x * cos(r.y) + at.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * D.time, at.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * D.time);
 }
@@ -242,19 +257,24 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   let w = D.wave; let fine = vec4f(w.x * 0.21, w.y + 0.9, w.z * 2.3, w.w + 0.5);
   let d = (textureSample(bumpT, bumpS, slide(v.vWorld, w, -0.7853982)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, w, 0.7853982)).xy - 0.5) * 2.0;
   var f = (textureSample(bumpT, bumpS, slide(v.vWorld, fine, -1.1)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, fine, 0.8)).xy - 0.5) * 2.0;
-  f *= 1.0 / (1.0 + far * far / 810000.0);
-  let n = normalize(vec3f(d * 0.09 + f * 0.13, 1.0));
-  let F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-  let r = textureSample(glassT, glassS, clamp((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
+  f *= (1.0 + 1.3 * D.storm.w) / (1.0 + far * far / 810000.0);
+  let close = 1.0 - smoothstep(70.0, 230.0, far);
+  var hit = vec3f(0.0); if (close > 0.0 && D.storm.x + D.storm.y > 0.0) { hit = falls(v.vWorld.xy) * close; }
+  let n = normalize(vec3f(d * (0.09 + 0.05 * D.storm.w) + f * 0.13 + hit.xy * 0.3, 1.0));
+  let F = mirrored(clamp(dot(n, eye) + 0.14 * D.storm.w, 0.0, 1.0));
+  var r = textureSample(glassT, glassS, clamp((v.vMirror.xy + (d + f * 0.7 + hit.xy * 1.2) * D.bend) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
-  let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
+  let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open * (1.0 - 0.8 * D.dull);
+  r = mix(r, P.fogTint * 0.8, D.dull) * (1.0 - 0.3 * D.storm.y);
   let slope = length(vec2f(dpdx(v.vDepth), dpdy(v.vDepth))) / max(length(vec2f(length(dpdx(v.vWorld)), length(dpdy(v.vWorld)))), 0.0001);
   let side = v.vDepth / clamp(slope, 0.1, 0.8); let lump = textureSample(bumpT, bumpS, v.vWorld.xy / 130.0).x;
   let froth = textureSample(bumpT, bumpS, v.vWorld.xy / 23.0 + vec2f(D.time * 0.011, -D.time * 0.008)).x + 0.5 * textureSample(bumpT, bumpS, v.vWorld.yx / 9.0 - vec2f(D.time * 0.017, D.time * 0.012)).y;
   let lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(D.time * 0.55 + lump * 14.0);
   let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
-  return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * 0.4 * white + r * D.sheen * F + D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
+  let deepest = mix(D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * (1.0 - 0.35 * D.storm.y), P.fogTint * 0.4, 0.6 * D.storm.z) * deep(v.vDepth);
+  let lies = P.fogTint * 0.3 * D.storm.z * smoothstep(0.35, 0.7, lump);
+  return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * (0.4 * white + 0.55 * hit.z) + r * D.sheen * F + deepest * (1.0 - F) + lies + glare) * cover(v.vWorld, v.vDepth), 1.0);
 }`
 });
 
