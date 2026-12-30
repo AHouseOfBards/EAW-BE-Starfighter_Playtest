@@ -31,6 +31,7 @@ const WHAT = {
   error: 'There was an error while loading.',
   stall: 'Loading stopped.',
   gpu: 'The graphics card stopped responding.',
+  crash: 'The browser closed the page while it was loading.',
   host: "The host's battle did not load.",
   lost: 'The connection to the host was lost.'
 };
@@ -86,6 +87,7 @@ export function watchLoad(game, run, leave, { stall = STALL, tick = 1000 } = {})
     for (const off of offs) off();
     ask?.close();
     hint.remove();
+    drop();
     if (game.loadGuard === guard) game.loadGuard = null;
     return true;
   }
@@ -144,9 +146,18 @@ export function watchLoad(game, run, leave, { stall = STALL, tick = 1000 } = {})
     gpuTimer = 0;
   }, true);
   // (a graphics device that keeps failing loads the page again itself: gpu/env.js dropGPU)
+  const drop = () => {
+    try {
+      sessionStorage.removeItem(KEY);
+    } catch {}
+  };
   listen(window, 'pagehide', () => {
-    if (!over && hadGpu && gpuFallbackReason()) keep(problem('gpu', lastGpuLoss()));
+    if (hadGpu && gpuFallbackReason()) keep(problem('gpu', lastGpuLoss()));
+    else drop();
   });
+  // (a browser that ends the page itself, mostly for want of memory, says nothing: what is kept from the start is still
+  // there when the page is loaded again)
+  keep(problem('crash', 'the page ended'));
   if (net?.role === 'client') {
     const on = (what, fn) => offs.push(net.session.on(what, fn) || (() => {}));
     on('closed', why => fail('lost', why));

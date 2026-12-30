@@ -42,7 +42,7 @@ const session = () => {
 async function load(setup, run, opts = {}) {
   let left = 0;
   const game = { setup, map: {}, ...opts.game };
-  await Promise.race([watchLoad(game, () => run(game), () => left++, { stall: 300, tick: 20, ...opts }), sleep(1500)]);
+  await Promise.race([watchLoad(game, () => run(game), () => left++, { stall: 300, tick: 20, ...opts }), (async () => { for (let i = 0; i < 800 && !left; i++) await sleep(10); })()]);
   await sleep(330);
   return { left, after: takeAfter(), game };
 }
@@ -80,7 +80,7 @@ assert(/lost in a callback/.test(r.after.fail.line));
 r = await load(solo, async () => { store.set('swr-webgpu-dropped', '1'); store.set('swr-webgpu-loss-reason', 'device lost'); say('pagehide'); });
 assert.equal(r.after.fail.kind, 'gpu');
 assert(/device lost/.test(r.after.fail.line));
-r = await load(solo, async () => say('pagehide'));
+r = await load(solo, async () => { assert.equal(JSON.parse(store.get('sf-after-load')).fail.kind, 'crash', 'kept in case the browser ends the page'); say('pagehide'); assert.equal(store.size, 2, 'a page loaded again by its player has no message'); });
 assert.equal(r.after, null, 'WebGL already before it loaded: no news');
 store.clear();
 
