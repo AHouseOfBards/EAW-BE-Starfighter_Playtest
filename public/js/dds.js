@@ -371,6 +371,7 @@ export function loadTexture(name, { repeat = true } = {}) {
   let tex = textures.get(key);
   if (tex) return tex;
   tex = new FileTexture();
+  tex.name = name; // (known before it is there: citylamps.js goes by it)
   tex.userData.pending = true;
   textures.set(key, tex);
   tex.userData.ready = picture(name, repeat).then(real => {

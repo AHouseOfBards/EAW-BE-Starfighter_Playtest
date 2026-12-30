@@ -107,7 +107,7 @@ function placesOf(land, modelOf) {
     city = land.opts.city,
     t = land.source.terrain,
     n = t.size,
-    joined = city ? new Set() : jointed(land, modelOf);
+    joined = city || land.made || land.opts.made ? new Set() : jointed(land, modelOf);
   // (a map of our own has everything where it is to stand)
   if (land.opts.made) {
     for (const o of land.objects) {
@@ -299,6 +299,19 @@ function unevenOn(land, shape, o) {
 }
 // Whether `o` is a small thing of a map of our own (a seat, a stall): there are thousands, only looked at.
 export const isBit = o => /^SF_CO_BIT/i.test(o.name || o.file);
+// (a house, a stretch of a wall)
+export const isKit = o => /^SF_CO_KIT/i.test(o.file);
+// The models a map made whole by us has besides for further off (sflandview.js `rungs`).
+export function plainerFiles(land) {
+  const { of } = land.opts.threes || {},
+    out = new Set();
+  if (of)
+    for (const { file } of land.things.list) {
+      const cut = of.includes(Number(/^SF_CO_CUT(\d+)\./i.exec(file)?.[1])) || isKit({ file });
+      for (const end of cut ? ['_F', '_G'] : isBit({ file }) ? ['_F'] : []) out.add(file.replace(/\.ALO$/i, end + '.ALO'));
+    }
+  return [...out];
+}
 // Whether thing `o` of land.things.list is something made, which stands on the ground.
 export const isMade = o => {
   const name = o.type.name + ' ' + o.file;
@@ -447,7 +460,8 @@ export function standThings(land, modelOf) {
   };
   let all = placesOf(land, modelOf);
   // (what stands there that no tree may grow through, and how far round its middle)
-  if (!land.opts.city)
+  // (a map made whole by us has its trees where they are to be)
+  if (!land.opts.city && !land.opts.made)
     all = crownsIn(
       land,
       all,

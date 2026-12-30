@@ -688,7 +688,7 @@ class Bridge {
         A.x = c.x + Math.cos(h) * leg;
         A.y = c.y + Math.sin(h) * leg;
         A.z = low(A.x, A.y, c.z, leg);
-        if (Math.abs(A.x) > land.halfX || Math.abs(A.y) > land.halfY) continue;
+        if (Math.abs(A.x) > land.outX || Math.abs(A.y) > land.outY) continue;
         const d = Math.hypot(leg, A.z - c.z);
         if (!this.open(c, (A.x - c.x) / d, (A.y - c.y) / d, (A.z - c.z) / d, d, room)) continue;
         for (let t = -2; t <= 2; t++) {
@@ -697,7 +697,7 @@ class Bridge {
             x = A.x + Math.cos(q) * leg,
             y = A.y + Math.sin(q) * leg,
             z = low(x, y, A.z, leg);
-          if (Math.abs(x) > land.halfX || Math.abs(y) > land.halfY) continue;
+          if (Math.abs(x) > land.outX || Math.abs(y) > land.outY) continue;
           // (hidden from where the pursuer will be, about here, and better from where it is too)
           if (land.hit(c.x, c.y, c.z, x, y, z) < 0) continue;
           const mark = 1 + (land.hit(by.x, by.y, by.z, x, y, z) >= 0 ? 0.4 : 0) + Math.min(1, (land.floorAt(x, y) - z) / 400) * 0.4 + (Math.abs(t) - 1) * 0.2;

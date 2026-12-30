@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
 import { berthView } from './sflandberths.js';
-import { buildModel, lighting, loadModel } from '../model.js';
+import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
 import { gfx } from '../gfx.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
@@ -19,7 +19,7 @@ import { WaterWake } from './sfwaterwake.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { layFloors, lit, shadeThings } from './sflandfloor.js';
-import { isBit, isMade } from './sflandthings.js';
+import { isBit, isKit, isMade, plainerFiles } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { CityCrowd } from './sflandcrowd.js';
 import { calmWalls } from './sflandpave.js';
@@ -174,7 +174,7 @@ async function waterOf(land) {
   const src = land.source.terrain;
   if (land.water === null) return null;
   const n = 257,
-    reach = Math.max(land.halfX, land.halfY) + 9000,
+    reach = Math.max(land.outX, land.outY) + 9000,
     step = (2 * reach) / (n - 1),
     heights = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = land.heightAt(-reach + i * step, -reach + j * step);
@@ -528,9 +528,9 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
   return group;
 }
 
-// Whether `o` is a piece of a map of our own that stands all over it, at any angle: a house, a stretch of a wall.
-const isKit = o => /^SF_CO_KIT/i.test(o.file),
-  KIT_TILE = 400,
+// The pieces of a map of our own that stand all over it, at any angle (isKit: a house, a stretch of a wall) go by blocks
+// this wide.
+const KIT_TILE = 400,
   // (its floor lies under this: on a level below the streets)
   BELOW = -600;
 
@@ -705,13 +705,15 @@ function pictureOf(land) {
   // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
   // it would be all but black)
   const lows = [];
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.halfX, ((j + 0.5) / 64 - 0.5) * 2 * land.halfY)));
+  for (let j = 0; j < 64; j++)
+    for (let i = 0; i < 64; i++)
+      lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.outX, ((j + 0.5) / 64 - 0.5) * 2 * land.outY)));
   const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
     lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
-      const x = ((i + 0.5) / S - 0.5) * 2 * land.halfX,
-        y = (0.5 - (j + 0.5) / S) * 2 * land.halfY,
+      const x = ((i + 0.5) / S - 0.5) * 2 * land.outX,
+        y = (0.5 - (j + 0.5) / S) * 2 * land.outY,
         h = land.heightAt(x, y),
         wet = land.water !== null && h < land.water;
       land.normalAt(x, y, n);
@@ -854,7 +856,7 @@ export async function layLandView(renderer, world) {
   // (a map of our own may have its own haze; one made whole is lit as it stands)
   const own = land.opts.made ? land.opts : null,
     looks = own?.times?.[env?.name?.toUpperCase()] || own,
-    airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather || own, haze: own?.haze || land.made?.haze });
+    airs = layAir(env, { file: land.map, kind: land.source.terrainType, weather: land.weather || own, haze: own?.haze || land.made?.haze, whole: !!own });
   lighting.lowFog.value.set(0, 1);
   setDepths(lighting, null);
   setMist(lighting, null);
@@ -1125,8 +1127,14 @@ export async function layLandView(renderer, world) {
   await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
   forgetSmalls();
   renderer.scene.add(root);
-  const { dispose } = renderer;
+  // (hundreds of MB of models nobody else has: they go with the battle)
+  const files = own ? [...new Set([...land.things.list.map(o => o.file), ...plainerFiles(land)])] : [],
+    { dispose } = renderer;
   renderer.dispose = function (...a) {
+    if (own) {
+      root.traverse(o => o.geometry?.dispose());
+      dropModels(files);
+    }
     dress.dispose();
     kick.wake.dispose();
     black.remove();
@@ -1198,6 +1206,7 @@ export async function layLandView(renderer, world) {
         this.whole = sunlight.whole = false;
         for (const o of cut) o.frustumCulled = true;
       }
+      if (own) lightenModels(files);
     },
     // (from its cockpit or its hull the pilot sees what the craft does)
     clearView(dt) {

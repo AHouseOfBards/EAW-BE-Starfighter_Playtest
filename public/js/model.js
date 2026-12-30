@@ -1,6 +1,6 @@
 import { diag } from './diag.js';
 import * as THREE from '../vendor/three/build/three.module.js';
-import { loadALO } from './alo.js';
+import { loadALO, dropALO } from './alo.js';
 import { loadTexture, whiteTexture, blackTexture, capCopy, capClone } from './dds.js';
 import { gfx } from './gfx.js';
 import { planetVertex, planetFragment } from './planetshader.js';
@@ -1830,6 +1830,43 @@ function loadEffectsOf(model) {
   const shaders = new Set();
   for (const mesh of model.meshes || []) for (const sub of mesh.subs || []) if (sub.material?.shader) shaders.add(sub.material.shader);
   return Promise.all([...shaders].map(shader => loadModEffect(shader, gfx.shader | 0)));
+}
+
+// The ways the corners of `names`' models look are kept here as bytes from now on, a quarter as long: they are on the
+// graphics card, and are asked for again only for a picture drawn in a way none was yet.
+export function lightenModels(names) {
+  for (const name of names) {
+    const data = getModelData(name),
+      made = data && geometryCache.get(data);
+    for (const [g, geo] of made || [])
+      for (const [k, at] of [
+        ['nrm', 'normal'],
+        ['tan', 'tangent'],
+        ['bin', 'binormal']
+      ]) {
+        const a = geo.attributes[at];
+        if (!(a?.array instanceof Float32Array)) continue;
+        a.array = Int8Array.from(a.array, v => Math.round(Math.max(-1, Math.min(1, v)) * 127));
+        a.normalized = true;
+        g.vertices[k] = a.array;
+      }
+  }
+}
+
+// Forgets the models `names`, here and on the graphics card: a map of its own that is left.
+export function dropModels(names) {
+  const gone = new Set();
+  for (const name of names) {
+    const data = getModelData(name);
+    for (const geo of (data && geometryCache.get(data)?.values()) || []) gone.add(geo);
+    ready.delete(name.toUpperCase());
+    dropALO(name);
+  }
+  for (const [shape, alike] of geometryByContent) {
+    const left = alike.filter(c => !gone.has(c.geo));
+    if (left.length < alike.length) left.length ? geometryByContent.set(shape, left) : geometryByContent.delete(shape);
+  }
+  for (const geo of gone) geo.dispose();
 }
 
 export function getModelData(name) {

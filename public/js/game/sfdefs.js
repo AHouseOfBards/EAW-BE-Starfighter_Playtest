@@ -767,6 +767,7 @@ export const HERO_ACE_CLASS = {
     torpCapDmg: 125
   },
   bomber: {
+    bomber: true, // (craftPace)
     sfHull: 600,
     sfShield: 170,
     sfShieldRegen: 8,
@@ -859,6 +860,14 @@ export const boostClassOf = type =>
   type?._sfKind === 'hero' || /VADER/i.test(typeof type === 'string' ? type : type?.name || '')
     ? 'hero'
     : BOOST_CLASS_OF[starfighterProfileForType(type).id] || 'multirole';
+
+// A craft's top speed, on the scale of `sfEffSpeed`: every bomber flies BOMBER_PACE times its profile's, whatever its game
+// calls it, and no other craft is slower than SLOWEST_FIGHTER (the X-wing's), so that every fighter outruns the fastest
+// bomber. sfstats.js flies them at it, and the Hangar shows it.
+export const BOMBER_PACE = 1.3;
+export const SLOWEST_FIGHTER = 5.6;
+export const isBomberProfile = p => !!p && (!!p.bomber || BOOST_CLASS_OF[p.id] === 'bomber');
+export const craftPace = p => (!(p?.sfEffSpeed > 0) ? 0 : isBomberProfile(p) ? p.sfEffSpeed * BOMBER_PACE : Math.max(SLOWEST_FIGHTER, p.sfEffSpeed));
 
 // The size of a craft's afterburner tank, in base tanks.
 export const boostTankOf = type => BOOST_CLASS[boostClassOf(type)] * BOOST_AMOUNT;

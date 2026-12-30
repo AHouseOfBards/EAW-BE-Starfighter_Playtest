@@ -57,6 +57,12 @@ for (const fac of Object.keys(src.factions)) {
     assert(lead._sfArch, `${MOD} ${fac}: ${r.key} flies an archetype`);
     const size = D.squadSizeFor(sq, lead);
     assert(size && size <= 7, `${MOD} ${fac}: ${r.key} at our squadron size (${size})`);
+    // every bomber flies the bombers' speed (no slower than the B-wing), and no other craft is as slow as the fastest of them
+    const p = D.starfighterProfileForType(lead),
+      pace = D.craftPace(p),
+      { ywing, bwing } = D.STARFIGHTER_PROFILES;
+    if (['bomber', 'heavyBomber'].includes(lead._sfArch)) assert(D.isBomberProfile(p) && pace >= D.craftPace(bwing) && pace <= D.craftPace(ywing), `${MOD} ${fac}: ${r.key} at a bomber's speed (${pace})`);
+    else assert(pace > D.craftPace(ywing), `${MOD} ${fac}: ${r.key} is faster than any bomber (${pace})`);
   }
   // a ship the table gives a length is drawn at it
   const cap = db.type(fleet.flagship);
