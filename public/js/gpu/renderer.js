@@ -873,7 +873,11 @@ export class GPURenderer {
         gen: (this.targetGen = (this.targetGen || 0) + 1),
         levels
       };
-      s.color = this.device.createTexture({ size: [t.width, t.height], format: 'rgba8unorm', mipLevelCount: levels, usage });
+      // (`depthOnly`: only its depth is ever read, so it has no colours, which take as much room, nor a stencil)
+      const only = t.depthOnly === true && !!t.depthTexture && samples === 1,
+        depthFormat = only ? 'depth32float' : this.depthFormat;
+      if (only) s.format = null;
+      else s.color = this.device.createTexture({ size: [t.width, t.height], format: 'rgba8unorm', mipLevelCount: levels, usage });
       if (samples > 1) {
         s.multisampled = this.device.createTexture({
           size: [t.width, t.height],
@@ -883,29 +887,30 @@ export class GPURenderer {
         });
         s.colorView = s.multisampled.createView();
         s.resolve = s.color.createView({ baseMipLevel: 0, mipLevelCount: 1 });
-      } else s.colorView = s.color.createView({ baseMipLevel: 0, mipLevelCount: 1 });
-      s.depthFormat = t.depthBuffer ? this.depthFormat : undefined;
+      } else if (!only) s.colorView = s.color.createView({ baseMipLevel: 0, mipLevelCount: 1 });
+      s.depthFormat = t.depthBuffer ? depthFormat : undefined;
       if (t.depthBuffer) {
         s.depth = this.device.createTexture({
           size: [t.width, t.height],
-          format: this.depthFormat,
+          format: depthFormat,
           sampleCount: samples,
           usage: samples > 1 ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING : usage
         });
         s.depthView = s.depth.createView();
       }
-      s.key = 'rt|rgba8unorm|' + (t.depthBuffer ? 'd' : '') + (samples > 1 ? '|ms' + samples : '');
+      s.key = (only ? 'rt|depth|' : 'rt|rgba8unorm|') + (t.depthBuffer ? 'd' : '') + (samples > 1 ? '|ms' + samples : '');
       this.targets.set(t, s);
       if (t.depthTexture && s.depth)
         this.depthViews.set(t.depthTexture, { view: s.depth.createView({ aspect: 'depth-only' }), gen: s.gen });
-      this.textures.set(t.texture, {
-        view: levels > 1 ? s.color.createView() : s.resolve || s.colorView,
-        gen: s.gen,
-        version: t.texture.version,
-        rt: true,
-        dim: '2d',
-        levels
-      });
+      if (!only)
+        this.textures.set(t.texture, {
+          view: levels > 1 ? s.color.createView() : s.resolve || s.colorView,
+          gen: s.gen,
+          version: t.texture.version,
+          rt: true,
+          dim: '2d',
+          levels
+        });
     }
     return s;
   }
@@ -1008,16 +1013,14 @@ export class GPURenderer {
     };
     const pass = this.encoder.beginRenderPass({
       timestampWrites: GPU_TIME ? this.gtStamp() : undefined,
-      colorAttachments: [color],
+      colorAttachments: T.format ? [color] : [],
       depthStencilAttachment: T.depthView
         ? {
             view: T.depthView,
             depthLoadOp: owed && owed.depth ? 'clear' : 'load',
             depthStoreOp: 'store',
             depthClearValue: this.rev ? 0 : 1,
-            stencilLoadOp: owed && owed.depth ? 'clear' : 'load',
-            stencilStoreOp: 'store',
-            stencilClearValue: 0
+            ...(T.format ? { stencilLoadOp: owed && owed.depth ? 'clear' : 'load', stencilStoreOp: 'store', stencilClearValue: 0 } : {})
           }
         : undefined
     });
@@ -1638,7 +1641,7 @@ export class GPURenderer {
     if (!same) {
       const T = this.passT;
       const enc = this.device.createRenderBundleEncoder({
-        colorFormats: [T.format],
+        colorFormats: T.format ? [T.format] : [],
         depthStencilFormat: T.depthFormat,
         sampleCount: T.samples
       });
@@ -1818,7 +1821,7 @@ export class GPURenderer {
       fragment: {
         module: mod,
         entryPoint: 'fs',
-        targets: [{ format: T.format, blend: blendOf(m), writeMask: m.colorWrite === false ? 0 : GPUColorWrite.ALL }]
+        targets: T.format ? [{ format: T.format, blend: blendOf(m), writeMask: m.colorWrite === false ? 0 : GPUColorWrite.ALL }] : []
       },
       primitive: { topology: 'triangle-list', cullMode: side === THREE.DoubleSide ? 'none' : 'back', frontFace: flip ? 'ccw' : 'cw' },
       depthStencil: T.depthFormat
