@@ -272,6 +272,10 @@ export class Audio {
     this.standIn = null;
     this.crowd = null;
     this.ear.placed = false;
+    // (a sound that has not ended goes on from where it is: by the unit it followed it would keep the whole battle)
+    for (const s of [...this.positional, ...this.following]) s.from = null;
+    this.following.clear();
+    this.followNext = null;
   }
 
   audioXml() {
