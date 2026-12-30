@@ -2,7 +2,7 @@
 // the usual shuttles of the running game and no hero's, on their deck and no larger than it. Needs no game files.
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three/build/three.module.js';
-import { Berths, berthsOf, craftOf, kindsOf, posedBox, REACH, standOf } from '../public/js/game/sflandberths.js';
+import { Berths, berthsOf, civilOf, craftOf, kindsOf, posedBox, REACH, standOf } from '../public/js/game/sflandberths.js';
 
 const company = craft => ({ str: tag => (tag === 'Company_Transport_Unit' ? craft : '') }),
   many = (craft, n) => Array.from({ length: n }, () => company(craft));
@@ -26,6 +26,28 @@ assert.deepEqual(berths, berthsOf(places, 3), 'two pages have other craft');
 assert(berths.length > 120 && berths.length < 170, `${berths.length} of 200 places are taken`);
 for (const kind of [0, 1, 2]) assert(berths.filter(b => b.kind === kind).length > 20, 'every kind is seen');
 assert.equal(berthsOf(places, 0).length, 0, 'a game without shuttles leaves them empty');
+
+// the bays of a spaceport: the game's freighters by turns, none of them a warship or a wreck, and the shuttles as before
+const ship = (name, file, tag = 'SpaceUnit') => ({ tag, name, str: k => (k === 'Space_Model_Name' ? file : ''), num: () => 1 });
+assert.deepEqual(
+  civilOf([
+    ship('Merchant_Freighter', 'A.ALO'),
+    ship('Merchant_Freighter_Death_Clone', 'A_D.ALO'),
+    ship('Bulk_Freighter', 'b.alo', 'SpaceProp_Ship'),
+    ship('Old_Freighter', 'B.ALO'),
+    ship('Home_One_Type_Liner', 'C.ALO'),
+    ship('Freighter_Yard', 'D.ALO', 'GroundStructure'),
+    ship('Star_Destroyer', 'E.ALO')
+  ]).map(s => s.file),
+  ['b.alo', 'A.ALO']
+);
+const port = berthsOf([...places, [0, 0, 5, 90, 130, 1], [0, 300, 5, 90, 80, 1], [0, 600, 5, 90, 80, 1]], 3, 2);
+assert.deepEqual(port.slice(0, -3), berths);
+assert.deepEqual(
+  port.slice(-3).map(b => b.kind),
+  [3, 4, 3]
+);
+assert.equal(berthsOf([[0, 0, 5, 90, 130, 1]], 3).length, 0, 'a game without freighters leaves the bays empty');
 
 // lengthwise along the place, whichever side of the model is the longer one
 for (const [w, d] of [

@@ -13,6 +13,9 @@ const TAKEN = 0.72, // (how many of the places have a craft on them)
   KINDS = 5, // (the most kinds: each is a model of its own in memory)
   LONGEST = 260, // (a craft that is longer than this in the land battles is a great ship, no shuttle: it would stand here as a toy)
   LOOK = 0.4, // (seconds between two looks at which are near)
+  CIVIL = 3, // (the most kinds of civilian ship)
+  BIG = 60, // (a ship longer than this is seen from further off,)
+  FAR = 5000, // (up to here)
   NEW = 3, // (the most models made at one look)
   SLACK = 200; // (one that stands is kept this much further out, so none comes and goes at the edge)
 
@@ -45,12 +48,35 @@ export async function kindsOf(files, lengthOf) {
   return kinds;
 }
 
+// The models of the civilian ships of the running game or mod, each once: what it calls freighters, liners, yachts and cargo
+// ships, in the order of their names. Warships that carry such a name, wrecks and landing craft are left out.
+export function civilOf(types) {
+  const files = new Map();
+  for (const t of types) {
+    if (!/^(SpaceUnit|TransportUnit|SpaceProp)/i.test(t.tag) || !SHIPS.test(t.name) || OTHERS.test(t.name)) continue;
+    const file = t.str('Space_Model_Name') || t.str('Land_Model_Name'),
+      key = file.toUpperCase();
+    if (file && !(files.get(key)?.name <= t.name)) files.set(key, { name: t.name, file, scale: t.num('Scale_Factor', 1) });
+  }
+  return [...files.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+const SHIPS =
+    /freighter|liner|yacht|bulk|super_?transport|merchant|cargo_?(ship|transport)|gallofree_transport|action_(iv|vi|transport)|yt_?\d{4}/i,
+  OTHERS =
+    /death|clone|debris|crash|dock|mine|droid|hero|landing|trailer|cinematic|home_?one|liberty|lucrehulk|acclamator|munificent|pelta/i;
+
 // Which of `n` kinds stands where: { x, y, z, a (radians), long, kind } for every place of `places` ([x, y, z, degrees the
-// longer side lies along, how long it may be] each) that has one. The same on every page.
-export function berthsOf(places, n) {
+// longer side lies along, how long it may be, 1 for a civilian ship] each) that has one. The same on every page. The
+// `civil` kinds come after the others, by turns; each of their places has one.
+export function berthsOf(places, n, civil = 0) {
   const r = rand(2207),
     out = [];
-  for (const [x, y, z, a, long] of places) {
+  let ships = 0;
+  for (const [x, y, z, a, long, big] of places) {
+    if (big) {
+      if (civil) out.push({ x, y, z, a: (a * Math.PI) / 180, long, kind: n + (ships++ % civil) });
+      continue;
+    }
     const here = r() < TAKEN,
       kind = Math.floor(r() ** 1.4 * n),
       turned = r() < 0.5 ? Math.PI : 0;
@@ -110,14 +136,15 @@ export function posedBox({ root, skins }) {
 
 const boxes = new Map(); // (file -> its bounds once it is down, the same for each copy)
 
-// Such a model as it stands once it is down, its wings folded and its feet out, and its bounds. Null without the clip.
-async function landed(file) {
+// Such a model as it stands once it is down, its wings folded and its feet out, and its bounds. Null without the clip, but
+// for a civilian ship (`civil`), which stands as it flies.
+async function landed(file, civil = false) {
   const [inst, clip] = await Promise.all([
     loadModel(file).catch(() => null),
-    Promise.resolve(loadALA(animName(file, 'LAND'))).catch(() => null)
+    civil ? null : Promise.resolve(loadALA(animName(file, 'LAND'))).catch(() => null)
   ]);
-  if (!inst || !clip) return null;
-  new AnimState(inst, clip).step(1e4);
+  if (!inst || !(clip || civil)) return null;
+  if (clip) new AnimState(inst, clip).step(1e4);
   inst.root.updateMatrixWorld(true);
   if (!boxes.has(file)) boxes.set(file, posedBox(inst));
   return { root: inst.root, box: boxes.get(file) };
@@ -139,8 +166,9 @@ export class Berths {
     const near = [];
     for (const b of this.berths) {
       const d = Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z);
-      if (d < REACH) near.push([d, b]);
-      else if (b.model && d > REACH + SLACK) {
+      const reach = b.long > BIG ? FAR : REACH;
+      if (d < reach) near.push([d, b]);
+      else if (b.model && d > reach + SLACK) {
         drop(b.model);
         this.spareOf(b.kind).push(b.model);
         b.model = null;
@@ -169,10 +197,26 @@ export class Berths {
   }
 }
 
+// Up to CIVIL civilian ships of the running game: { file, length }, the longest first. Its largest are as long as their place
+// allows, the others shorter (`share`).
+export async function civilShips() {
+  const ships = [];
+  for (const { file, scale } of civilOf(db.types.values())) {
+    if (ships.length === CIVIL) break;
+    const box = (await landed(file, true))?.box,
+      size = box && !box.isEmpty() ? box.getSize(new THREE.Vector3()) : null;
+    // (one that is higher than long, or hardly longer than wide and high, lies badly on a deck)
+    if (size && size.z < Math.max(size.x, size.y) * 0.6) ships.push({ file, length: Math.max(size.x, size.y) * scale });
+  }
+  ships.sort((a, b) => b.length - a.length);
+  return ships.map(s => ({ ...s, share: Math.max(0.6, (s.length / ships[0].length) ** 0.4) }));
+}
+
 // Draws those near the eye. Null where the map has no such places, or the game no such craft.
 export async function berthView() {
   const text = await fetchText('SF_CO_BERTHS.JSON').catch(() => null);
   if (!text) return null;
+  const places = JSON.parse(text);
   const landers = craftOf(db.types.values()).map(landerOf).filter(Boolean),
     scales = new Map(landers.map(l => [l.file, l.scale])),
     kinds = await kindsOf([...scales.keys()], async file => {
@@ -180,10 +224,12 @@ export async function berthView() {
         size = model && !model.box.isEmpty() ? model.box.getSize(new THREE.Vector3()) : null;
       return size ? Math.max(size.x, size.y) * scales.get(file) : 0;
     });
-  if (!kinds.length) return null;
+  const civil = places.some(p => p[5]) ? await civilShips() : [];
+  if (!kinds.length && !civil.length) return null;
   const root = new THREE.Group(),
     make = async kind => {
-      const model = await landed(kinds[kind]);
+      const ship = civil[kind - kinds.length],
+        model = await landed(ship ? ship.file : kinds[kind], !!ship);
       if (!model) return null;
       const place = new THREE.Group(),
         craft = new THREE.Group(); // (a model may have a size of its own)
@@ -195,7 +241,7 @@ export async function berthView() {
       return place;
     },
     put = (place, b) => {
-      const s = standOf(place.userData.box, b.long),
+      const s = standOf(place.userData.box, b.long * (civil[b.kind - kinds.length]?.share ?? 1)),
         craft = place.userData.craft;
       craft.position.set(-s.x * s.size, -s.y * s.size, -s.z * s.size);
       craft.scale.setScalar(s.size);
@@ -206,7 +252,7 @@ export async function berthView() {
     drop = place => {
       place.visible = false;
     },
-    berths = new Berths(berthsOf(JSON.parse(text), kinds.length), make);
+    berths = new Berths(berthsOf(places, kinds.length, civil.length), make);
   let wait = 0;
   return {
     root,
