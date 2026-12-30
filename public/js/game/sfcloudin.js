@@ -34,7 +34,7 @@ export function cloudHere({ solid, cover, side, heap, drift, own }, x, y, z) {
   const k = push > 40 ? at(u + a * push, v + b * push) : o,
     c = clamp((cover[k] / 255 - 0.03) * 1.12),
     tall = own.z + (cover[k + 2] / 255) * own.w,
-    foot = rise - (cover[k + 1] / 255) * own.y - 0.35 * Math.min(tall, 900) * (1 - smooth(0.1, 0.9, c)),
+    foot = rise - (cover[k + 1] / 255) * own.y - 0.28 * Math.min(tall, 900) * (1 - smooth(0.1, 0.9, c)),
     high = foot / tall;
   if (c <= 0 || high < 0 || high > 1.7) return 0;
   const d = 1.25 * c ** 0.65 - high - 0.1 - 0.3 * (1 - smooth(0, 0.25, c)) - 0.16 * (1 - smooth(0, 0.3, high));
