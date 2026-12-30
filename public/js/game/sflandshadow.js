@@ -3,6 +3,7 @@
 // land game's materials read, round where the pilot looks. With shadows turned off in the graphics settings a pilot still
 // needs their craft's to tell how high they are: LandShadows lays a soft outline of each craft on the ground, along the
 // same sun.
+import { stays } from './sfstays.js';
 import * as THREE from 'three';
 import { depthMaterial, lighting } from '../model.js';
 import { gfx, shadowSize } from '../gfx.js';
@@ -220,10 +221,19 @@ const copyMaterial = still =>
     colorWrite: false,
     side: THREE.DoubleSide
   });
+// What the materials read while none is drawn (as model.js has it at first).
+function noShadow() {
+  const t = new THREE.DepthTexture(1, 1);
+  t.compareFunction = THREE.LessEqualCompare;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 // A target whose depth is read as a picture.
 function depthTarget(size, compared) {
   const t = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
   t.depthTexture = new THREE.DepthTexture(size, size);
+  t.depthOnly = true; // (renderer.js targetOf)
   t.depthTexture.type = THREE.UnsignedIntType;
   if (compared) t.depthTexture.compareFunction = THREE.LessEqualCompare;
   t.depthTexture.magFilter = t.depthTexture.minFilter = compared ? THREE.LinearFilter : THREE.NearestFilter;
@@ -336,24 +346,39 @@ export class SunShadows {
         g.setIndex(c.from.index);
         g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
         if (c.mesh) this.lying.remove(c.mesh);
-        c.mesh = new THREE.InstancedMesh(g, c.material, n);
+        c.mesh = stays(new THREE.InstancedMesh(g, c.material, n));
         c.mesh.matrixAutoUpdate = c.mesh.frustumCulled = false;
+        c.drawn = new Int32Array(c.parts.length / 3).fill(-1);
+        c.many = 0;
         this.lying.add(c.mesh);
       }
     }
     for (const b of this.blocks) b.on = this.whole || this.reaches(at, b.x, b.y, b.z, b.r);
     const come = [];
-    for (const { mesh, m, parts } of this.crowds.values()) {
-      const to = mesh.instanceMatrix.array;
-      let n = 0;
+    for (const c of this.crowds.values()) {
+      const { mesh, m, parts, drawn } = c;
+      let many = 0,
+        same = true,
+        n = 0;
       for (let i = 0; i < parts.length; i += 3) {
         if (!this.blocks[parts[i]].on) continue;
-        to.set(m.subarray(parts[i + 1] * 16, (parts[i + 1] + parts[i + 2]) * 16), n * 16);
+        if (drawn[many] !== i) same = false;
+        drawn[many++] = i;
         n += parts[i + 2];
       }
       mesh.count = n;
+      // (the very pieces it had: nothing to copy, nor to send again)
+      if (!same || many !== c.many) {
+        const to = mesh.instanceMatrix.array;
+        for (let q = 0, at = 0; q < many; q++) {
+          const i = drawn[q];
+          to.set(m.subarray(parts[i + 1] * 16, (parts[i + 1] + parts[i + 2]) * 16), at * 16);
+          at += parts[i + 2];
+        }
+        c.many = many;
+        if (n) mesh.instanceMatrix.needsUpdate = true;
+      }
       if (!n) continue;
-      mesh.instanceMatrix.needsUpdate = true;
       come.push({ mesh, load: ((mesh.geometry.index ?? mesh.geometry.attributes.position)?.count || 0) * n + 3000 });
     }
     return come;
@@ -495,6 +520,14 @@ export class SunShadows {
 
   // Draws them for this frame, before the picture itself (render.js updateShadows).
   draw(renderer, world, r) {
+    // (the one for ships in space is as large, and nothing over land reads it)
+    const space = renderer.shadows;
+    if (space) {
+      renderer.shadows = null;
+      lighting.shadowMap.value = this.none = noShadow();
+      space.target.depthTexture.dispose();
+      space.target.dispose();
+    }
     this.none ||= lighting.shadowMap.value;
     if (!gfx.shadows || !world) {
       lighting.shadowOn.value = 0;

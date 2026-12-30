@@ -143,7 +143,22 @@ export async function folkView() {
   const root = new THREE.Group(),
     all = [...new Set(crowds.filter(Boolean).flat())];
   root.add(...all.flatMap(c => c.meshes));
-  let shown = null;
+  // (the middle of where each is, and who is near enough to the place `from` that they may be drawn within NEAR of it: the
+  // city has very many, and most are never near)
+  const NEAR = 100,
+    mid = new Float32Array(folk.flatMap(f => (f.p ? [(f.p[0] + f.q[0]) / 2, (f.p[1] + f.q[1]) / 2] : [f.x, f.y]))),
+    has = folk.map(f => !!crowds[f.kind]);
+  let shown = null,
+    from = null,
+    close = [];
+  const closeTo = eye => {
+    if (from && Math.abs(eye.x - from.x) < NEAR && Math.abs(eye.y - from.y) < NEAR) return;
+    from = { x: eye.x, y: eye.y };
+    close = [];
+    const far = REACH + 200 + NEAR;
+    for (let i = 0; i < has.length; i++)
+      if (has[i] && Math.abs(mid[i * 2] - from.x) <= far && Math.abs(mid[i * 2 + 1] - from.y) <= far) close.push(i);
+  };
   return {
     root,
     folk,
@@ -151,9 +166,10 @@ export async function folkView() {
       // (as the speeders, sflandview.js trafficView: drawn, they glide)
       shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
       for (const c of all) c.n = 0;
-      for (const f of folk) {
-        const [x, y] = f.p ? [(f.p[0] + f.q[0]) / 2, (f.p[1] + f.q[1]) / 2] : [f.x, f.y];
-        if (!crowds[f.kind] || Math.abs(x - eye.x) > REACH + 200 || Math.abs(y - eye.y) > REACH + 200) continue;
+      closeTo(eye);
+      for (const i of close) {
+        if (Math.abs(mid[i * 2] - eye.x) > REACH + 200 || Math.abs(mid[i * 2 + 1] - eye.y) > REACH + 200) continue;
+        const f = folk[i];
         const o = placeOf(f, shown, _at),
           d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z);
         if (d >= REACH) continue;
