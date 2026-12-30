@@ -574,6 +574,7 @@ export const uiMethods = ({ rideFrac }) => ({
         // (the craft lost last, which is the one the pilot was in)
         own = this.world.units.find(u => u.id === this.possessedLeadId) || this.flownCraft || deadLead;
       if (this.direct) this.releaseDirect();
+      this.select([]); // (Free Flight's wingmen fly on: no rings round them)
       const killer = d.killer && !d.killer.dead ? d.killer : null,
         seen = from && Number.isFinite(own?.x) ? { from, at: [own.x, own.y, own.z || 0], back: Math.max(40, (own.hitRadius || 8) * 5) } : null;
       if (killer || (d.lost && seen)) {
