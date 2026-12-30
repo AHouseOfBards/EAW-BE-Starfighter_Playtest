@@ -76,7 +76,7 @@ const MARCH = `
     float c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0), foot = p.z - own.x - m.g * own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)), tall = own.z + m.b * own.w;
     if (right.w < 0.5) {
       // (its heaps push its sides this far out: there is cloud beside its place on the map too, or they would end at a wall. Less at the foot, or it would stand there like a box)
-      float most = clamp(tall * 0.65 - 60.0, 0.0, 540.0), push = most * (0.3 + 0.7 * smoothstep(0.0, 0.45, foot / tall)), out1 = m.a * ${FREE}.0;
+      float most = clamp(tall * 0.65 - 60.0, 0.0, 540.0), push = most * (0.6 + 0.4 * smoothstep(0.0, 0.45, foot / tall)), out1 = m.a * ${FREE}.0;
       if (c <= 0.0 && out1 > 0.7 * push) { free = max(out1 - 0.7 * most - 110.0, 0.0); return -1.0; }
       // (far under and far over what is here it need not be looked for: a neighbour's heaps reach in from a little lower or higher)
       if (foot < -60.0 - 0.08 * own.y || foot > 1.7 * tall + 0.08 * own.y) return -1.0; rough = clamp(720.0 / tall, 0.4, 1.3);
@@ -90,7 +90,7 @@ const MARCH = `
         c = clamp((o.r - 0.03) * 1.12, 0.0, 1.0); foot += (m.g - o.g) * own.y; tall = own.z + o.b * own.w;
       }
       // (towards its edge its foot rises: straight down to a flat foot, its side stood like a wall on a square corner)
-      foot -= 0.35 * min(tall, 900.0) * (1.0 - smoothstep(0.1, 0.9, c)); high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) return -1.0;
+      foot -= 0.28 * min(tall, 900.0) * (1.0 - smoothstep(0.1, 0.9, c)); high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) return -1.0;
       d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) return d; d = min(d, foot / 85.0);
     } else if (right.w < 1.5) {
       // (its foot rises and falls, it has gaps, and torn scraps hang below it)

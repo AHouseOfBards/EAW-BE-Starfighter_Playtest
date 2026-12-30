@@ -1679,7 +1679,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
   let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); var torn = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5; bit = ${CLOUD_MEAN};
   var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); var foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); var tall = D.own.z + m.b * D.own.w;
   if (D.right.w < 0.5) {
-    let most = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let push = most * (0.3 + 0.7 * smoothstep(0.0, 0.45, foot / tall)); let out1 = m.a * ${CLOUD_FREE}.0;
+    let most = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let push = most * (0.6 + 0.4 * smoothstep(0.0, 0.45, foot / tall)); let out1 = m.a * ${CLOUD_FREE}.0;
     if (c <= 0.0 && out1 > 0.7 * push) { free = max(out1 - 0.7 * most - 110.0, 0.0); return -1.0; }
     if (foot < -60.0 - 0.08 * D.own.y || foot > 1.7 * tall + 0.08 * D.own.y) { return -1.0; } rough = clamp(720.0 / tall, 0.4, 1.3);
     if (push > 40.0) {
@@ -1688,7 +1688,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
       if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } let o = textureSampleLevel(coverT, coverS, (at + (far + 0.2 * min(fine, 1.0) * (torn - 0.5)) * push) / ${CLOUD_TILE}.0, 0.0);
       c = clamp((o.r - 0.03) * 1.12, 0.0, 1.0); foot += (m.g - o.g) * D.own.y; tall = D.own.z + o.b * D.own.w;
     }
-    foot -= 0.35 * min(tall, 900.0) * (1.0 - smoothstep(0.1, 0.9, c)); high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) { return -1.0; }
+    foot -= 0.28 * min(tall, 900.0) * (1.0 - smoothstep(0.1, 0.9, c)); high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) { return -1.0; }
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);

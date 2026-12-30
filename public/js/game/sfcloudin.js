@@ -22,7 +22,7 @@ export function cloudHere({ solid, cover, side, heap, drift, own }, x, y, z) {
     o = at(u, v),
     rise = z - own.x - 45 * Math.sin(X / 170 + 1.3 * Math.sin(Y / 230)),
     here = own.z + (cover[o + 2] / 255) * own.w,
-    push = clamp(here * 0.65 - 60, 0, 540) * (0.3 + 0.7 * smooth(0, 0.45, (rise - (cover[o + 1] / 255) * own.y) / here));
+    push = clamp(here * 0.65 - 60, 0, 540) * (0.6 + 0.4 * smooth(0, 0.45, (rise - (cover[o + 1] / 255) * own.y) / here));
   if (!cover[o] && (cover[o + 3] / 255) * FREE > 0.85 * push) return 0;
   const slice = dot(Z / heap, SOLID.n),
     cell = SOLID.wide / SOLID.across,
