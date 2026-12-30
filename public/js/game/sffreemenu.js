@@ -90,25 +90,33 @@ export async function openFreeMenu({ maps, start, onClose }) {
     box.hidden = !rows.length;
     box.innerHTML = rows.length ? `<div class="opt">${rows.join('')}</div>` : '';
   }
-  async function choose(m) {
+  async function choose(m, moveFocus = false) {
     at[m.land ? 'groundMap' : 'spaceMap'] = m.id;
     screen.$('.name').textContent = m.name;
     const about = screen.$('.about');
     about.hidden = !m.beta;
     about.textContent = m.beta ? `${m.beta.about} ${downloadLine(m.beta)}` : '';
     options();
+    if (moveFocus) {
+      const target = (!screen.$('.opts').hidden && screen.$('.opts button')) || screen.$('[data-do="start"]');
+      target?.focus({ focusVisible: true });
+    }
     const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
     Object.assign(m, await mapFacts(m));
-    if (pick.chosen === m) options();
+    if (pick.chosen === m) {
+      const wasStart = moveFocus && document.activeElement === screen.$('[data-do="start"]');
+      options();
+      if (wasStart && !screen.$('.opts').hidden) screen.$('.opts button')?.focus({ focusVisible: true });
+    }
   }
   function fill() {
     const land = at.over === GROUND;
     for (const b of screen.el.querySelectorAll('[data-over]')) b.classList.toggle('on', b.dataset.over === at.over);
     // (a map picked again is flown: Enter or A twice, or a double click)
-    pick = new MapPick(screen.el, (m, again) => (again ? acts.start() : choose(m)));
+    pick = new MapPick(screen.el, (m, again) => (again ? acts.start() : choose(m, true)));
     pick.show(files[at.over], land, at[land ? 'groundMap' : 'spaceMap'], land ? beta : []);
-    if (pick.chosen) choose(pick.chosen);
+    if (pick.chosen) choose(pick.chosen, false);
   }
   fill();
   (pick.chosen?.el || screen.$('[data-do="start"]')).focus();

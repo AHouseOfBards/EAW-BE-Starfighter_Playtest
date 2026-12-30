@@ -219,6 +219,13 @@ const start = (d, list) => (list.includes(d.start) ? d.start : first(list));
 function step(d, scope, dx, dy) {
   const cur = chosen(d);
   if (dx && cur?.classList.contains('dlg-slider')) return (dx > 0 ? cur._plus : cur._minus)?.click?.();
+  if (dx && d.page && (cur?.dataset?.do === 'less' || cur?.dataset?.do === 'more')) {
+    const btn = cur.closest('.st')?.querySelector(`[data-do="${dx > 0 ? 'more' : 'less'}"]`);
+    if (btn) {
+      btn.click();
+      return focus(chosen(d));
+    }
+  }
   if (dx && cur?.tagName === 'SELECT') return choose(cur, dx);
   if (dx && cur?.type === 'range') {
     dx > 0 ? cur.stepUp() : cur.stepDown();
@@ -271,8 +278,12 @@ function activate(d, scope) {
     option = focused.classList.contains('dlg-opt');
   const from = option ? focused._padFrom : null;
   focused.click();
-  // (a page of our own is drawn anew by a choice, and keeps the page's focus on it)
-  if (d.page && !focused?.isConnected && dialogs[top()] === d && d.veil.style.display !== 'none') focus(chosen(d));
+  // (a page of our own may move focus on click — e.g. selecting a map jumps to setup/options)
+  if (d.page && dialogs[top()] === d && d.veil.style.display !== 'none') {
+    const nextEl = document.activeElement;
+    if (nextEl && nextEl !== d.veil && d.veil.contains(nextEl) && nextEl !== focused) focus(nextEl);
+    else if (!focused?.isConnected) focus(chosen(d));
+  }
   if (combo && !combo._drop?.hidden) {
     const options = [...combo._drop.querySelectorAll('.dlg-opt')];
     for (const o of options) o._padFrom = combo;
@@ -325,7 +336,7 @@ function poll() {
   const away = document.getElementById('sbf-post-scoreboard') || readsItself(d);
   if (!pad || scope === false || away || d.veil.style.display === 'none') {
     unfocus();
-    for (const n of [0, 1, 4, 5, 9]) prev[n] = down(n);
+    for (const n of [0, 1, 2, 3, 4, 5, 9]) prev[n] = down(n);
     return;
   }
   const now = performance.now() / 1000,
@@ -346,8 +357,8 @@ function poll() {
     if (scroller) scroller.scrollTop += ry * 14;
   }
   // (and whatever was pressed, the rest of what is down is not new next time)
-  const pressed = [0, 1, 4, 5, 9].find(just);
-  for (const n of [0, 1, 4, 5, 9]) prev[n] = down(n);
+  const pressed = [0, 1, 2, 3, 4, 5, 9].find(just);
+  for (const n of [0, 1, 2, 3, 4, 5, 9]) prev[n] = down(n);
   if (!dx && !dy) nextStep = 0;
   else if (now >= nextStep) {
     nextStep = now + (nextStep ? REPEAT : INITIAL_REPEAT);
@@ -355,7 +366,13 @@ function poll() {
   }
   if (pressed === 0) activate(d, scope);
   else if (pressed === 1) back(d, scope);
-  else if (pressed === 4) stepTab(d, -1);
+  else if (pressed === 2 && d.page) {
+    const card = d.veil.querySelector('.card.on, .card');
+    if (card && usable(card)) take(d, card);
+  } else if (pressed === 3 && d.page) {
+    const go = d.veil.querySelector('[data-do="start"], .start');
+    if (go && usable(go)) take(d, go);
+  } else if (pressed === 4) stepTab(d, -1);
   else if (pressed === 5) stepTab(d, 1);
   else if (pressed === 9) press(d, scope, ACCEPT);
 }
@@ -364,7 +381,7 @@ export function registerPadDialog(d) {
   if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined' || !window.addEventListener) return;
   dialogs.push(d);
   // a button held as a dialog opens does nothing in it
-  prev[0] = prev[1] = prev[4] = prev[5] = prev[9] = true;
+  prev[0] = prev[1] = prev[2] = prev[3] = prev[4] = prev[5] = prev[9] = true;
   if (!hooked) {
     hooked = true;
     window.addEventListener('mousemove', e => mouseMoved(e) && unfocus(), { passive: true });
@@ -375,7 +392,7 @@ export function registerPadDialog(d) {
 export function unregisterPadDialog(veil) {
   const i = dialogs.findIndex(d => d.veil === veil);
   if (i >= 0) dialogs.splice(i, 1);
-  prev[0] = prev[1] = prev[4] = prev[5] = prev[9] = true;
+  prev[0] = prev[1] = prev[2] = prev[3] = prev[4] = prev[5] = prev[9] = true;
   if (focused && veil.contains(focused)) unfocus();
 }
 

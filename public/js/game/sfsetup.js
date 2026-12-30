@@ -210,6 +210,16 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
       options();
       screen.$(`[data-do="change"][data-team="${t}"]`)?.focus();
     },
+    back() {
+      if (changing >= 0) {
+        const t = changing;
+        changing = -1;
+        teams();
+        screen.$(`[data-do="change"][data-team="${t}"]`)?.focus({ focusVisible: true });
+        return;
+      }
+      screen.close();
+    },
     map: b => pick.acts().map(b),
     filter: b => pick.acts().filter(b)
   };
@@ -268,9 +278,13 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
       })
       .join('');
   }
-  async function choose(m) {
+  async function choose(m, moveFocus = false) {
     st.mapFile = lastMap[ground() ? 'ground' : 'space'] = m.file;
     screen.$('.name').textContent = m.name;
+    if (moveFocus) {
+      const target = screen.$('.opts button') || screen.$('[data-do="change"]') || screen.$('[data-do="start"]');
+      target?.focus({ focusVisible: true });
+    }
     const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
     Object.assign(m, await mapFacts(m), { read: true });
@@ -283,9 +297,9 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
       files = fit(st.mode, space, land ? 'ground' : '');
     if (listed !== files.join('|')) {
       listed = files.join('|');
-      pick = new MapPick(screen.el, m => choose(m));
+      pick = new MapPick(screen.el, m => choose(m, true));
       pick.show(files, land, lastMap[land ? 'ground' : 'space']);
-      if (pick.chosen) choose(pick.chosen);
+      if (pick.chosen) choose(pick.chosen, false);
     }
     options();
     teams();
