@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { stepBattlefrontFlight } from '../public/js/game/sfflight.js';
 import { CRUISE, cruiseSpeed } from '../public/js/game/sfcruise.js';
-import { sfCraftFlight } from '../public/js/game/sfdefs.js';
+import { craftPace, isBomberProfile, sfCraftFlight, STARFIGHTER_PROFILES } from '../public/js/game/sfdefs.js';
 
 const STEP = 1 / 30,
   TOP = 150;
@@ -29,6 +29,18 @@ function fly(c, secs, input = {}) {
     speeds.push(p.speed);
   }
   return speeds;
+}
+// Bombers fly 1.3 times their profile's speed, and still every other craft outruns the fastest of them, in a cruise too.
+{
+  const all = Object.values(STARFIGHTER_PROFILES),
+    bombers = all.filter(isBomberProfile),
+    slowest = Math.min(...all.filter(p => !isBomberProfile(p)).map(craftPace));
+  assert.deepEqual(bombers.map(p => p.id).sort(), ['bwing', 'skipray', 'tiebomber', 'ywing']);
+  for (const p of bombers) {
+    assert.ok(Math.abs(craftPace(p) / p.sfEffSpeed - 1.3) < 1e-9, `${p.id}: 1.3 times its own`);
+    assert.ok(craftPace(p) < slowest, `${p.id} is slower than every fighter`);
+  }
+  assert.ok(CRUISE.gain.bomber <= CRUISE.gain.multirole, 'nor does a bomber cruise past them');
 }
 const topOf = c => TOP * sfCraftFlight(c.u.type).pace;
 const report = [];
