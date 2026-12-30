@@ -108,7 +108,7 @@ export function bindKey(work, id, k, add = false) {
 }
 
 export function resetGroup(group) {
-  for (const r of group.rows) r.set(r.normal);
+  for (const r of group.rows) if (!r.stays) r.set(r.normal);
   if (group.binds === 'keys') {
     const fresh = defaultBindings();
     setBindings({ ...bindings(), ...Object.fromEntries(FLIGHT_KEYS.map(a => [a.id, fresh[a.id]])) });
