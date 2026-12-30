@@ -49,7 +49,8 @@ const TOP = `
     f *= 1.0 / (1.0 + far * far / 810000.0);
     vec3 n = normalize(vec3(d * 0.09 + f * 0.13, 1.0));
     float F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-    vec3 r = texture2D(glass, clamp((vMirror.xy + (d + f * 0.7) * bend) / vMirror.w, 0.002, 0.998)).rgb;
+    // (past the picture's edge it is read back inwards: its last dots would be drawn out into stripes)
+    vec3 r = texture2D(glass, 0.998 - abs(0.996 - abs((vMirror.xy + (d + f * 0.7) * bend) / vMirror.w - 0.002))).rgb;
     float h = max(dot(n, normalize(eye + sunDir)), 0.0);
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
@@ -94,7 +95,7 @@ class Mirror {
     eye.lookAt(_look.x, _look.y, 2 * level - _look.z);
     eye.far = camera.far;
     eye.updateMatrixWorld();
-    p.copy(camera.projectionMatrix);
+    wider(p.copy(camera.projectionMatrix), half);
     // (the sky's dome can stand further off than the camera sees)
     const sky = (eye.userData.plain ??= new THREE.Matrix4()).copy(p),
       s = sky.elements,
@@ -161,6 +162,13 @@ class Mirror {
   }
 }
 
+// Makes projection `p` see a little more on every side, which waves at the picture's edge mirror. With `half` of its frames
+// drawn, more: a view that turns has gone on by the next one.
+function wider(p, half) {
+  for (let k = 0; k < 4; k++) for (let c = 0; c < 2; c++) p.elements[k * 4 + c] /= half ? 1.18 : 1.06;
+  return p;
+}
+
 // Makes projection `p` that of its part [x, y, wide, high] of `w` by `h` dots.
 function crop(p, [x, y, wide, high], w, h) {
   const e = p.elements,
@@ -209,6 +217,10 @@ function pieces(geo) {
   });
 }
 
+// The picture of the waves for a map that names `textures` for its water. (Where the first is none, all its water was as flat as
+// a mirror, and its foam an unbroken line along the shore: a made map can name pictures no game has.)
+export const wavesOf = textures => (/bump/i.test(textures[0]) ? textures[0].replace(/(\.\w+)?$/, m => m || '.tga') : 'W_WaterBump00.tga');
+
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
 // not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
 export function landWater(sheet, land, units) {
@@ -238,7 +250,7 @@ export function landWater(sheet, land, units) {
       'sfWaterTop',
       TOP,
       {
-        bump: U.bump,
+        bump: { value: loadTexture(wavesOf(land.source.terrain.water.textures)) },
         // (the map's own picture of its water, for its colour)
         own: { value: loadTexture(/\.\w+$/.test(own) ? own : own + '.tga') },
         glass: { value: mirror.target.texture },
@@ -270,7 +282,7 @@ export function landWater(sheet, land, units) {
   // `draw(eye, craft)`: draws the scene, and those craft, for the mirrored camera
   group.userData.mirror = (renderer, camera, skyFar, draw) => {
     if (camera.matrixWorld.elements[14] <= land.water) return;
-    _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    _frustum.setFromProjectionMatrix(wider(_pv.copy(camera.projectionMatrix), !(SF_PREFS.water > 0)).multiply(camera.matrixWorldInverse));
     const sheets = [...new Set(group.children.map(o => o.geometry.boundingBox))].filter(b => _frustum.intersectsBox(b));
     if (!sheets.length) {
       turn = 0;
