@@ -248,6 +248,8 @@ const FRAG = `
     float up = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x), low = vReach.y * cos(up) - vReach.x * sin(up), high = vReach.z * cos(up) + vReach.x * sin(up);
     vec2 on = vec2(vOn.x / vReach.x * 0.5 + 0.5, (vOn.y - low) / (high - low)), views = vec2(${VIEWS.turns}.0, ${VIEWS.tilts}.0), size = vec2(0.5 / vReach.x, -1.0 / (high - low)) / views;
     if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE}) discard;
+    // (its picture is drawn nearer to the eye than it stands: what of its trunk is in the ground would hang before it as a dark peg)
+    if (vOn.y < -vReach.z * (0.02 + 0.06 * sin(up))) discard;
     vec3 at = vec3((vec2(mod(one.y, views.x), views.y - 1.0 - one.x) + vec2(on.x, 1.0 - on.y)) / views, vView.z);
     vec2 gx = dFdx(vOn) * size, gy = dFdy(vOn) * size;
     vec4 t = textureGrad(colors, at, gx, gy); if (t.a < 0.5) discard;
