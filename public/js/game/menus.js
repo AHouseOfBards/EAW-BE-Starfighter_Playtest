@@ -16,7 +16,7 @@ import { STRATEGIC_FRAMES, STRATEGIC_DEFAULT, TACTICAL_DEFAULT, strategicIndexOf
 import { inApp } from '../platform.js';
 import { hostMenu } from './sfhost.js';
 import { KEY_ACTIONS, keyDefaults, modOptions, modTweaks } from './sfmodmenu.js';
-import { openSettings } from './sfsettings.js';
+import { openPause } from './sfpause.js';
 import '../bugreportui.js';
 import { loadContent, contentDifferences } from '../content.js';
 import { readReplayFile, startReplay, REPLAY_EXT } from './replay.js';
@@ -365,8 +365,10 @@ export class Menus {
     const dlg = this.stack.pop();
     if (dlg) dlg.close();
     const below = this.stack[this.stack.length - 1];
-    if (below) below.veil.style.display = '';
-    else this.releasePause();
+    if (below) {
+      below.veil.style.display = '';
+      below.back?.();
+    } else this.releasePause();
   }
 
   closeAll() {
@@ -394,13 +396,17 @@ export class Menus {
   async main() {
     const g = this.game,
       wasPaused = g.paused,
-      dlg = await this.push('IDD_GAME_OPTIONS_DIALOG');
+      quit = () => this.confirm(own ? 'Quit this battle?' : T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()),
+      own = !!g.world?.starfighterMode,
+      dlg = own ? openPause(this, quit) : await this.push('IDD_GAME_OPTIONS_DIALOG');
     if (!dlg) return false;
+    if (own) this.stack.push(dlg);
     this.wasPaused = wasPaused;
     this.pauseHeld = true;
     if (g.pauseGalactic) g.pauseGalactic(true);
     else if (!g.lock) g.paused = true;
     g.setUIPause?.('menu', true);
+    if (own) return true;
     dlg.enable(
       'IDC_SAVE_GAME',
       !g.over && !g.setup.benchmark && !g.noSave && !(g.setup.net && g.setup.campaign && !g.galactic)
@@ -413,7 +419,7 @@ export class Menus {
     dlg.on('IDC_SAVE_GAME', () => this.save());
     dlg.on('IDC_LOAD_GAME', () => (rehost ? this.confirm('Bring every player back to the game setup?', () => rehost()) : this.load()));
     dlg.on('IDC_INGAME_OPTIONS', () => this.options());
-    dlg.on('IDC_GAME_OPTIONS_QUIT', () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()));
+    dlg.on('IDC_GAME_OPTIONS_QUIT', quit);
     dlg.on('IDC_GAME_OPTIONS_RESUME', () => this.pop());
     // One extra button in the gap above Quit, made from Resume: the battle report once a battle is over, and auto
     // resolve during a Battlefront battle that offers it.
@@ -427,15 +433,6 @@ export class Menus {
       dlg.setText(id, label === label.toUpperCase() ? label.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : label);
       dlg.on(id, onClick);
     };
-    // (a Starfighter battle has no saves: its settings take the place of one of the two, over Options)
-    if (g.world?.starfighterMode && dlg.clone('IDC_GAME_OPTIONS_RESUME', 'IDC_SF_SETTINGS', null, parseFloat(dlg.ctl(rehost ? 'IDC_SAVE_GAME' : 'IDC_LOAD_GAME')?.style.top) || 0)) {
-      dlg.setText('IDC_SF_SETTINGS', 'Flight Settings');
-      dlg.on('IDC_SF_SETTINGS', () => {
-        dlg.veil.style.display = 'none';
-        const back = () => (dlg.veil.style.display = '');
-        openSettings({ onClose: back });
-      });
-    }
     const resolver = !g.over && battlefrontResolver(g);
     if (g.over && g.reopenReport)
       extraButton('IDC_SWR_BATTLE_REPORT', T('TEXT_BATTLE_REPORT', 'Battle Report'), () => {
@@ -457,6 +454,9 @@ export class Menus {
   }
 
   async confirm(question, yes) {
+    const under = this.stack.at(-1);
+    // (over a starfighter battle's pause menu, in its look)
+    if (under?.ask) return under.ask(question, yes);
     const dlg = await this.push('IDD_DIALOG_BOX_QUIT_CONFIRM');
     if (!dlg) {
       yes();

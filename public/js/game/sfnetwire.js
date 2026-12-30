@@ -60,6 +60,7 @@ export const ANG = 32767 / Math.PI;
 // Events of the host's battle the pages see as their own (the HUD, banners, cutscenes and the ending listen for them).
 // `killed` and `died` are not among them: a page's copy raises those itself when the host's kill reaches it.
 export const FORWARD = new Set([
+  'sfHandedOver',
   'sfSeismic',
   'sfFlak',
   'sfPhaseBanner',
@@ -523,7 +524,8 @@ export const sentFlags = new Function(
 )(putFlag, Object.hasOwn);
 
 // A ship's pose and state in a snapshot: id, position, heading/pitch/roll, speed, hull and shields, and its jump (how
-// far along it is, where it comes out, and how long it is held before it goes on, in fiftieths of a second).
+// far along it is, where it comes out, and how long it is held before it goes on, in fiftieths of a second). Also whether
+// a craft's afterburner is on, for the light of its engines.
 export const REC = 27;
 export const HYP = 16;
 export function writeUnit(dv, o, u) {
@@ -539,7 +541,7 @@ export function writeUnit(dv, o, u) {
   dv.setUint8(o + 25, u.maxShield > 0 ? Math.max(0, Math.min(255, Math.round(((u.shield || 0) / u.maxShield) * 255))) : 0);
   const h = u.hyper,
     hold = h && ((h.holdUntil && u.world.time < h.holdUntil) || u.world.holdHyperspace);
-  dv.setUint8(o + 26, (h ? 1 : 0) | (h?.out ? 2 : 0) | (hold ? 4 : 0) | (h?.shown ? 8 : 0));
+  dv.setUint8(o + 26, (h ? 1 : 0) | (h?.out ? 2 : 0) | (hold ? 4 : 0) | (h?.shown ? 8 : 0) | (u.fstate?.boostBlend > 0.3 ? 16 : 0));
   if (!h) return REC;
   dv.setFloat32(o + 27, h.f);
   dv.setFloat32(o + 31, h.tx);

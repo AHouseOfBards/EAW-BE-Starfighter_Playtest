@@ -11,17 +11,17 @@ import { timeOf, timesOf } from './sftimeofday.js';
 export const WEATHER = {
   rain: { label: 'Rain', name: 'Heavy rain', lock: 0.8, guns: 0.85, sight: 1400 },
   snow: { label: 'Snow', name: 'Heavy snow', lock: 0.7, guns: 0.8, sight: 1200 },
-  sand: { label: 'Sandstorm', name: 'Sandstorm', lock: 0.6, guns: 0.7, sight: 1000 }
+  sand: { label: 'Sandstorm', name: 'Sandstorm', said: 'A sandstorm', lock: 0.6, guns: 0.7, sight: 1000 }
 };
 // How often a raid with random weather has none.
 export const CLEAR_SHARE = 0.4;
 
 // What the host can ask for (setup.sfOptions.dsWeather), in the order the settings show it.
-export const WEATHER_WISHES = [['', 'Random'], ['none', 'None'], ...Object.entries(WEATHER).map(([k, w]) => [k, w.label])];
+export const WEATHER_WISHES = [['', 'Random'], ['none', 'Clear'], ...Object.entries(WEATHER).map(([k, w]) => [k, w.label])];
 export const weatherWish = v => (WEATHER_WISHES.some(([k]) => k === v) ? v : '');
 export const weatherLabel = v => WEATHER_WISHES.find(([k]) => k === weatherWish(v))[1];
 // What the settings say under it.
-export const WEATHER_NOTE = 'A map this weather does not suit gets its own weather instead.';
+export const WEATHER_NOTE = 'Maps it does not suit get their own weather.';
 
 // The weather each kind of land has when its map's own files give it none, and what it can never have. (No map of these
 // raids is on volcanic land, the only kind with the game's falling ash: it would have no weather.)
@@ -143,7 +143,7 @@ const less = share => Math.round((1 - share) * 100);
 // A sentence for the briefing, or ''.
 export function weatherLine(kind) {
   const W = WEATHER[kind];
-  return W ? `${W.name} is covering the area. Torpedoes lock on at ${less(W.lock)}% shorter range, and pilots and anti-aircraft guns on both sides cannot see as far.` : '';
+  return W ? `${W.said || W.name} is covering the area. Torpedoes lock on at ${less(W.lock)}% shorter range, and pilots and anti-aircraft guns on both sides cannot see as far.` : '';
 }
 // The plate at the start of the battle, or ''.
 export function weatherNews(kind) {

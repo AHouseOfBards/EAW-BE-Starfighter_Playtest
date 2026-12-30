@@ -230,7 +230,7 @@ export function sfNetLink(game) {
       return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode, setup.sfOptions), sfPilotsPerSide(setup.starfighterMode, setup.sfOptions)) };
     },
     next(setup) {
-      game.sfNet?.stop();
+      (game.sfThread || game.sfNet)?.stop();
       cfg.relaunch({ ...setup, sfNet: { ...base, role: 'host', me: 0 } });
     },
     follow(swap, setup) {

@@ -4,7 +4,7 @@
 //   {enemy} {own}   each side as an adjective ("Imperial", "Separatist": SF_ADJECTIVES), always before a noun, so
 //                   nothing has to agree with it; {an enemy} adds "a" or "an". A capital ({Enemy}, {An enemy}) starts
 //                   a sentence.
-//   {near}          "near Kuat", or "in deep space" on a map with no planet
+//   {near}          "near Kuat", nothing under a title with a map's own name, or "in deep space"
 //   {six} {two}     how many transports and escorts a convoy has
 
 import { db } from '../gamedata.js';
@@ -59,7 +59,7 @@ export const BRIEFINGS = {
     'Our squadrons are launching against the {enemy} fleet {near}. The first side to run out of tickets loses, so shoot down all you can and save Battle Points for Elite craft and Heroes.'
   ],
   'deep_strike:capital:attack': [
-    '{An enemy} flagship is {near} with only a few cruisers to protect it. Destroy the cruisers, then its systems, and finish it before it can jump.',
+    '{An enemy} flagship {near} has only a few cruisers to protect it. Destroy the cruisers, then its systems, and finish it before it can jump.',
     'We have caught {an enemy} flagship away from its fleet {near}. Protect our bombers on their runs, because they do most of the damage.',
     'Our scouts have found {an enemy} flagship {near}. Our tickets are limited, so make each launch count and destroy it before it escapes.'
   ],
@@ -84,7 +84,7 @@ export const BRIEFINGS = {
     'We have found {an enemy} supply route {near}, and a convoy is on it now. Protect our bombers on their runs, and destroy every transport before the convoy can jump.'
   ],
   'deep_strike:convoy:defend': [
-    'Our convoy is {near}, and {enemy} squadrons have found it. Protect the transports until they can jump. If one escapes, we win.',
+    '{Enemy} squadrons have found our convoy {near}. Protect the transports until they can jump. If one escapes, we win.',
     '{An enemy} strike force is attacking our convoy {near}. Intercept its bombers, and get at least one transport to the jump point.',
     'Our {six} transports {near} have only {two} escorts, and {enemy} bombers are coming for them. Stay close and shoot the bombers down.'
   ],
@@ -152,7 +152,8 @@ export function briefingKey(setup) {
   return `${mode}:${DS_VARIANTS[o.variant] ? o.variant : 'capital'}:${viewerTeam(setup) === (o.attackerTeam === 1 ? 1 : 0) ? 'attack' : 'defend'}`;
 }
 
-export function fillBriefing(text, setup, place, on = 'on') {
+// isNamed: the title says where the battle is, by a name that may be no place
+export function fillBriefing(text, setup, place, on = 'on', isNamed = false) {
   const mine = viewerTeam(setup),
     ids = [0, 1].map(i => sfIdentity(setup.teamFactions?.[i]));
   const own = SF_ADJECTIVES[ids[mine]] || 'our',
@@ -161,13 +162,13 @@ export function fillBriefing(text, setup, place, on = 'on') {
     own,
     // (both sides can be the same faction)
     enemy: ids[0] === ids[1] ? 'rival ' + theirs : theirs,
-    near: place ? 'near ' + place.replace(/^The /, 'the ') : 'in deep space',
+    near: place ? 'near ' + place.replace(/^The /, 'the ') : isNamed ? '' : 'in deep space',
     on: place ? on + ' ' + place.replace(/^The /, 'the ') : 'on the planet below',
     six: count(DS_TRANSPORTS),
     two: count(DS_ESCORTS)
   };
   words['an enemy'] = article(words.enemy);
-  return text.replace(/\{([^}]+)\}/g, (all, k) => {
+  return (words.near ? text : text.replaceAll(' {near}', '')).replace(/\{([^}]+)\}/g, (all, k) => {
     const word = words[k.charAt(0).toLowerCase() + k.slice(1)];
     if (word === undefined) return all;
     return /^[A-Z]/.test(k) ? start(word) : word;
@@ -196,7 +197,8 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   // (nor a space map whose name is ours)
   else if (ownSpaceName(setup.mapFile)) [place, mapName] = ['', ownSpaceName(setup.mapFile)];
   const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
-  const where = (place || mapName).replace(/^The /, 'the ');
+  // (Remake marks its maps' names "[Re]")
+  const where = (place || mapName).replace(/^\[\w+\]\s*/, '').replace(/^The /, 'the ');
   // (Flight Academy's part has its own name, and one line on what it teaches)
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
@@ -217,5 +219,5 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   } catch {}
   // (and the weather over a ground base: sfweather.js)
   const sky = setup.sfOptions?.variant === 'ground' ? weatherLine(setup.sfOptions.weatherNow) : '';
-  return { title, text: [fillBriefing(texts[pick], setup, place, on), poolLine(setup), sky].filter(Boolean).join(' ') };
+  return { title, text: [fillBriefing(texts[pick], setup, place, on, !!where), poolLine(setup), sky].filter(Boolean).join(' ') };
 }

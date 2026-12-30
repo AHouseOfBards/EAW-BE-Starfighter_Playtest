@@ -70,7 +70,7 @@ one twice running.
 - Write normal sentences: who is there, what to do, and how it is won or lost.
 - Name a side only as an adjective before a noun: `{An enemy} convoy` becomes "An Imperial convoy" or "A Rebel convoy".
   Each new faction needs an entry in `SF_ADJECTIVES`.
-- Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet.
+- Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet. Where the title already has the map's own name ("Flash Action at Kuat Repair Yards"), it is left out, so every sentence has to read well without it.
 - Next to it are the pilot's side and the enemy's, the squadrons a side and the map's picture (`sfloadfacts.js`), where the
   game tells of the planet's weather, terrain and people. A mod whose screen has no such places shows the title alone.
 
@@ -84,6 +84,17 @@ A lesson is a title and one line of text, in capitals like the rest of the fligh
   controller. Add `padText` where a controller works differently.
 - Name the craft's weapon as it is. A craft with missiles is never told to fire a torpedo.
 - The loading screen of each part but the first shows the part's `about` line (`sfacademyparts.js`), and names no place.
+
+## Settings and set-up screens
+
+- A label is the thing's name: `Camera shake`, `Near misses`. Sentence case, no full stop. A flight action keeps
+  the form it has on the HUD: `Look Behind`.
+- Add a note only for what the name does not tell: what gets slower, when to turn it off, what else it changes. One line,
+  about eight words.
+- Give a choice its real values: `30 a side`, `60 at most`, `1.5x`. A switch is `On` or `Off`.
+- The same setting has the same name on every screen, in the lobby and in its list of the battle's settings. The
+  set-up screen may leave out what the raid already tells (`Weather` for `Ground Base weather`) or add `a side`.
+- When a key or button cannot be used, say why and what to do first.
 
 ## How to write it
 

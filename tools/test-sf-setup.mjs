@@ -24,11 +24,11 @@ assert.deepEqual([st.mode, st.level, st.dsRole], ['bf2_fleet_battle', 'medium', 
 
 // Fleet Battle.
 st.mapFile = 'A.TED';
-assert.deepEqual(titles(st), ['Squadrons per side', 'Capital ships per side', 'Large ships', 'Layout', 'Background battle', 'Map objects', 'Difficulty']);
+assert.deepEqual(titles(st), ['Squadrons a side', 'Capital ships a side', 'Large ships', 'Layout', 'Background battle', 'Map objects', 'Difficulty']);
 const row = title => setupRows(st, { sides }).find(r => r.title === title).list;
 assert.deepEqual(row('Large ships').map(([l, on]) => [l, on]), [['Command ships', true], ['Dreadnoughts', true]], 'both are there unless turned off');
-pick(st, 'Squadrons per side', '32');
-pick(st, 'Capital ships per side', '60');
+pick(st, 'Squadrons a side', '32');
+pick(st, 'Capital ships a side', '60');
 pick(st, 'Large ships', 'Command ships');
 pick(st, 'Layout', 'Battle lines');
 pick(st, 'Background battle', 'Half');

@@ -9,7 +9,7 @@
 const OTHERS = {
   mandalorian: ['fang', 'gauntlet', 'gen_mandalorian', 'davaab', 'besuliik', 'slave1'],
   huttese: ['gen_hutt', 'scyk', 'kimogila'],
-  // (humans of our own Earth; and peoples whose signs are part of their cabins' own drawing)
+  // (humans of our own Earth; and peoples in whose cabins nothing is written)
   '': ['halo_broadsword', 'halo_sabre', 'halo_longsword', 'halo_banshee', 'halo_seraph', 'halo_cov_heavy', 'vong_skipper', 'vong_chamber', 'sekotan']
 };
 

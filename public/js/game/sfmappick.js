@@ -6,6 +6,7 @@ import { loadLandTables } from './landtables.js';
 import { weatherKinds } from './sfweather.js';
 import { fitSkies } from './sfland.js';
 import { sfMapName } from './sfmapnames.js';
+import { isOurMap } from './sfourmaps.js';
 import { TIMES, timesOf } from './sftimeofday.js';
 import { esc } from './sfscreen.js';
 
@@ -63,7 +64,7 @@ export class MapPick {
     this.land = land;
     // (the list shown before this one, by another picker, stops writing here)
     this.box.sfPick = this;
-    this.maps = files.map(file => ({ file, land, name: sfMapName(file), planet: mapHeader(file)?.planet || '' })).sort((a, b) => a.name.localeCompare(b.name));
+    this.maps = files.map(file => ({ file, land, name: sfMapName(file), planet: mapHeader(file)?.planet || '', ours: isOurMap(file) })).sort((a, b) => a.name.localeCompare(b.name));
     this.sets = {};
     this.find = '';
     this.chosen = this.maps.find(m => m.file === file) || this.maps[0] || null;
@@ -74,7 +75,7 @@ export class MapPick {
       this.filter();
     };
     const grid = (this.grid = this.box.querySelector('.grid'));
-    grid.innerHTML = this.maps.map((m, i) => `<button class="pl card" data-do="map" data-i="${i}"><span class="im"></span><span class="nm">${esc(m.name)}<span></span></span></button>`).join('');
+    grid.innerHTML = this.maps.map((m, i) => `<button class="pl card" data-do="map" data-i="${i}"><span class="im"></span>${m.ours ? '<span class="ours">SC</span>' : ''}<span class="nm">${esc(m.name)}<span></span></span></button>`).join('');
     this.maps.forEach((m, i) => (m.el = grid.children[i]));
     this.mark();
     this.filter();
@@ -121,9 +122,11 @@ export class MapPick {
   // The filters: { set: [[label, test]] }. One of a set is on at a time. A set comes up once it is known of every map.
   groups() {
     const has = k => this.maps.every(m => m[k] !== undefined),
-      of = (list, test) => list.map(v => [v, m => test(m, v)]);
+      of = (list, test) => list.map(v => [v, m => test(m, v)]),
+      ours = [['Starfighter Command', m => m.ours]];
     if (!this.land)
       return {
+        ours,
         ...(has('size') && { size: of(SIZES.map(s => s[1]), (m, v) => m.size === v) }),
         ...(has('nebulae') && {
           nebulae: [
@@ -133,6 +136,7 @@ export class MapPick {
         })
       };
     return {
+      ours,
       ...(has('land') && { land: of([...new Set(Object.values(LANDS))], (m, v) => m.land === v) }),
       ...(has('times') && { time: Object.entries(TIMES).map(([k, v]) => [v, m => m.times.includes(k)]) })
     };

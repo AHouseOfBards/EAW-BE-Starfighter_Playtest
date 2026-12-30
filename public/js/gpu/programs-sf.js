@@ -1317,6 +1317,98 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
 }`
 });
 
+// game/sfwaterwake.js
+const waterWake = simple({
+  name: 'waterWake',
+  match: m => m.isShaderMaterial && m.name === 'waterWake',
+  vertex: () => [['position', 3, 0]],
+  perInstance: ['from', 'to', 'fromThrow', 'toThrow', 'look', 'fromTurn', 'toTurn'].map((field, i) => [field, 4, i + 1]),
+  params: [
+    ['tint', 'c3'],
+    ['own', 'v4'],
+    ['sun', 'v4']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) start: vec4f, @location(2) end: vec4f, @location(3) startThrow: vec4f, @location(4) endThrow: vec4f, @location(5) look: vec4f, @location(6) startTurn: vec4f, @location(7) endTurn: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vPlace: vec4f, @location(1) vLook: vec4f, @location(2) vFace: vec3f, @location(3) vAway: vec4f }
+fn aside(t: f32) -> f32 { return (1.0 - exp(-1.5 * t)) / 1.5; }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let x = i.position.x; let y = i.position.y; let at = mix(i.start, i.end, x); let thrown = mix(i.startThrow, i.endThrow, x);
+  let t = at.w; var z = 0.45; let c = y * 2.0 - 1.0; var wet = 1.0; var above = 0.0; var off = thrown.xy * thrown.z * c;
+  let turn = mix(i.startTurn, i.endTurn, x); let ahead = turn.xy / max(length(turn.xy), 1e-3); var back = vec2f(0.0);
+  above = thrown.z * c;
+  if (i.look.z > 1.5) {
+    z = thrown.z * y * (0.35 + 0.65 * (1.0 - exp(-1.6 * t)));
+    above = z;
+    off = thrown.xy * (0.4 + y) * aside(t);
+  } else if (i.look.z < 0.5) {
+    z = thrown.z * y * t - 31.0 * t * t;
+    above = z;
+    wet = smoothstep(0.0, 0.3, t);
+    z = max(z, 0.2);
+    back = -ahead * 34.0 * y * y;
+    off = thrown.xy * (pow(y, 1.6) + 0.1) * aside(t) + back * aside(t);
+  }
+  let p = vec3f(at.xy + off, at.z + z); let away = p - P.cameraPosition; let far = length(away);
+  wet *= smoothstep(3.0, 18.0, far);
+  let rises = vec3f((thrown.xy * 1.6 * pow(max(y, 0.02), 0.6) + back * 2.0 / max(y, 0.02)) * aside(t), thrown.z * t) + vec3f(0.0, 0.0, 1e-3);
+  let along = vec3f(turn.xy + thrown.xy * (pow(y, 1.6) + 0.1) * exp(-1.5 * t) * turn.z, turn.w * y * t + (thrown.z * y - 62.0 * t) * turn.z);
+  let face = cross(along, rises);
+  o.vFace = face / max(length(face), 1e-6); o.vAway = vec4f(away, above);
+  if (D.own.w > 0.0) {
+    let line = D.own.xyz - P.cameraPosition; let k = dot(away, line) / max(dot(line, line), 1e-3);
+    wet *= 1.0 - 0.88 * smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.85, 1.3, k)) * (1.0 - smoothstep(0.0, 9.0, length(away - line * k) - D.own.w * k * 0.5));
+  }
+  o.vPlace = vec4f(mix(i.look.x, i.look.y, x), y, t, thrown.w * wet);
+  o.vLook = vec4f(i.look.z, i.look.w, D.sun.w * pow(max(dot(away / max(far, 1e-3), D.sun.xyz), 0.0), 5.0), 1.0 - smoothstep(120.0, 700.0, far));
+  o.pos = glDepth(P.proj * P.view * vec4f(p, 1.0));
+  return o;
+}
+fn hash(p: vec2f) -> f32 { var q = fract(p * vec2f(0.1031, 0.1137)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.x); }
+fn wisp(p: vec2f) -> f32 {
+  let i = floor(p); let r = fract(p); let f = r * r * (3.0 - 2.0 * r);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+fn turned(p: vec2f) -> f32 { return wisp(vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8)); }
+fn drop(p: vec2f) -> f32 {
+  let i = floor(p); let k = hash(i + vec2f(31.0, 7.0)); let l = hash(i + vec2f(5.0, 53.0)); let size = 0.1 + 0.14 * k;
+  return (1.0 - smoothstep(0.0, size, length(p - i - 0.5 - (vec2f(k, l * 1.8 - 0.8) - 0.5) * 0.56))) * smoothstep(0.45, 0.6, l);
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let a = v.vPlace.x; let y = v.vPlace.y; let t = v.vPlace.z; let seed = v.vLook.y; var thick = 0.0; var light = 1.0;
+  if (v.vLook.x > 1.5) {
+    let old = t / 2.8; let soft = turned(vec2f(a * 0.05 + seed, y * 1.3 - t * 0.15)) * 0.6 + turned(vec2f(a * 0.13 + t * 0.2, y * 2.6 + seed)) * 0.4;
+    thick = smoothstep(0.22, 0.75, soft) * smoothstep(0.0, 0.25, y) * (1.0 - y) * (1.0 - y * y) * 1.6 * smoothstep(0.1, 0.7, t) * (1.0 - old) * smoothstep(10.0, 50.0, length(v.vAway.xyz));
+    thick *= (1.0 - 0.94 * smoothstep(0.06, 0.34, -v.vAway.z / max(length(v.vAway.xyz), 1e-3))) * smoothstep(0.3, 0.62, turned(vec2f(a * 0.035 - seed, y * 0.7 + seed * 1.3)));
+    thick *= smoothstep(0.03, 0.3, abs(dot(v.vFace, v.vAway.xyz)) / max(length(v.vFace) * length(v.vAway.xyz), 1e-4));
+    light = 0.96 + v.vLook.z;
+  } else if (v.vLook.x < 0.5) {
+    let old = t / 1.8; let s = a + (turned(vec2f(a * 0.09, y * 2.0 + seed)) - 0.5) * 12.0 * y; let high = y * 26.0;
+    let top = wisp(vec2f(s * 0.13, seed + 7.0)) * 0.42 + 0.56; let h = y / top;
+    let torn = turned(vec2f(s * 0.16 + seed, high * 0.15)) * 0.5 + turned(vec2f(s * 0.41, high * 0.36 + seed)) * 0.3 + turned(vec2f(s * 1.05 + seed, high * 0.8)) * 0.2;
+    let need = 0.16 + 0.3 * h + 0.34 * old;
+    let sheet = smoothstep(need, need + 0.34, torn) * (1.0 - 0.4 * h) * (0.32 + 0.68 * smoothstep(0.32, 0.74, turned(vec2f(s * 0.62 + torn * 5.0, high * 0.17 - seed)) * 0.55 + turned(vec2f(s * 1.7 - seed, high * 0.5 + torn * 4.0)) * 0.45));
+    let drops = (drop(vec2f(s * 0.95 + seed, high * 0.8)) + 0.7 * drop(vec2f(s * 1.9, high * 1.55 + seed))) * smoothstep(need - 0.26, need + 0.06, torn) * v.vLook.w * (0.3 + 0.7 * smoothstep(12.0, 60.0, length(v.vAway.xyz)));
+    let mist = (0.16 + 0.2 * turned(vec2f(s * 0.12, h * 1.4 + t))) * (1.0 - h) * (1.0 - 0.5 * old);
+    thick = (0.72 * sheet + 0.75 * drops + max(mist, 0.0)) * (1.0 - smoothstep(0.8, 1.0, h)) * (1.0 - old * old * old) * smoothstep(0.0, 0.16, y);
+    thick *= smoothstep(0.06, 0.5, abs(dot(v.vFace, v.vAway.xyz)) / max(length(v.vFace) * length(v.vAway.xyz), 1e-4));
+    thick *= smoothstep(0.0, 2.5, v.vAway.w) * smoothstep(4.0, 22.0, length(v.vAway.xyz));
+    light = 0.92 + 0.12 * torn + 0.1 * drops + v.vLook.z * (1.0 - 0.6 * sheet);
+  } else {
+    let drawn = select(1.0, 0.3, v.vLook.x > 1.1);
+    let old = t / 3.4; let over = v.vAway.w; let c = min(1.0, abs(y * 2.0 - 1.0) * (0.6 + 1.1 * turned(vec2f(a * 0.08 - seed, y * 1.5 + seed))));
+    let torn = turned(vec2f(a * 0.11 * drawn + seed, over * 0.13)) * 0.45 + turned(vec2f(a * 0.29 * drawn, over * 0.33 - seed)) * 0.33 + turned(vec2f(a * 0.7 + seed, over * 0.95)) * 0.22;
+    let broken = smoothstep(0.36, 0.7, turned(vec2f(a * 0.05 * drawn + seed, seed * 1.7 + over * 0.05)));
+    let need = 0.12 + 0.4 * old + 0.5 * c + 0.4 * broken + 0.2 * (1.0 - drawn);
+    // (open like lace, or a patch would be one smooth white shape)
+    let lace = 1.0 - abs(2.0 * turned(vec2f(a * 0.8 * drawn + seed + torn * 3.0, over * 1.0)) - 1.0) * 0.6 - abs(2.0 * turned(vec2f(a * 2.3 * drawn, over * 2.6 + seed + torn * 4.0)) - 1.0) * 0.4;
+    thick = smoothstep(need, need + 0.36, torn) * (1.0 - c * c) * (1.0 - old) * smoothstep(0.0, 0.1, t) * (1.0 - 0.45 * broken) * (1.0 + 0.9 * exp(-2.2 * t)) * (0.42 + 0.58 * smoothstep(0.36, 0.86, lace)) * (0.55 + 0.45 * drawn);
+  }
+  return vec4f(D.tint * light, clamp(thick * v.vPlace.w, 0.0, 0.78));
+}`
+});
+
 // game/sfweatherview.js: the rain, snow, sand or ash that comes past the view.
 const sfFall = simple({
   name: 'sfFall',
@@ -1583,6 +1675,77 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vSoot: f32 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(D.black, v.vSoot * D.risen); }`
 });
 
+// game/sfenginelight.js EngineLight: the disc, halo and flame of every engine nozzle.
+const sfEngine = simple({
+  name: 'sfEngine',
+  match: m => m.isShaderMaterial && m.name === 'sfEngine',
+  vertex: () => [['position', 3, 0]],
+  perInstance: fours(['engAt', 'engBack', 'engSide', 'engTint', 'engLook']),
+  params: [
+    ['time', 'f'],
+    ['pix', 'f']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) back: vec4f, @location(3) side: vec4f, @location(4) tint: vec4f, @location(5) look: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1) vTint: vec4f, @location(2) vLook: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let A = (P.view * vec4f(i.at.xyz, 1.0)).xyz; let B = (P.view * vec4f(i.back.xyz, 0.0)).xyz; let S = (P.view * vec4f(i.side.xyz, 0.0)).xyz; let U = cross(S, B);
+  let far = max(length(A), 1e-3); let w = i.at.w; let h = i.side.w; let m = min(w, h); let L = i.back.w; let part = i.position.z;
+  let E = -A / far; let q = i.position.xy; let face = dot(E, B); let own = step(0.5, i.look.w) * step(i.look.w, 1.5); let slot = step(1.8, max(w / h, h / w)); var broad = 0.0;
+  var p: vec3f; var a: f32;
+  if (part < 0.5) {
+    p = A + S * q.x * w + U * q.y * h + B * m * 0.08;
+    a = smoothstep(0.02, 0.3, face) * step(0.0, i.look.y);
+  } else if (part < 1.5) {
+    var X = S - E * dot(S, E); let l = length(X);
+    if (l > 0.05) { X = X / l; } else { X = normalize(U - E * dot(U, E)); }
+    let Y = cross(E, X);
+    let ex = max(m, max(abs(dot(S, X)) * w, abs(dot(U, X)) * h)); let ey = max(m, max(abs(dot(S, Y)) * w, abs(dot(U, Y)) * h)); let k = max(0.3, 1.0 - m * 1.2 / far);
+    p = (A + B * m * 0.5 + (X * q.x * ex + Y * q.y * ey) * i.look.z) * k;
+    a = smoothstep(-0.35, 0.7, face);
+  } else {
+    var side = cross(B, E); let l = length(side); let y = q.y * 0.5 + 0.5;
+    side = side / max(l, 1e-4);
+    let half = length(vec2f(dot(S, side) * w, dot(U, side) * h));
+    p = A + B * (y * (L + 0.3 * m) - 0.3 * m) + side * q.x * half;
+    a = smoothstep(mix(0.04, 0.05, own), mix(0.32, 0.24, own), l) * smoothstep(0.05, 0.6, L / m);
+    let across = abs(dot(S, side)); let up = abs(dot(U, side));
+    broad = slot * select(step(across, up), step(up, across), w > h);
+    a = a * mix(1.0, smoothstep(0.35, 0.7, l) * smoothstep(0.8, 0.96, max(across, up)), slot);
+  }
+  let shake = select(0.08, 0.0, i.look.w > 1.5);
+  a = a * (1.0 + shake * (0.6 * sin(D.time * 47.0 + i.look.y) + 0.4 * sin(D.time * 69.0 + i.look.y * 2.3)));
+  o.vP = vec4f(q, part, select(2.0 * m / (far * D.pix), broad, part > 1.5));
+  o.vTint = vec4f(i.tint.rgb, i.tint.a * a); o.vLook = vec4f(i.look.x, w / h, i.look.z, i.look.y);
+  o.pos = glDepth(P.proj * vec4f(p, 1.0));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let t = v.vTint.rgb; var c: vec3f; let x = v.vP.x; let y = v.vP.y; let r = v.vLook.y;
+  let bar = step(1.8, max(r, 1.0 / r));
+  let hot = mix(t, vec3f(1.0), mix(0.25 + 0.7 * v.vLook.x, 0.1 + 0.4 * v.vLook.x, bar));
+  if (v.vP.z < 0.5) {
+    let d = mix(length(v.vP.xy), pow(x * x * x * x + y * y * y * y, 0.25), bar);
+    let across = select(d, select(x, y, r > 1.0), bar > 0.5); let core = exp(-across * across * mix(9.0, 3.4, v.vLook.x));
+    let big = smoothstep(36.0, 130.0, v.vP.w);
+    let rings = 0.5 + 0.5 * cos(d * 21.0 - D.time * 0.7 + v.vLook.w); let petals = 0.5 + 0.5 * cos(atan2(y, x) * 12.0 + v.vLook.w); let ribs = 0.5 + 0.5 * cos(select(y / r, x * r, r > 1.0) * 7.0);
+    let made = mix(mix(0.55 + 0.45 * rings, 1.0, 0.45 * petals), 0.72 + 0.28 * ribs, bar);
+    c = (t * mix(0.5 + 0.35 * core, 0.45, bar) + hot * core * mix(0.95, 0.5, bar)) * (1.0 - smoothstep(0.8, 1.0, d)) * mix(1.0, made, big * (1.0 - 0.75 * core));
+  } else if (v.vP.z < 1.5) {
+    let d = length(v.vP.xy); let g = min(max(0.0, 1.0 - d), mix(0.3, 1.0, step(0.0, v.vLook.w)));
+    c = (t * g * g * 0.62 + hot * exp(-d * d * 16.0) * 0.3 * step(0.0, v.vLook.w)) * mix(1.0, 0.5, bar);
+  } else {
+    let k = clamp(y * 0.5 + 0.5, 0.0, 1.0); let n = x / mix(1.0, 0.28, pow(k, 0.8)); let edge = 1.0 - smoothstep(0.64, 1.0, x * x); let g = mix(exp(-n * n * 4.0), 0.7, v.vP.w) * edge;
+    let s = 1.0 - k;
+    c = (t * g * 0.8 + hot * mix(exp(-n * n * 15.0), 0.3 * edge, v.vP.w) * s * s * 0.85) * pow(s, 1.35) * smoothstep(0.0, 0.1, k);
+  }
+  c *= v.vTint.a;
+  let m = min(1.0, max(c.r, max(c.g, c.b)));
+  return vec4f(c, 0.65 * m * m);
+}`
+});
+
 // game/sfclouds.js: the clouds over a land map, worked out in a picture smaller than the screen (march), and laid over it.
 // (its tile: TILE there)
 const CLOUD_TILE = 21000,
@@ -1603,15 +1766,21 @@ fn block(q: vec3f) -> vec2f {
   let at = (vec2f(glMod(k, 8.0), floor(k / 8.0)) * 66.0 + 1.0 + p.xy * 64.0) / 528.0;
   let t = textureSampleLevel(solidT, solidS, at, 0.0); return mix(t.rg, t.ba, f);
 }
-var<private> high: f32; var<private> free: f32; var<private> broad: f32;
+var<private> high: f32; var<private> free: f32; var<private> broad: f32; var<private> bit: f32;
 fn cloud(p: vec3f, fine: f32) -> f32 {
-  let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); var torn = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5;
-  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); let foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); let tall = D.own.z + m.b * D.own.w;
+  let q = p + D.drift.xyz; let at = q.xy + 22.0 * sin(p.z / vec2f(150.0, 190.0) + q.yx / vec2f(390.0, 430.0)); var n = vec2f(-1.0); var torn = vec2f(-1.0); let m = textureSampleLevel(coverT, coverS, at / ${CLOUD_TILE}.0, 0.0); var d: f32; var rough = 1.0; high = (p.z - D.layer.x) / (D.layer.y - D.layer.x); free = 0.0; broad = 0.5; bit = ${CLOUD_MEAN};
+  var c = clamp((m.r - 0.03) * 1.12, 0.0, 1.0); var foot = p.z - D.own.x - m.g * D.own.y - 45.0 * sin(q.x / 170.0 + 1.3 * sin(q.y / 230.0)); var tall = D.own.z + m.b * D.own.w;
   if (D.right.w < 0.5) {
-    let push = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let out1 = m.a * ${CLOUD_FREE}.0 - 0.85 * push;
-    if (c <= 0.0 && out1 > 0.0) { free = max(out1 - 110.0, 0.0); return -1.0; }
-    high = foot / tall; if (foot < -60.0 || high > 1.7) { return -1.0; } rough = clamp(720.0 / tall, 0.4, 1.3);
-    if (push > 40.0) { n = block(q / D.eye.w); if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } c = clamp((textureSampleLevel(coverT, coverS, (at + vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4)) * push + 0.2 * push * min(fine, 1.0) * (torn - 0.5)) / ${CLOUD_TILE}.0, 0.0).r - 0.03) * 1.12, 0.0, 1.0); }
+    let most = clamp(tall * 0.65 - 60.0, 0.0, 540.0); let push = most * (0.6 + 0.4 * smoothstep(0.0, 0.45, foot / tall)); let out1 = m.a * ${CLOUD_FREE}.0;
+    if (c <= 0.0 && out1 > 0.7 * push) { free = max(out1 - 0.7 * most - 110.0, 0.0); return -1.0; }
+    if (foot < -60.0 - 0.08 * D.own.y || foot > 1.7 * tall + 0.08 * D.own.y) { return -1.0; } rough = clamp(720.0 / tall, 0.4, 1.3);
+    if (push > 40.0) {
+      n = block(q / D.eye.w); let far = vec2f(n.x - 0.6, mix((n.x - 0.6) * cos(p.z / 260.0), n.y - 0.6, 0.4));
+      if (c <= 0.0 && m.a * ${(CLOUD_FREE * 0.92).toFixed(1)} > (length(far) + 0.14) * push) { return -1.0; }
+      if (fine > 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } let o = textureSampleLevel(coverT, coverS, (at + (far + 0.2 * min(fine, 1.0) * (torn - 0.5)) * push) / ${CLOUD_TILE}.0, 0.0);
+      c = clamp((o.r - 0.03) * 1.12, 0.0, 1.0); foot += (m.g - o.g) * D.own.y; tall = D.own.z + o.b * D.own.w;
+    }
+    foot -= 0.28 * min(tall, 900.0) * (1.0 - smoothstep(0.1, 0.9, c)); high = foot / tall; if (c <= 0.0 || foot < -60.0 || high > 1.7) { return -1.0; }
     d = 1.25 * pow(c, 0.65) - high - 0.1 - 0.3 * (1.0 - smoothstep(0.0, 0.25, c)) - 0.16 * (1.0 - smoothstep(0.0, 0.3, high)); if (d < -0.45) { return d; } d = min(d, foot / 85.0);
   } else if (D.right.w < 1.5) {
     let wide = textureSampleLevel(coverT, coverS, (p.yx + D.drift.yx) / ${CLOUD_TILE * 2.7} + 0.31, 0.0).a; let k = clamp((m.a - D.layer.z) * D.layer.w, 0.0, 1.0); let h = (p.z - D.layer.x - D.drift.w * wide) / (D.layer.y - D.layer.x - D.drift.w);
@@ -1624,7 +1793,7 @@ fn cloud(p: vec3f, fine: f32) -> f32 {
   }
   if (n.x < 0.0) { n = block(q / D.eye.w); } d += (n.x - 0.62) * 0.62 * rough;
   if (d > -0.2) { var one: f32 = ${CLOUD_MEAN}; if (fine > 0.0) { if (torn.x < 0.0) { torn = block(q.yzx / (D.eye.w * 0.236)); } one = mix(one, torn.y, min(fine, 1.0)); } d += (one - 0.6) * 0.26 * rough; }
-  if (d > -0.1 && D.right.w < 0.5) { var one: f32 = ${CLOUD_MEAN}; if (fine > 1.0) { one = mix(one, block(q.zxy / (D.eye.w * 0.087)).y, fine - 1.0); } d += (one - 0.6) * 0.2 * max(rough, 0.7); }
+  if (d > -0.1 && D.right.w < 0.5) { if (fine > 1.0) { bit = mix(bit, block(q.zxy / (D.eye.w * 0.087)).y, fine - 1.0); } d += (bit - 0.6) * 0.2 * max(rough, 0.7); }
   return d;
 }
 fn odd(a: vec2f) -> f32 { return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -1640,16 +1809,17 @@ fn next(t: f32, wide: f32, begin: f32) -> f32 { return (floor((t + D.up.w) / wid
   let flat1 = max(length(ray.xy), 0.05);
   for (var i = 0; i < 400; i++) {
     if (left < 0.05 || t > t1) { break; }
-    let p = eye + ray * t; let d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(1000.0, 3000.0, t)); let vast = broad; let h = clamp(high, 0.0, 1.0);
+    let p = eye + ray * t; let d = cloud(p, 2.0 - smoothstep(4000.0, 9000.0, t) - smoothstep(1000.0, 3000.0, t)); let vast = broad; let small = bit; let h = clamp(high, 0.0, 1.0);
     let off = t / (n * (0.8 + 0.4 * begin)); var short1 = 40.0; if (off < 130.0) { short1 = 10.0; } else if (off < 400.0) { short1 = 20.0; } else if (off > 4500.0 || left < 0.25) { short1 = 80.0; } else if (off < 2600.0 && left > 0.6) { short1 = 20.0; }
     short1 *= n; var long1 = 80.0 * n; if (off < 400.0) { long1 = 2.0 * short1; } else if (off > 4500.0) { long1 = 160.0 * n; }
     if (d > 0.0 && last > short1 * 1.6) { until = t; t = next(t - min(last, long1), short1, begin); last = 0.0; continue; }
     var dt = next(max(t, t + free * 0.9 / flat1 - long1), long1, begin) - t; if (d > -0.12 || t < until) { dt = next(t, short1, begin) - t; } last = dt;
     if (d > 0.0) {
-      let thick = smoothstep(0.0, select(0.35, 0.24, D.right.w < 0.5), d) * D.ahead.w; let take = 1.0 - exp(-thick * dt * len); let w = left * take;
+      let wisp = select(0.0, 1.0 - smoothstep(200.0, 600.0, t), D.right.w < 0.5);
+      let thick = smoothstep(0.0, select(0.35, 0.24, D.right.w < 0.5), d) * D.ahead.w * mix(1.0, 2.2 * smoothstep(0.3, 0.75, small), wisp); let take = 1.0 - exp(-thick * dt * len); let w = left * take;
       if ((w > 0.07 || all == 0.0) && (D.right.w < 0.5 || D.right.w > 1.5)) { dark = max(cloud(p + D.sun.xyz * 55.0, 0.0), 0.0) * 55.0 + max(cloud(p + D.sun.xyz * 160.0, 0.0), 0.0) * 130.0; }
       var l = clamp(0.6 * exp(-dark * D.ahead.w * 0.9) + 0.55 * smoothstep(0.0, 0.6, h) - 0.2 * smoothstep(0.1, 0.6, d) + 0.6 * (1.0 - smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), h)) * smoothstep(1500.0, 4500.0, t), 0.0, 1.0);
-      if (D.right.w < 0.5) { l = 0.72 * mix(exp(-1.6 * d), exp(-dark * D.ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h); }
+      if (D.right.w < 0.5) { l = 0.72 * mix(exp(-1.6 * (d + 0.9 * wisp * (small - ${CLOUD_MEAN}))), exp(-dark * D.ahead.w * 1.5), smoothstep(80.0, 500.0, t)) + 0.28 * smoothstep(-0.1, 0.8, h); }
       else if (D.right.w < 1.5) { l = clamp(0.12 + 1.05 * h + 0.4 * (0.3 - d) + 2.0 * (0.52 - vast), 0.0, 1.0); }
       light += w * l; all += w; first += w * t; second += w * t * t; left -= w;
     }
@@ -1745,4 +1915,4 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
 }`
 });
 
-families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass, sfEngine, waterWake);

@@ -1302,7 +1302,7 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
     g.fillText('M45A7', 0.74 * W, 0.62 * H);
     g.globalAlpha = 1;
   } else if (kind === 'covenant') {
-    // the Covenant's: one smooth sheet of alloy, a sheen across it, and lines that flow round it like script
+    // the Covenant's: one smooth sheet of alloy, a sheen across it, and lines that flow round it
     // (the same at both edges, so the tiles meet without a seam)
     const sheen = g.createLinearGradient(0, 0, W, 0);
     sheen.addColorStop(0, 'rgba(255,230,255,0.02)');
@@ -1320,27 +1320,11 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
       g.moveTo(0, y * H);
       g.bezierCurveTo(W * 0.25, (y - 0.12) * H, W * 0.5, (y + 0.12) * H, W, y * H);
       g.stroke();
-      // glyphs along it
+      // studs along it, large and small by turns (no signs: nobody has a chart of their letters, and ours would say nothing)
       g.globalAlpha = 0.6;
-      for (let k = 0; k < 5; k++) {
-        const x = ((k + 0.5) / 5) * W,
-          yy = y * H + Math.sin(k * 1.7 + i) * H * 0.03;
-        // a hook, a crescent or a loop with a tail, hung under the line, and a dot beside it
-        const f = (k + i * 2) % 3;
+      for (let k = 0; k < 10; k++) {
         g.beginPath();
-        if (f === 0) {
-          g.moveTo(x - 7, yy - 6);
-          g.quadraticCurveTo(x + 9, yy - 4, x + 2, yy + 9);
-          g.quadraticCurveTo(x - 2, yy + 13, x - 5, yy + 8);
-        } else if (f === 1) g.arc(x, yy + 2, 8, Math.PI * 0.15, Math.PI * 1.1);
-        else {
-          g.ellipse(x, yy - 1, 5, 7, 0.5, 0, Math.PI * 2);
-          g.moveTo(x + 3, yy + 5);
-          g.quadraticCurveTo(x + 6, yy + 12, x + 12, yy + 10);
-        }
-        g.stroke();
-        g.beginPath();
-        g.arc(x + 11, yy - 5, 1.8, 0, Math.PI * 2);
+        g.arc(((k + 0.5) / 10) * W, y * H + Math.sin(k * 0.85 + i) * H * 0.03, k % 2 ? 1.8 : 4, 0, Math.PI * 2);
         g.fill();
       }
     }

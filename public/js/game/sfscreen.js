@@ -8,6 +8,7 @@ const CSS = `
 .sf-screen{--u:min(100vh / 108,100vw / 150);--gold:#d8ba56;--line:#8d7731;--dim:#b3a985;--lit:#ffd968;
 position:fixed;inset:0;z-index:330;background:rgba(7,8,10,.9);color:#f3ecd2;user-select:none;letter-spacing:.02em;
 font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif}
+#sf-setup{--u:min(100vh / 108,100vw / 185)}
 .sf-screen *{box-sizing:border-box}
 .sf-screen h1,.sf-screen h2{margin:0;font-family:'EmpireAtWar-Bold','EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',sans-serif;font-weight:400;line-height:1;color:var(--gold);letter-spacing:.03em}
 .sf-screen h1{font-size:calc(4.2 * var(--u))}.sf-screen h2{font-size:calc(2.3 * var(--u))}
@@ -28,30 +29,31 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .cols{position:absolute;left:calc(4 * var(--u));right:calc(4 * var(--u));top:calc(11.4 * var(--u));bottom:calc(4 * var(--u));display:grid;gap:calc(2.2 * var(--u))}
 .sf-screen .col{min-height:0;min-width:0;display:flex;flex-direction:column;gap:calc(1.8 * var(--u))}
 .sf-screen .set{display:flex;flex-wrap:wrap;gap:calc(.7 * var(--u))}
-.sf-screen .opt{display:grid;grid-template-columns:auto 1fr;gap:calc(1 * var(--u)) calc(1.8 * var(--u));align-items:center}.sf-screen .opt>span{color:var(--dim);white-space:nowrap}
+.sf-screen .opt{display:grid;grid-template-columns:auto 1fr;gap:calc(1 * var(--u)) calc(1.8 * var(--u));align-items:center}.sf-screen .opt>span{color:var(--dim)}
 .sf-screen input.find{width:calc(26 * var(--u));height:calc(3.9 * var(--u));padding:0 calc(1.3 * var(--u));font:inherit;font-size:calc(1.85 * var(--u));color:#f3ecd2;background:#16140d;border:max(1px,calc(.17 * var(--u))) solid var(--line);border-radius:0;outline:none}
 .sf-screen input.find::placeholder{color:#8f8664}.sf-screen input.find:is(:focus-visible,.eaw-gp-focus){background:#16140d;border-color:#fff6d6}
 .sf-screen .grid{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--gold) #26231a;display:grid;grid-auto-rows:max-content;gap:calc(1.2 * var(--u));padding-right:calc(1 * var(--u));align-content:start}
 .sf-screen .card{--c:calc(.9 * var(--u));display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0}
 .sf-screen .im{display:block;margin:max(1px,calc(.17 * var(--u)));aspect-ratio:16/9;background:#05060a;overflow:hidden}
+.sf-screen :is(.im,.big){clip-path:polygon(var(--c) 0,100% 0,100% 100%,0 100%,0 var(--c))}
 .sf-screen .im canvas,.sf-screen .big canvas{display:block;width:100%;height:100%;object-fit:cover}
 .sf-screen .card .nm{display:block;padding:calc(.6 * var(--u)) calc(.9 * var(--u)) calc(.8 * var(--u));font-size:calc(1.85 * var(--u));line-height:1.15}
 .sf-screen .card .nm span{color:var(--dim);font-size:calc(1.75 * var(--u));display:block;margin-top:calc(.3 * var(--u));min-height:1.15em}
+.sf-screen .ours{position:absolute;right:calc(.8 * var(--u));top:calc(.8 * var(--u));padding:calc(.35 * var(--u)) calc(.8 * var(--u));background:var(--lit);color:#1a1503;font-size:calc(1.75 * var(--u));line-height:1}
 .sf-screen .card:hover{--f:#2a2616}.sf-screen .card.on{background:var(--lit);--f:#43370f;color:var(--lit)}
 .sf-screen .big{flex:1;min-height:0;background:#05060a;margin:max(1px,calc(.17 * var(--u)));margin-bottom:0;overflow:hidden}
-.sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}
+.sf-screen .target{display:grid;gap:calc(1 * var(--u))}.sf-screen .target[hidden]{display:none}.sf-screen .target .sfb{flex:1 0 30%;padding:0 calc(1.1 * var(--u))}
 .sf-screen .host{display:flex;flex-direction:column;align-items:flex-start;gap:calc(1.1 * var(--u))}.sf-screen .host .row{align-self:stretch}.sf-screen .code{flex:1;font-size:calc(2 * var(--u));color:var(--dim)}.sf-screen .code b{color:var(--lit);user-select:text;font-weight:400}
 .sf-screen .fields{align-self:stretch;display:grid;grid-template-columns:5fr 8fr 4fr;gap:calc(1.2 * var(--u))}.sf-screen .fields label{display:grid;gap:calc(.5 * var(--u));color:var(--dim);font-size:calc(1.7 * var(--u))}.sf-screen .fields input.find{width:100%;text-overflow:ellipsis;box-sizing:border-box}
-.sf-screen .open{padding:calc(.7 * var(--u)) calc(1 * var(--u));text-align:left;font-size:calc(1.85 * var(--u));color:var(--dim);border:1px solid var(--line)}
-.sf-screen .teams{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:calc(1.8 * var(--u))}
-.sf-screen .team{display:flex;flex-direction:column;align-items:center;gap:calc(1.2 * var(--u));min-height:0;text-align:center}.sf-screen .us{--line:#2f6f85}.sf-screen .them{--line:#8a4030}
+.sf-screen .teams{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(1.8 * var(--u))}
+.sf-screen .team{display:flex;flex-direction:column;align-items:center;gap:calc(1.2 * var(--u));min-height:0;padding-inline:calc(1.1 * var(--u));text-align:center}.sf-screen .us{--line:#2f6f85}.sf-screen .them{--line:#8a4030}
 .sf-screen .us h2{color:#55c3ea}.sf-screen .them h2{color:#f2643f}
 .sf-screen .team .list{align-self:stretch;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--gold) #26231a;display:flex;flex-direction:column;gap:calc(.7 * var(--u));margin-top:calc(.8 * var(--u))}
-.sf-screen .team .list .sfb{flex:none}.sf-screen .you{background:#43370f;color:var(--lit)}.sf-screen :is(.you,.craft){padding:calc(.7 * var(--u)) calc(1 * var(--u));text-align:left;font-size:calc(1.85 * var(--u))}.sf-screen .craft{color:#d9d0b0;padding-block:calc(.35 * var(--u))}
+.sf-screen .team .list .sfb{flex:none}.sf-screen .team h3{margin:0;padding:0 calc(1 * var(--u));text-align:left;font-size:calc(1.85 * var(--u));font-weight:normal;color:var(--gold)}.sf-screen .craft{padding:calc(.35 * var(--u)) calc(1 * var(--u));text-align:left;font-size:calc(1.85 * var(--u));color:#d9d0b0}
 .sf-screen .nav{justify-content:flex-start;width:100%}.sf-screen .page{position:absolute;inset:calc(1.9 * var(--u)) calc(2.1 * var(--u));display:flex;flex-direction:column;gap:calc(1.4 * var(--u))}
 .sf-screen .body{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--gold) #26231a;padding-right:calc(1 * var(--u))}
 .sf-screen .st{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:calc(2 * var(--u));align-items:center;min-height:calc(7 * var(--u));border-bottom:1px solid #3a3420}
-.sf-screen .st small{display:block;color:var(--dim);font-size:calc(1.75 * var(--u));margin-top:calc(.4 * var(--u))}.sf-screen .val{width:calc(8 * var(--u));text-align:right}
+.sf-screen .st small{display:block;color:var(--dim);font-size:calc(1.75 * var(--u));margin-top:calc(.4 * var(--u))}.sf-screen .val{flex:none;width:calc(10.5 * var(--u));text-align:right}
 .sf-screen .sl{position:relative;flex:1;height:calc(3 * var(--u));cursor:pointer;touch-action:none}.sf-screen .sl::before,.sf-screen .sl b{content:'';position:absolute;left:0;top:50%;height:calc(.6 * var(--u));margin-top:calc(-.3 * var(--u));background:var(--gold)}.sf-screen .sl::before{right:0;background:#3a3420}
 .sf-screen .sl i{position:absolute;top:50%;width:calc(1.4 * var(--u));height:calc(2.6 * var(--u));margin:calc(-1.3 * var(--u)) 0 0 calc(-.7 * var(--u));background:#f3ecd2}
 .sf-screen .st+.ask{margin-top:calc(2.4 * var(--u))}.sf-screen .binds{columns:calc(56 * var(--u));column-gap:calc(2.4 * var(--u));margin-top:calc(1.4 * var(--u))}.sf-screen .bind{display:flex;gap:calc(.6 * var(--u));break-inside:avoid;margin-bottom:calc(.7 * var(--u))}.sf-screen .bind [data-do="bind"]{flex:1;min-width:0}.sf-screen button:disabled{visibility:hidden}
@@ -59,6 +61,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .menu{position:absolute;right:calc(7 * var(--u));top:0;bottom:0;width:calc(64 * var(--u));display:flex;flex-direction:column;justify-content:center;gap:calc(3 * var(--u))}
 .sf-screen .menu .name{font:calc(4.3 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;text-align:center;white-space:nowrap}
 .sf-screen .menu .name img{display:block;width:100%;margin-bottom:calc(-1.9 * var(--u))}
+.sf-screen .ask-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(76 * var(--u)),92vw);padding:calc(4 * var(--u));text-align:center}.sf-screen .ask-box h2{line-height:1.25;font-size:calc(2.9 * var(--u))}.sf-screen .ask-box .row{justify-content:center;margin-top:calc(3.4 * var(--u))}.sf-screen .ask-box .sfb{width:calc(18 * var(--u))}
 .sf-screen .mi{width:100%;height:calc(6 * var(--u));margin-top:calc(1.15 * var(--u));font-size:calc(2.4 * var(--u));justify-content:flex-start;padding:0 calc(2.6 * var(--u));letter-spacing:.04em}
 .sf-screen .mi:is(:focus,.eaw-gp-focus){background:var(--lit)!important;--f:#d9b44a!important;color:#1a1503}
 .sf-screen .mi .done{color:#9fd68a;font:bold calc(2.2 * var(--u)) Tahoma,'DejaVu Sans',sans-serif}.sf-screen .mi:is(:focus,.eaw-gp-focus) .done{color:#1a1503}
@@ -66,16 +69,19 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 
 const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 
+// Puts the look on the page (the Hangar, sfhangar.js, has it too).
+export function screenStyle() {
+  if (document.getElementById('sf-screen-style')) return;
+  const style = document.createElement('style');
+  style.id = 'sf-screen-style';
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
 // Opens a screen with the page `html`: { el, $, close }. `acts`: what a button's data-do does, given the button (its `back`
 // is Escape and B too, and its `start` the controller's Menu button).
 export function openScreen({ id, html, acts, onClose }) {
-  let style = document.getElementById('sf-screen-style');
-  if (!style) {
-    style = document.createElement('style');
-    style.id = 'sf-screen-style';
-    style.textContent = CSS;
-    document.head.append(style);
-  }
+  screenStyle();
   const el = document.createElement('div');
   el.className = 'sf-screen';
   el.id = id;
@@ -119,8 +125,24 @@ export function openScreen({ id, html, acts, onClose }) {
   registerPadDialog({
     id,
     veil: el,
-    ctls: { get: k => (k === 'IDC_BACK_BUTTON' ? $('[data-do="back"]') : k === 'IDC_START_BUTTON' ? $('[data-do="start"]') : undefined) },
+    page: true,
+    ctls: { get: k => (k === 'IDC_BACK_BUTTON' ? $('[data-do="back"]') : k === 'IDC_START_BUTTON' ? $('[data-do="start"],.start') : undefined) },
     api: { padScope: () => acts.scope?.() ?? true }
   });
   return { el, $, close };
+}
+
+// Asks a question with Yes and No, No chosen first (and Escape and B are No): `done` is told which, once it has closed.
+export function openAsk(question, done) {
+  const answer = yes => () => {
+    screen.close();
+    done(yes);
+  };
+  const screen = openScreen({
+    id: 'sf-ask',
+    html: `<div class="pl ask-box" role="dialog"><h2>${esc(question)}</h2><div class="row"><button class="pl sfb tall" data-do="yes"><span>Yes</span></button><button class="pl sfb tall" data-do="back"><span>No</span></button></div></div>`,
+    acts: { yes: answer(true), back: answer(false) }
+  });
+  screen.$('[data-do="back"]').focus({ focusVisible: true });
+  return screen;
 }
