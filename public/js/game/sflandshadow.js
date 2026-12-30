@@ -400,6 +400,8 @@ export class SunShadows {
 
   dispose() {
     for (const c of this.cuts.values()) c.dispose();
+    // (they share their corners with what is drawn: those stay on the card while one of them is known to it)
+    for (const c of this.crowds.values()) c.mesh?.geometry.dispose();
     this.copy.geometry.dispose();
     this.copy.material.dispose();
     this.forget();
