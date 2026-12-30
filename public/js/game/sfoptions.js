@@ -8,20 +8,20 @@ import { WEATHER_NOTE, WEATHER_WISHES, weatherWish } from './sfweather.js';
 
 // The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
 const MAP_TICKS = [
-  ['scenery', 'mapScenery', 'Scenery'],
+  ['scenery', 'mapScenery', 'Small moons and planets'],
   ['asteroids', 'mapAsteroids', 'Asteroids'],
-  ['nebulae', 'mapNebulae', 'Nebulae, ion storms'],
+  ['nebulae', 'mapNebulae', 'Nebulae and ion storms'],
   ['structures', 'mapStructures', 'Structures']
 ];
 // (titled so a tick plainly means the thing is there, an empty box that it is taken away)
 const mapGroup = below => ({
-  title: 'Shown on map',
+  title: 'Map objects',
   below,
   ticks: MAP_TICKS.map(([, key, label]) => ({ label, on: st => !!(st[key] ?? SF_OPTION_DEFAULTS[key]), pick: (st, on) => (st[key] = on) }))
 });
 
 // The Map ticks that are on, for the lobby's list of the battle's settings.
-export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'Nothing';
+export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'None';
 
 // Escape presses a set-up screen's own way out, as it goes back in the menus before it; not while anything is open over it.
 export function escapeLeaves(dlg, id) {
