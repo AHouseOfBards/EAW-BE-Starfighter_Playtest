@@ -62,7 +62,7 @@ font:calc(2 * var(--u))/1.25 'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Seg
 .sf-screen .st small{display:block;color:var(--dim);font-size:calc(1.75 * var(--u));margin-top:calc(.4 * var(--u))}.sf-screen .val{flex:none;width:calc(10.5 * var(--u));text-align:right}
 .sf-screen .sl{position:relative;flex:1;height:calc(3 * var(--u));cursor:pointer;touch-action:none}.sf-screen .sl::before,.sf-screen .sl b{content:'';position:absolute;left:0;top:50%;height:calc(.6 * var(--u));margin-top:calc(-.3 * var(--u));background:var(--gold)}.sf-screen .sl::before{right:0;background:#3a3420}
 .sf-screen .sl i{position:absolute;top:50%;width:calc(1.4 * var(--u));height:calc(2.6 * var(--u));margin:calc(-1.3 * var(--u)) 0 0 calc(-.7 * var(--u));background:#f3ecd2}
-.sf-screen .st+.ask{margin-top:calc(2.4 * var(--u))}.sf-screen .binds{columns:calc(56 * var(--u));column-gap:calc(2.4 * var(--u));margin-top:calc(1.4 * var(--u))}.sf-screen .bind{display:flex;gap:calc(.6 * var(--u));break-inside:avoid;margin-bottom:calc(.7 * var(--u))}.sf-screen .bind [data-do="bind"]{flex:1;min-width:0}.sf-screen button:disabled{visibility:hidden}
+.sf-screen .st+.ask{margin-top:calc(2.4 * var(--u))}.sf-screen .binds{columns:calc(56 * var(--u));column-gap:calc(2.4 * var(--u));margin-top:calc(1.4 * var(--u))}.sf-screen .bind{display:flex;gap:calc(.6 * var(--u));break-inside:avoid;margin-bottom:calc(.7 * var(--u))}.sf-screen .bind [data-do="bind"]{flex:1;min-width:0}.sf-screen button:disabled{visibility:hidden}.sf-screen [data-do][hidden]{display:none}
 .sf-screen.open{background:linear-gradient(90deg,transparent 45%,rgba(5,5,6,.55) 66%,rgba(5,5,6,.86) 80%,rgba(5,5,6,.9))}
 .sf-screen .menu{position:absolute;right:calc(7 * var(--u));top:0;bottom:0;width:calc(64 * var(--u));display:flex;flex-direction:column;justify-content:center;gap:calc(3 * var(--u))}
 .sf-screen .menu .name{font:calc(4.3 * var(--u))/1 'EmpireAtWar-Bold','EmpireAtWar-Medium',sans-serif;text-align:center;white-space:nowrap}
@@ -84,9 +84,9 @@ export function screenStyle() {
   document.head.append(style);
 }
 
-// Opens a screen with the page `html`: { el, $, close }. `acts`: what a button's data-do does, given the button (its `back`
+// Opens a screen with the page `html`: { el, $, close }. `over`: it lies over the game's own dialogs. `acts`: what a button's data-do does, given the button (its `back`
 // is Escape and B too, and its `start` the controller's Menu button).
-export function openScreen({ id, html, acts, onClose }) {
+export function openScreen({ id, html, acts, onClose, over = false }) {
   screenStyle();
   const el = document.createElement('div');
   el.className = 'sf-screen';
@@ -107,8 +107,9 @@ export function openScreen({ id, html, acts, onClose }) {
     acts[b.dataset.do]?.(b, e);
   });
   const onKey = e => {
-    // (hidden, or a dialog of the game's own is asking something)
-    if (el.style.display === 'none' || [...document.querySelectorAll('.dlg-veil')].some(v => v.style.display !== 'none')) return;
+    // (hidden, another screen lies over it, or a dialog of the game's own is asking something)
+    if ([...document.querySelectorAll('.sf-screen')].filter(s => s.style.display !== 'none').at(-1) !== el) return;
+    if (!over && [...document.querySelectorAll('.dlg-veil')].some(v => v.style.display !== 'none')) return;
     if (acts.key?.(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -139,15 +140,17 @@ export function openScreen({ id, html, acts, onClose }) {
 }
 
 // Asks a question with Yes and No, No chosen first (and Escape and B are No): `done` is told which, once it has closed.
-export function openAsk(question, done) {
+export function openAsk(question, done, { over = false } = {}) {
   const answer = yes => () => {
     screen.close();
     done(yes);
   };
   const screen = openScreen({
     id: 'sf-ask',
+    over,
     html: `<div class="pl ask-box" role="dialog"><h2>${esc(question)}</h2><div class="row"><button class="pl sfb tall" data-do="yes"><span>Yes</span></button><button class="pl sfb tall" data-do="back"><span>No</span></button></div></div>`,
-    acts: { yes: answer(true), back: answer(false) }
+    // (over a battle that loads, frames are too far apart for a button: sfloadguard.js reads the controller itself)
+    acts: { yes: answer(true), back: answer(false), ...(over && { scope: () => false }) }
   });
   screen.$('[data-do="back"]').focus({ focusVisible: true });
   return screen;

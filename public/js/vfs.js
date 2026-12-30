@@ -3,6 +3,7 @@ import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
 import { listedFile } from './game/madelistlink.js';
+import { beat, fileTrouble } from './game/sfalive.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
   console.warn('mods', e);
@@ -149,7 +150,13 @@ export function fetchBinary(path, { language, keep = true } = {}) {
       : overlay.then(o => (o ? o.read(keyOf(path), language) : undefined)).then(b => (b !== undefined ? b : own()));
     cache.set(key, p);
     open.add(path);
-    p.finally(() => open.delete(path)).catch(() => {});
+    p.finally(() => (open.delete(path), beat())).catch(() => {});
+    // (a map of our own needs each of its models: one that is not there is not left out)
+    if (/\.(ALO|TED|JSON)$/i.test(path) && oursOf(path))
+      p.then(
+        b => b || fileTrouble(path + ' is not there'),
+        e => fileTrouble(`${path}: ${e?.message || e}`)
+      );
     p.then(
       b => {
         if (!keep && cache.get(key) === p) cache.delete(key);

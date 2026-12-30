@@ -39,6 +39,8 @@ import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetE
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
 import { betaMap, setBeta } from './game/sfbetamaps.js';
+import { beat, checkFiles } from './game/sfalive.js';
+import { isWatched, watchLoad } from './game/sfloadguard.js';
 import { remakeOf } from './game/sfremake.js';
 import { freeSides } from './game/sffreeflight.js';
 import { openFreeMenu } from './game/sffreemenu.js';
@@ -331,6 +333,7 @@ function watchBoot(done) {
 }
 
 function progress(text, frac) {
+  beat();
   mark(String(text).replace(/\s*\(\d+\/\d+\)$/, ''));
   $('loadText').textContent = text;
   if (frac !== undefined) $('loadBar').style.width = Math.round(frac * 100) + '%';
@@ -405,6 +408,7 @@ class Game {
     this.map = map;
     Game.loading = this;
     if (this.setup.starfighterMode) await chooseVariant(this.setup, map);
+    if (this.loadGuard) checkFiles();
     await this.showLoading(map);
     const spaceShooter = spaceShooterWanted(this.setup);
     const networkBattle = !!this.setup.net && !this.setup.orbitalSpace && !spaceShooter;
@@ -501,6 +505,7 @@ class Game {
       }
     }
     await preloadModels(names, (d, n) => progress(`Loading models (${d}/${n})`, d / n));
+    if (this.loadGuard) checkFiles();
     await Promise.all(
       [...superweaponAssets].filter(n => n && !getModelData(n)).map(n => Promise.resolve(loadParticles(n)).catch(() => null))
     );
@@ -968,6 +973,7 @@ class Game {
     }
     if (world.starfighterMode) await this.renderer.readySfBackdrop(world).catch(e => console.warn('background battle', e));
     if (this.over) return;
+    if (this.loadGuard) checkFiles();
     if (!this.setup.attract) hideSplash();
     // (the main menu is up: a battle thread gets the game data ready for the next battle fought alone)
     else setTimeout(() => !this.over && spareBattleThread(), 2000);
@@ -1014,6 +1020,7 @@ class Game {
       time: +this.world.time.toFixed(0)
     }));
     Game.loading = null;
+    this.loadGuard?.done();
     await this.endLoading();
   }
 
@@ -3045,6 +3052,8 @@ async function boot() {
       if (setup.campaign?.galaxy?.storyBonus) await provideBonus(setup.campaign.galaxy.storyBonus);
       return game.start();
     };
+    // (one of the Starfighter modes that does not load goes back to the screen it was set up on, with a message)
+    if (isWatched(setup)) return watchLoad(game, start, () => leaveTo(location.pathname));
     return start().catch(e => {
       // a game left while it was still loading has let go of its parts (see endGame): its loading stops on them
       if (game.ended) return;

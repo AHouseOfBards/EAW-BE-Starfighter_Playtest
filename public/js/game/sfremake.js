@@ -4,6 +4,7 @@
 // The folder is beside the game's files, so these are asked for as the game's are, by a path that leads out of those.
 // (A folder's and a file's name in capitals: that is how models are asked for, and some systems tell the two apart.)
 import { fetchText } from '../vfs.js';
+import { fileError } from './sfalive.js';
 import { db } from '../gamedata.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { AnimState, loadALA } from '../ala.js';
@@ -77,7 +78,7 @@ export async function remakeOf(file, load, other = false) {
   const own = betaMap(file) && REMAKES[file.toUpperCase()];
   if (!own) return null;
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
-  if (!text) return null;
+  if (!text) throw fileError(AT + own + '/MAP.JSON is not there');
   const made = JSON.parse(text);
   const like = [...db.types.values()].find(t => /^Prop/i.test(t.tag) && t.has('Land_Model_Name') && !t.made);
   // (known before the map is read, which names them by a number)
