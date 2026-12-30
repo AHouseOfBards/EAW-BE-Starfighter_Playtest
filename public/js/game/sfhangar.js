@@ -7,7 +7,7 @@ import { keyName, keysOf, pressed } from './keybinds.js';
 import { padMenuOpen } from './menupad.js';
 import { activePad } from './padcursor.js';
 import { fleetForFaction, rosterForFaction } from './sfmode.js';
-import { starfighterProfileForType } from './sfdefs.js';
+import { craftPace, starfighterProfileForType } from './sfdefs.js';
 import { db } from '../gamedata.js';
 import { SF_SOURCES, sfSideLabel, sfSource } from './sffactions.js';
 import { iconUrlLarge } from '../icons.js';
@@ -137,8 +137,8 @@ function resolveShipMeta(entry) {
     prof = { speedScale: 1.2, damp: 0.25, canTorp: true, torpMax: 6, hasAutoTurret: false };
   }
 
-  const speedScale = prof?.speedScale ?? 1.2;
-  const speedPips = Math.max(1, Math.min(5, Math.round((speedScale - 0.9) / 0.11) + 1));
+  // (its real top speed: the bombers' from 3, the fighters' from 4)
+  const speedPips = Math.max(1, Math.min(5, Math.round((craftPace(prof) - 3.3) / 0.9) + 1));
 
   // (hull and shield as they are in the battle: the game's own figures are not what these craft fly with, and a mod's can be
   // a tenth of them)
