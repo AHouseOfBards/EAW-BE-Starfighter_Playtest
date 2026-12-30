@@ -38,10 +38,11 @@ const BED = `
     float a = cover(), c = clamp(normalize(cameraPosition - vWorld).z, 0.0, 1.0);
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
-// (storm: how much rain, snow and dust falls on it, 0 to 1 each, and how much rougher the wind makes it; dull: how much of
-// what it mirrors is lost in the grey of the air)
+// (weather: weatherOnWater's two numbers. storm, made of them: how much rain, snow and dust falls on it, 0 to 1 each, and how
+// much rougher the wind makes it. dull: how much of what it mirrors is lost in the grey of the air)
 const TOP = `
-  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave, storm; uniform float time, bend, dull; uniform vec3 ambient, fillColor;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform vec2 weather; uniform float time, bend; uniform vec3 ambient, fillColor;
+  vec4 storm; float dull;
   ${COMMON}
   float some(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
   // What falls on it, near the eye: the slope of the rings drops make (x, y), and the light on such a ring, on a drop's
@@ -60,6 +61,8 @@ const TOP = `
   }
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
   void main() {
+    storm = vec4(vec3(lessThan(abs(floor(weather.x) - vec3(0.0, 1.0, 2.0)), vec3(0.5))) * fract(weather.x), weather.y);
+    dull = dot(storm.xyz, vec3(0.38, 0.55, 0.55));
     vec3 eye = cameraPosition - vWorld; float far = length(eye); eye /= far;
     vec4 fine = vec4(wave.x * 0.21, wave.y + 0.9, wave.z * 2.3, wave.w + 0.5);
     vec2 d = (texture2D(bump, slide(wave, -0.7853982)).xy - 0.5) * 2.0 + (texture2D(bump, slide(wave, 0.7853982)).xy - 0.5) * 2.0;
@@ -276,8 +279,7 @@ export function landWater(sheet, land, units, clock) {
         sunColor: lighting.sunColor,
         wave: U.ripple,
         bend: { value: U.bend.value * 200 },
-        storm: { value: new THREE.Vector4() },
-        dull: { value: 0 },
+        weather: { value: new THREE.Vector2() },
         ambient: lighting.ambient,
         fillColor: lighting.fillColor
       },
@@ -296,7 +298,7 @@ export function landWater(sheet, land, units, clock) {
   let turn = 0;
   group.userData.tick = dt => {
     time.value = (time.value + dt) % 36000;
-    if (land.weather) top.uniforms.dull.value = weatherOnWater(land, clock(), top.uniforms.storm.value);
+    if (land.weather) weatherOnWater(land, clock(), top.uniforms.weather.value);
   };
   // `draw(eye, craft)`: draws the scene, and those craft, for the mirrored camera
   group.userData.mirror = (renderer, camera, skyFar, draw) => {

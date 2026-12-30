@@ -30,21 +30,15 @@ const LOOKS = {
 // most, how many puffs each and how thick.
 const SPRAY = { slow: 110, fast: 340, far: 420, most: 4, n: 18, thick: 0.34, own: Array.from({ length: 18 }, (_, i) => (i * 0.618034 + 0.31) % 1) };
 const KIND = { rain: 0, snow: 1, sand: 2 };
-// What it does to water (sflandwater.js): how much `falls` on it, how `rough` the wind makes it, in a lull and as much more
-// in a gust, and how `dull` that and the grey air leave what it mirrors. Snow stills it.
-const ON_WATER = {
-  rain: { rough: [0.55, 0.45], dull: 0.35 },
-  snow: { rough: [0.05, 0.2], dull: 0.5 },
-  sand: { rough: [0.4, 0.5], dull: 0.5 }
-};
+// How rough it makes water (sflandwater.js): in a lull, and how much more in a gust. Snow stills it.
+const ON_WATER = { rain: [0.55, 0.45], snow: [0.05, 0.2], sand: [0.4, 0.5] };
 
-// Fills `storm` with how much rain, snow and dust falls on the water at `time` (weatherTime) and how rough it is, and
-// returns how dull it is.
-export function weatherOnWater(land, time, storm) {
+// Fills `at` for the water at `time` (weatherTime): what falls on it (0 rain, 1 snow, 2 dust) with how much of it as its
+// fraction, and how rough it is, 0 to 1. (Two numbers, or they do not fit into the water's block for WebGPU.)
+export function weatherOnWater(land, time, at) {
   const { kind } = land.weather,
-    { rough, dull } = ON_WATER[kind];
-  storm.set(0, 0, 0, rough[0] + rough[1] * landWind(land, time).gust).setComponent(KIND[kind], weatherLevel(time));
-  return dull;
+    [lull, more] = ON_WATER[kind];
+  at.set(KIND[kind] + Math.min(0.999, weatherLevel(time)), lull + more * landWind(land, time).gust);
 }
 
 // What each cockpit looks out through, where it is not a plain canopy (sfcockpitvariants.js COCKPITS, or the cabin's own name
