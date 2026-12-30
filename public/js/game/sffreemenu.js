@@ -1,8 +1,8 @@
 // Free Flight's map choice: space or ground, the map by its picture, and over land the time of day and the weather.
 import { skirmishMaps } from '../ted.js';
 import { findRaidMaps, isRaidMap, isSceneMap } from './sfmodes.js';
-import { downloadLine, findBetaMaps } from './sfbetamaps.js';
-import { loadQuietly } from './sfpacks.js';
+import { downloadLine, findBetaMaps, setToCome } from './sfbetamaps.js';
+import { bytesToCome, loadQuietly } from './sfpacks.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
 import { WEATHER } from './sfweather.js';
 import { TIMES } from './sftimeofday.js';
@@ -35,6 +35,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
       const m = pick?.chosen;
       if (!m) return;
       keep();
+      if (m.beta) size(m.beta);
       screen.close(true);
       const can = (v, list) => (list?.includes(v) ? v : '');
       start({ mapFile: m.file, land: m.land, ...(m.beta ? { beta: m.beta.key } : {}), ...(m.land ? { timeOfDay: can(at.time, m.times), weather: at.weather === 'none' ? 'none' : can(at.weather, m.weather) } : {}) });
@@ -94,13 +95,17 @@ export async function openFreeMenu({ maps, start, onClose }) {
     // (drawn anew, it keeps the focus)
     if (was) (box.querySelector(`[data-key="${was.key}"][data-value="${was.value}"]`) || screen.$('[data-do="start"]')).focus({ focusVisible: true });
   }
+  // How much of a beta map is still to be downloaded: nothing, once it is here.
+  const size = b => bytesToCome(b.at).then(n => setToCome(b, n));
   async function choose(m, moveFocus = false) {
     at[m.land ? 'groundMap' : 'spaceMap'] = m.id;
     loadQuietly(beta, m.beta);
     screen.$('.name').textContent = m.name;
     const about = screen.$('.about');
     about.hidden = !m.beta;
-    about.textContent = m.beta ? `${m.beta.about}\n${downloadLine(m.beta)}`.trim() : '';
+    const say = () => pick.chosen === m && (about.textContent = m.beta ? `${m.beta.about}\n${downloadLine(m.beta)}`.trim() : '');
+    say();
+    if (m.beta) size(m.beta).then(say);
     options();
     if (moveFocus) {
       const target = (!screen.$('.opts').hidden && screen.$('.opts button')) || screen.$('[data-do="start"]');

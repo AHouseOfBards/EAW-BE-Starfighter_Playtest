@@ -44,20 +44,18 @@ let now = null;
 export const setBeta = setup => void (now = betaOf(setup));
 export const betaMap = file => !!now && now.file === String(file || '').toUpperCase();
 
-// What the choice and the loading screen say of its download.
-export const downloadLine = b => (b?.mb ? `First load: ${b.mb} MB download.` : '');
+// What the choice and the loading screen say of its download, while some of it is still to come (sfpacks.js bytesToCome).
+const toCome = new Map();
+export const setToCome = (b, bytes) => void toCome.set(b.file, Math.ceil(bytes / 1e6));
+export const downloadLine = b => (toCome.get(b?.file) ? `${toCome.get(b.file)} MB to download.` : '');
 
-// Those whose files this build has: [{ key, ...its row, mb }], `mb` what it downloads the first time, where that is known.
-const sizes = {};
-export const betaSize = b => sizes[b?.file] || 0;
+// Those whose files this build has: [{ key, ...its row }].
 let looking = null;
 export const findBetaMaps = () => (looking ||= Promise.all(Object.entries(BETA_MAPS).map(look)).then(all => all.filter(Boolean)));
 async function look([key, b]) {
-  for (const [i, path] of b.at.entries()) {
+  for (const path of b.at) {
     const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD' }).catch(() => null);
-    if (!r?.ok || r.status === 204) continue;
-    sizes[b.file] = i ? 0 : Math.round(+(r.headers.get('content-length') || 0) / 1e6);
-    return { key, ...b, mb: sizes[b.file] };
+    if (r?.ok && r.status !== 204) return { key, ...b };
   }
   return null;
 }
