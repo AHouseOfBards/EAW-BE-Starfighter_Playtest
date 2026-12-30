@@ -72,6 +72,18 @@ const late = { id: 2, isFighter: true, hyper: { f: 10 }, x: -150, y: 0, z: 20 };
 world.units.push(late);
 S.begin(world, 1 / 60, { x: 0, y: 0, z: 40 });
 assert(S.of(late).y < 0.45);
+// (and it is drawn so: the last step of the way in and the first one after it have the same tint; a jump keeps its own)
+{
+  const { hullTint } = await import('../public/js/game/instances.js'),
+    lit = { haze: { color: S.of(late).clone() } },
+    on = [...hullTint({ ...lit, hyper: { f: 149, fly: 260, dark: 0 }, hyperGlow: [0.6, 0.7, 0.86, 0] })],
+    off = [...hullTint({ ...lit, hyper: null })];
+  assert.deepEqual(on, off);
+  assert.equal(on[3], MARK);
+  assert.deepEqual(hullTint({ ...lit, hyper: { f: 20 }, hyperGlow: [0.5, 0.5, 0.5, 0.4] }), [0.5, 0.5, 0.5, 0.4]);
+  assert.deepEqual(hullTint({ hyper: { f: 20, dark: 0.3 } }), [0, 0, 0, 0.3]);
+  assert.deepEqual(hullTint({}), [0, 0, 0, 0]);
+}
 assert(/craftShade && u\.isFighter\) this\.shadeCraft/.test((await import('node:fs')).readFileSync(new URL('../public/js/game/render.js', import.meta.url), 'utf8')));
 
 // In full sun the light on a hull levels off below what burns white, evenly, and what is under it is let be.
