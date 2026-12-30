@@ -16,6 +16,14 @@ const AT = '../../../../SFMAPS/';
 // (not finished yet: only a flight from the beta maps' own section is on it, everything else is on the game's map)
 const REMAKES = { '_MP_LAND_ENDOR.TED': 'ENDOR' };
 
+// Stops the load where a model of the map's own did not come, `modelOf` giving a model file's data: a wood with holes in it
+// is no map. (One of the game's own that a mod lacks is only left out.)
+export function allThere(made, modelOf) {
+  const files = [...new Set(made.types.map(t => t.model).filter(f => f.includes('/')))],
+    lost = files.filter(f => !modelOf(f)).map(f => f.split('/').pop());
+  if (lost.length) throw new Error(`${lost.length} of the map's ${files.length} models did not load: ${lost.slice(0, 5).join(', ')}`);
+}
+
 // The things of a map of our own that stand as one of the game's animations leaves them (a type's `pose`: a shuttle that has
 // landed), or whose colours are changed (`tint`: what they are multiplied by): made.posed, each such type's model that way. `modelOf` gives a model file's data, loaded before.
 export async function poseThings(made, modelOf) {
@@ -76,13 +84,16 @@ function turned(map) {
 export async function remakeOf(file, load, other = false) {
   const own = betaMap(file) && REMAKES[file.toUpperCase()];
   if (!own) return null;
+  // (whoever chose it is told what is missing: the ordinary map in its place would only look like a fault)
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
-  if (!text) return null;
+  if (!text) throw new Error(`the map's files could not be read (SFMAPS/${own}/LIST.BIN)`);
   const made = JSON.parse(text);
   const like = [...db.types.values()].find(t => /^Prop/i.test(t.tag) && t.has('Land_Model_Name') && !t.made);
   // (known before the map is read, which names them by a number)
   for (const t of made.types) db.derive(t.name, like, { Land_Model_Name: t.model, Land_Terrain_Model_Mapping: 'None, None', Scale_Factor: t.scale || 1, ...(t.still ? { SF_Still: 'Yes' } : {}), Behavior: 'DUMMY', LandBehavior: 'DUMMY', Is_Marker: 'No' });
-  const map = await load(AT + own + '/MAP.TED');
+  const map = await load(AT + own + '/MAP.TED').catch(e => {
+    throw new Error(`the map could not be read (SFMAPS/${own}/MAP.TED): ${e?.message || e}`);
+  });
   map.file = file;
   map.made = made;
   if (other) turned(map);
