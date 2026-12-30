@@ -284,4 +284,29 @@ function makeFakeDevice() {
   gpu.dispose();
 }
 
+// A renderer handed to the next battle keeps nothing of the last one: not its meshes, nor the room a large map took.
+{
+  const { device, canvas } = makeFakeDevice();
+  const gpu = new GPURenderer(device, canvas);
+  const mesh = {},
+    small = gpu.arenaObj.cap;
+  gpu.lists.items.push(mesh);
+  gpu.arena(small / 2);
+  assert.ok(gpu.arenaObj.cap > small);
+  const grown = gpu.arenaObj;
+  gpu.framedAt.set(mesh, { a: grown });
+  gpu.forget();
+  assert.equal(gpu.lists.items.length, 0);
+  assert.equal(gpu.framedAt.has(mesh), false);
+  assert.equal(gpu.arenaObj.cap, small);
+  gpu.begin();
+  gpu.endFrame();
+  assert.ok(grown.buffer.destroyed, 'the grown room is freed with the next frame');
+  assert.ok(!gpu.arenaObj.buffer.destroyed);
+  const same = gpu.arenaObj;
+  gpu.forget();
+  assert.equal(gpu.arenaObj, same, 'an ordinary room stays');
+  gpu.dispose();
+}
+
 console.log('ok: gpu-dispose');
