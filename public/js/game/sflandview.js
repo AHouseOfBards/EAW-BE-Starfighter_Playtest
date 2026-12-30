@@ -906,6 +906,8 @@ export async function layLandView(renderer, world) {
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
+    // (its shapes leave the graphics card now: nothing else would tell it that they are gone)
+    root.traverse(o => o.geometry?.dispose());
     dress.dispose();
     kick.wake.dispose();
     black.remove();
