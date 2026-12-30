@@ -539,10 +539,14 @@ export async function plantOf(meshes, tree, own = false) {
 // What a plant's `seen` has more of where it takes turns with a plainer one: once this, and the plainer one twice. Four times
 // this besides where a picture of it takes its place at the end of what is said there (sffarwoods.js).
 export const SWAPS = 100000;
-// From how far to how far off that is, over a short stretch: dots in the air are not to be seen for long. A giant fills the
+// From how far to how far off that is: over a quarter of the way, or a craft at speed sees them all change at once. (From 616
+// to 640 it was seen on every flight.) A giant fills the
 // view from further off, so it changes further off too, as much further as LATER says: `seen` has ten times SWAPS more.
-export const SWAP = [616, 640];
+export const SWAP = [900, 1200];
 export const LATER = 1.5;
+// How tall a giant is, and from where to where a tree `tall` high turns into its plainer one.
+const GIANT = 400;
+export const swapAt = tall => SWAP.map(v => v * (tall > GIANT ? LATER : 1));
 
 // ---- how it is drawn (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
