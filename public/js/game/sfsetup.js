@@ -271,9 +271,9 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
   async function choose(m) {
     st.mapFile = lastMap[ground() ? 'ground' : 'space'] = m.file;
     screen.$('.name').textContent = m.name;
-    const cv = await mapPicture(m.file);
+    const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
-    Object.assign(m, await mapFacts(m.file, m.land), { read: true });
+    Object.assign(m, await mapFacts(m), { read: true });
     if (pick.chosen === m) options();
   }
   // Everything that follows from the mode and its target; the maps only when they are other ones.
