@@ -16,6 +16,7 @@ import { SMALL_GUN, baseOf, gunShot, isGunStage, ownBase, stillType } from './sf
 import { gunStep } from './sflandguns.js';
 import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
+import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
@@ -213,6 +214,7 @@ export async function layRaid(map, setup, maps = undefined) {
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
   setup.mapFile = o.landMap;
+  setBeta(setup);
   // (where a mod's custom maps are, which a battle's own thread has not looked for yet)
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
