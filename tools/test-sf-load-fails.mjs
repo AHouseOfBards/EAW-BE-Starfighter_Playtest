@@ -139,5 +139,11 @@ answer = () => new Response(new Uint8Array(64));
 await assert.rejects(listedHere('http://localhost/a/LIST.BIN', 'A.ALO'));
 answer = () => new Response(Uint8Array.from([...Buffer.from('SFM2'), 9, 0, 0, 0, 200]));
 await assert.rejects(listedHere('http://localhost/b/LIST.BIN', 'A.ALO'));
+// (a remade map cut short: the game's own map does not stand in for it without a word)
+const { setBeta } = await import('../public/js/game/sfbetamaps.js'),
+  { remakeOf } = await import('../public/js/game/sfremake.js');
+setBeta(free);
+answer = u => (/MAP\.JSON/.test(u) ? new Response('{"types":[]}') : new Response(null, { status: 404 }));
+await assert.rejects(remakeOf(free.mapFile, async () => ({ terrain: null })), e => e.kind === 'file' && /MAP\.TED/.test(e.message));
 console.log('sf load fails: ok');
 process.exit();

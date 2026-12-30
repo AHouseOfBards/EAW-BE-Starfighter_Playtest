@@ -95,6 +95,8 @@ export async function remakeOf(file, load, other = false) {
   const map = await load(AT + own + '/MAP.TED').catch(e => {
     throw new Error(`the map could not be read (SFMAPS/${own}/MAP.TED): ${e?.message || e}`);
   });
+  // (one cut short has no ground in it, and the game's own map must not stand in for it)
+  if (!map.terrain) throw fileError(`${AT}${own}/MAP.TED has no ground in it: the file is damaged`);
   map.file = file;
   map.made = made;
   if (other) turned(map);
