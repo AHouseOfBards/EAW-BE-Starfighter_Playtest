@@ -103,7 +103,7 @@ const invite = host => {
     // (mods that are not on the Workshop are only counted on the game list, unless the host says otherwise)
     locals = (contentNow()?.mods || []).some(m => !/^\d{1,20}$/.test(String(m.workshop ?? '')));
   return `<div class="pl pad host"><div class="row"><h2>Invite friends</h2><span class="sp"></span><span class="dim say" aria-live="polite"></span></div>
-    <div class="row"><div class="code">Join code: <b>${host.id}</b></div><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
+    <div class="row"><div class="code">Join code: <b>${host.id}</b></div><span class="dim seats"></span><button class="pl sfb on" data-do="copy"><span>Copy link</span></button></div>
     <div class="fields">${box('name', 'Your name', host.name, 'maxlength="24"')}${box('title', 'Battle name', host.title, `maxlength="48" placeholder="${esc(`${host.name}'s battle`)}"`)}${box('password', 'Password', '', 'type="password" maxlength="24" autocomplete="new-password" placeholder="None"')}</div>
     ${locals ? `<button class="pl sfb${listLocalPref() ? ' on' : ''}" aria-pressed="${listLocalPref()}" data-do="locals"><span>Show my local mods by name in the game list</span></button>` : ''}</div>`;
 };
@@ -255,16 +255,16 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
       .join('')}</div>${note ? `<div class="dim">${esc(note)}</div>` : ''}`;
   }
   function teams() {
-    const now = sfPicks(st.teamFactions, factions),
-      places = host && sfPilotsPerSide(st.mode, sfSetupOptions(st, st.mode, 0));
+    const now = sfPicks(st.teamFactions, factions);
+    if (host) screen.$('.seats').textContent = `Up to ${2 * sfPilotsPerSide(st.mode, sfSetupOptions(st, st.mode, 0))} players`;
     screen.$('.teams').innerHTML = now
       .map((f, t) => {
-        const role = st.mode === 'deep_strike' ? ((st.dsRole === 'defend') === !!t ? 'Attackers' : 'Defenders') : '',
+        const role = (t ? 'Enemy side' : 'Your side') + (st.mode === 'deep_strike' ? ((st.dsRole === 'defend') === !!t ? ' · Attackers' : ' · Defenders') : ''),
           body =
             changing === t
               ? sfFactionsOf(factions).map(x => `<button class="pl sfb${x === f ? ' on' : ''}" data-do="side" data-side="${esc(x)}"><span>${esc(label(x))}</span></button>`).join('')
-              : (t ? '' : '<div class="you">You</div>') + (host ? '<div class="open">Open</div>'.repeat(places - !t) : '') + (host ? '' : rosterForFaction(f).map(r => `<div class="craft">${esc(r.name)}</div>`).join(''));
-        return `<div class="pl pad team ${t ? 'them' : 'us'}"><h2>${esc(label(f))}</h2>${role ? `<div class="dim">${role}</div>` : ''}<button class="pl sfb" data-do="change" data-team="${t}"><span>Change faction</span></button><div class="list">${body}</div></div>`;
+              : `<h3>Craft</h3>${rosterForFaction(f).map(r => `<div class="craft">${esc(r.name)}</div>`).join('')}`;
+        return `<div class="pl pad team ${t ? 'them' : 'us'}"><h2>${esc(label(f))}</h2><div class="dim">${role}</div><button class="pl sfb" data-do="change" data-team="${t}"><span>Change faction</span></button><div class="list">${body}</div></div>`;
       })
       .join('');
   }

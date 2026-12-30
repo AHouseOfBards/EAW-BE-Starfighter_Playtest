@@ -87,11 +87,13 @@ A lesson is a title and one line of text, in capitals like the rest of the fligh
 
 ## Settings and set-up screens
 
-- A label is the thing's name: `Camera shake`, `Near misses`. Sentence case, no full stop.
+- A label is the thing's name: `Camera shake`, `Near misses`. Sentence case, no full stop. A flight action keeps
+  the form it has on the HUD: `Look Behind`.
 - Add a note only for what the name does not tell: what gets slower, when to turn it off, what else it changes. One line,
   about eight words.
 - Give a choice its real values: `30 a side`, `60 at most`, `1.5x`. A switch is `On` or `Off`.
-- The same setting has the same name on every screen, in the lobby and in its list of the battle's settings.
+- The same setting has the same name on every screen, in the lobby and in its list of the battle's settings. The
+  set-up screen may leave out what the raid already tells (`Weather` for `Ground Base weather`) or add `a side`.
 - When a key or button cannot be used, say why and what to do first.
 
 ## How to write it
