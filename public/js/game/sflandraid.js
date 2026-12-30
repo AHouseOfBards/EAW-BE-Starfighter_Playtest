@@ -26,7 +26,7 @@ import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 import { sideOf } from './sflandmade.js';
 import { layWeather } from './sfweather.js';
-import { poseThings } from './sfremake.js';
+import { allThere, poseThings } from './sfremake.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -231,7 +231,10 @@ export async function layRaid(map, setup, maps = undefined) {
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
     await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source)), ...cityModels(land)]);
-    if (land.made) await poseThings(land.made, getModelData);
+    if (land.made) {
+      allThere(land.made, getModelData);
+      await poseThings(land.made, getModelData);
+    }
     if (free) (land.seed = o.landSeed), (land.free = true);
     else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     await layWeather(land, map, o);
