@@ -3,6 +3,7 @@
 // and heading into the battle; and how much room there is round it (sfland.js LAND.room, ceiling).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { withMade } from './sf-made.mjs';
 import { modDirs } from './sf-mods.mjs';
@@ -13,7 +14,7 @@ const GAME_DIR =
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found (set SWR_GAME)');
 // MOD: a workshop id, for a mod's own maps and guns
 const MOD = process.env.MOD || '';
-const archive = openGame(GAME_DIR, MOD ? modDirs(GAME_DIR, MOD) : []);
+const archive = openGame(GAME_DIR, MOD ? modDirs(path.join(GAME_DIR, '../../workshop/content/32470'), MOD) : []);
 globalThis.fetch = async input => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
