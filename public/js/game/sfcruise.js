@@ -19,7 +19,7 @@ import { boostClassOf } from './sfdefs.js';
 //   boostOver  how far past its cruising speed a boost in a cruise takes it (a share of it)
 export const CRUISE = {
   boostOver: 1.2,
-  gain: { bomber: 1, multirole: 1, hero: 1, interceptor: 0.9 },
+  gain: { bomber: 1.1, multirole: 1, hero: 1, interceptor: 0.9 },
   cap: 600,
   build: 4,
   drop: 1.6,

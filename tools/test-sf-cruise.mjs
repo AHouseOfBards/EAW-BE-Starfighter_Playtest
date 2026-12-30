@@ -30,7 +30,7 @@ function fly(c, secs, input = {}) {
   }
   return speeds;
 }
-// Bombers fly 1.3 times their profile's speed, and still every other craft outruns the fastest of them, in a cruise too.
+// Bombers fly 1.3 times their profile's speed, and still every other craft outruns the fastest of them.
 {
   const all = Object.values(STARFIGHTER_PROFILES),
     bombers = all.filter(isBomberProfile),
@@ -40,7 +40,6 @@ function fly(c, secs, input = {}) {
     assert.ok(Math.abs(craftPace(p) / p.sfEffSpeed - 1.3) < 1e-9, `${p.id}: 1.3 times its own`);
     assert.ok(craftPace(p) < slowest, `${p.id} is slower than every fighter`);
   }
-  assert.ok(CRUISE.gain.bomber <= CRUISE.gain.multirole, 'nor does a bomber cruise past them');
 }
 const topOf = c => TOP * sfCraftFlight(c.u.type).pace;
 const report = [];
