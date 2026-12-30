@@ -120,7 +120,8 @@ export class LandDress {
         inst?.root.updateMatrixWorld(true);
         // (a girder's dust and sparks are for a building going up: those here are long finished)
         // (a vehicle that stands in a base has those of its own end, and its dust)
-        const fx = (/vehicle/i.test(o.type.tag) ? [] : inst?.proxies || []).filter(p => !p.hidden && !/engine|girder/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
+        // (nor has one of the game's own that a remake has standing about: sfremake.js)
+        const fx = (/vehicle/i.test(o.type.tag) || o.type.str('SF_Still') ? [] : inst?.proxies || []).filter(p => !p.hidden && !/engine|girder/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
         for (const p of fx) this.fx.state(p.name);
         kinds.set(o.file, (k = { idle, fx }));
       }

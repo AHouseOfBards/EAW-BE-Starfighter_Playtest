@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { withMade } from './sf-made.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
@@ -25,6 +26,7 @@ if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
   process.exit(0);
 }
 installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+withMade();
 
 const { loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();

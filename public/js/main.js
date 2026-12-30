@@ -38,6 +38,8 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
+import { betaMap, setBeta } from './game/sfbetamaps.js';
+import { remakeOf } from './game/sfremake.js';
 import { freeSides } from './game/sffreeflight.js';
 import { openFreeMenu } from './game/sffreemenu.js';
 import { openSetup } from './game/sfsetup.js';
@@ -199,15 +201,15 @@ function academySetup(part) {
   };
 }
 // Free Flight's (sffreeflight.js): the pilot alone; the other side has a seat and nothing that flies. `pick`: the map, and
-// over land its time of day and weather, from sffreemenu.js.
-function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '' }) {
+// over land its time of day and weather and whether it is a beta map (its key), from sffreemenu.js.
+function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '', beta = '' }) {
   const sides = sfFactionsOf(FACTIONS);
   return {
     ...academySetup(),
     mapFile,
     teamFactions: [sides[0], sides[1] || sides[0]],
     starfighterMode: 'free_flight',
-    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather } : {}) }
+    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather, ...(beta ? { beta } : {}) } : {}) }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -394,7 +396,9 @@ class Game {
     // (a battle on its own thread starts it now: it loads the game data and the fleets' art while this page loads)
     if (wantsThread(this.setup)) (this.sfThread = new SfBattleLink(this)).prepare();
     else if (!this.setup.attract) dropSpareBattleThread();
-    const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap });
+    const map =
+      (betaMap(mapFile) && (await remakeOf(mapFile, loadMap))) ||
+      (await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap }));
     ensureMissionPlayers(this.setup, map);
     startEnvironment(map, this.setup);
     audio.useAudioMode('Space');
@@ -931,11 +935,14 @@ class Game {
         await cfg.session.connect(cfg.room, { host: true, name: cfg.name || 'Host', gated: true });
         cfg.me = 0;
       }
-      this.sfNet = new SfNet(this, cfg);
-      if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
-      this.sfNet.start();
+      // (one on its own thread has its SfNet there, and goes on by itself: sfbattlelink.js)
+      if (!this.sfThread) {
+        this.sfNet = new SfNet(this, cfg);
+        if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
+        this.sfNet.start();
+      }
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
-      if (cfg.role === 'host') {
+      if (cfg.role === 'host' && !this.sfThread) {
         this.hostRings = new HostRings(() => this.missedFrame());
         this.missTicker = ticker(TICK * 1000, () => this.hostRings.ring());
       }
@@ -952,7 +959,10 @@ class Game {
         dropLoadScreen();
         Game.loading = null;
         window.game = this;
-        stageStart({ ...this.setup, sfThread: false });
+        // (a hosted one in its room, which the others are in: it cannot be set aside for a new page)
+        this.sfThread.stop();
+        if (this.setup.sfNet) this.setup.sfNet.relaunch({ ...this.setup, sfThread: false });
+        else stageStart({ ...this.setup, sfThread: false });
         return;
       }
     }
@@ -3021,6 +3031,7 @@ async function boot() {
       startGalaxyFrame(setup);
       return Promise.resolve();
     }
+    setBeta(setup);
     autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
     const game =
       setup.mode === 'land'
@@ -3464,9 +3475,9 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : params.has('sfmode') && params.has('sfhost') && p.human ? { peer: 0 } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
-      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time= and &weather=
+      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time=, &weather= and &beta= (its key)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'free_flight'
-        ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '' })
+        ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '', beta: params.get('beta') || '' })
         : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>

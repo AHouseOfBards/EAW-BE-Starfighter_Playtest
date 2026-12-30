@@ -210,7 +210,7 @@ function pieces(geo) {
 }
 
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
-// not plain water. `units`: the battle's craft now.
+// not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
 export function landWater(sheet, land, units) {
   const plain = sheet?.children.find(o => o.material?.uniforms?.over && o.material.uniforms.ripple);
   if (!plain) {
@@ -279,7 +279,7 @@ export function landWater(sheet, land, units) {
     const full = SF_PREFS.water > 0;
     if (!full && turn++ & 1) return;
     const e = camera.matrixWorld.elements,
-      craft = full ? units().filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
+      craft = full ? units({ x: e[12], y: e[13] }).filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
     group.visible = false;
     mirror.draw(renderer, camera, !full, skyFar, sheets, eye => draw(eye, craft));
     group.visible = true;

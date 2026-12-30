@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
+import { withMade } from './sf-made.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -21,6 +22,7 @@ globalThis.fetch = async input => {
     data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
+withMade();
 globalThis.document ||= { addEventListener() {}, removeEventListener() {}, pointerLockElement: null };
 
 const THREE = await import('../public/vendor/three/build/three.module.js');

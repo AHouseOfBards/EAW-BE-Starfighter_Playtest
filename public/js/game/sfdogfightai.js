@@ -18,6 +18,7 @@ export {
   localOdds,
   pairBusy,
   runsFrom,
+  wingInWay,
   setZLeash,
   shipRoleProfile,
   turnShare
