@@ -32,33 +32,16 @@ const FRAMES = 150,
 
 // The raid's numbers.
 export const RAID = {
-  tickets: 56,
-  // for some sides another number, by game (sffactions.js sfSource), then attacker and defender (their `identity` there),
-  // and `any` for the rest of that game's: each attacker wins about half
-  attackers: {
-    // Thrawn's Revenge
-    1125571106: { any: 60, NEWREPUBLIC: { EMPIRE: 66 }, EMPIRE: { NEWREPUBLIC: 52 } },
-    // Fall of the Republic
-    1976399102: { any: 40, CIS: { REPUBLIC: 42 }, REPUBLIC: { CIS: 38 } },
-    // Republic at War
-    1129810972: { any: 40 },
-    // Battlefront Commander GCW
-    2712013423: { any: 48, REBELLION: { EMPIRE: 45, MANDALORIANS: 64 }, EMPIRE: { REBELLION: 50, MANDALORIANS: 69 }, MANDALORIANS: { REBELLION: 24, EMPIRE: 27 } },
-    // Remake
-    1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 21, ZANN: 26 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
-    // Awakening of the Rebellion
-    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } }
-  },
-  // The raids whose attackers have their whole pool again with each phase they win: the pool, in place of a row above
-  // (sfdeepstrike.js dsPool). A game's is one number for all its sides: with the base game's the attackers win about six
-  // in ten.
+  // The attackers have this many, and all of them again with each phase they win (sfdeepstrike.js dsPool): one number for
+  // every game and side
+  tickets: 45,
+  // but for a game with its own, by game (sffactions.js sfSource), then `any` for all its sides
   pools: {
-    base: { any: 45 },
-    // Humanity's Retaliation
+    // Humanity's Retaliation (its squadrons have only two or three craft)
     1886416517: { any: 65 }
   },
-  // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
-  // this many times the hull, and as many strikes to destroy
+  // How tough the buildings are for some sides, by game, then attacker and defender (their `identity` there), or `any` of
+  // either: this many times the hull, and as many strikes to destroy
   tough: {
     base: { EMPIRE: { ZANN: 0.93 } },
     1976399102: { REPUBLIC: { CIS: 0.8 }, CIS: { REPUBLIC: 0.72 } },
@@ -118,7 +101,7 @@ export const RAID = {
   // and how long it lasts (seconds): over by the time the next one comes
   strikeTime: 78
 };
-// The number `table` (RAID.attackers, RAID.tough) has for side `atk` on side `def` in the game being played, or null.
+// The number `table` (RAID.pools, RAID.tough) has for side `atk` on side `def` in the game being played, or null.
 export function raidFor(table, atk, def) {
   const own = sfOwn(table);
   const ours = own?.[atk?.fleet?.identity];
