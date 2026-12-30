@@ -36,6 +36,9 @@ Some things are not messages:
   with it only the first time in a battle.
 - **What state the craft is in**, such as `PROTECTED`, stands over the craft's card in the corner, and under the reticle
   in the cockpit.
+- **Why a torpedo does not lock:** over a land map, `BEHIND COVER` stands at the target's mark while the ground or a
+  building is between it and the pilot. Trees don't count. A lock that was at least half made and is lost this way is
+  also news, `LOCK LOST · TARGET BEHIND COVER`.
 - **The next step** in Flash Action stays under the morale bar, because it is true for the whole phase.
 - **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`. Their words are always on a dark
   plate. Aim marks have a dark edge. Both must read over snow and a bright sky. An enemy Hero's mark
