@@ -59,7 +59,7 @@ export const SETTINGS = [
     title: 'Flight',
     rows: [
       sens('mouse', 'Mouse sensitivity'),
-      sens('centre', 'Stick centring', 'How soon a turn stops after the mouse'),
+      sens('centre', 'Stick centring', 'Higher stops a turn sooner'),
       choice(() => +inverted(), v => setInverted(!!v), 0, 'Invert pitch', '', ON)
     ]
   },
@@ -86,7 +86,7 @@ export const SETTINGS = [
     title: 'Comfort',
     rows: [
       share('shake', 1, 'Camera shake'),
-      share('flash', 1, 'Flash strength', 'Hits, jumps, blasts and lightning', FLASH_LEAST),
+      share('flash', 1, 'Flash strength', 'Hits, jumps, explosions and lightning', FLASH_LEAST),
       flip('water', 1, 'Detailed water', 'Turn off if battles over water run slowly')
     ]
   },
