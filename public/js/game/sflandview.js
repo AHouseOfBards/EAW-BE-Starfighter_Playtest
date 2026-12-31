@@ -12,7 +12,7 @@ import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
-import { smallMapOf } from './sfsmallmap.js';
+import { mapLandOf } from './sfmapland.js';
 import { lightLamps } from './citylamps.js';
 import { setDepths, setMist } from './grounddepths.js';
 import { isBrook, noise } from './sfland.js';
@@ -722,43 +722,6 @@ function nearestFirst(t, x, y) {
   t.from = { x, y };
 }
 
-// The battle's ground from above for the radar: its hills lit from one side and lighter the higher they are, its water.
-function pictureOf(land) {
-  const S = 256,
-    cv = document.createElement('canvas');
-  cv.width = S;
-  cv.height = S;
-  const g = cv.getContext('2d'),
-    img = g.createImageData(S, S),
-    n = { x: 0, y: 0, z: 1 },
-    share = h => Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo)));
-  // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
-  // it would be all but black)
-  const lows = [];
-  for (let j = 0; j < 64; j++)
-    for (let i = 0; i < 64; i++)
-      lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.outX, ((j + 0.5) / 64 - 0.5) * 2 * land.outY)));
-  const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
-    lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
-  for (let j = 0, o = 0; j < S; j++)
-    for (let i = 0; i < S; i++, o += 4) {
-      const x = ((i + 0.5) / S - 0.5) * 2 * land.outX,
-        y = (0.5 - (j + 0.5) / S) * 2 * land.outY,
-        h = land.heightAt(x, y),
-        wet = land.water !== null && h < land.water;
-      land.normalAt(x, y, n);
-      const lit = Math.max(0, Math.min(1, 0.55 + (-n.x + n.y) * 0.9)),
-        up = share(h) ** lift,
-        v = wet ? 0.12 : (0.25 + 0.75 * up) * (0.35 + 0.9 * lit);
-      img.data[o] = 150 * v;
-      img.data[o + 1] = wet ? 60 : 185 * v;
-      img.data[o + 2] = wet ? 130 : 215 * v;
-      img.data[o + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  return cv;
-}
-
 // Puts `world`'s ground into the renderer's scene. Called as the battle loads (sfrender.js readySfBackdrop).
 // The cloud a pilot dives through as they come in (sflandraid.js arrivalSight): it is all round, then torn, its puffs
 // coming out of the middle of the view and past it. It hangs in front of the camera, further off than a cockpit reaches.
@@ -896,6 +859,7 @@ export async function layLandView(renderer, world) {
   }
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;
+  const scope = mapLandOf(land);
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
@@ -1059,8 +1023,6 @@ export async function layLandView(renderer, world) {
   for (const o of await floors) soon(o);
   if (own) ticks.push(fadeShade(root, renderer.camera));
   if (looks?.lamps) lightLamps(root, looks.lamps);
-  land.small = smallMapOf(land);
-  if (!land.small) land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
@@ -1139,6 +1101,7 @@ export async function layLandView(renderer, world) {
   // (what the raid's buildings change to as they are hit comes to it from there)
   const shine = (dress.shine = new LandShine());
   await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
+  land.mapLand = await scope;
   forgetSmalls();
   renderer.scene.add(root);
   // (hundreds of MB of models nobody else has: they go with the battle)
