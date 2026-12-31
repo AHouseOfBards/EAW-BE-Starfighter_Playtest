@@ -12,6 +12,7 @@ import { dropOurs } from '../vfs.js';
 import { seenFor } from './sflandseen.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
+import { smallMapOf } from './sfsmallmap.js';
 import { lightLamps } from './citylamps.js';
 import { setDepths, setMist } from './grounddepths.js';
 import { isBrook, noise } from './sfland.js';
@@ -49,7 +50,7 @@ import { LandHaze } from './sfhaze.js';
 import { LAND, stepWeather } from './sflandstate.js';
 import { landCarpet } from './sfcarpet.js';
 import { groundLookOf } from './sfgroundlooks.js';
-import { LandClouds } from './sfclouds.js';
+import { LandClouds, cloudiness } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 import { ownBase } from './sflandbase.js';
 import { landModelOf } from './sfland.js';
@@ -891,7 +892,7 @@ export async function layLandView(renderer, world) {
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
-  const sky = await landSky(renderer, land.source, ticks, looks?.sky),
+  const sky = await landSky(renderer, land.source, ticks, looks?.sky, land.weather ? 0.5 : cloudiness(land.seed || 0)),
     grown = groundLookOf(land.map, land.source.terrainType),
     under = await groundUnder(land, grown);
   // (bad weather has its own cloud and haze, whatever sky the map has over it)
@@ -1051,7 +1052,8 @@ export async function layLandView(renderer, world) {
   for (const o of await floors) soon(o);
   if (own) ticks.push(fadeShade(root, renderer.camera));
   if (looks?.lamps) lightLamps(root, looks.lamps);
-  land.picture = pictureOf(land);
+  land.small = smallMapOf(land);
+  if (!land.small) land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)

@@ -1140,7 +1140,8 @@ offers those it has.
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
 - **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`, and every mod shares them. The attackers have
   `RAID.tickets`, all of them again with each phase they win, whichever sides fight. A game that can't work with that
-  number can have one of its own in `RAID.pools` (`any`, for all its sides). Give every measured raid its own seed: a
+  number can have one of its own in `RAID.pools` (`any`, for all its sides; Humanity's Retaliation has 42, its squadrons
+  being two or three craft). Give every measured raid its own seed: a
   seed that favours one side does so on every map. What decides a raid is its dearest phase, not the sum of them.
 - **If an attacker wins far more or fewer raids than the others, change the buildings.** `RAID.tough` makes them
   tougher or weaker for a pair of factions; its keys are the factions' identities (`REBELLION`, `CIS`), and `any` is for

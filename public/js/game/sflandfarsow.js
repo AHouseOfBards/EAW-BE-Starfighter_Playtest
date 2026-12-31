@@ -13,24 +13,40 @@ export const FAR_SOW = {
   around: 10800,
   others: 7800,
   // how far apart they are, trees and stands
-  tree: 74,
+  tree: 68,
   stand: 330,
+  // which trees make the wood's roof: those at least this share of its trees' middle height. Only they are sown, and what
+  // stands there already counts only by them: a wood of its lower storey was ground with a few poles from above
+  roof: 0.66,
   // how many trees a stand has, how wide it is to each side, and how many kinds of stand there are
-  trees: 15,
+  trees: 18,
   wide: 215,
   kinds: 3,
   // no tree stands on steeper ground, or this near to water
   steep: 0.95,
-  shore: 14
+  // (the flat country about a map of ours lies 12 over its water: with 14 every hollow of it stood bare)
+  shore: 11
 };
 const roll = (x, y, k) => {
   const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453;
   return v - Math.floor(v);
 };
 
+// Those of `kinds` whose crowns are the roof one sees from over the wood.
+export function roofOf(kinds) {
+  const high = kinds.map(({ parts }) => {
+      let top = 0;
+      for (const { place } of parts || []) for (let i = 2; i < place.length; i += 3) top = Math.max(top, place[i]);
+      return top;
+    }),
+    middle = kinds.reduce((sum, k, i) => sum + k.many * high[i], 0) / Math.max(1, kinds.reduce((sum, k) => sum + k.many, 0));
+  return kinds.filter((_, i) => high[i] >= FAR_SOW.roof * middle);
+}
+
 // The trees of a stand of the shape `one`, of the kinds the map has most of: [{ kind, x, y, turn, size }].
 export function treesOf(kinds, one) {
-  const tall = kinds.filter(k => k.many > kinds[0].many * 0.12),
+  const over = roofOf(kinds),
+    tall = over.filter(k => k.many > over[0].many * 0.12),
     all = tall.reduce((sum, k) => sum + k.many, 0),
     { trees, wide } = FAR_SOW;
   return Array.from({ length: trees }, (_, i) => {
@@ -39,7 +55,7 @@ export function treesOf(kinds, one) {
       // (evenly over it, none beside the next)
       away = wide * Math.sqrt((i + 0.5) / trees),
       round = i * 2.399963 + one;
-    return { kind, x: away * Math.cos(round), y: away * Math.sin(round), turn: roll(i, one, 2) * 6.2832, size: 0.8 + 0.35 * roll(i, one, 3) };
+    return { kind, x: away * Math.cos(round), y: away * Math.sin(round), turn: roll(i, one, 2) * 6.2832, size: 0.82 + 0.42 * roll(i, one, 3) };
   });
 }
 
@@ -74,8 +90,9 @@ export function sowFar(land, kinds, stands, air) {
     SIDE = 400,
     had = new Map(),
     squareOf = (x, y) => Math.floor(x / SIDE) + '|' + Math.floor(y / SIDE);
-  for (const kind of kinds) for (const t of kind.tiles) for (const w of t.at) had.set(squareOf(w.elements[12], w.elements[13]), (had.get(squareOf(w.elements[12], w.elements[13])) || 0) + 1);
-  const all = kinds.reduce((sum, k) => sum + k.many, 0),
+  const high = roofOf(kinds);
+  for (const kind of high) for (const t of kind.tiles) for (const w of t.at) had.set(squareOf(w.elements[12], w.elements[13]), (had.get(squareOf(w.elements[12], w.elements[13])) || 0) + 1);
+  const all = high.reduce((sum, k) => sum + k.many, 0),
     sow = (step, from, to, put) => {
       for (let i = -Math.ceil((halfX + to) / step); i * step < halfX + to; i++)
         for (let j = -Math.ceil((halfY + to) / step); j * step < halfY + to; j++) {
@@ -101,8 +118,8 @@ export function sowFar(land, kinds, stands, air) {
   if (land.made?.wood) sow(FAR_SOW.tree, 0, FAR_SOW.single, (x, y, z, i, j) => {
     if (roll(i, j, 9) < (had.get(squareOf(x, y)) || 0) / full) return;
     let u = roll(i, j, 10) * all;
-    const layer = Math.max(0, kinds.findIndex(k => (u -= k.many) <= 0));
-    out.push({ x, y, z: z - 2, turn: roll(i, j, 11) * 6.2832, size: 0.85 + 0.3 * roll(i, j, 12), own: ownAt(x, y, i, j), layer });
+    const layer = kinds.indexOf(high.find(k => (u -= k.many) <= 0) || high[0]);
+    out.push({ x, y, z: z - 2, turn: roll(i, j, 11) * 6.2832, size: 0.88 + 0.44 * roll(i, j, 12) ** 1.5, own: ownAt(x, y, i, j), layer });
   });
   sow(FAR_SOW.stand, land.made?.wood ? FAR_SOW.single : FAR_SOW.others, land.made?.wood ? air + FAR_SOW.around : air, (x, y, z, i, j) => {
     // (let down as far as the ground falls away under it, or its lower side would hang)

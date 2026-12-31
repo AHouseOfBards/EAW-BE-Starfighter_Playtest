@@ -37,7 +37,7 @@ const vibration = SF_PREFS.vibration;
 resetGroup(group('comfort'));
 assert.deepEqual([SF_PREFS.shake, SF_PREFS.flash, SF_PREFS.water, SF_PREFS.vibration], [1, 1, 1, vibration]);
 for (const g of SETTINGS) resetGroup(g);
-assert.deepEqual({ ...SF_PREFS }, { minimap: 1, hitSound: 0.5, passSound: 0.5, water: 1, vibration: 1, shake: 1, flash: 1, safeMarkers: 0 });
+assert.deepEqual({ ...SF_PREFS }, { minimap: 1, hitSound: 0.5, passSound: 0.5, water: 1, clouds: 1, vibration: 1, shake: 1, flash: 1, safeMarkers: 0 });
 assert.deepEqual({ ...SF_SENS }, { mouse: 1, pad: 1, centre: 1 });
 
 // Keys: one taken from another action leaves that one the key given up; one added leaves the first in place.
