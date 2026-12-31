@@ -50,6 +50,7 @@ import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
 import { ENGINE_DROP, HIT_DROP, effectPoints, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
 import { EngineLight } from './sfenginelight.js';
+import { engineEffect } from './sfengines.js';
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
@@ -1940,7 +1941,7 @@ export class Renderer {
 
   attachProxy(u, px) {
     // (the engines of craft and ships are lit by sfenginelight.js, in place of this effect)
-    if (EngineLight.lights(u) && (/engine/i.test(px.name) || /^pe_/i.test(px.name) || /(^|_)eng(_|\d|$)/i.test(px.name))) return true;
+    if (EngineLight.lights(u) && engineEffect(px.name) && !/blink/i.test(px.name)) return true;
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,

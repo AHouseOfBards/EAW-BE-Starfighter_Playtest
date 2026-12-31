@@ -192,6 +192,8 @@ async function makeKit(u, k) {
     e = craftEngines(data),
     craft = !!u.isFighter,
     scale = u.scale || 1;
+  // (its model may still be on its way: asked again the next frame)
+  if (!data) kits.delete(type);
   if (!e || type._sfNoFlames) return;
   const names = [...new Set((e.sets || []).flatMap(s => s.open.map(p => p.effect)).filter(Boolean))],
     colors = new Map(),

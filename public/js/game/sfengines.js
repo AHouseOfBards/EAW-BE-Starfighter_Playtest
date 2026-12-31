@@ -25,6 +25,8 @@ const MOST_GATHERED = 8;
 const ENGINE_NAME = /engine|thrust|exhaust/i;
 // Engine effects whose names do not say so in full: IG-2000's, the only effect its model has, and "P_Eng_XG1" and the like.
 const OTHER_ENGINE_EFFECTS = /^p_ig2000(\.alo)?$|(^|_)eng(_|\d|$)/i;
+// Whether a model's effect of this name is the glow of an engine.
+export const engineEffect = name => ENGINE_NAME.test(name) || /^pe_/i.test(name) || OTHER_ENGINE_EFFECTS.test(name);
 // Engine effects that fill a bar along the x of their bone, not one place (Slave I's): [half its length, y, z].
 const BAR_EFFECTS = { p_slaveenginebar: [4.25, 0.25, 0.25] };
 const BAR_POINTS = 5;
@@ -335,7 +337,7 @@ function enginesOf(data) {
   const open = [],
     closed = [];
   for (const px of data.proxies) {
-    if (px.hidden || !(ENGINE_NAME.test(px.name) || /^pe_/i.test(px.name) || OTHER_ENGINE_EFFECTS.test(px.name)) || !data.bones[px.bone]) continue;
+    if (px.hidden || !engineEffect(px.name) || !data.bones[px.bone]) continue;
     const bone = data.bones[px.bone],
       emitter = data.meshes.find(
         m =>
