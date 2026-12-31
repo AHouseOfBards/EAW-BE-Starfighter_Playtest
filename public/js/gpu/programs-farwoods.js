@@ -23,14 +23,16 @@ const family = simple({
   ],
   code: () => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vOn: vec2f, @location(1) vWorld: vec3f, @location(2) @interpolate(flat) vOwn: vec4f, @location(3) @interpolate(flat) vTurn: vec2f, @location(4) @interpolate(flat) vReach: vec4f, @location(5) @interpolate(flat) vView: vec4f, @location(6) @interpolate(flat) vSwap: f32, @location(7) @interpolate(flat) vGone: f32 }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vOn: vec2f, @location(1) vWorld: vec3f, @location(2) @interpolate(flat) vOwn: vec4f, @location(3) @interpolate(flat) vTurn: vec2f, @location(4) @interpolate(flat) vReach: vec4f, @location(5) @interpolate(flat) vView: vec4f, @location(6) @interpolate(flat) vSwap: f32 }
 struct Seen { vWorld: vec3f, vLeaf: vec4f, vOwn: vec4f, vLit: f32 }
 @vertex fn vs(q: VIn) -> VOut {
-  var o: VOut; let a = q.im0; let reach = q.im1;
-  let foot = a.xyz; let to = P.cameraPosition - foot - vec3f(0.0, 0.0, 0.5 * (reach.y + reach.z));
-  let off = distance(P.cameraPosition, foot.xyz); let far = length(to); let d = to / far;
-  let stand = q.im3.zw; o.vGone = select(smoothstep(${(COMES * STAND).toFixed(1)}, ${STAND.toFixed(1)}, distance(P.cameraPosition, vec3f(foot.xy + stand, foot.z))), 0.0, all(stand == vec2f(0.0)));
+  var o: VOut; let a = q.im0; var reach = q.im1;
+  let foot = a.xyz; let off = distance(P.cameraPosition, foot.xyz);
+  let stand = q.im3.zw; let gone = select(smoothstep(${(COMES * STAND).toFixed(1)}, ${STAND.toFixed(1)}, distance(P.cameraPosition, vec3f(foot.xy + stand, foot.z))), 0.0, all(stand == vec2f(0.0)));
   o.vSwap = select(1.0, smoothstep(${FADES} * reach.w, ${COMES} * reach.w, off), reach.w > 0.0);
+  if (reach.x > 150.0) { reach = vec4f(reach.xyz * max(o.vSwap, 0.01), reach.w); o.vSwap = ceil(o.vSwap); }
+  reach = vec4f(reach.xyz * max(1.0 - gone, 0.01), reach.w);
+  let to = P.cameraPosition - foot - vec3f(0.0, 0.0, 0.5 * (reach.y + reach.z)); let far = length(to); let d = to / far;
   let up = asin(clamp(d.z, -1.0, 1.0)); let tilt = clamp((degrees(up) - ${VIEWS.low}.0) / ${VIEWS.step}.0, 0.0, ${VIEWS.tilts - 1}.0); let turn = (atan2(d.y, d.x) - a.w) / 6.2831853;
   o.vView = vec4f(tilt, (turn - floor(turn)) * ${VIEWS.turns}.0, q.im3.x, q.im3.y);
   o.vReach = vec4f(reach.xyz, 0.0); o.vTurn = vec2f(cos(a.w), sin(a.w)); o.vOwn = q.im2;
@@ -39,7 +41,7 @@ struct Seen { vWorld: vec3f, vLeaf: vec4f, vOwn: vec4f, vLit: f32 }
   o.vOn = vec2f(q.position.x * 2.0 * reach.x, mix(min(0.0, reach.y) - reach.x * steep, reach.z * min(1.0, level + 0.1) + reach.x * steep, q.position.y + 0.5));
   o.vWorld = foot + side * o.vOn.x + rise * o.vOn.y;
   let at = o.vWorld + (P.cameraPosition - o.vWorld) * min(0.4, 0.8 * reach.x / far);
-  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * P.view * vec4f(at, 1.0)), o.vSwap > 0.0 && o.vGone < 1.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * P.view * vec4f(at, 1.0)), o.vSwap > 0.0 && gone < 1.0);
   return o;
 }
 ${SUNLIT_WGSL}
@@ -47,7 +49,6 @@ ${TUFTS_WGSL}
 @fragment fn fs(q: VOut) -> @location(0) vec4f {
   let dx = dpdx(q.vOn); let dy = dpdy(q.vOn);
   if (q.vSwap < 1.0 && tufts(q.vWorld) >= q.vSwap) { discard; }
-  if (q.vGone > 0.0 && tufts(q.vWorld) < q.vGone) { discard; }
   let mixed = smoothstep(vec2f(0.38), vec2f(0.62), fract(q.vView.xy)); let one = floor(q.vView.xy) + vec2f(step(tufts(vec3f(q.vOn.x, 17.0, q.vOn.y)), mixed.x), step(tufts(vec3f(q.vOn.x + 41.0, 3.0, q.vOn.y)), mixed.y));
   let up0 = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x); let low = q.vReach.y * cos(up0) - q.vReach.x * sin(up0); let high = q.vReach.z * cos(up0) + q.vReach.x * sin(up0);
   let on = vec2f(q.vOn.x / q.vReach.x * 0.5 + 0.5, (q.vOn.y - low) / (high - low)); let views = vec2f(${VIEWS.turns}.0, ${VIEWS.tilts}.0); let size = vec2f(0.5 / q.vReach.x, -1.0 / (high - low)) / views;

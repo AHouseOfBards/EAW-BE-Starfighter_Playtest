@@ -9,7 +9,7 @@ import { SWAPS } from './sflandplant.js';
 // How far the eye goes before both are gathered anew (units).
 const STEP = 120;
 // No more trees of one kind than this are drawn as models, and no more of stands as pictures of their own.
-const MOST = 260,
+const MOST = 420,
   MOST_TREES = 6900;
 const CELL = 800;
 
@@ -86,7 +86,12 @@ export class WoodAlong {
     this.singles(eye.x, eye.y, models, t => put.push([off(t), t]));
     put.sort((a, b) => a[0] - b[0]);
     for (const m of this.models) m.n = 0;
-    for (const [, t] of put) this.models[t.layer].put(t, untilOf(t, this.beside));
+    // (none that is a picture until the eye has gone on so far: they took the places of nearer ones, whose pictures then came in with
+    // nothing behind them)
+    for (const [d, t] of put) {
+      const until = untilOf(t, this.beside);
+      if (Math.sqrt(d) < until + STEP + 20) this.models[t.layer].put(t, until);
+    }
     for (const m of this.models)
       for (const o of m.meshes) {
         o.count = m.n;
