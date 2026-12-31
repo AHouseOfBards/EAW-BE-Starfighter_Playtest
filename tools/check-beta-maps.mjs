@@ -239,6 +239,9 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
       for (let i = 0; i < 40 && !(await ask(`!!document.querySelector('#sf-menu')`)); i++) await ask(`${START}?.click()`), await sleep(1500);
       await until(`!!document.querySelector('#sf-menu')`, 5, "the Starfighter modes' menu");
       await press('button,[data-do],a', '/^Free Flight/i');
+      // (a mod that is not supported yet asks first)
+      await sleep(500);
+      await ask(`document.querySelector('#sf-ask [data-do="yes"]')?.click()`);
       await until(`!!document.querySelector('#sf-free-menu .card')`, 90, "Free Flight's maps");
       await press('#sf-free-menu [data-do=over]', '/^Ground$/i');
       await sleep(1000);

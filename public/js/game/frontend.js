@@ -40,7 +40,8 @@ const BREAK = 1.5;
 // on any screen, and buttons a mod adds lower down (Thrawn's Revenge's Game Credits) keep their places.
 function mainColumn(def) {
   const controls = def?.controls || [];
-  const mp = controls.find(c => c.id === 'IDC_MAIN_MENU_MULTIPLAYER');
+  // (Remake 3.5's menu has no Multiplayer: there it goes under Single Player)
+  const mp = ['IDC_MAIN_MENU_MULTIPLAYER', 'IDC_MAIN_MENU_SINGLE_PLAYER_GAMES'].map(id => controls.find(c => c.id === id)).find(Boolean);
   if (!mp) return null;
   const column = controls
     .filter(c => /PUSHBUTTON/.test(c.kind) && c.x === mp.x && c.id !== 'IDC_MAIN_MENU_PLAY_DEMO')
