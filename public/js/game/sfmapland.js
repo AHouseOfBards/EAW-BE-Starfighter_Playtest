@@ -15,7 +15,7 @@ export const INK = {
   free: 'rgb(9, 12, 11)',
   low: 'rgba(168, 148, 72, 0.19)',
   rise: 'rgba(222, 201, 128, 0.32)',
-  solid: 'rgba(168, 148, 72, 0.17)',
+  solid: 'rgba(168, 148, 72, 0.32)',
   line: 'rgba(222, 201, 128, 0.85)',
   bezel: '#c9a646',
   rule: 'rgba(168, 148, 72, 0.55)',
@@ -27,6 +27,7 @@ export const INK = {
 const CELL = 24, // the land is felt for this far apart (units)
   UNDER = 25, // what comes this near under the craft counts as in its way
   TREE = { least: 120, crown: 62 }, // a tree this tall counts for a wood, its crown so wide
+  LEVELS = { under: -440, deep: -790 }, // under these heights a craft is on a city's lower levels
   PLANT = /tree|palm|pine|fern|bush|shroom/i,
   BATCH = 8e6; // so many numbers of shapes are handed over at a time
 
@@ -131,6 +132,7 @@ export class MapLand {
       });
     }
     this.floors = [...new Set((land.opts?.ways || []).filter(v => v.wide).map(v => Math.round(Math.min(...v.z) / 100) * 100))];
+    this.roofs = (land.opts?.decks || []).map(d => ({ p: d.p, w: d.w, z: Math.min(...d.p.map(q => q[2])) }));
     this.decks = land.opts?.decks ? Math.max(...land.opts.decks.flatMap(d => d.p.map(q => q[2]))) + 20 : 0;
   }
 
@@ -159,16 +161,17 @@ export class MapLand {
     if (!this.floors.length) return '';
     if (z > 0) return 'ROOFTOPS';
     if (this.ways.some(v => !v.wide && z > v.from - 25 && z < v.to + 15 && beside(v.line, x, y) < v.w / 2)) return 'TUNNEL';
-    const deep = this.ways.filter(v => v.wide && z < v.to).length;
-    if (!deep || z >= this.under(x, y) - 20 || z > -470) return 'STREETS';
-    return z > -800 ? 'UNDERCITY' : 'DEEP LEVEL';
+    // (under the deck of a street it is the level below, whatever the height)
+    if (z > LEVELS.under && !this.roofs.some(d => z < d.z - 6 && beside(d.p, x, y) < d.w / 2)) return 'STREETS';
+    return z > LEVELS.deep ? 'UNDERCITY' : 'DEEP LEVEL';
   }
 
   // Draws the land for a craft at (x, y), `z` high. `g` is already turned and sized, `k` its pixels a unit, `px` how wide a thin line is.
   draw(g, x, y, z, k, px) {
     const over = z - this.lies(x, y),
+      deep = /UNDER|DEEP/.test(this.level(x, y, z)), // (under a city all is solid but its ways)
       // (every street of a city is free to one who flies in any of them, though its floor is a little higher)
-      at = this.decks && !/UNDER|DEEP/.test(this.level(x, y, z)) ? Math.max(over - UNDER, this.decks) : over - UNDER,
+      at = this.decks && !deep ? Math.max(over - UNDER, this.decks) : over - UNDER,
       solid = this.slice(at);
     g.lineJoin = 'round';
     g.lineCap = 'butt';
@@ -183,9 +186,12 @@ export class MapLand {
       g.stroke(r.path);
     });
     g.fillStyle = INK.solid;
-    g.fill(solid, 'evenodd');
-    g.strokeStyle = INK.line;
-    g.stroke(solid);
+    if (deep) g.fillRect(-2e4, -2e4, 4e4, 4e4);
+    else {
+      g.fill(solid, 'evenodd');
+      g.strokeStyle = INK.line;
+      g.stroke(solid);
+    }
     // (the ways under the trees go through all of it, under a ridge too)
     g.strokeStyle = INK.free;
     for (const t of this.trails) {
