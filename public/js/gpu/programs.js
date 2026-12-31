@@ -293,7 +293,7 @@ fn sunlit(wp: vec3f, n: vec3f) -> f32 {
   let e = min(p.xy, 1.0 - p.xy);
   return mix(1.0, s, smoothstep(0.0, 0.06, min(e.x, e.y)));
 }`);
-  if (on('CITY')) L.push(CITY_WGSL);
+  if (on('CITY') && !depth) L.push(CITY_WGSL);
   if (on('SKYDOME')) L.push(SKYDOME_WGSL);
   if (on('DETAIL'))
     L.push(`
@@ -356,7 +356,7 @@ fn rock(p: vec3f) -> f32 {
   var n = normalize(v.vNormal);
   var gloss = 0.25;
   ${
-    on('BUMP') || on('SPECGLOW') || on('REFLECT') ? 'let nt = textureSample(normalT, normalS, v.vUv);' : ''
+    on('BUMP') || on('SPECGLOW') || on('REFLECT') ? 'var nt = textureSample(normalT, normalS, v.vUv);' : ''
   }
   ${
     on('BUMP')
@@ -389,7 +389,7 @@ fn rock(p: vec3f) -> f32 {
   let sun = select(mix(mix(0.38, 0.12, own.w), 1.0, shadowLit), 1.0, mapShadow && own.w < 0.5) * own.x;
   let sunTerm = ${on('BUMP') ? 'max(dot(n, P.sunDir), 0.0)' : 'fillTerm(gn, P.sunDir)'};
   let deepShare = shadeShare(v.vWorldPos);
-  var light = mix(P.ambient * own.y, P.deepShade.rgb, deepShare) + (P.fillColor * fillTerm(gn, P.fillDir) + P.fillColor2 * fillTerm(gn, P.fillDir2)) * (1.0 - deepShare) * own.y + P.sunColor * sunTerm * sun;
+  var light = mix(P.ambient * own.y, P.deepShade.rgb, deepShare) + (P.fillColor * fillTerm(gn, P.fillDir) + P.fillColor2 * fillTerm(gn, P.fillDir2)) * (1.0 - deepShare) * own.y + P.sunColor * sunTerm * sun${on('CITY') ? ' * citySun(v.vWorldPos)' : ''};
   var boltSum = vec3f(0.0);
   for (var bi = 0; bi < 16; bi++) {
     if (f32(bi) >= P.boltN) { break; }
@@ -406,11 +406,14 @@ fn rock(p: vec3f) -> f32 {
     on('NATIVE_MESH_GLOSS_EMISSIVE')
       ? 'var col = albedo * D.emissive * 2.0;'
       : on('SPECGLOW')
-        ? `let st = textureSample(glossT, glossS, v.vUv);
+        ? `${on('CITY') ? 'var nearDeep = deepShare; var' : 'let'} st = textureSample(glossT, glossS, v.vUv);
   ${
           on('CITY')
-            ? `${on('USE_VCOLOR') ? 'albedo *= cityTone(v.vColor);' : ''}
-  var col = citySurface(albedo * D.diffuse * ls.rgb, light, st.rgb, n, vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(${on('USE_VCOLOR') ? 'cityLight(v.vColor, D.emissive) * cityHue(base.rgb)' : 'D.emissive'}, nt.a, distance(v.vWorldPos, P.cameraPosition)) + cityFoot(albedo, n, v.vWorldPos.z)${on('ROAD') ? ' + cityRoad(v.vUv, distance(v.vWorldPos, P.cameraPosition))' : ''};`
+            ? `${on('USE_VCOLOR') ? 'let tunnel = v.vColor.a < -0.5; if (tunnel) { nearDeep = 0.0; } albedo *= cityTone(v.vColor);' : ''}
+  let cityFar = distance(v.vWorldPos, P.cameraPosition);
+  albedo = cityWear(albedo, gn, v.vWorldPos, cityFar);
+  ${on('USE_VCOLOR') ? 'if (tunnel) { albedo = cityInside(v.vColor.rgb, gn); light = cityInsideLight(v.vColor.rgb, gn) + min(boltSum, vec3f(1.4)); n = gn; nt.a = 0.0; st = vec4f(0.05, select(0.25, 0.45, gn.z > 0.6), 0.0, 0.0); shadowLit = 0.0; }' : ''}
+  var col = citySurface(albedo * D.diffuse * ls.rgb, cityForm(light, gn), st.rgb, cityPane(n, nt.a, cityFar), vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(${on('USE_VCOLOR') ? 'cityLight(v.vColor, D.emissive) * cityHue(base.rgb)' : 'D.emissive'}, nt.a, cityFar) + cityFoot(albedo, n, v.vWorldPos.z) + cityDeep(albedo, gn, v.vWorldPos, nearDeep)${on('ROAD') ? ' + cityRoad(v.vUv, cityFar)' : ''};`
             : `let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun * own.z;
   var col = albedo * hullLight(D.diffuse * light * ls.rgb, own.w) + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`
         }`
@@ -422,7 +425,9 @@ fn rock(p: vec3f) -> f32 {
   if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
   if (D.dissolve > 0.0 && bayer4(fc) < D.dissolve) { discard; }
   ${on('FOW_DIM') ? 'if (P.fowSide > 0.0) { col *= mix(0.3, 1.0, textureSample(fowMap, fowS, v.vWorldPos.xy / P.fowSide).r); }' : ''}
-  col = lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos);
+  ${on('CITY') && on('USE_VCOLOR') ? 'if (tunnel) { col = mix(cityInsideAir(v.vColor.x), col, exp(-cityFar / 2600.0)); } else {' : '{'}
+    col = lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos);
+  }
   if (mapShadow && own.w < 0.5) { col *= mix(P.shadowTint, vec3f(1.0), shadowLit); }
   ${on('ALPHA') ? 'if (base.a * D.opacity <= D.alphaRef) { discard; }\n  return vec4f(col, base.a * D.opacity * ls.a);' : 'return vec4f(col, D.opacity * ls.a);'}
 }`);
@@ -454,11 +459,14 @@ export const num = u => (u ? +u.value || 0 : 0);
 let turnedSrc = null;
 const turnedFrag = () => (turnedSrc ||= env.programSources.FRAG.replace(/\bgl_FrontFacing\b/g, '(!gl_FrontFacing)'));
 
+// (a city's walls read one picture more, the grain of all of them: citysurface.js)
+const isCity = m => !!(m.defines && m.defines.CITY && m.uniforms.cityGrain && m.fragmentShader !== env.programSources.DEPTH_FRAG);
+
 const model = {
   name: 'model',
   match(m) {
     const P = env.programSources;
-    if (!m.isShaderMaterial || m.vertexShader !== P.VERT || (m.defines && m.defines.REFLECT)) return false;
+    if (!m.isShaderMaterial || m.vertexShader !== P.VERT || (m.defines && m.defines.REFLECT) || isCity(m)) return false;
     return m.fragmentShader === P.FRAG || m.fragmentShader === P.DEPTH_FRAG || m.fragmentShader === turnedFrag();
   },
   light: m => (LIGHTING_KEYS.every(k => !m.uniforms[k] || m.uniforms[k] === env.lighting[k]) ? null : m.uniforms),
@@ -1529,6 +1537,13 @@ const modelReflect = {
   }
 };
 
+const modelCity = {
+  ...modelReflect,
+  name: 'modelCity',
+  match: m => m.isShaderMaterial && m.vertexShader === env.programSources.VERT && isCity(m) && (m.fragmentShader === env.programSources.FRAG || m.fragmentShader === turnedFrag()),
+  textures: m => [...model.textures(m), m.uniforms.cityGrain.value]
+};
+
 const baySurface = simple({
   name: 'baySurface',
   textures: ['map'],
@@ -1576,6 +1591,7 @@ export const families = [
   d3d9Effect,
   model,
   modelReflect,
+  modelCity,
   terrain,
   particles,
   basic,

@@ -7,6 +7,7 @@ import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
 import { berthView } from './sflandberths.js';
 import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
+import { markInside } from './sflandinside.js';
 import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -337,6 +338,8 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       const whole = await loadModel(o.file).catch(() => null),
         posed = land.made?.posed?.get(o.type.name);
       models.set(o.file, posed ? buildModel(posed) : whole);
+      // (its tunnels are part of the ground's own pieces, which stand once each)
+      if (whole && land.opts.made && /^SF_CO_CUT/i.test(o.file)) markInside(land, whole, o.m);
     }
     const inst = models.get(o.file);
     if (!inst) continue;

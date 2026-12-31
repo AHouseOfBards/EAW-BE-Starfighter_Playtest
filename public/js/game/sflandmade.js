@@ -46,11 +46,11 @@ export const MADE = {
         mist: [
           { at: 95, wide: 75, thick: 0.0009, tint: [0.6, 0.675, 0.74], warm: 1 },
           { at: -235, wide: 95, thick: 0.0008, tint: [0.42, 0.5, 0.56], warm: 0.5 },
-          { at: -690, wide: 70, thick: 0.0008, tint: [0.2, 0.29, 0.33] },
-          { at: -1075, wide: 45, thick: 0.0011, tint: [0.14, 0.21, 0.23] }
+          { at: -690, wide: 70, thick: 0.0008, tint: [0.11, 0.165, 0.19] },
+          { at: -1075, wide: 45, thick: 0.0011, tint: [0.075, 0.12, 0.135] }
         ],
         lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, lit: 0, streets: 0.04 },
-        depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
+        depths: { from: -40, to: -760, haze: [0.085, 0.13, 0.155], shade: [0.21, 0.265, 0.31] }
       },
       NIGHT: {
         // (the city lights the haze that lies over it; its canyons are full of light, and over the dark roofs it is cold)
