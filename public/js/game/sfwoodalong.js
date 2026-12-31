@@ -10,7 +10,7 @@ import { SWAPS } from './sflandplant.js';
 const STEP = 120;
 // No more trees of one kind than this are drawn as models, and no more of stands as pictures of their own.
 const MOST = 260,
-  MOST_TREES = 5200;
+  MOST_TREES = 6900;
 const CELL = 800;
 
 // Things by their place on the ground: `near(x, y, r, each)` goes over those no further from (x, y) than about `r`.

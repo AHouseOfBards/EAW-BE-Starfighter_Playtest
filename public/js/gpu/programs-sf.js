@@ -3,10 +3,10 @@
 import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 import { sfHaze } from './programs-sfhaze.js';
 import { swaying } from './swaying.js';
-import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
+import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, TUFTS_WGSL, roofWgsl } from './plantlight.js';
 import { sfFarWoods } from './programs-farwoods.js';
 import { DETAILS } from '../game/sflandtexwork.js';
-import { LATER, SWAP } from '../game/sflandplant.js';
+import { COMES, LATER, SWAP } from '../game/sflandplant.js';
 import { BEDS_WGSL } from '../game/sfrock.js';
 import { sfCarpet } from './programs-carpet.js';
 import { sfCrown } from './programs-crown.js';
@@ -357,7 +357,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let turns = select(told, told - 10.0, late); let swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, gone / select(1.0, ${LATER.toFixed(1)}, late));
   let ends = turns > 3.5; let going = select(0.0, smoothstep(0.82 * until, until, gone), until > 0.0); let turn0 = select(turns, turns - 4.0, ends);
   o.vSwap = select(select(swap - 1.0, swap, turn0 < 1.5), 0.0, turn0 < 0.5);
-  if (ends && going > 0.0) { o.vSwap = going; }
+  if (ends && going > 0.0) { o.vSwap = smoothstep(${COMES} * until, until, gone); }
   var k = select(1.0 - going, 1.0, ends);
   if (abs(o.vSwap) > 0.999) { k = 0.0; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
@@ -370,11 +370,11 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   return o;
 }
 ${SUNLIT_WGSL}
+${TUFTS_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
-  let h = fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2f(0.06711056, 0.00583715))));
-  if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; }
+  if (i.vSwap != 0.0) { let h = tufts(i.vWorld); if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; } }
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);

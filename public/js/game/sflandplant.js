@@ -552,6 +552,16 @@ export const swapAt = tall => SWAP.map(v => v * (tall > GIANT ? LATER : 1));
 
 // From where on, as a share of how far it is drawn, a plant goes.
 export const FADES = 0.82;
+// Where a picture takes a tree's place it has come by this share of that way, and only then does the tree go behind it: with
+// both going at once the country behind was seen through them.
+export const COMES = 0.93;
+// What goes, goes a tuft of leaves at a time, in tufts that hold still on the tree: dots of the screen were seen as dots. They
+// are longer than wide, as leaves hang.
+// 0 to 1 at each place, about as much of each. (gpu/plantlight.js has its twin)
+export const TUFTS = `float tufts(vec3 p) {
+    vec3 q = p * vec3(1.25, 1.25, 0.5) + 1.4 * sin(p.yzx * 0.6 + vec3(0.0, 2.1, 4.2)), s = sin(q + 0.6 * q.zxy);
+    return clamp(smoothstep(-2.3, 2.3, s.x + s.y + s.z), 0.002, 0.998);
+  }`;
 const VERT = `
   attribute vec4 leaf; attribute vec4 light; attribute vec4 own; attribute float seen;
   uniform vec4 look; uniform vec3 sunDir;
@@ -565,7 +575,7 @@ const VERT = `
     // (one that a picture takes the place of at its end goes dot by dot: sffarwoods.js)
     float ends = step(3.5, turns), gone = until > 0.0 ? smoothstep(${FADES} * until, until, off) : 0.0; turns -= 4.0 * ends;
     vSwap = turns < 0.5 ? 0.0 : turns < 1.5 ? swap : swap - 1.0;
-    if (ends > 0.5 && gone > 0.0) vSwap = gone;
+    if (ends > 0.5 && gone > 0.0) vSwap = smoothstep(${COMES} * until, until, off);
     // (far off it is let down into the ground, and gone before its tile is)
     float k = 1.0 - gone * (1.0 - ends);
     if (abs(vSwap) > 0.999) k = 0.0;
@@ -636,9 +646,10 @@ const FRAG = `
   ${ROOF_GLSL}
   ${SHADE_GLSL}
   ${SUNLIT}
+  ${TUFTS}
   void main() {
     // (the two have each other's gaps)
-    if (vSwap != 0.0) { float h = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
+    if (vSwap != 0.0) { float h = tufts(vWorld); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
     vec4 t = texture2D(map, vUv);
     float far = distance(cameraPosition, vWorld);
     // (from far off a dot of its picture is a mean of leaf and gaps: a little less is cut away there. Much less, and
