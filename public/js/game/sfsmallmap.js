@@ -14,7 +14,7 @@ export const SMALL_MAPS = {
     places: [
       ['dish', 'SHIELD', 4150, 900],
       ['home', 'VILLAGE', -2600, 1650],
-      ['pad', 'LANDING PAD', 1330, 330],
+      ['pad', 'PAD', 1330, 330],
       ['', 'LAKE', -4150, -2150]
     ]
   },
