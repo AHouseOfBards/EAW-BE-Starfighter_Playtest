@@ -85,9 +85,8 @@ const _at = {},
   _ahead = new THREE.Vector3(1, 0, 0);
 
 // Puts `f` at the time `t` into `m` (matrices) and `tint` at place `n`, sunk by `size` (0 to 1).
-export function pose(f, t, size, m, tint, n) {
-  const o = placeOf(f, t, _at),
-    walk = f.droid ? 0 : o.go,
+export function pose(f, t, size, m, tint, n, o = placeOf(f, t, _at)) {
+  const walk = f.droid ? 0 : o.go,
     step = (o.step / STEP) * 2 * Math.PI;
   // (a step: a little higher over the leg one stands on, and over to its side; it looks along x)
   _turn.setFromAxisAngle(_up, o.a).multiply(_lean.setFromAxisAngle(_ahead, 0.035 * walk * Math.sin(step)));
@@ -162,7 +161,8 @@ export async function folkView() {
   return {
     root,
     folk,
-    frame(time, dt, eye) {
+    // (`sees`: whether a ball is in the picture: who is not is not worked out)
+    frame(time, dt, eye, sees = null) {
       // (as the speeders, sflandview.js trafficView: drawn, they glide)
       shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
       for (const c of all) c.n = 0;
@@ -172,9 +172,9 @@ export async function folkView() {
         const f = folk[i];
         const o = placeOf(f, shown, _at),
           d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z);
-        if (d >= REACH) continue;
+        if (d >= REACH || (sees && !sees(o.x, o.y, o.z, 12))) continue;
         const c = crowds[f.kind][d > PLAIN ? 1 : 0];
-        pose(f, shown, Math.min(1, (REACH - d) / FADE), c.at.array, c.tint.array, c.n++);
+        pose(f, shown, Math.min(1, (REACH - d) / FADE), c.at.array, c.tint.array, c.n++, o);
       }
       for (const c of all) {
         for (const mesh of c.meshes) {

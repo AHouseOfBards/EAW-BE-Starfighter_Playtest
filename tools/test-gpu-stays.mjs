@@ -9,32 +9,40 @@ const pipes = [];
 const recorder = (kind, colors) => ({
   kind,
   drawn: [],
+  held: [], // (its vertex buffers at each draw)
+  vb: [],
   now: null,
   setPipeline(p) {
     this.now = p;
   },
   setBindGroup() {},
-  setVertexBuffer() {},
+  setVertexBuffer(i, b, at) {
+    this.vb[i] = [b, at];
+  },
   setIndexBuffer() {},
   setViewport() {},
   setStencilReference() {},
   drawIndexed() {
+    this.held.push(this.vb.slice(0, this.now.d.vertex.buffers.length));
     this.drawn.push(this.now);
   },
   drawIndexedIndirect() {
+    this.held.push(this.vb.slice(0, this.now.d.vertex.buffers.length));
     this.drawn.push(this.now);
   },
   draw() {
+    this.held.push(this.vb.slice(0, this.now.d.vertex.buffers.length));
     this.drawn.push(this.now);
   },
   executeBundles(list) {
     for (const b of list) {
       assert.deepEqual(b.colors, this.colors, 'a bundle is made for the pass it is played in');
       this.drawn.push(...b.drawn);
+      this.held.push(...b.held);
     }
   },
   finish() {
-    return { drawn: this.drawn, colors: this.colors };
+    return { drawn: this.drawn, held: this.held, colors: this.colors };
   },
   end() {},
   colors
@@ -109,6 +117,16 @@ const family = (name, more) => ({
 families.unshift(
   family('solid', { storage: true, modelView: false, depthFirst: () => true }),
   family('holes', { depthFirst: () => true, cut: true }),
+  family('leaves', {
+    modelView: false,
+    attributes: () => ({
+      vertex: [['position', 3, 0]],
+      instance: [
+        ['instanceMatrix', 16, 8],
+        ['seen', 1, 5]
+      ]
+    })
+  }),
   family('other', {})
 );
 
@@ -222,15 +240,15 @@ things.length = 0;
   const check = () => {
     drawn.clear();
     let last = null;
-    const { playRun } = r;
-    r.playRun = function (run) {
-      last = run;
-      return playRun.call(this, run);
+    const { drawRun } = r;
+    r.drawRun = function (...a) {
+      drawRun.apply(this, a);
+      last = { sig: this.sigOut.slice() };
     };
     r.clear();
     r.render(scene, camera);
     r.endFrame();
-    r.playRun = playRun;
+    r.drawRun = drawRun;
     const card = new Float32Array(r.arenaObj.buffer.mem.buffer),
       u = new Uint32Array(r.pslots.buffer.mem.buffer),
       f = new Float32Array(u.buffer),
@@ -278,6 +296,59 @@ things.length = 0;
   }
   check();
   assert.equal(check(), 0);
+}
+for (const o of [...scene.children]) scene.remove(o);
+things.length = 0;
+
+// ---- those whose places are vertex buffers: the same, and each is drawn with its own numbers, in its order
+{
+  for (let k = 0; k < 40; k++) {
+    const o = add(1 + (k % 9), true);
+    o.matrixAutoUpdate = false;
+    o.material = Object.assign(new THREE.ShaderMaterial(), { name: 'leaves', uniforms: { v: { value: 0 } } });
+    o.geometry = geo.clone();
+    o.geometry.setAttribute('seen', new THREE.InstancedBufferAttribute(new Float32Array(o.count).map(Math.random), 1));
+    o.geometry.attributes.seen.gpuStays = true;
+    o.renderOrder = k;
+  }
+  const check = () => {
+    drawn.clear();
+    log = [];
+    r.clear();
+    r.render(scene, camera);
+    r.endFrame();
+    const held = log.flatMap(p => p.held).filter(v => v.length === 3),
+      on = things
+        .filter(o => o.visible && o.geometry !== geo)
+        .sort((x, y) => x.renderOrder - y.renderOrder || x.material.id - y.material.id);
+    assert.equal(held.length, on.length);
+    on.forEach((o, i) => {
+      for (const [k, a] of [o.instanceMatrix, o.geometry.attributes.seen].entries()) {
+        const [b, at] = held[i][k + 1],
+          n = o.count * a.itemSize;
+        assert.deepEqual(new Float32Array(b.mem.buffer, at, n), a.array.subarray(0, n));
+      }
+    });
+    return drawn.size;
+  };
+  for (let i = 0; i < 4; i++) check();
+  assert.equal(check(), 0, 'none is prepared again');
+  const made = r.bundlesMade;
+  check();
+  assert.equal(r.bundlesMade, made, 'nor is what they are drawn from');
+  for (let i = 0; i < 400; i++) {
+    const o = things[(Math.random() * 40) | 0],
+      what = i % 6;
+    if (what === 0) o.visible = !o.visible;
+    if (what === 1) o.renderOrder = Math.random() * 40;
+    if (what === 2) o.count = 1 + ((Math.random() * o.instanceMatrix.count) | 0);
+    if (what === 3) (o.instanceMatrix.array[2] = i), (o.instanceMatrix.needsUpdate = true);
+    if (what === 4) (o.geometry.attributes.seen.array[0] = i), (o.geometry.attributes.seen.needsUpdate = true);
+    if (what === 5 && i % 5 === 0) (r.stays = !r.stays), r.stay.gen++;
+    if (i % 100 === 50) add(150000 * (1 + i / 50), i % 200 === 50);
+    if (i % 100 === 60) scene.remove(things.pop());
+    check();
+  }
 }
 for (const o of [...scene.children]) scene.remove(o);
 things.length = 0;

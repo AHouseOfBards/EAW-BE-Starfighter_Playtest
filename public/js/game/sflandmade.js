@@ -46,11 +46,11 @@ export const MADE = {
         mist: [
           { at: 95, wide: 75, thick: 0.0009, tint: [0.6, 0.675, 0.74], warm: 1 },
           { at: -235, wide: 95, thick: 0.0008, tint: [0.42, 0.5, 0.56], warm: 0.5 },
-          { at: -690, wide: 70, thick: 0.0008, tint: [0.2, 0.29, 0.33] },
-          { at: -1075, wide: 45, thick: 0.0011, tint: [0.14, 0.21, 0.23] }
+          { at: -690, wide: 70, thick: 0.0008, tint: [0.11, 0.165, 0.19] },
+          { at: -1075, wide: 45, thick: 0.0011, tint: [0.075, 0.12, 0.135] }
         ],
         lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, lit: 0, streets: 0.04 },
-        depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
+        depths: { from: -40, to: -760, haze: [0.095, 0.142, 0.17], shade: [0.27, 0.33, 0.38] }
       },
       NIGHT: {
         // (the city lights the haze that lies over it; its canyons are full of light, and over the dark roofs it is cold)
@@ -127,6 +127,8 @@ export const MADE = {
     others: { SPEEDER: 3 },
     // (people at two of its places, sflandfolk.js: SF_CO_FOLK.JSON says where)
     folk: true,
+    // (what the walls of its streets hide, from where: sflandseen.js)
+    seen: 'SF_CO_SEEN.BIN',
     // (what its works blow off, sflandvents.js: SF_CO_VENTS.JSON says where)
     vents: true,
     // (craft on its landing places, sflandberths.js: SF_CO_BERTHS.JSON says where)

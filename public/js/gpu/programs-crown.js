@@ -1,9 +1,11 @@
 // The leaves of a crown in WebGPU, the twin of game/sfcrown.js: change both together.
-import { FADES, SWAPS } from '../game/sflandplant.js';
+import { COMES, FADES, SWAPS } from '../game/sflandplant.js';
+import { TUFTS_WGSL } from './plantlight.js';
 import { swaying } from './swaying.js';
 
 export const sfCrown = swaying({
   name: 'sfCrown',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfCrown',
   textures: ['map'],
   vertex: () => [
@@ -43,7 +45,7 @@ fn unlike(p: vec3f, one: f32, half_: f32) -> vec4f {
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, 1.0, D.look.z * (0.2 + 0.8 * out));
   at.z += out * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.5 * sin(S.wind.w * (2.3 + phase) + (phase + i.own.x) * 6.283);
   let sun = vec3f(dot(i.im0.xyz, P.sunDir), dot(i.im1.xyz, P.sunDir), dot(i.im2.xyz, P.sunDir)) / size;
-  o.vLit = vec4f(clamp(1.3 * (i.light.w + dot(i.light.xyz, sun)), 0.0, 1.0), clamp(i.light.w + 0.5 * i.light.z, 0.0, 1.0), size * D.look.w, select(0.0, gone, ends));
+  o.vLit = vec4f(clamp(1.3 * (i.light.w + dot(i.light.xyz, sun)), 0.0, 1.0), clamp(i.light.w + 0.5 * i.light.z, 0.0, 1.0), size * D.look.w, select(0.0, smoothstep(${COMES} * until, until, distance(P.cameraPosition, foot.xyz)), ends));
   o.vUv = i.uv; o.vWorld = at; o.vOwn = i.own.yzw * (0.8 + 0.4 * phase); o.vNormal = (im * vec4f(i.normal, 0.0)).xyz / size;
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
@@ -55,9 +57,10 @@ fn sunlit(wp: vec3f) -> f32 {
   let e = min(p.xy, 1.0 - p.xy);
   return mix(1.0, mix(max(P.shadowOn - 1.0, 0.0), 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0022)), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }
+${TUFTS_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
-  if (i.vLit.w > fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2f(0.06711056, 0.00583715))))) { discard; }
+  if (i.vLit.w > tufts(i.vWorld)) { discard; }
   let to = i.vWorld - P.cameraPosition; let far = length(to); let v = to / far;
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), v)); let off = smoothstep(350.0, 900.0, far);
   let board = 1.0 - smoothstep(mix(0.1, 0.02, off), mix(0.2, 0.06, off), turned);

@@ -10,7 +10,7 @@ import path from 'node:path';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))),
   pub = path.join(root, 'public'),
   LIST = path.join(pub, 'js', 'game', 'sfpacklist.js');
-const PACK = /^(?:SFMAPS\/[^/]+\/|coruscant\/)(?:[^/]*LIST\.BIN|[^/]+\.TED)$/;
+const PACK = /^(?:SFMAPS\/[^/]+\/|coruscant\/)(?:[^/]*(?:LIST|SEEN)\.BIN|[^/]+\.TED)$/;
 
 // { its place under public/: [sha, bytes] } of those that git has (a map that is only on this disk does not go with the build).
 export function packs() {

@@ -5,7 +5,7 @@ import { loadDDS } from '../dds.js';
 import { lighting } from '../model.js';
 import { crownsOf } from './plantcrown.js';
 import { noise } from './sfland.js';
-import { FADES, SWAPS, SWAY, SWAY_GLSL, piecesOf } from './sflandplant.js';
+import { COMES, FADES, SWAPS, SWAY, SWAY_GLSL, TUFTS, piecesOf } from './sflandplant.js';
 import { forWork, hazeSun, work } from './sflandtex.js';
 
 const CUT = 0.4;
@@ -196,7 +196,7 @@ const VERT = `
   }
   void main() {
     vec3 foot = instanceMatrix[3].xyz; float size = length(instanceMatrix[0].xyz);
-    // (one that a picture takes the place of goes dot by dot: sffarwoods.js. Else it sinks)
+    // (one that a picture takes the place of goes tuft by tuft: sffarwoods.js. Else it sinks)
     float ends = step(${SWAPS}.0, seen), until = seen - 4.0 * ends * ${SWAPS}.0, gone = until > 0.0 ? smoothstep(${FADES} * until, until, distance(cameraPosition, foot.xyz)) : 0.0;
     float k = ends > 0.5 ? step(gone, 0.999) : 1.0 - gone;
     // (fewer sprigs from further off, and each larger, so it hides as much; one that goes shrinks away)
@@ -209,7 +209,7 @@ const VERT = `
     at.z += out_ * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.5 * sin(wind.w * (2.3 + phase) + (phase + own.x) * 6.283);
     // how much of the sun and of the sky the rest of its crown lets through to here
     vec3 sun = vec3(dot(instanceMatrix[0].xyz, sunDir), dot(instanceMatrix[1].xyz, sunDir), dot(instanceMatrix[2].xyz, sunDir)) / size;
-    vLit = vec4(clamp(1.3 * (light.w + dot(light.xyz, sun)), 0.0, 1.0), clamp(light.w + 0.5 * light.z, 0.0, 1.0), size * look.w, ends * gone);
+    vLit = vec4(clamp(1.3 * (light.w + dot(light.xyz, sun)), 0.0, 1.0), clamp(light.w + 0.5 * light.z, 0.0, 1.0), size * look.w, ends * smoothstep(${COMES} * until, until, distance(cameraPosition, foot.xyz)));
     vUv = uv; vWorld = at; vOwn = own.yzw * (0.8 + 0.4 * phase); vNormal = mat3(instanceMatrix) * normal / size;
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
@@ -225,8 +225,9 @@ const FRAG = `
     vec2 e = min(p.xy, 1.0 - p.xy);
     return mix(1.0, mix(max(shadowOn - 1.0, 0.0), 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
+  ${TUFTS}
   void main() {
-    if (vLit.w > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < vLit.w) discard;
+    if (vLit.w > 0.0 && tufts(vWorld) < vLit.w) discard;
     vec4 t = texture2D(map, vUv);
     vec3 to = vWorld - cameraPosition; float far = length(to); vec3 v = to / far;
     // (one seen from its edge goes leaf by leaf: it was a plank)

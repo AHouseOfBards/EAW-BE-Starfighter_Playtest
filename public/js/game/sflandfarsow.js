@@ -13,13 +13,13 @@ export const FAR_SOW = {
   around: 10800,
   others: 7800,
   // how far apart they are, trees and stands
-  tree: 68,
+  tree: 62,
   stand: 330,
   // which trees make the wood's roof: those at least this share of its trees' middle height. Only they are sown, and what
   // stands there already counts only by them: a wood of its lower storey was ground with a few poles from above
   roof: 0.66,
   // how many trees a stand has, how wide it is to each side, and how many kinds of stand there are
-  trees: 18,
+  trees: 24,
   wide: 215,
   kinds: 3,
   // no tree stands on steeper ground, or this near to water
@@ -93,11 +93,11 @@ export function sowFar(land, kinds, stands, air) {
   const high = roofOf(kinds);
   for (const kind of high) for (const t of kind.tiles) for (const w of t.at) had.set(squareOf(w.elements[12], w.elements[13]), (had.get(squareOf(w.elements[12], w.elements[13])) || 0) + 1);
   const all = high.reduce((sum, k) => sum + k.many, 0),
-    sow = (step, from, to, put) => {
+    sow = (step, from, to, put, astray = 1.5) => {
       for (let i = -Math.ceil((halfX + to) / step); i * step < halfX + to; i++)
         for (let j = -Math.ceil((halfY + to) / step); j * step < halfY + to; j++) {
-          const x = (i + 1.5 * (roll(i, j, 4) - 0.5)) * step,
-            y = (j + 1.5 * (roll(i, j, 5) - 0.5)) * step,
+          const x = (i + astray * (roll(i, j, 4) - 0.5)) * step,
+            y = (j + astray * (roll(i, j, 5) - 0.5)) * step,
             past = Math.max(Math.abs(x) - halfX, Math.abs(y) - halfY);
           if (past < from || past > to || !(land.made?.wood || land.isBeyond(x, y))) continue;
           const share = land.made?.wood ? 1 : woodedAt(land, x, y);
@@ -125,6 +125,7 @@ export function sowFar(land, kinds, stands, air) {
     // (let down as far as the ground falls away under it, or its lower side would hang)
     const low = Math.min(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => land.heightAt(x + a * FAR_SOW.wide, y + b * FAR_SOW.wide)), z);
     out.push({ x, y, z: z - 0.6 * (z - low) - 4, turn: roll(i, j, 11) * 6.2832, size: 0.9 + 0.3 * roll(i, j, 12), own: ownAt(x, y, i, j), layer: kinds.length + Math.floor(roll(i, j, 13) * stands) });
-  });
+    // (none so far from its place that a bare field lies between two)
+  }, 0.8);
   return out;
 }

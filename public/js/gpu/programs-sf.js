@@ -1,12 +1,12 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
-import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { CUT_ENDS, PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 import { sfHaze } from './programs-sfhaze.js';
 import { swaying } from './swaying.js';
-import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
+import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, TUFTS_WGSL, roofWgsl } from './plantlight.js';
 import { sfFarWoods } from './programs-farwoods.js';
 import { DETAILS } from '../game/sflandtexwork.js';
-import { LATER, SWAP } from '../game/sflandplant.js';
+import { COMES, LATER, SWAP } from '../game/sflandplant.js';
 import { BEDS_WGSL } from '../game/sfrock.js';
 import { sfCarpet } from './programs-carpet.js';
 import { sfCrown } from './programs-crown.js';
@@ -324,6 +324,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
 const sfPlant = swaying({
   name: 'sfPlant',
+  // (leaves stand before leaves many times over, and each was lit: twiceOf)
+  twice: true,
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
   textures: ['map', 'roof', 'cloudMap'],
   vertex: () => [
@@ -349,7 +352,7 @@ const sfPlant = swaying({
   ],
   code: () => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
+struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
@@ -357,7 +360,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let turns = select(told, told - 10.0, late); let swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, gone / select(1.0, ${LATER.toFixed(1)}, late));
   let ends = turns > 3.5; let going = select(0.0, smoothstep(0.82 * until, until, gone), until > 0.0); let turn0 = select(turns, turns - 4.0, ends);
   o.vSwap = select(select(swap - 1.0, swap, turn0 < 1.5), 0.0, turn0 < 0.5);
-  if (ends && going > 0.0) { o.vSwap = going; }
+  if (ends && going > 0.0) { o.vSwap = smoothstep(${COMES} * until, until, gone); }
   var k = select(1.0 - going, 1.0, ends);
   if (abs(o.vSwap) > 0.999) { k = 0.0; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
@@ -370,16 +373,17 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   return o;
 }
 ${SUNLIT_WGSL}
+${TUFTS_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
-  let h = fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2f(0.06711056, 0.00583715))));
-  if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; }
+  if (i.vSwap != 0.0) { let h = tufts(i.vWorld); if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; } }
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
   let hides = select(0.0, 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(i.vWorld, P.cameraPosition + to0 * along)), S.watch.w * i.vLeaf.w > 0.0);
   if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
+  ${CUT_ENDS}
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
   let gx = dpdx(i.vUv); let gy = dpdy(i.vUv); let wx = dpdx(i.vWorld); let wy = dpdy(i.vWorld);
@@ -512,6 +516,7 @@ fn rise(p: vec2f) -> vec3f {
 // game/sflandtufts.js: the grass of a battle over a land map, each card turned to the eye.
 const sfTuft = simple({
   name: 'sfTuft',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfTuft',
   textures: ['map', 'cloudMap'],
   vertex: () => [
@@ -850,6 +855,7 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
   col = mix(col, select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8)), 1.0 - low);
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
   }
+  col = mix(col, P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.5, 0.9, (P.depths.x - P.cameraPosition.z) * P.depths.y) * (1.0 - smoothstep(0.17, 0.42, d.z)));
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
 }`

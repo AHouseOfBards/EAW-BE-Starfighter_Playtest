@@ -10,6 +10,7 @@ import { planetEnvironment } from './planetlighting.js';
 import { env as gpuEnv } from './gpu/env.js';
 import { skyAtlas } from './skyreflect.js';
 import { CITY_FAR, CITY_GLSL, CITY_SHADER } from './citysurface.js';
+import { cityGrain } from './citygrain.js';
 import { DEPTHS_GLSL, MIST_GLSL } from './game/grounddepths.js';
 import { loadModEffect, modEffectNow, effectUniforms } from './d3d9/material.js';
 
@@ -252,6 +253,10 @@ float sunlit(vec3 wp, vec3 n) {
   if (shadowOn < 0.5) return 1.0;
   vec3 p = (shadowMatrix * vec4(wp + n * 3.0, 1.0)).xyz;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  #ifdef CITY
+  // (a wall that faces away from the sun stands in its own shadow: no need to look it up)
+  if (dot(n, sunDir) < -0.05) return 1.0 - smoothstep(0.0, 0.06, min(min(p.x, p.y), 1.0 - max(p.x, p.y)));
+  #endif
   float d = p.z - 0.0012, o = shadowTexel * 1.4;
   float s = texture(shadowMap, vec3(p.xy, d)) * 2.0;
   s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d));
@@ -351,7 +356,10 @@ float rock(vec3 p) {
 }
 #endif
 void main() {
+  #ifndef CITY
+  // (a city is never cut, faded or cloaked; without a discard the card leaves out a wall that stands behind another)
   if (cutAway(tint) || cutAway(vTint)) discard;
+  #endif
   vec4 base = texture2D(map, vUv);
   vec3 albedo = base.rgb;
 #ifdef COLORIZE
@@ -427,7 +435,12 @@ void main() {
   #ifdef DETAIL
   gn = n;
   #endif
+  #if defined(CITY) && defined(USE_VCOLOR)
+  bool tunnel = vColor.a < -0.5;
+  float shadowLit = tunnel ? 1.0 : sunlit(vWorldPos, normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));
+  #else
   float shadowLit = sunlit(vWorldPos, normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));
+  #endif
   #ifdef SELF_SHADOW
   if (shadowOn > 0.5) shadowLit = min(shadowLit, smoothstep(-0.05, 0.05, dot(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), sunDir)));
   #endif
@@ -440,7 +453,11 @@ void main() {
   float sunTerm = fillTerm(gn, sunDir);
   #endif
   float deepShare = shadeShare(vWorldPos);
-  vec3 light = mix(ambient * own.y, deepShade.rgb, deepShare) + (fillColor * fillTerm(gn, fillDir) + fillColor2 * fillTerm(gn, fillDir2)) * (1.0 - deepShare) * own.y + sunColor * sunTerm * sun;
+  vec3 light = mix(ambient * own.y, deepShade.rgb, deepShare) + (fillColor * fillTerm(gn, fillDir) + fillColor2 * fillTerm(gn, fillDir2)) * (1.0 - deepShare) * own.y + sunColor * sunTerm * sun
+  #ifdef CITY
+    * citySun(vWorldPos)
+  #endif
+    ;
   vec3 boltSum = vec3(0.0);
   for (int i = 0; i < 16; i++) {
     if (float(i) >= boltN) break;
@@ -458,14 +475,27 @@ void main() {
   vec4 st = texture2D(glossMap, vUv);
   #ifdef CITY
   // (in shade the sun is not mirrored either)
-  vec3 lampTone = emissive;
+  vec3 lampTone = emissive, col;
+  float cityFar = distance(vWorldPos, cameraPosition);
+  #ifdef USE_VCOLOR
+  if (tunnel) col = cityTunnel(vColor, vWorldPos, gn, v, cityFar, min(boltSum, vec3(1.4)));
+  else
+  #endif
+  {
   #ifdef USE_VCOLOR
   albedo *= cityTone(vColor);
   lampTone = cityLight(vColor, emissive) * cityHue(base.rgb);
   #endif
-  vec3 col = citySurface(albedo * diffuse * ls.rgb, light, st.rgb, n, v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, distance(vWorldPos, cameraPosition)) + cityFoot(albedo, n, vWorldPos.z);
+  vec4 wide = cityGrainAt(vWorldPos.xy / 6080.0);
+  albedo = cityWear(albedo, gn, vWorldPos, cityFar, wide);
+  col = citySurface(albedo * diffuse * ls.rgb, cityForm(light, gn), st.rgb, cityPane(n, nt.a, cityFar), v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, cityFar) + cityFoot(albedo, n, vWorldPos.z) + cityDeep(albedo, gn, vWorldPos, deepShare, wide);
+  #ifdef USE_VCOLOR
+  // (a tunnel's own lamp, at every time of day)
+  if (vColor.a > 2.5) col = mix(vColor.rgb, vec3(1.0), 0.3) * 1.25;
+  #endif
+  }
   #ifdef ROAD
-  col += cityRoad(vUv, distance(vWorldPos, cameraPosition));
+  col += cityRoad(vUv, cityFar);
   #endif
   #else
   float sh = pow(max(dot(n, normalize(sunDir + v)), 1e-4), st.a * 32.0) * sun * own.z;
@@ -479,10 +509,17 @@ void main() {
   #endif
   col = tinted(col, tint);
   col = tinted(col, vTint);
+  #ifndef CITY
   if (ghost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
   if (dissolve > 0.0 && bayer4(gl_FragCoord.xy) < dissolve) discard;
+  #endif
   #ifdef FOW_DIM
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
+  #endif
+  #if defined(CITY) && defined(USE_VCOLOR)
+  // (in a tunnel the air is its own)
+  if (tunnel) col = mix(cityInsideAir(vColor.x), col, exp(-cityFar / 2600.0));
+  else
   #endif
   col = lowHaze(mix(hazeOff(vWorldPos), inMist(col, vWorldPos, cameraPosition, sunDir.xy, hazeWarm), haze(vWorldPos)), vWorldPos);
   if (mapShadow && own.w < 0.5) col *= mix(shadowTint, vec3(1.0), shadowLit);
@@ -694,8 +731,10 @@ float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75);
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 void main() {
 #ifndef UNLIT
+  #ifndef CITY
   if (ghost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
   if (dissolve > 0.0 && bayer4(gl_FragCoord.xy) < dissolve) discard;
+  #endif
 #endif
   gl_FragColor = vec4(0.0);
 }`;
@@ -727,6 +766,16 @@ export function depthMaterial(material) {
 
 const IDENTITY_BONES = new Float32Array(MAX_BONES * 16);
 for (let i = 0; i < MAX_BONES; i++) for (let k = 0; k < 4; k++) IDENTITY_BONES[i * 16 + k * 5] = 1;
+
+// (a copy of a material has a city's one grain too, not a copy of it)
+function keepGrain() {
+  const u = this.uniforms.cityGrain;
+  delete this.uniforms.cityGrain;
+  const c = THREE.ShaderMaterial.prototype.clone.call(this);
+  this.uniforms.cityGrain = c.uniforms.cityGrain = u;
+  c.clone = keepGrain;
+  return c;
+}
 
 function keepSkyAtlas() {
   const u = this.uniforms.skyAtlas;
@@ -899,6 +948,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
       ...(rocky ? { detailScale: { value: 0.09 } } : {}),
       ...(skydome ? skydomeUniforms(p) : {}),
       ...(defines.REFLECT ? { skyAtlas } : {}),
+      ...(defines.CITY ? { cityGrain } : {}),
       ...(skinned ? { boneMatrices: { value: IDENTITY_BONES } } : {})
     },
     side: (additive || alpha) && !/nebula/.test(shader) ? THREE.FrontSide : THREE.DoubleSide,
@@ -910,6 +960,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
   });
   if (defines.REFLECT) m.clone = keepSkyAtlas;
+  if (defines.CITY) m.clone = keepGrain;
   if (additive) {
     m.blendSrc = THREE.OneFactor;
     m.blendDst = THREE.OneFactor;
