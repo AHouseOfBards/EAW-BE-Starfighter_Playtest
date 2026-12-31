@@ -13,7 +13,18 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Charged linked/ion shots for craft without torpedoes or missiles (hold to charge, release to fire), and a violet missile lead marker for craft with missiles.
 - Windows desktop app (see [Desktop app](#desktop-app)).
 
-## What's new in 0.5.3
+## What's new in 0.5.4
+
+- **New minimap over land.** It turns with your craft. Solid ground is as high as you are or higher; black is free to fly through. In Coruscant's lowest levels it shows only the ways you can fly.
+- **Coruscant (Beta):** drawn much faster, with ribbed tunnels, a rebuilt lowest level, avenues and large landmark buildings, and clouds that hang above the roofs.
+- **Endor (Beta):** the forest is closed when seen from above and from outside, the stream and lake are one water, and trees no longer fade in as dots. It also asks less of the graphics card.
+- Clouds differ from battle to battle. You can turn them off in Flight Settings, under Comfort.
+- Ground Base: raiders start with 28 tickets (42 in *Humanity's Retaliation*). Running out of time in a phase costs them 9.
+- *Remake*, all versions: AI craft no longer fly into a corner of the map when they have to turn around.
+- Craft take the shade of trees and buildings, water reflects more truly, engines light up what is near them, and targets carry their side's color.
+- A map that can't load takes you back to the set-up screen and tells you why.
+
+### Earlier in 0.5.3
 
 - **Coruscant (Beta):** our remade Coruscant is playable in Free Flight under Ground (day, dusk, and night), with faster city rendering and sky-high starts.
 - Beta maps (Endor and Coruscant) load across all supported mods, including *Humanity's Retaliation*, and in WebGL. Each map is downloaded once and kept locally.
