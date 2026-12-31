@@ -128,7 +128,7 @@ vec3 cityTunnel(vec4 c, vec3 at, vec3 n, vec3 v, float dist, vec3 bolts) {
       lip = max(max(cityLine(abs(xs - 0.25), 0.08, pxl), cityLine(abs(ys - 0.25), 0.08, px)), cityLine(length(vec2(xs - 0.86, ys - 0.84)), 0.15, pxl));
       // (a drain along each side, with its bars)
       float drain = 1.9 - abs(abs(c.y) - 0.86) * high * 0.62;
-      if (drain > -0.4) { a = vec3(0.2) * (drain > 0.0 ? mix(cityCell(s, 1.6) < 0.36 ? 1.5 : 0.1, 0.5, clamp(pxl / 0.8, 0.0, 1.0)) : 1.5); joint = 0.0; lip = 0.0; }
+      if (drain > -0.4 && c.z < 0.03) { a = vec3(0.2) * (drain > 0.0 ? mix(cityCell(s, 1.6) < 0.36 ? 1.5 : 0.1, 0.5, clamp(pxl / 0.8, 0.0, 1.0)) : 1.5); joint = 0.0; lip = 0.0; }
       shine = smoothstep(0.35, 0.7, mark) * 0.5 + 0.12;
     } else {
       lum = (beam.x + beam.y) * 0.42 * exp(-foot / 20.0) + 0.05;
@@ -142,7 +142,7 @@ vec3 cityTunnel(vec4 c, vec3 at, vec3 n, vec3 v, float dist, vec3 bolts) {
   if (px < 0.06) { grit = mix(grit, cityGrainAt(q.yx / 4.1).b, 0.5 * (1.0 - px / 0.06)); }
   a = a * (0.72 + 0.56 * grit) * (1.0 - 0.8 * joint) + 0.16 * lip * (1.0 - joint);
   vec3 tint = cityInsideTint(c.x);
-  return a * (tint * lum * 2.5 + mix(vec3(0.3, 0.32, 0.35), tint, 0.22) * 0.4 + bolts) + tint * lum * shine * (0.6 + 0.8 * grit) * sq(sq(1.0 - face)) * 0.5;
+  return a * (tint * (2.6 * lum / (1.0 + 0.3 * lum)) + mix(vec3(0.3, 0.32, 0.35), tint, 0.22) * 0.4 + bolts) + tint * lum * shine * (0.6 + 0.8 * grit) * sq(sq(1.0 - face)) * 0.5;
 }
 // (by night the moon is no lamp: it lights roofs, and hardly the walls down in a street)
 float citySun(vec3 at) { return 1.0 - smoothstep(0.42, 0.68, lamps.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
@@ -291,7 +291,7 @@ fn cityTunnel(c: vec4f, at: vec3f, n: vec3f, v: vec3f, dist: f32, bolts: vec3f) 
       joint = max(max(cityLine(xs, 0.12, pxl), cityLine(ys, 0.12, px)), 0.7 * cityLine(bolt, 0.28, pxl));
       lip = max(max(cityLine(abs(xs - 0.25), 0.08, pxl), cityLine(abs(ys - 0.25), 0.08, px)), cityLine(length(vec2f(xs - 0.86, ys - 0.84)), 0.15, pxl));
       let drain = 1.9 - abs(abs(c.y) - 0.86) * high * 0.62;
-      if (drain > -0.4) { a = vec3f(0.2) * (select(1.5, mix(select(0.1, 1.5, cityCell(s, 1.6) < 0.36), 0.5, clamp(pxl / 0.8, 0.0, 1.0)), drain > 0.0)); joint = 0.0; lip = 0.0; }
+      if (drain > -0.4 && c.z < 0.03) { a = vec3f(0.2) * (select(1.5, mix(select(0.1, 1.5, cityCell(s, 1.6) < 0.36), 0.5, clamp(pxl / 0.8, 0.0, 1.0)), drain > 0.0)); joint = 0.0; lip = 0.0; }
       shine = smoothstep(0.35, 0.7, mark) * 0.5 + 0.12;
     } else {
       lum = (beam.x + beam.y) * 0.42 * exp(-foot / 20.0) + 0.05;
@@ -304,7 +304,7 @@ fn cityTunnel(c: vec4f, at: vec3f, n: vec3f, v: vec3f, dist: f32, bolts: vec3f) 
   if (px < 0.06) { grit = mix(grit, cityGrainAt(q.yx / 4.1).b, 0.5 * (1.0 - px / 0.06)); }
   a = a * (0.72 + 0.56 * grit) * (1.0 - 0.8 * joint) + 0.16 * lip * (1.0 - joint);
   let tint = cityInsideTint(c.x);
-  return a * (tint * lum * 2.5 + mix(vec3f(0.3, 0.32, 0.35), tint, 0.22) * 0.4 + bolts) + tint * lum * shine * (0.6 + 0.8 * grit) * sq(sq(1.0 - face)) * 0.5;
+  return a * (tint * (2.6 * lum / (1.0 + 0.3 * lum)) + mix(vec3f(0.3, 0.32, 0.35), tint, 0.22) * 0.4 + bolts) + tint * lum * shine * (0.6 + 0.8 * grit) * sq(sq(1.0 - face)) * 0.5;
 }
 // (by night the moon is no lamp: it lights roofs, and hardly the walls down in a street)
 fn citySun(at: vec3f) -> f32 { return 1.0 - smoothstep(0.42, 0.68, P.lamps.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }

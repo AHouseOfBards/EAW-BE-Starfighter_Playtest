@@ -69,8 +69,16 @@ export function markInside(land, inst, m, aside = 0) {
   let marked = 0;
   inst.root.updateMatrixWorld(true);
   inst.root.traverse(o => {
+    const mat = [].concat(o.material || [])[0];
+    // (a rib's foot is of a kind that has no tone, and two kinds of rib may share it)
+    if (aside && o.isMesh && mat?.defines?.CITY && !mat.defines.USE_VCOLOR && !Array.isArray(o.material)) {
+      o.material = mat.clone();
+      o.material.defines = { ...mat.defines, USE_VCOLOR: 1 };
+      const g = (o.geometry = o.geometry.clone());
+      g.userData = {};
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4).fill(1), 4));
+    }
     const g = o.geometry,
-      mat = [].concat(o.material || [])[0],
       color = g?.attributes.color,
       sheet = !!mat?.defines?.ADDITIVE;
     if (!o.isMesh || g.userData.inside || !(sheet ? g.index : color && mat?.defines?.CITY)) return;
