@@ -2,7 +2,7 @@
 // land itself and what stands on it, so it is always the map as it is now. Light is high (roofs, ridges), dark is low
 // (streets, hollows); water is blue; the ways to fly are lines, and a few places have their names. Where a map has levels one
 // above another, those of the level the pilot is on are bright, and a ladder at the side says which it is.
-// radar.js draws the marks over it. The map keeps its own shape: past its edge the picture is dark.
+// radar.js draws the marks over it. Its frame has the map's own shape.
 import { MADE } from './sflandmade.js';
 
 // `places`: what a pilot flies by: [mark, name, x, y], and with `far` the way there, as it lies past the edge.
@@ -14,7 +14,7 @@ export const SMALL_MAPS = {
     places: [
       ['dish', 'SHIELD', 4150, 900],
       ['home', 'VILLAGE', -2600, 1650],
-      ['pad', '', 1330, 330],
+      ['pad', 'LANDING PAD', 1330, 330],
       ['', 'LAKE', -4150, -2150]
     ]
   },
@@ -37,6 +37,7 @@ export const SMALL_MAPS = {
     ]
   }
 };
+const FONT = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", sans-serif'; // (sfhud.js FONT_UI)
 const WATER = [47, 112, 158],
   OPEN = [128, 126, 88], // a clearing in a wood
   WAY = '236, 214, 150',
@@ -62,6 +63,29 @@ export function levelOf(levels, z, x, y, decks = []) {
   return n;
 }
 
+// Lays a city's towers over the height of its blocks in `top`: felt for from above, twice as far apart as its dots are. What
+// stands alone in one place is a mast or a craft, no tower, and past the field are only those that close the view.
+function towersOf(land, top, W, H, at) {
+  const w = W >> 1,
+    h = H >> 1,
+    high = new Float32Array(w * h),
+    from = 760;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const [x, y] = at(i * 2 + 0.5, j * 2 + 0.5);
+      if (top[(j * 2 + 1) * W + i * 2 + 1] < -30 || Math.abs(x) > land.halfX || Math.abs(y) > land.halfY) continue;
+      const t = land.things.hit(x, y, from, x + 0.1, y, 41);
+      if (t > 0) high[j * w + i] = from - (from - 41) * t;
+    }
+  for (let j = 1; j < h - 1; j++)
+    for (let i = 1; i < w - 1; i++) {
+      const o = j * w + i;
+      let beside = 0;
+      for (const k of [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1]) if (high[o + k]) beside++;
+      if (high[o] && beside > 2) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) top[(j * 2 + b) * W + i * 2 + a] = Math.max(top[(j * 2 + b) * W + i * 2 + a], high[o]);
+    }
+}
+
 // How the land lies, from above, as W by H dots: { rgb } each 0 to 255.
 export function reliefOf(land, row, W, H) {
   const top = new Float32Array(W * H),
@@ -75,12 +99,8 @@ export function reliefOf(land, row, W, H) {
         h = land.heightAt(x, y);
       wet[o] = land.water !== null && h < land.water ? 1 : 0;
       top[o] = wood ? h : land.surfaceAt(x, y);
-      if (wood || !land.things) continue;
-      // (a city's roofs)
-      const from = 760,
-        t = land.things.hit(x, y, from, x + 0.1, y, top[o] + 1);
-      if (t > 0) top[o] = from - (from - top[o] - 1) * t;
     }
+  if (row.roof && land.things) towersOf(land, top, W, H, at);
   // (a wood's roof: how much of each dot its crowns leave open)
   if (wood && land.things)
     for (const o of land.things.list) {
@@ -194,56 +214,41 @@ export function smallMapOf(land) {
     g.strokeStyle = 'rgba(255, 214, 120, 0.7)';
     g.lineWidth = px;
     g.strokeRect(px / 2, y0 + px / 2, W - px, 2 * land.outY * k - px);
-    const size = Math.max(9 * dpr, Math.round(8.6 * px));
-    g.font = `600 ${size}px 'Eurostile', 'Bank Gothic', 'Segoe UI', Arial, sans-serif`;
+    // (names are as large as the HUD's own small text, whatever the map's size; one that would touch another is left out)
+    const size = Math.round(Math.max(10, 10.5 * Math.min(2.2, (globalThis.innerHeight || 1080) / 920)) * dpr);
+    g.font = `bold ${size}px ${FONT}`;
     g.textBaseline = 'middle';
-    g.textAlign = 'center';
-    const say = (text, x, y, style = '#ffe7ad') => {
-      const half = g.measureText(text).width / 2 + 3 * px;
-      x = Math.max(half, Math.min(W - half, x));
-      g.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-      g.lineWidth = 2.6 * px;
-      g.strokeText(text, x, y);
-      g.fillStyle = style;
-      g.fillText(text, x, y);
-    };
-    for (const [mark, name, bx, by] of row.places) {
-      const x = X(bx * back),
-        y = Y(by * back);
-      if (mark === 'far') {
-        // (past the edge: an arrow at it, and the name out there)
-        const up = by * back > 0,
-          ax = Math.max(8 * px, Math.min(W - 8 * px, x)),
-          t = (up ? -1 : 1) * 5 * px,
-          ay = up ? Math.max(9 * px, y0 - 1.5 * px) : Math.min(H - 9 * px, H - y0 + 1.5 * px);
-        g.beginPath();
-        g.moveTo(ax - 4 * px, ay);
-        g.lineTo(ax + 4 * px, ay);
-        g.lineTo(ax, ay + t);
-        g.fillStyle = '#ffe7ad';
-        g.fill();
-        say(name, ax + (ax < W / 2 ? 1 : -1) * (g.measureText(name).width / 2 + 8 * px), ay + t * 0.4);
-        continue;
-      }
-      g.lineWidth = 1.5 * px;
-      g.strokeStyle = g.fillStyle = '#ffe7ad';
-      g.beginPath();
-      if (mark === 'dish') g.arc(x, y, 3.6 * px, 0, 7), g.moveTo(x + 1, y), g.arc(x, y, px, 0, 7), g.stroke();
-      if (mark === 'home') g.moveTo(x - 4 * px, y + 3 * px), g.lineTo(x, y - 4 * px), g.lineTo(x + 4 * px, y + 3 * px), g.fill();
-      if (mark === 'pad') g.strokeRect(x - 3 * px, y - 3 * px, 6 * px, 6 * px);
-      if (name) say(name, x, mark ? y + size * 0.6 + 6 * px : y, mark ? undefined : '#bfe4fa');
-    }
+    const taken = [],
+      say = (text, tries, style = '#ffe7ad', also = null) => {
+        const wide = g.measureText(text).width + 6 * px;
+        for (const [x0, y] of tries) {
+          const x = Math.max(wide / 2 + px, Math.min(W - wide / 2 - px, x0)),
+            box = [x - wide / 2, y - size * 0.62, x + wide / 2, y + size * 0.62];
+          if (box[1] < 0 || box[3] > H || taken.some(t => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) continue;
+          taken.push(box);
+          if (also) also();
+          g.textAlign = 'center';
+          g.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+          g.lineWidth = Math.max(2.5, size * 0.2);
+          g.strokeText(text, x, y);
+          g.fillStyle = style;
+          g.fillText(text, x, y);
+          return;
+        }
+      };
     if (row.levels) {
       // (the ladder: one step for each level, the pilot's own full, and its name)
       const n = row.levels.length,
-        step = 5 * px,
+        step = Math.max(5 * px, (size * 1.3) / n),
         x = W - 17 * px,
         y = 5 * px,
         text = row.levels[level][0],
         style = level > 1 ? `rgb(${UNDER})` : '#ffe7ad',
-        long = g.measureText(text).width;
+        left = x - g.measureText(text).width - 9 * px,
+        foot = n * step + 7 * px;
       g.fillStyle = 'rgba(5, 8, 13, 0.82)';
-      g.fillRect(x - long - 9 * px, px, W - x + long + 8 * px, n * step + 6 * px);
+      g.fillRect(left, px, W - left - px, foot - px);
+      taken.push([left, 0, W, foot]);
       row.levels.forEach((_, i) => {
         g.fillStyle = i === level ? style : 'rgba(150, 170, 190, 0.38)';
         g.fillRect(x, y + i * step, 12 * px, step - 1.5 * px);
@@ -252,11 +257,48 @@ export function smallMapOf(land) {
       g.fillStyle = style;
       g.fillText(text, x - 4 * px, y + (n * step) / 2);
     }
+    const GOLD = '#ffe7ad';
+    for (const [mark, name, bx, by] of [...row.places].sort((a, b) => (b[0] === 'far') - (a[0] === 'far'))) {
+      const x = X(bx * back),
+        y = Y(by * back);
+      if (mark === 'far') {
+        // (past the edge: an arrow at it, and the name beside that)
+        const up = by * back > 0,
+          ax = Math.max(8 * px, Math.min(W - 8 * px, x)),
+          mid = up ? size * 0.62 + 2 * px : H - size * 0.62 - 2 * px,
+          t = (up ? -1 : 1) * size * 0.32,
+          half = g.measureText(name).width / 2 + size * 0.75;
+        say(name, [[ax + half, mid], [ax - half, mid]], GOLD, () => {
+          g.beginPath();
+          g.moveTo(ax - size * 0.4, mid - t);
+          g.lineTo(ax + size * 0.4, mid - t);
+          g.lineTo(ax, mid + t);
+          g.fillStyle = GOLD;
+          g.fill();
+        });
+        continue;
+      }
+      // (its mark is there only with its name, which moves aside for others)
+      const off = mark ? size * 0.62 + 6 * px : 0,
+        aside = g.measureText(name).width * 0.36,
+        sign = () => {
+          taken.push([x - 4 * px, y - 4 * px, x + 4 * px, y + 4 * px]);
+          g.lineWidth = 1.5 * px;
+          g.strokeStyle = g.fillStyle = GOLD;
+          g.beginPath();
+          if (mark === 'dish') g.arc(x, y, 3.6 * px, 0, 7), g.moveTo(x + px, y), g.arc(x, y, px, 0, 7), g.stroke();
+          if (mark === 'home') g.moveTo(x - 4 * px, y + 3 * px), g.lineTo(x, y - 4 * px), g.lineTo(x + 4 * px, y + 3 * px), g.fill();
+          if (mark === 'pad') g.strokeRect(x - 3 * px, y - 3 * px, 6 * px, 6 * px);
+        };
+      say(name, off ? [off, -off].flatMap(d => [0, -aside, aside].map(e => [x + e, y + d])) : [[x, y]], mark ? GOLD : '#bfe4fa', mark && sign);
+    }
     const made = { cv, X, Y };
     kept.set(key, made);
     return made;
   };
   return {
+    // how high its frame is for its width
+    tall: land.outY / land.outX,
     // where a place is: the same whatever the level
     draw(g, W, H, dpr, pilot) {
       const m = whole(W, H, dpr, levelOf(row.levels, pilot?.z ?? 1e6, pilot?.x, pilot?.y, land.opts.decks));

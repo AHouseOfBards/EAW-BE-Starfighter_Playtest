@@ -621,6 +621,10 @@ export class Radar {
     this.over = this.flown && !!w.sfLand; // a battle over land
     this.crowd = this.flown && w.starfighterMode.kind === 'bf2_fleet_battle';
     this.least = !this.flown ? 0 : this.over ? LEAST_LAND : LEAST;
+    // (its frame has the shape of a land map of our own: sfsmallmap.js)
+    const small = this.over && w.sfLand.small,
+      tall = small ? small.tall.toFixed(3) : '';
+    if ((cv.tall || '') !== tall) cv.style.setProperty('--small-map-tall', (cv.tall = tall) || '1');
     const box = cv.getBoundingClientRect(),
       dpr = window.devicePixelRatio || 1;
     // Size the backing store from the content box (the rect includes the border), so drawing never grows the canvas.
@@ -637,9 +641,7 @@ export class Radar {
       sy = H / (w.max.y - w.min.y);
     let X = x => (x - w.min.x) * sx,
       Y = y => (w.max.y - y) * sy;
-    // (a land map of our own has a small map of its own: sfsmallmap.js)
-    const small = this.over && w.sfLand.small,
-      lead = small && ui.flownLead?.();
+    const lead = small && ui.flownLead?.();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';

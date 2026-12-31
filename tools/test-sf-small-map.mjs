@@ -20,8 +20,9 @@ const land = more => ({ map: 'X.TED', outX: 1000, outY: 700, water: 0, opts: {},
 const wood = reliefOf(land({ made: { wood: true }, things: { list: Array.from({ length: 900 }, (_, i) => ({ x: ((i % 30) - 15) * 66, y: (((i / 30) | 0) - 15) * 46, tall: 300, type: { name: 'A_Tree' } })) } }), ENDOR, W, H);
 assert.ok(at(wood, 10, 25)[2] > at(wood, 10, 25)[0] * 2, 'water is blue');
 assert.ok(light(at(wood, 66, 25)) > light(at(wood, 40, 25)), 'high ground is lighter');
-const roofs = reliefOf(land({ water: null, surfaceAt: () => -400, things: { list: [], hit: (x, y, from, _x, _y, to) => (x < -300 ? (from - 500) / (from - to) : x < 300 ? (from - 20) / (from - to) : -1) } }), CORUSCANT, W, H);
+const roofs = reliefOf(land({ water: null, things: { list: [], hit: (x, y, from, _x, _y, to) => (x < -300 || (Math.abs(x) < 14 && Math.abs(y) < 14) ? (from - 500) / (from - to) : -1) }, halfX: 900, halfY: 600, surfaceAt: x => (x < 300 ? 0 : -400) }), CORUSCANT, W, H);
 assert.ok(light(at(roofs, 6, 25)) > light(at(roofs, 36, 25)) + 100 && light(at(roofs, 36, 25)) > light(at(roofs, 66, 25)) + 100, 'towers, roofs and streets are told apart');
+assert.ok(light(at(roofs, 2, 25)) < light(at(roofs, 10, 25)) - 60, 'no towers past the field');
 assert.equal(smallMapOf(land()), null, 'any other map keeps its picture');
 for (const [mark, name, x, y] of [...ENDOR.places, ...CORUSCANT.places]) assert.ok(mark === 'far' ? Math.abs(y) > 6000 : Math.abs(x) < 5600 && Math.abs(y) < 4500, name + ' is where it says');
 console.log('small map ok');
