@@ -22,6 +22,7 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Ground Base: raiders start with 28 tickets (42 in *Humanity's Retaliation*). Running out of time in a phase costs them 9.
 - *Remake*, all versions: AI craft no longer fly into a corner of the map when they have to turn around.
 - Craft take the shade of trees and buildings, water reflects more truly, engines light up what is near them, and targets carry their side's color.
+- *Remake* 3.5: the Starfighter Command button was missing from the main menu. It's there now, under Single Player.
 - A map that can't load takes you back to the set-up screen and tells you why.
 
 ### Earlier in 0.5.3
