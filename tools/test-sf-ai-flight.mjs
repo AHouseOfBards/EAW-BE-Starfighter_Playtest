@@ -172,4 +172,18 @@ for (const key of CRAFT) {
   assert.equal(count(fast, slowChaser), 0, 'not outside the Starfighter modes');
   w.starfighterMode = mode;
 }
+// A craft sent to a place behind it turns about, however far its game lets it bank (Remake: 360 degrees, with which one
+// lay on its back and flew on to the corner of the map).
+{
+  const { F, MoveScene, flyRow } = await import('../public/js/game/fighterflight.js');
+  const about = bank => {
+    const fi = new Float64Array(F.STRIDE),
+      scene = new MoveScene(fi, null, null, null, null, null);
+    Object.assign(scene, { minX: -1e5, minY: -1e5, maxX: 1e5, maxY: 1e5, dt: 1 / 30 });
+    for (const [k, v] of Object.entries({ SPEED: 200, TURN_RATE: 1.34, ACCEL: 41, LIFT: 1, ROLL_RATE: 2.09, BANK: (bank * Math.PI) / 180, TURN_FACTOR: 0.88, LOOP: NaN, FLIGHT: 1, DECEL: 62 })) fi[F[k]] = v;
+    for (let t = 0; t < 8 * 30; t++) flyRow(scene, 0, -50000, 10, 0, 200);
+    return Math.cos(fi[F.HEADING]);
+  };
+  for (const bank of [20, 40, 90, 180, 360]) assert.ok(about(bank) < -0.99, `a craft that banks ${bank} degrees turns about: ${about(bank).toFixed(2)}`);
+}
 console.log('sf ai flight: ok');
