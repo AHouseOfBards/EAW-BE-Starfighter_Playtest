@@ -4,5 +4,5 @@ export const PACKS = {
   'SFMAPS/ENDOR/MAP.TED': ['87b893a50f08e2bf', 6230335],
   'coruscant/SF_CO_CORUSCANT.TED': ['a91290f6d479d6ee', 6428908],
   'coruscant/SF_CO_LIST.BIN': ['f3736fa322e1c9b5', 37670093],
-  'coruscant/SF_CO_SEEN.BIN': ['043b17bcfe7c2a90', 1314615]
+  'coruscant/SF_CO_SEEN.BIN': ['31065438f0d36885', 1745333]
 };

@@ -272,8 +272,10 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
       await ask(`(()=>{const p=game.ui.hangarPicker,i=Math.max(0,p.roster.findIndex(r=>!r.bp));p.selectedIdx=i;p.tryLaunch(i)})()`);
       await until(`!!game.ui.flownLead?.()&&game.world.time>3`, 60, `${what}: the pilot flies`);
       await sleep(8000);
-      const now = JSON.parse(await ask(`(()=>{const u=game.ui.flownLead?.(),L=game.world.sfLand;return JSON.stringify({flies:!!u&&!u.dead,map:String(L?.map||''),own:!!L?.made||/^SF_/.test(L?.map||''),things:L?.things?.list.length||0,x:Math.round(u?.x),y:Math.round(u?.y),z:Math.round(u?.z)})})()`));
+      const now = JSON.parse(await ask(`(()=>{const u=game.ui.flownLead?.(),L=game.world.sfLand;return JSON.stringify({flies:!!u&&!u.dead,map:String(L?.map||''),own:!!L?.made||/^SF_/.test(L?.map||''),things:L?.things?.list.length||0,hides:!L?.opts?.seen||!!game.renderer.gpu?.lost||!!game.renderer.sfLandView?.crowd?.known,x:Math.round(u?.x),y:Math.round(u?.y),z:Math.round(u?.z)})})()`));
       if (now.map.toUpperCase() !== b.file.toUpperCase() || !now.own || now.things < 1000) throw new Error(`${what}: another map was loaded (${JSON.stringify(now)})`);
+      // (its list of what the walls hide is for another build of the city: all of it would be drawn)
+      if (!now.hides) throw new Error(`${what}: the list of what is hidden is not for this city (tools/seen-stamp.mjs)`);
       if (!now.flies) throw new Error(`${what}: the pilot was lost at once`);
       const pic = await Promise.race([send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }), sleep(20000)]);
       if (pic?.result?.data) fs.writeFileSync(path.join(work, `${b.key}-${turn}.jpg`), Buffer.from(pic.result.data, 'base64'));

@@ -1,6 +1,8 @@
 // What is hidden behind the walls of a city's streets (public/js/game/sflandseen.js): from a place that is known only the boxes it
 // names are drawn, at once when the eye comes into it; from any other all are; a file for another city is not used.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { cityStamp, stampOf } from './seen-stamp.mjs';
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { CityCrowd } = await import('../public/js/game/sflandcrowd.js');
 const { Seen, signOf } = await import('../public/js/game/sflandseen.js');
@@ -63,4 +65,8 @@ assert.deepEqual([...some].sort(), [...all].filter(i => at[i][0] > 0).sort(), 'a
 assert([...drawn(1, -5, -5)].some(i => at[i][0] < 0), 'all is there again at once');
 assert([...drawn(-5, -5, -5)].every(i => at[i][0] > 0));
 assert([...drawn(-5, -5, 5000)].some(i => at[i][0] < 0), 'from outside all is drawn');
+// The list that goes with the game is for the city that goes with it, not for an older one: after each build of the city it is made anew.
+const listed = new URL('../public/coruscant/SF_CO_SEEN.BIN', import.meta.url);
+if (fs.existsSync(listed))
+  assert.deepEqual(stampOf(fs.readFileSync(listed)), cityStamp(), 'SF_CO_SEEN.BIN is older than the city: make it anew (tools/seen-stamp.mjs), or all of the city is drawn');
 console.log('land seen ok');
