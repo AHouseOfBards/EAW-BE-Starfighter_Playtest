@@ -17,7 +17,7 @@ import { TURN_AT_SPEED } from './sfdefs.js';
 import { CINE_SHOTS } from './sfcinecams.js';
 import { HARDCORE } from './sfhardcore.js';
 import { MISSILE_LEAD } from './sfcockpitscopes.js';
-import { MAP_STYLE } from './sfmapland.js';
+import { SCOPE } from './sfnavscope.js';
 import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { arrivalSight, reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
@@ -657,8 +657,8 @@ export class BattlefrontHUD {
       st.textContent = `#hud > :not(#minimap):not(#messages) { transition: opacity 0.38s ease; }
 body.sbf-flight #hud > :not(#minimap):not(#messages) { opacity: 0 !important; pointer-events: none !important; }
 body.sbf-flight #messages { top: var(--sf-messages-top, calc(var(--unit) * 44)); }
-body.sbf-flight #minimap { width: min(20.6vh, 14vw); height: calc(min(20.6vh, 14vw) * var(--small-map-tall, 1)); }
-body.sbf-flight #minimap.sf-own-frame { width: calc(min(20.6vh, 14vw) * 1.1); height: calc(min(20.6vh, 14vw) * 1.1 * var(--small-map-tall, 1)); border: 0; background: none; }
+body.sbf-flight #minimap { width: min(20.6vh, 14vw); height: min(20.6vh, 14vw); }
+body.sbf-flight #minimap.sf-scope { width: calc(min(20.6vh, 14vw) * ${SCOPE.wide}); border: 0; background: none; }
 body.sbf-hud-hidden #minimap, body.sbf-hud-hidden #messages, body.sbf-hud-hidden .chase-reticle { opacity: 0 !important; pointer-events: none !important; }
 .sbf-hud { transition: opacity 0.38s ease; }
 body.sbf-cinematic #hud > *, body.sbf-cinematic #buildTag, body.sbf-cinematic .objective-panel, body.sbf-cinematic #view canvas.overlay,
@@ -823,7 +823,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overNotes = overPanel && ((x, y) => overPanel(x, y) || (Math.abs(x - cx) < 150 * uiScale && y > cy + 50 * uiScale)),
       underEdge = edgeCover(
         overNotes,
-        state.sfMode && SF_PREFS.minimap && !state.hardcore ? Math.min(height * 0.206, width * 0.14) + 10 : 0,
+        state.sfMode && SF_PREFS.minimap && !state.hardcore ? Math.min(height * 0.206, width * 0.14) * (world?.sfLand ? SCOPE.wide : 1) + 10 : 0,
         state.sfMode && cockpitBlend < 0.5 ? this.cardLayer?.out : null,
         height,
         18 * uiScale
@@ -2161,7 +2161,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const cardX = width - padEdge - cardW * uiScale,
         cardY = height - padEdge - cardH * uiScale;
       // (over land the scope shows what it would: sfnavscope.js)
-      const radar = !!world?.units && !(MAP_STYLE === 'scope' && world.sfLand && SF_PREFS.minimap && !state.hardcore);
+      const radar = !!world?.units && !(world.sfLand && SF_PREFS.minimap && !state.hardcore);
       const rad = 58 * uiScale;
       const rcx = width - padEdge - cardW * uiScale - rad - 16 * uiScale;
       const rcy = height - padEdge - rad - 6 * uiScale;

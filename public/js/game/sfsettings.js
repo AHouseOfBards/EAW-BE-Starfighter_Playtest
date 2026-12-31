@@ -91,7 +91,7 @@ export const SETTINGS = [
       flip('clouds', 1, 'Clouds', 'Clouds over land maps')
     ]
   },
-  { id: 'hud', title: 'HUD', rows: [flip('minimap', 1, 'Minimap'), flip('safeMarkers', 0, 'Colourblind-safe markers', 'Blue for your side, orange for the enemy')] },
+  { id: 'hud', title: 'HUD', rows: [flip('minimap', 1, 'Minimap', 'Off leaves the round radar'), flip('safeMarkers', 0, 'Colourblind-safe markers', 'Blue for your side, orange for the enemy')] },
   { id: 'sound', title: 'Flight Sounds', rows: [share('hitSound', 0.5, 'Hits'), share('passSound', 0.5, 'Near misses')] }
 ];
 

@@ -1,19 +1,40 @@
 // The scope: the round radar with the land in it, for battles over land. The way the craft flies is up, and the craft is in
 // the lower part, so most of what is seen is what comes next; it reaches farther the faster it flies. Off its edge a gold
-// wedge points at what to go for. It takes the place of both the small map and the round radar (sfhud.js).
-import { INK, MapLand, buildingMark, craftMark, eachMark, exitMark, goalMark, heightScale, word } from './sfmapland.js';
+// wedge points at what to go for. It takes the place of both the small map and the round radar (sfhud.js); Hardcore has the
+// round radar alone, and so has who turns the minimap off.
+import { INK, buildingMark, craftMark, eachMark, exitMark, goalMark, heightScale, word } from './sfmapland.js';
 
 const AHEAD = { seconds: 10, least: 2600, most: 4200 }, // how far ahead it reaches
   LOW = 0.4, // how far under the middle the craft is, of its radius
   GLIDE = 1.6; // how long it takes to change its reach (seconds)
-export const SCALE_WIDE = 0.1; // the height scale beside it, of its width
+export const SCOPE = { wide: 1.1 }; // how wide it is with the height scale beside it, for its height
 
 let reach = 0,
   last = 0;
 
+// Draws it on `cv`, the page's small map, with every picture: it turns and moves with the craft.
+let laid = '';
+export function flyScope(cv, ui) {
+  const me = cv.style.visibility === 'hidden' ? null : ui.flownLead(),
+    { world } = ui;
+  if (!me || !world.sfLand.mapLand || !cv.classList.contains('sf-scope')) return;
+  // (its size on the page is read again only when the window's changes)
+  const dpr = window.devicePixelRatio || 1,
+    now = `${innerWidth} ${innerHeight} ${dpr} ${cv.width} ${cv.height}`;
+  if (laid !== now) {
+    const tall = Math.round(cv.offsetHeight * dpr),
+      wide = Math.round(cv.offsetWidth * dpr);
+    if (!tall) return;
+    if (cv.height !== tall) cv.height = tall;
+    if (cv.width !== wide) cv.width = wide;
+    laid = `${innerWidth} ${innerHeight} ${dpr} ${cv.width} ${cv.height}`;
+  }
+  drawScope(cv.getContext('2d'), cv.width, cv.height, world, me, ui.battlefrontTarget || null, performance.now());
+}
+
 export function drawScope(g, W, H, world, me, target, now) {
   const land = world.sfLand,
-    map = (land.mapLand ||= new MapLand(land)),
+    map = land.mapLand,
     D = H,
     R = D / 2 - 1,
     px = D / 222,

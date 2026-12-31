@@ -43,6 +43,7 @@ import { showHand, formation, slotAt, stretched, laidOut, WHEEL_TURN } from './p
 import { ArcView } from './directview.js';
 import { ChaseView } from './chaseview.js';
 import { hardcoreOn } from './sfhardcore.js';
+import { flyScope } from './sfnavscope.js';
 import { SF_PREFS } from './sfprefs.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './sfplayerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
@@ -2992,7 +2993,7 @@ export class UI {
       this.lastHudState = this.pendingHudState;
       try {
         this.battlefrontHud?.update(this.pendingHudState);
-        if (this.radar.trial) this.radar.fly($('minimap'), this); // (sfmapland.js)
+        if (this.world?.sfLand) flyScope($('minimap'), this);
       } catch (err) {
         console.error('[SBF:HUD]', err);
       }
@@ -3686,10 +3687,12 @@ export class UI {
     this.radarAt = now;
     // (Hardcore has no minimap, and a pilot can turn it off: sfhardcore.js, sfprefs.js)
     const mm = $('minimap'),
-      hide = !!this.world?.starfighterMode && (hardcoreOn(this.world) || (!SF_PREFS.minimap && !!this.ctl?.battlefront));
+      scope = !!this.world?.sfLand, // (over land: sfnavscope.js, drawn with the pilot's HUD)
+      hide = !!this.world?.starfighterMode && (hardcoreOn(this.world) || (!SF_PREFS.minimap && !!this.ctl?.battlefront) || (scope && !this.flownLead()));
     if (mm && (mm.style.visibility === 'hidden') !== hide) mm.style.visibility = hide ? 'hidden' : '';
-    if (hide) return;
-    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1), this.world?.sfLand?.picture);
+    if (mm && mm.classList.contains('sf-scope') !== scope) mm.classList.toggle('sf-scope', scope);
+    if (hide || scope) return;
+    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1));
   }
 }
 
