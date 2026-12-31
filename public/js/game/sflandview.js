@@ -725,8 +725,7 @@ function nearestFirst(t, x, y) {
   t.away = Float32Array.from(order, i => Math.sqrt(far[i]));
 }
 // How many of the plants of tile `t`, which stand nearest first, may be there at all for an eye at (x, y): those past `t.far` are gone
-// or are another's. (A tile was drawn whole for the one tree of it that was near: hundreds of trees, corner by corner, for nothing.
-// By eights, as what is drawn is kept while it stays the same.)
+// or are another's. (A tile was drawn whole for the one tree of it that was near: hundreds of trees, corner by corner, for nothing.)
 function thereOf(t, x, y) {
   const n = t.at.length;
   if (!t.away || !(t.far < Infinity)) return n;
@@ -738,7 +737,7 @@ function thereOf(t, x, y) {
     if (t.away[mid] > most) hi = mid;
     else lo = mid + 1;
   }
-  return Math.min(n, Math.max(1, Math.ceil(lo / 8)) * 8);
+  return Math.max(1, lo);
 }
 
 // The battle's ground from above for the radar: its hills lit from one side and lighter the higher they are, its water.
@@ -1334,7 +1333,8 @@ export async function layLandView(renderer, world) {
         if (renderer.chase) renderer.chase.baseNear = near;
       }
       woods?.userData.frame(eye);
-      let sorts = 2;
+      let sorts = 2,
+        cuts = 6;
       // (many thousands of them, and few change from one frame to the next: each says how far the eye can go before it could)
       const groups = [...rungs.toReversed(), props, small, plain, skyline].filter(Boolean),
         many = groups.reduce((n, g) => n + g.userData.tiles.length, 0);
@@ -1361,16 +1361,25 @@ export async function layLandView(renderer, world) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           up = t.pictured ? Math.max(0, Math.abs(eye.z - (t.foot ??= land.heightAt(t.x, t.y))) - 200) : 0,
           on = (t.on = this.whole || ((own ? d < t.far : Math.hypot(Math.max(0, d), up) < Math.min(t.far, hidden)) && d >= (t.near ?? -Infinity) && (!t.deep || deepSeen(land, t.deep, eye))));
-        // (a few tiles a frame, and only those the eye has gone some way past)
-        if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
-          nearestFirst(t, eye.x, eye.y);
-          sorts--;
+        // (a few tiles a frame, and only those the eye has gone some way past. One with trees on both sides of where they end or turn
+        // into another's is put in order sooner, however few it has: only the near ones of it are drawn, thereOf)
+        let waits = false;
+        if (on && t.lists && t.at.length > 1) {
+          const past = t.from ? Math.hypot(eye.x - t.from.x, eye.y - t.from.y) : Infinity,
+            parts = t.tree && t.far < Infinity && d + t.wide * 1.4 > t.far;
+          if (parts && past > 150) {
+            if (cuts) nearestFirst(t, eye.x, eye.y), cuts--;
+            else waits = true;
+          } else if (sorts && t.at.length > 7 && d < 2400 && past > 60 + Math.max(0, d) * 0.3) {
+            nearestFirst(t, eye.x, eye.y);
+            sorts--;
+          }
         }
         if (shown[i] !== +on) {
           shown[i] = +on;
           other = true;
         }
-        rest[i] = gone + (t.deep ? 0 : restOf(t, d, up, on, own, hidden));
+        rest[i] = gone + (t.deep || waits ? 0 : restOf(t, d, up, on, own, hidden));
         if (t.block) t.block.visible = on;
         const there = on && t.lists ? (this.whole ? t.at.length : thereOf(t, eye.x, eye.y)) : null;
         for (const o of t.meshes) {

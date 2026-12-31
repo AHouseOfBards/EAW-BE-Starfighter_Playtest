@@ -655,7 +655,7 @@ export const SUNLIT = `float sunlit(vec3 wp, float h) {
     return mix(past, mix(past, 1.0, thrown(wp.xy)) * mix(least, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }`;
 // (how much of a lamp's light on the ground a plant there gives back)
-const LAMP = '2.6';
+const LAMP = '2.0';
 export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
     // is splashed up its foot, and rain has made it darker)
     vec4 over = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, wet = 0.0, bushy = step(1.3, look.y);
