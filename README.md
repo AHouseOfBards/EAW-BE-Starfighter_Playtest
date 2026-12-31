@@ -17,7 +17,7 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 
 - **New minimap over land.** It turns with your craft. Solid ground is as high as you are or higher; black is free to fly through. In Coruscant's lowest levels it shows only the ways you can fly.
 - **Coruscant (Beta):** drawn much faster, with ribbed tunnels, a rebuilt lowest level, avenues and large landmark buildings, and clouds that hang above the roofs.
-- **Endor (Beta):** the forest is closed when seen from above and from outside, the stream and lake are one water, and trees no longer fade in as dots. It also asks less of the graphics card.
+- **Endor (Beta):** the forest is closed when seen from above and from outside, the stream and lake are one water, and trees change more smoothly with distance. It also asks less of the graphics card.
 - Clouds differ from battle to battle. You can turn them off in Flight Settings, under Comfort.
 - Ground Base: raiders start with 28 tickets (42 in *Humanity's Retaliation*). Running out of time in a phase costs them 9.
 - *Remake*, all versions: AI craft no longer fly into a corner of the map when they have to turn around.
