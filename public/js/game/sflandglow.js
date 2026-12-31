@@ -3,6 +3,7 @@
 // glow in the air about its lights; and mist in the hollows of such a land (`mist`), which stands lit before what is behind.
 import * as THREE from 'three';
 import { lighting } from '../model.js';
+import { layGlow } from './sflandroof.js';
 
 const CLUMP = 110, // plants within this square share one patch
   SIZE = 215, // how far a patch reaches from its middle
@@ -198,7 +199,8 @@ export function landGlow(land, lights, power = 0.3) {
     const [i, j] = key.split('|').map(Number);
     all.push({ m, x: (i + 0.5) * TILE, y: (j + 0.5) * TILE });
   }
-  const time = { value: 0 },
+  const glowOff = layGlow([...clumps.values()]),
+    time = { value: 0 },
     high = lights.filter(l => l.air).map(l => ({ x: l.x, y: l.y, z: l.z, r: 30 * l.strength, color: l.color.map(v => v * power * 1.5) })),
     air = [halos([...clumps.values()].map(c => ({ ...c, r: c.r * 0.45, color: c.color.map(v => v * AIR) })).concat(high), false, time)];
   if (land.opts.mist) air.push(halos(hollows(land, land.opts.mist), true, time));
@@ -213,6 +215,7 @@ export function landGlow(land, lights, power = 0.3) {
   };
   root.userData.dispose = () => {
     map.dispose();
+    glowOff();
     for (const { m } of [...all, ...air.map(m => ({ m }))]) {
       m.geometry.dispose();
       m.material.dispose();

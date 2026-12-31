@@ -932,7 +932,10 @@ export const CUT_ENDS = '// (cut)';
 export function twiceOf(code) {
   const at = code.indexOf(CUT_ENDS);
   if (at < 0 || !code.includes('@invariant')) return null;
-  return { cut: code.slice(0, at) + 'return vec4f(0.0);\n}', lit: code.replaceAll('discard;', '') };
+  // (what leaves nothing out need not be asked dot by dot: only how deep it lies)
+  const first = code.slice(0, at),
+    whole = !first.includes('discard;');
+  return { cut: whole ? first.slice(0, first.lastIndexOf('@fragment')) + '@fragment fn fs() {}' : first + 'return vec4f(0.0);\n}', lit: code.replaceAll('discard;', '') };
 }
 
 export function simple(spec) {
