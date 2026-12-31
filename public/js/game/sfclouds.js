@@ -37,10 +37,13 @@ const KINDS = {
   snow: { form: 1, foot: [270, 1600], span: [280, 340, 100, 300], rise: 520, much: 0.7, thick: 0.0045, heap: 1700, lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
   sand: { form: 2, foot: [-60, 2100], span: [0, 0, 1, 0], rise: 0, much: 0.4, thick: 0.018, heap: 1100, lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
 };
-// How much of the sky fair clouds cover over each kind of land.
+// How much of the sky fair clouds cover over each kind of land in the middle one of its battles.
 const COVER = { DESERT: 0.2, VOLCANIC: 0.4, URBAN: 0.4, ARCTIC: 0.48, SWAMP: 0.56, FOREST: 0.52, TEMPERATE: 0.48 };
-// How much of it that is over land of this kind in the battle of this seed: from three tenths less to three more.
-export const coverOver = (kind, seed) => (COVER[String(kind || '').toUpperCase()] ?? 0.46) * (0.7 + 0.6 * ((((seed * 0.618034) % 1) + 1) % 1));
+// How cloudy the battle of this seed is, 0 (nearly clear) to 1 (well covered): the same for all who are in it.
+export const cloudiness = seed => (((seed * 0.618034) % 1) + 1) % 1;
+// How much of the sky that is over land of this kind. Any land can have a clear day and a covered one; over a dry one more are clear.
+const MOST = 1.1;
+export const coverOver = (kind, seed) => MOST * (0.02 + 0.98 * cloudiness(seed) ** Math.log2(MOST / (COVER[String(kind || '').toUpperCase()] ?? 0.46)));
 const FAR = 15000;
 // By the setting for shaders: how many times smaller than the screen the picture is, and how many times longer its steps are.
 const LEVELS = [null, [4, 1.5], [3, 1], [3, 1]];
@@ -315,7 +318,7 @@ export class LandClouds {
           uniforms: {
             ...this.uniforms,
             high: { value: null },
-            kinds: V((H.show * a) / all, (0.75 * H.show * b) / all, (0.6 * H.show * c) / all, H.some[0] + (H.some[1] - H.some[0]) * part(0.8191725)),
+            kinds: V((H.show * a) / all, (0.75 * H.show * b) / all, (0.6 * H.show * c) / all, H.some[0] + (H.some[1] - H.some[0]) * cloudiness(seed)),
             place: V(floor + H.up, SHEET),
             deck: { value: H.deck },
             eye: this.over.material.uniforms.eye,
@@ -342,11 +345,17 @@ export class LandClouds {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.colours(sky);
     renderer.scene.add(this.over);
+    this.ready = SF_PREFS.clouds ? this.make() : Promise.resolve();
+  }
+
+  // Their pictures, made the first time they are to be seen: a pilot who has them off waits for none.
+  make() {
+    const K = this.look;
     // (those far above come later: they take longer to make)
-    this.ready = Promise.all([
+    return (this.making ||= Promise.all([
       work('cloud', { much: this.kind === 'fair' ? K.much : 0.3, single: this.kind === 'fair' }).then(p => p && this.fill(p.mips)),
       this.high && work('cloudhigh', {}).then(p => p && this.fillHigh(p.mips[0].data))
-    ]);
+    ]));
   }
 
   // Their light and dark side: as light as the hour is, in the colours of its sun and its sky.
@@ -441,6 +450,8 @@ export class LandClouds {
   // The shadow they throw goes in place of the map's own picture of one, for the ground and all that stands or flies over it:
   // { map, at (as lighting.cloudAt has it) }, or null.
   get shadow() {
+    // (off: nor the map's own picture of one, or shadows would go over the ground under an empty sky)
+    if (!SF_PREFS.clouds) return (this.none ||= { map: picture(new Uint8Array(4).fill(255), 1, 1), at: new THREE.Vector3(0, 0, TILE) });
     if (!this.shades || !this.level) return null;
     const s = lighting.sunDir.value,
       { drift, layer } = this.march.material.uniforms,
@@ -449,12 +460,15 @@ export class LandClouds {
     return { map: this.shades, at: (this.at ||= new THREE.Vector3()).set(drift.value.x + s.x * k, drift.value.y + s.y * k, TILE) };
   }
 
+  // (off in Flight Settings: nothing of them is worked out or drawn)
   get level() {
-    return LEVELS[Math.max(0, Math.min(3, gfx.shader | 0))];
+    return !SF_PREFS.clouds ? null : LEVELS[Math.max(0, Math.min(3, gfx.shader | 0))];
   }
 
   // `flash`: the lightning there is now.
   frame(dt, flash = 0) {
+    if (!SF_PREFS.clouds) return;
+    this.make();
     const wind = landWind(this.land, 0),
       U = this.march.material.uniforms,
       go = weatherTime(this.world) * wind.speed * this.look.drift;
@@ -560,7 +574,7 @@ export class LandClouds {
     this.over.removeFromParent();
     this.high?.removeFromParent();
     for (const t of this.targets || []) t.dispose();
-    for (const t of [...(this.pictures || []), this.sheet]) t?.dispose();
+    for (const t of [...(this.pictures || []), this.sheet, this.none?.map]) t?.dispose();
     for (const m of [this.march, this.even, this.over, this.high]) {
       if (!m) continue;
       m.geometry.dispose();
