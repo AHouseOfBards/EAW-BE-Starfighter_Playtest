@@ -51,6 +51,7 @@ import { ShotStyles } from './sfshotstyles.js';
 import { CraftShade } from './sfcraftshade.js';
 import { ENGINE_DROP, HIT_DROP, effectPoints, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
 import { EngineLight } from './sfenginelight.js';
+import { engineEffect } from './sfengines.js';
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
@@ -118,8 +119,9 @@ const NOZZLE_GLOW = /ENGINE|THRUST|EXHAUST|GLOW|LENS_?EFFECT|^PLANE\d/i;
 function hideGlow(u) {
   if (!u.model) return;
   u.sfGlowOff = [];
+  const glows = EngineLight.glowsOf(u);
   for (const [name, mesh] of u.model.meshByName || []) {
-    if (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name)) continue;
+    if (!glows.includes(name) && (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name))) continue;
     let lit = false;
     mesh.traverse(o => {
       if (o.material?.userData?.additive) lit = true;
@@ -2029,7 +2031,7 @@ export class Renderer {
 
   attachProxy(u, px) {
     // (the engines of craft and ships are lit by sfenginelight.js, in place of this effect)
-    if (EngineLight.lights(u) && (/engine/i.test(px.name) || /^pe_/i.test(px.name) || /(^|_)eng(_|\d|$)/i.test(px.name))) return true;
+    if (EngineLight.lights(u) && engineEffect(px.name) && !/blink/i.test(px.name)) return true;
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
