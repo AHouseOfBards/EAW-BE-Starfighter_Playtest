@@ -219,7 +219,7 @@ const _look = new Float32Array(32);
 // What a thing of a family with `storage` has of its own for each of its many.
 const STORED = ['instanceMatrix', 'instanceTint'];
 // In how many passes at most (the picture, a mirror, ...) what one thing was last drawn with is kept (GPURenderer keep), and that of pass `ctx`.
-const PASSES = 4;
+const KEPT_FOR = 4;
 const keptIn = (o, ctx) => {
   const all = o.gpuKept;
   if (all) for (let i = 0; i < all.length; i++) if (all[i].ctx === ctx) return all[i];
@@ -1954,7 +1954,7 @@ export class GPURenderer {
     const all = (object.gpuKept ||= []),
       was = all.findIndex(x => x.ctx === ctx);
     if (was >= 0) all.splice(was, 1);
-    else if (all.length >= PASSES) all.shift();
+    else if (all.length >= KEPT_FOR) all.shift();
     all.push({
       ctx,
       ...r,

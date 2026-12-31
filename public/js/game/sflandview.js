@@ -9,6 +9,7 @@ import { berthView } from './sflandberths.js';
 import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
 import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
+import { seenFor } from './sflandseen.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
 import { lightLamps } from './citylamps.js';
@@ -534,7 +535,8 @@ function asBlocks(group) {
 
 // The pieces of a map of our own that stand all over it, at any angle (isKit: a house, a stretch of a wall) go by blocks
 // this wide.
-const KIT_TILE = 400,
+const SEEN_BOX = [200, 120], // (how wide and high where it is known what hides them: sflandseen.js)
+  KIT_TILE = 400,
   // (its floor lies under this: on a level below the streets)
   BELOW = -600;
 
@@ -1112,7 +1114,8 @@ export async function layLandView(renderer, world) {
     air.draw(fx, eye);
   };
   const tiled = { all: [], on: [], eye: new THREE.Vector3(), gone: 0, whole: false, hidden: 0 };
-  const crowd = kit.length ? new CityCrowd(land, kit, KIT_TILE, true) : null;
+  const crowd = kit.length ? new CityCrowd(land, kit, land.opts.seen ? SEEN_BOX[0] : KIT_TILE, true, null, land.opts.seen ? SEEN_BOX[1] : Infinity) : null;
+  if (crowd && land.opts.seen) crowd.known = await seenFor(land.opts.seen, crowd.blocks);
   const below = cellars.length
     ? new CityCrowd(land, cellars, KIT_TILE, true, (b, eye) => deepSeen(land, { x: b.x, y: b.y, wide: KIT_TILE, lower: b.z < -700 }, eye))
     : null;
