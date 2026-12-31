@@ -5,8 +5,6 @@
 // radar.js draws the marks over it. The map keeps its own shape: past its edge the picture is dark.
 import { MADE } from './sflandmade.js';
 
-const K = 1.44; // how much wider than high the lands are: the picture's own shape
-
 // `places`: what a pilot flies by: [mark, name, x, y], and with `far` the way there, as it lies past the edge.
 // `levels`: from the top, [name, the lowest height of it]; a way is on the level its middle is in.
 export const SMALL_MAPS = {
@@ -79,7 +77,7 @@ export function reliefOf(land, row, W, H) {
       top[o] = wood ? h : land.surfaceAt(x, y);
       if (wood || !land.things) continue;
       // (a city's roofs)
-      const from = 1700,
+      const from = 760,
         t = land.things.hit(x, y, from, x + 0.1, y, top[o] + 1);
       if (t > 0) top[o] = from - (from - top[o] - 1) * t;
     }
@@ -118,8 +116,9 @@ export function reliefOf(land, row, W, H) {
 export function smallMapOf(land) {
   const row = rowOf(land);
   if (!row) return null;
-  const w = 360,
-    h = Math.round(w / K),
+  // (a city's roofs are felt for one by one, which takes a while: fewer dots)
+  const w = row.roof ? 220 : 360,
+    h = Math.round((w * land.outY) / land.outX),
     relief = document.createElement('canvas');
   relief.width = w;
   relief.height = h;
