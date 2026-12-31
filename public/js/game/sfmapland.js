@@ -27,7 +27,7 @@ export const INK = {
 const CELL = 24, // the land is felt for this far apart (units)
   STEP = 40, // and its outlines are made for heights this far apart
   UNDER = 25, // what comes this near under the craft counts as in its way
-  TREE = { least: 120, crown: 62, thick: 2 }, // a wood is where this many crowns meet
+  TREE = { least: 120, crown: 62, thick: 1, gap: 130 }, // a wood is where this many crowns meet; a clearing in it of fewer cells is left out
   SMALL = 14, // an outline round less than this many cells is left out
   SPAN = 100, // a bridge this high over the ground is flown under: no part of the land
   HILL = 80, // from high up, only what stands this much over the land round it is shown
@@ -251,10 +251,11 @@ export class MapLand {
     this.hi = some[Math.floor(some.length * 0.995)];
     // what is shown from high up too: hills, and over a city its blocks
     this.usual = shape.city ? -60 : Math.max(HILL, some[Math.floor(some.length * 0.66)]);
-    if (Number.isFinite(shape.canopy)) this.wood = pathOf(outlines(shape, lieOf(shape.wood, shape.nx, shape.ny, 2), TREE.thick, 1, 30));
+    if (Number.isFinite(shape.canopy)) this.wood = pathOf(outlines(shape, lieOf(shape.wood, shape.nx, shape.ny, 2), TREE.thick, 1.2, TREE.gap));
     // the ways: a line down the middle of each, how wide, and between which heights it is flown
     this.ways = (land.opts?.ways || []).map(v => ({
       path: roundLine(v.p, v.r || 0),
+      line: v.p,
       // (a tunnel is drawn a little wider than it is, over the uneven edges of the ground beside it)
       w: v.wide ? v.w : v.w + 45,
       from: Math.min(...v.z),
@@ -311,35 +312,36 @@ export class MapLand {
   level(x, y, z) {
     if (!this.floors.length) return '';
     if (z > 0) return 'ROOFTOPS';
+    if (this.ways.some(v => !v.wide && z > v.from - 25 && z < v.to + 15 && beside(v.line, x, y) < v.w / 2)) return 'TUNNEL';
     const deep = this.ways.filter(v => v.wide && z < v.to).length;
-    if (!deep || z >= this.under(x, y) - 20 || z > -470) return z < this.under(x, y) - 20 ? 'TUNNEL' : 'STREETS';
+    if (!deep || z >= this.under(x, y) - 20 || z > -470) return 'STREETS';
     return z > -800 ? 'UNDERCITY' : 'DEEP LEVEL';
   }
 
   // Draws the land for a craft at (x, y), `z` high. `g` is already turned and sized, `k` its pixels a unit, `px` how wide a thin line is.
-  draw(g, x, y, z, k, px) {
-    const over = z - this.lies(x, y),
+  // `whole`: the whole map is seen, where every hump as high as a low craft would be a tangle: hills only.
+  draw(g, x, y, z, k, px, whole = false) {
+    const over = whole && !this.shape.city ? Math.max(HILL + UNDER, z - this.lies(x, y)) : z - this.lies(x, y),
       // (every street of a city is free to one who flies in any of them, though its floor is a little higher)
       at = this.decks && !/UNDER|DEEP/.test(this.level(x, y, z)) ? Math.max(over - UNDER, this.decks) : over - UNDER,
-      low = this.shape.city ? Math.min(this.usual, at) : Math.max(HILL / 2, Math.min(this.usual, at));
+      low = this.shape.city ? Math.min(this.usual, at) : Math.min(this.usual, Math.max(HILL / 2, at));
     g.lineJoin = 'round';
     g.lineCap = 'butt';
+    // (three tones, no more: free, a wood or lower land, and what stands in the way)
     g.fillStyle = INK.low;
-    g.fill(this.slice(low), 'evenodd');
-    if (this.wood) {
-      g.fill(this.wood, 'evenodd');
-      for (const t of this.trails) {
-        g.lineWidth = Math.max(t.w, (3 * px) / k);
-        g.strokeStyle = INK.free;
-        g.stroke(t.path);
-      }
-    }
+    g.fill(this.wood || this.slice(low), 'evenodd');
     const solid = this.slice(at);
     g.fillStyle = INK.solid;
     g.fill(solid, 'evenodd');
     g.lineWidth = px / k;
     g.strokeStyle = INK.line;
     g.stroke(solid);
+    // (the ways under the trees go through all of it, under a ridge too)
+    g.strokeStyle = INK.free;
+    for (const t of this.trails) {
+      g.lineWidth = Math.max(t.w, (3 * px) / k);
+      g.stroke(t.path);
+    }
     // (ways under the ground: their walls, then the free way between them, so that they open into each other)
     const here = this.ways.filter(v => z > v.from - 45 && z < v.to + (v.wide ? 0 : 45));
     for (const [more, ink] of [
@@ -362,6 +364,19 @@ export class MapLand {
     }
     return out;
   }
+}
+
+// How far (x, y) is from the line `p`.
+function beside(p, x, y) {
+  let best = Infinity;
+  for (let i = 1; i < p.length; i++) {
+    const [ax, ay] = p[i - 1],
+      u = p[i][0] - ax,
+      v = p[i][1] - ay,
+      t = Math.max(0, Math.min(1, ((x - ax) * u + (y - ay) * v) / (u * u + v * v || 1)));
+    best = Math.min(best, Math.hypot(ax + u * t - x, ay + v * t - y));
+  }
+  return best;
 }
 
 function roundLine(p, r) {

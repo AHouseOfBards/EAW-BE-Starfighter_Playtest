@@ -39,7 +39,7 @@ export function drawChart(g, W, H, world, me, target) {
   frame(m, c - m / 2);
   g.clip();
   g.setTransform(k, 0, 0, -k, cx, cy);
-  map.draw(g, me.x, me.y, me.z, k, fine);
+  map.draw(g, me.x, me.y, me.z, k, fine, true);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.restore();
   // (one mark for those side by side)
