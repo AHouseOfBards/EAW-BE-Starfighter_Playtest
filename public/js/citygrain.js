@@ -32,7 +32,9 @@ function grain() {
   for (let i = 0; i < data.length; i++) data[i] = Math.round(fields[i & 3][i >> 2] * 255);
   const t = new THREE.DataTexture(data, SIDE, SIDE);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
   t.name = 'city grain';
   t.needsUpdate = true;
   return t;

@@ -253,6 +253,10 @@ float sunlit(vec3 wp, vec3 n) {
   if (shadowOn < 0.5) return 1.0;
   vec3 p = (shadowMatrix * vec4(wp + n * 3.0, 1.0)).xyz;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  #ifdef CITY
+  // (a wall that faces away from the sun stands in its own shadow: no need to look it up)
+  if (dot(n, sunDir) < -0.05) return 1.0 - smoothstep(0.0, 0.06, min(min(p.x, p.y), 1.0 - max(p.x, p.y)));
+  #endif
   float d = p.z - 0.0012, o = shadowTexel * 1.4;
   float s = texture(shadowMap, vec3(p.xy, d)) * 2.0;
   s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d));
@@ -352,7 +356,10 @@ float rock(vec3 p) {
 }
 #endif
 void main() {
+  #ifndef CITY
+  // (a city is never cut, faded or cloaked; without a discard the card leaves out a wall that stands behind another)
   if (cutAway(tint) || cutAway(vTint)) discard;
+  #endif
   vec4 base = texture2D(map, vUv);
   vec3 albedo = base.rgb;
 #ifdef COLORIZE
@@ -428,7 +435,12 @@ void main() {
   #ifdef DETAIL
   gn = n;
   #endif
+  #if defined(CITY) && defined(USE_VCOLOR)
+  bool tunnel = vColor.a < -0.5;
+  float shadowLit = tunnel ? 1.0 : sunlit(vWorldPos, normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));
+  #else
   float shadowLit = sunlit(vWorldPos, normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));
+  #endif
   #ifdef SELF_SHADOW
   if (shadowOn > 0.5) shadowLit = min(shadowLit, smoothstep(-0.05, 0.05, dot(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), sunDir)));
   #endif
@@ -463,23 +475,21 @@ void main() {
   vec4 st = texture2D(glossMap, vUv);
   #ifdef CITY
   // (in shade the sun is not mirrored either)
-  float nearDeep = deepShare;
-  vec3 lampTone = emissive;
+  vec3 lampTone = emissive, col;
+  float cityFar = distance(vWorldPos, cameraPosition);
   #ifdef USE_VCOLOR
-  bool tunnel = vColor.a < -0.5;
-  if (tunnel) nearDeep = 0.0;
+  if (tunnel) col = cityTunnel(vColor, vWorldPos, gn, v, cityFar, min(boltSum, vec3(1.4)));
+  else
+  #endif
+  {
+  #ifdef USE_VCOLOR
   albedo *= cityTone(vColor);
   lampTone = cityLight(vColor, emissive) * cityHue(base.rgb);
   #endif
-  float cityFar = distance(vWorldPos, cameraPosition);
-  albedo = cityWear(albedo, gn, vWorldPos, cityFar);
-  #ifdef USE_VCOLOR
-  if (tunnel) {
-    albedo = cityInside(vColor.rgb, gn); light = cityInsideLight(vColor.rgb, gn) + min(boltSum, vec3(1.4));
-    n = gn; nt.a = 0.0; st = vec4(0.05, gn.z > 0.6 ? 0.45 : 0.25, 0.0, 0.0); shadowLit = 0.0;
+  vec4 wide = cityGrainAt(vWorldPos.xy / 6080.0);
+  albedo = cityWear(albedo, gn, vWorldPos, cityFar, wide);
+  col = citySurface(albedo * diffuse * ls.rgb, cityForm(light, gn), st.rgb, cityPane(n, nt.a, cityFar), v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, cityFar) + cityFoot(albedo, n, vWorldPos.z) + cityDeep(albedo, gn, vWorldPos, deepShare, wide);
   }
-  #endif
-  vec3 col = citySurface(albedo * diffuse * ls.rgb, cityForm(light, gn), st.rgb, cityPane(n, nt.a, cityFar), v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, cityFar) + cityFoot(albedo, n, vWorldPos.z) + cityDeep(albedo, gn, vWorldPos, nearDeep);
   #ifdef ROAD
   col += cityRoad(vUv, cityFar);
   #endif
@@ -495,8 +505,10 @@ void main() {
   #endif
   col = tinted(col, tint);
   col = tinted(col, vTint);
+  #ifndef CITY
   if (ghost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
   if (dissolve > 0.0 && bayer4(gl_FragCoord.xy) < dissolve) discard;
+  #endif
   #ifdef FOW_DIM
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
   #endif
@@ -715,8 +727,10 @@ float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75);
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 void main() {
 #ifndef UNLIT
+  #ifndef CITY
   if (ghost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
   if (dissolve > 0.0 && bayer4(gl_FragCoord.xy) < dissolve) discard;
+  #endif
 #endif
   gl_FragColor = vec4(0.0);
 }`;

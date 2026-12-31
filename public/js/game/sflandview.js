@@ -7,7 +7,7 @@ import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
 import { berthView } from './sflandberths.js';
 import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
-import { markInside, onlyInside } from './sflandinside.js';
+import { lampsInside, markInside, onlyInside } from './sflandinside.js';
 import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
 import { buildWater, drawSky } from './terrain.js';
@@ -378,6 +378,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     if (!more) at.elements[14] -= (low && (few.has(o.file) || !grassy.has(o.file)) ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
     t.at.push(at);
   }
+  if (land.opts.made) lampsInside(land);
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
   const plants = new Map();
   if (!plain)

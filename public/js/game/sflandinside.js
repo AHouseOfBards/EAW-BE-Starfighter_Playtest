@@ -2,7 +2,8 @@
 // it cannot get in there, whatever the shadow map has room for. Nothing of that is in the map's files. The corners of what
 // lies within one of its tunnels (`ways` of the map, sflandmade.js) are told so once, when the piece is loaded: how far along
 // it a corner is, how far to the side (-1 to 1) and how high (0 the floor, 1 the ceiling) take the place of its tone, and
-// -1 that of its fourth number.
+// less than nothing that of its fourth number: the tunnel's height and, behind the point, how far apart its lamps are / 128.
+// (Its lamps are found in the pieces themselves, and `along` counts from one of them: lampsInside.)
 import * as THREE from 'three';
 import { waysOf } from './sflandways.js';
 
@@ -14,6 +15,9 @@ const SLACK = 7, // so far outside its measures a wall may stand
 const SHEET = 1000; // (square units: the glow of a single lamp is smaller)
 
 const inside = new WeakMap();
+
+const GAPS = [64, 40], // how far apart its lamps are: on every other rib, or in a row along the wall
+  LAMP_UP = 0.8; // (a lamp lower down is some door's)
 
 // The tunnels of `land`: { line, w, h, x0, y0, x1, y1, along: how far along each point of the line is }.
 function tunnelsOf(land) {
@@ -27,7 +31,7 @@ function tunnelsOf(land) {
         r = W.w / 2 + SLACK,
         along = [0];
       for (let i = 1; i < W.line.length; i++) along.push(along[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]));
-      return { line: W.line, w: W.w, h: W.h, x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, y0: Math.min(...ys) - r, y1: Math.max(...ys) + r, along };
+      return { line: W.line, w: W.w, h: W.h, lamps: [], parts: [], x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, y0: Math.min(...ys) - r, y1: Math.max(...ys) + r, along };
     });
   inside.set(land, list);
   return list;
@@ -94,18 +98,31 @@ export function markInside(land, inst, m, aside = 0) {
       return;
     }
     let any = false;
+    const whose = new Array(n).fill(null),
+      burns = new Array(n).fill(null);
     for (let i = 0; i < n; i++) {
-      // (a lamp stays one)
-      if (color.getW(i) > 1.5) continue;
       p.fromBufferAttribute(pos, i).applyMatrix4(M);
-      for (const W of here) if ((at[i] = placeIn(W, p.x, p.y, p.z))) break;
+      for (const W of here)
+        if ((at[i] = placeIn(W, p.x, p.y, p.z))) {
+          whose[i] = W;
+          break;
+        }
+      // (a lamp stays one)
+      if (color.getW(i) > 1.5) burns[i] = at[i];
+      if (burns[i]) at[i] = null;
       any ||= !!at[i];
     }
-    if (!any) return;
-    // a face lies in it whole or not at all
     const t = g.index?.array,
       count = t ? t.length : n,
       v = i => (t ? t[i] : i);
+    for (let i = 0; i + 2 < count; i += 3) {
+      const [a, b, c] = [v(i), v(i + 1), v(i + 2)].map(k => burns[k]);
+      if (!a || !b || !c || a[2] < LAMP_UP) continue;
+      if (aside) ways.ribs = true;
+      else whose[v(i)].lamps.push((a[0] + b[0] + c[0]) / 3);
+    }
+    if (!any) return;
+    // a face lies in it whole or not at all
     for (let again = true; again; ) {
       again = false;
       for (let i = 0; i + 2 < count; i += 3) {
@@ -116,12 +133,38 @@ export function markInside(land, inst, m, aside = 0) {
     }
     const to4 = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      if (at[i]) to4.set([at[i][0] + aside, at[i][1], at[i][2], -1], i * 4), marked++;
+      if (at[i]) to4.set([at[i][0] + aside, at[i][1], at[i][2], -Math.round(whose[i].h)], i * 4), marked++;
       else to4.set([color.getX(i), color.getY(i), color.getZ(i), color.getW(i)], i * 4);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(to4, 4));
+    const tone = new THREE.BufferAttribute(to4, 4);
+    g.setAttribute('color', tone);
+    for (const W of here) W.parts.push([tone, Uint32Array.from(at.keys()).filter(i => at[i] && whose[i] === W)]);
   });
   return marked;
+}
+
+// Once all pieces are loaded: how far apart the lamps of each tunnel of `land` are, and its corners counted from one of them.
+export function lampsInside(land) {
+  for (const W of tunnelsOf(land)) {
+    // (ribs stand every 32 from its very end on, and every other one has lamps)
+    let best = [0, GAPS[0], 0];
+    for (const gap of tunnelsOf(land).ribs ? [] : GAPS) {
+      let x = 0,
+        y = 0;
+      for (const a of W.lamps) (x += Math.cos((a / gap) * 2 * Math.PI)), (y += Math.sin((a / gap) * 2 * Math.PI));
+      const sure = Math.hypot(x, y) / (W.lamps.length || 1);
+      if (sure > best[0] + 0.05) best = [sure, gap, (Math.atan2(y, x) / 2 / Math.PI) * gap];
+    }
+    const [, gap, from] = best;
+    for (const [tone, list] of W.parts) {
+      for (const i of list) {
+        tone.setX(i, tone.getX(i) - from);
+        tone.setW(i, tone.getW(i) - gap / 128);
+      }
+      tone.needsUpdate = true;
+    }
+    W.parts = [];
+  }
 }
 
 // The files of `things` that stand in the tunnels of `land` and nowhere else (their ribs): file -> where the first one stands.
