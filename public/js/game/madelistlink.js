@@ -2,6 +2,7 @@
 // (madelistworker.js). Null where there is no such list, no such file in it or no unpacking in the browser: then the file
 // itself is read. Where the workers do not start (inside another one, in the desktop app), fail or fall silent, the file is
 // written here.
+import { beat, fileTrouble } from './sfalive.js';
 const SILENT = 40000,
   IDLE = 20000, // (after so long without a question the workers go)
   MANY = 4,
@@ -17,7 +18,7 @@ const here = ({ name, part, read }) =>
     : import('./madelist.js')
         .then(m => m.openBlock(name, part))
         .then(b => b.buffer)
-        .catch(e => (console.warn('packed list', name, e), null));
+        .catch(e => (console.warn('packed list', name, e), fileTrouble(`packed list ${name}: ${e?.message || e}`), null));
 const failed = () => {
   for (const c of crew || []) c.worker.terminate();
   crew = false;
@@ -35,6 +36,7 @@ const watch = () => {
   timer.unref?.();
 };
 const answered = ({ data: { id, buf, error } }) => {
+  beat();
   const w = waiting.get(id);
   waiting.delete(id);
   watch();
@@ -49,7 +51,7 @@ const listAt = url => {
     l = import('./madelist.js')
       .then(m => m.openList(url))
       // (asked for again the next time)
-      .catch(e => (console.warn('packed list', e), lists.delete(url), null));
+      .catch(e => (console.warn('packed list', e), fileTrouble(`${url}: ${e?.message || e}`), lists.delete(url), null));
     lists.set(url, l);
   }
   return l;

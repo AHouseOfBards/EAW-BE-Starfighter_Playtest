@@ -4,6 +4,7 @@
 // The folder is beside the game's files, so these are asked for as the game's are, by a path that leads out of those.
 // (A folder's and a file's name in capitals: that is how models are asked for, and some systems tell the two apart.)
 import { fetchText } from '../vfs.js';
+import { fileError } from './sfalive.js';
 import { db } from '../gamedata.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { AnimState, loadALA } from '../ala.js';
@@ -101,7 +102,7 @@ export async function remakeOf(file, load, other = false) {
   if (!own) return null;
   // (whoever chose it is told what is missing: the ordinary map in its place would only look like a fault)
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
-  if (!text) throw new Error(`the map's files could not be read (SFMAPS/${own}/LIST.BIN)`);
+  if (!text) throw fileError(AT + own + '/MAP.JSON is not there');
   const made = JSON.parse(text);
   // (known before the map is read, which names them by a number. They have nothing from the game's own props: made after the
   // first of them, a mod's prop that lets birds go gave five to every tree of a wood, until the page's memory was full)
@@ -122,6 +123,8 @@ export async function remakeOf(file, load, other = false) {
   const map = await load(AT + own + '/MAP.TED').catch(e => {
     throw new Error(`the map could not be read (SFMAPS/${own}/MAP.TED): ${e?.message || e}`);
   });
+  // (one cut short has no ground in it, and the game's own map must not stand in for it)
+  if (!map.terrain) throw fileError(`${AT}${own}/MAP.TED has no ground in it: the file is damaged`);
   map.file = file;
   map.made = made;
   if (other) turned(map);
