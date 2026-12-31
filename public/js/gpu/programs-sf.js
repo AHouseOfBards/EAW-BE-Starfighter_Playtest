@@ -370,6 +370,7 @@ struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f,
   let size = length(i.im0.xyz); let round = D.reach.y * size * 1.15 + 12.0; let mid = P.proj * P.view * vec4f(foot + i.im2.xyz * D.reach.x, 1.0);
   if (k <= 0.0 || (D.reach.y > 0.0 && (mid.w < -round || abs(mid.x) > mid.w + round * length(vec2f(1.0, P.proj[0][0])) || abs(mid.y) > mid.w + round * length(vec2f(1.0, P.proj[1][1]))))) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); return o; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
+  if (D.look.x <= 0.0 && ends && o.vSwap > 0.0) { at = vec3f(mix(foot.xy, at.xy, 1.0 - smoothstep(0.15, 0.7, o.vSwap)), at.z); }
   let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, D.look.y, D.look.z * (0.2 + 0.8 * i.leaf.x * i.leaf.w));
   at.z += i.leaf.x * i.leaf.w * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.55 * sin(S.wind.w * (2.3 + turn) + phase * 6.283);

@@ -112,6 +112,7 @@ export async function farWoods(land, tiles, air, green = null) {
     const { box } = baked[layer],
       isCrown = kind.parts.some(p => p.sprigs),
       isBaked = kind.parts.some(p => p.baked);
+    kind.tall = box.high;
     for (const t of kind.tiles) {
       const from = Math.max(floorOf(t), Math.min(FAR_WOODS.furthest, FAR_WOODS.turns[step] * box.high * t.scale)),
         own = t.lists[1].array,
@@ -134,7 +135,7 @@ export async function farWoods(land, tiles, air, green = null) {
     spotOf = o => {
       const { box } = baked[o.layer],
         { parts } = list[o.layer] || list[0];
-      return { ...o, wide: box.wide * o.size, low: box.low * o.size, high: box.high * o.size, from: list[o.layer] ? untilOf(o, FAR_WOODS.beside) : FAR_WOODS.stand, isCrown: parts.some(p => p.sprigs), baked: parts.some(p => p.baked) };
+      return { ...o, wide: box.wide * o.size, low: box.low * o.size, high: box.high * o.size, from: list[o.layer] ? untilOf(o, FAR_WOODS.beside, box.high) : FAR_WOODS.stand, isCrown: parts.some(p => p.sprigs), baked: parts.some(p => p.baked) };
     };
   for (const o of sown) spots.push(spotOf(o));
   const group = new THREE.Group();
@@ -245,18 +246,30 @@ const FRAG = `
   ${SHADE_GLSL}
   ${SUNLIT}
   ${TUFTS}
-  void main() {
-    // from one view to the next tuft by tuft
-    vec2 mixed = smoothstep(0.38, 0.62, fract(vView.xy)), one = floor(vView.xy) + vec2(step(tufts(vec3(vOn.x, 17.0, vOn.y)), mixed.x), step(tufts(vec3(vOn.x + 41.0, 3.0, vOn.y)), mixed.y));
+  // What the view numbered one (how high, from which side) shows here, so much of it, on top of what the others do.
+  void viewed(vec2 one, float much, vec2 dx, vec2 dy, inout vec4 t, inout vec4 way) {
+    if (much <= 0.0) return;
     float up = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x), low = vReach.y * cos(up) - vReach.x * sin(up), high = vReach.z * cos(up) + vReach.x * sin(up);
     vec2 on = vec2(vOn.x / vReach.x * 0.5 + 0.5, (vOn.y - low) / (high - low)), views = vec2(${VIEWS.turns}.0, ${VIEWS.tilts}.0), size = vec2(0.5 / vReach.x, -1.0 / (high - low)) / views;
-    if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE}) discard;
+    if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE}) return;
     // (its picture is drawn nearer to the eye than it stands: what of its trunk is in the ground would hang before it as a dark peg)
-    if (vOn.y < -vReach.z * (0.02 + 0.06 * sin(up))) discard;
+    if (vOn.y < -vReach.z * (0.02 + 0.06 * sin(up))) return;
     vec3 at = vec3((vec2(mod(one.y, views.x), views.y - 1.0 - one.x) + vec2(on.x, 1.0 - on.y)) / views, vView.z);
-    vec2 gx = dFdx(vOn) * size, gy = dFdy(vOn) * size;
-    vec4 t = textureGrad(colors, at, gx, gy); if (t.a < 0.5) discard;
-    vec4 way = textureGrad(ways, at, gx, gy);
+    vec4 c = textureGrad(colors, at, dx * size, dy * size);
+    much *= c.a;
+    if (much <= 0.0) return;
+    t += vec4(c.rgb, 1.0) * much; way += textureGrad(ways, at, dx * size, dy * size) * much;
+  }
+  void main() {
+    // (from one view to the next they are mixed, and only what one of the two alone has goes tuft by tuft: with all of it by tufts
+    // a tree near by was light and dark in spots, as if one saw through it)
+    vec2 m = smoothstep(0.38, 0.62, fract(vView.xy)), one = floor(vView.xy), dx = dFdx(vOn), dy = dFdy(vOn);
+    vec4 t = vec4(0.0), way = vec4(0.0);
+    viewed(one, (1.0 - m.x) * (1.0 - m.y), dx, dy, t, way); viewed(one + vec2(1.0, 0.0), m.x * (1.0 - m.y), dx, dy, t, way);
+    viewed(one + vec2(0.0, 1.0), (1.0 - m.x) * m.y, dx, dy, t, way); viewed(one + 1.0, m.x * m.y, dx, dy, t, way);
+    vec2 two = 4.0 * m * (1.0 - m); float both = min(1.0, 3.0 * max(two.x, two.y));
+    if (t.a < (both > 0.0 ? mix(0.5, 0.06 + 0.88 * tufts(vec3(vOn.x, 17.0, vOn.y)), both) : 0.5)) discard;
+    way /= t.a; t.rgb /= t.a;
     vec3 n = way.xyz * 2.0 - 1.0; n = normalize(vec3(n.x * vTurn.x - n.y * vTurn.y, n.x * vTurn.y + n.y * vTurn.x, n.z));
     float far = distance(cameraPosition, vWorld), leaf = smoothstep(0.42, 0.58, way.a); vec3 v = (vWorld - cameraPosition) / far;
     vec4 vLeaf = vec4(1.0, mix(1.0, clamp((way.a - 0.6) / 0.4, 0.0, 1.0), leaf), 0.0, leaf), own = vOwn;
