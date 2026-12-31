@@ -49,14 +49,21 @@ ${SUNLIT_WGSL}
 ${TUFTS_WGSL}
 @fragment fn fs(q: VOut) -> @location(0) vec4f {
   let dx = dpdx(q.vOn); let dy = dpdy(q.vOn);
-  let mixed = smoothstep(vec2f(0.38), vec2f(0.62), fract(q.vView.xy)); let one = floor(q.vView.xy) + vec2f(step(tufts(vec3f(q.vOn.x, 17.0, q.vOn.y)), mixed.x), step(tufts(vec3f(q.vOn.x + 41.0, 3.0, q.vOn.y)), mixed.y));
-  let up0 = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x); let low = q.vReach.y * cos(up0) - q.vReach.x * sin(up0); let high = q.vReach.z * cos(up0) + q.vReach.x * sin(up0);
-  let on = vec2f(q.vOn.x / q.vReach.x * 0.5 + 0.5, (q.vOn.y - low) / (high - low)); let views = vec2f(${VIEWS.turns}.0, ${VIEWS.tilts}.0); let size = vec2f(0.5 / q.vReach.x, -1.0 / (high - low)) / views;
-  if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE}) { discard; }
-  if (q.vOn.y < -q.vReach.z * (0.02 + 0.06 * sin(up0))) { discard; }
-  let at = (vec2f(one.y % views.x, views.y - 1.0 - one.x) + vec2f(on.x, 1.0 - on.y)) / views; let layer = i32(q.vView.z + 0.5);
-  let t = textureSampleGrad(colorsT, colorsS, at, layer, dx * size, dy * size); if (t.a < 0.5) { discard; }
-  let way = textureSampleGrad(waysT, waysS, at, layer, dx * size, dy * size);
+  let m = smoothstep(vec2f(0.38), vec2f(0.62), fract(q.vView.xy)); let one = floor(q.vView.xy);
+  var t = vec4f(0.0); var way = vec4f(0.0);
+  for (var k = 0; k < 4; k++) {
+    let far1 = vec2f(f32(k & 1), f32(k >> 1u)); let w2 = mix(1.0 - m, m, far1); let much = w2.x * w2.y; if (much <= 0.0) { continue; }
+    let o1 = one + far1; let up0 = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * o1.x); let low = q.vReach.y * cos(up0) - q.vReach.x * sin(up0); let high = q.vReach.z * cos(up0) + q.vReach.x * sin(up0);
+    let on = vec2f(q.vOn.x / q.vReach.x * 0.5 + 0.5, (q.vOn.y - low) / (high - low)); let views = vec2f(${VIEWS.turns}.0, ${VIEWS.tilts}.0); let size = vec2f(0.5 / q.vReach.x, -1.0 / (high - low)) / views;
+    if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE} || q.vOn.y < -q.vReach.z * (0.02 + 0.06 * sin(up0))) { continue; }
+    let at = (vec2f(o1.y % views.x, views.y - 1.0 - o1.x) + vec2f(on.x, 1.0 - on.y)) / views; let layer = i32(q.vView.z + 0.5);
+    let c1 = textureSampleGrad(colorsT, colorsS, at, layer, dx * size, dy * size); let has = much * c1.a; if (has <= 0.0) { continue; }
+    t += vec4f(c1.rgb, 1.0) * has; way += textureSampleGrad(waysT, waysS, at, layer, dx * size, dy * size) * has;
+  }
+  let two = 4.0 * m * (1.0 - m); let both = min(1.0, 3.0 * max(two.x, two.y));
+  var least = 0.5; if (both > 0.0) { least = mix(0.5, 0.06 + 0.88 * tufts(vec3f(q.vOn.x, 17.0, q.vOn.y)), both); }
+  if (t.a < least) { discard; }
+  way /= t.a; t = vec4f(t.rgb / t.a, t.a);
   let n0 = way.xyz * 2.0 - 1.0; let n = normalize(vec3f(n0.x * q.vTurn.x - n0.y * q.vTurn.y, n0.x * q.vTurn.y + n0.y * q.vTurn.x, n0.z));
   let far = distance(P.cameraPosition, q.vWorld); let leaf = smoothstep(0.42, 0.58, way.a); let v = (q.vWorld - P.cameraPosition) / far;
   let light = mix(1.0, clamp((way.a - 0.6) / 0.4, 0.0, 1.0), leaf);
