@@ -11,6 +11,7 @@ import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
+import { smallMapOf } from './sfsmallmap.js';
 import { lightLamps } from './citylamps.js';
 import { setDepths, setMist } from './grounddepths.js';
 import { isBrook, noise } from './sfland.js';
@@ -1031,7 +1032,8 @@ export async function layLandView(renderer, world) {
   for (const o of await floors) soon(o);
   if (own) ticks.push(fadeShade(root, renderer.camera));
   if (looks?.lamps) lightLamps(root, looks.lamps);
-  land.picture = pictureOf(land);
+  land.small = smallMapOf(land);
+  if (!land.small) land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
