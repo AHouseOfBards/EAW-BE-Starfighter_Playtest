@@ -55,6 +55,9 @@ import { landModelOf } from './sfland.js';
 import { sideColor, wornPiece } from './sflandworn.js';
 import { uncolorized } from './teamcolor.js';
 
+// How far off the pieces of a map of our own are drawn: from outside it one sees right over it to its other side (at 14,000
+// its far corner went, and the empty place stood in the haze as a black slab).
+const ALL_FAR = 40000;
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
 // Props are drawn out to a distance by how tall they are.
@@ -945,7 +948,7 @@ export async function layLandView(renderer, world) {
   }
   // (the same pieces, plainer and plainer the further off they are)
   const rungs = [];
-  if (own) for (const t of props.userData.tiles) t.far = 14000;
+  if (own) for (const t of props.userData.tiles) t.far = ALL_FAR;
   // (the levels under a city's streets: not where nothing shows of them)
   if (own?.decks)
     for (const t of props.userData.tiles) {
@@ -965,7 +968,7 @@ export async function layLandView(renderer, world) {
     from(props.userData.tiles, '', -Infinity, steps[0]);
     for (const [k, end] of ['_F', '_G'].entries()) {
       const g = await propsOf(land, leaves, under, come.map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), 400);
-      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? 14000);
+      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? ALL_FAR);
       soon(g);
       rungs.push(g);
     }
@@ -979,7 +982,7 @@ export async function layLandView(renderer, world) {
     const { at, bits } = own.threes,
       isLow = o => o.bottom < BELOW;
     for (const [is, steps, ends] of [
-      [isKit, [...at, 14000], ['', '_F', '_G']],
+      [isKit, [...at, ALL_FAR], ['', '_F', '_G']],
       [isBit, bits, ['', '_F']]
     ]) {
       const many = land.things.list.filter(is);
