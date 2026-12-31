@@ -7,6 +7,7 @@ import { AnimState, animName, loadALA } from '../ala.js';
 import { fetchText } from '../vfs.js';
 import * as THREE from 'three';
 import { rand } from './sflandmade.js';
+import { toneCraft } from './sfcraftlook.js';
 
 export const REACH = 2200; // (from here on none is drawn: it is some ten dots long there)
 const TAKEN = 0.72, // (how many of the places have a craft on them)
@@ -235,6 +236,7 @@ export async function berthView() {
         craft = new THREE.Group(); // (a model may have a size of its own)
       place.userData.box = model.box;
       place.userData.craft = craft;
+      place.userData.unit = { isFighter: true, type: { _sfLook: null }, obj: model.root };
       craft.add(model.root);
       place.add(craft);
       root.add(place);
@@ -257,6 +259,8 @@ export async function berthView() {
   return {
     root,
     frame(dt, eye) {
+      // (they take the share of the map's light that craft in flight do: in all of it white hulls had no form left)
+      for (const place of root.children) if (place.visible) toneCraft(place.userData.unit);
       if ((wait -= dt) > 0) return;
       wait = LOOK;
       berths.look(eye, put, drop);

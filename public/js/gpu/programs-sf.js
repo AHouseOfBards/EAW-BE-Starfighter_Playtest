@@ -855,7 +855,7 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
   col = mix(col, select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8)), 1.0 - low);
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
   }
-  col = mix(col, P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.5, 0.9, (P.depths.x - P.cameraPosition.z) * P.depths.y) * (1.0 - smoothstep(0.17, 0.42, d.z)));
+  col = mix(col, P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.4, 0.8, (P.depths.x - P.cameraPosition.z) * P.depths.y) * (1.0 - smoothstep(0.03, 0.15, d.z)));
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
 }`
