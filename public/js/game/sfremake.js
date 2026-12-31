@@ -84,6 +84,7 @@ function turned(map) {
     e.lights = e.lights.map(l => ({ ...l, dir: away(l.dir), nativeDir: away(l.nativeDir) }));
     e.skyAngles = Object.fromEntries(Object.entries(e.skyAngles || {}).map(([k, [x, z]]) => [k, [x, z + 180]]));
   }
+  map.made.turned = true;
   const m = map.made,
     flip = p => [-p[0], -p[1]];
   for (const k in m.sites) m.sites[k] = m.sites[k].map(flip);

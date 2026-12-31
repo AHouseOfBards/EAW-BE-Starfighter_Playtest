@@ -60,6 +60,7 @@ Rules:
 10. What a phase is about can be found from anywhere: an arrow at the screen's edge points to a cruiser to protect, a key
     system or the last target while it is out of view. Of several key systems out of view, only the nearest has one.
 11. On the small map in a Ground Base raid, the phase's targets have a bright ring and every other building is faint.
+12. On our own land maps the small map is drawn from the map itself: light is high, dark is low, water is blue, ways are lines, and a white arrow is the pilot. It names places in one word. A ladder at the corner says which level the pilot is on where a map has several.
 
 ## Loading screens
 

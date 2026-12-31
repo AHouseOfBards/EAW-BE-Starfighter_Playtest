@@ -161,8 +161,17 @@ assert.deepEqual(by.sort(), ['sffarwoods.js', 'sflandplant.js', 'sflandtufts.js'
   assert.ok(now < 0.5, `a cloud stands like a box: ${now.toFixed(2)}`);
   console.log('ok: no cloud stands like a box');
 }
-const over = new Function(part(A, 'const COVER', '\nconst FAR').replace('export ', '') + '; return coverOver;')();
-const shares = Array.from({ length: 200 }, (_, s) => over('FOREST', s * 7919) / over('FOREST', 0));
-// (seed 0 has the least there is: 0.7 of the kind's share, and the most is 1.3)
-assert.ok(Math.min(...shares) >= 1 && Math.max(...shares) <= 1.3 / 0.7 + 1e-9 && Math.max(...shares) > 1.7, 'a battle has more or less cloud than its land should');
+const over = new Function(part(A, 'const COVER', '\nconst FAR').replaceAll('export ', '') + '; return coverOver;')();
+// from battle to battle a nearly clear sky, a well covered one and all between, the same for everyone in it
+for (const land of ['FOREST', 'DESERT', 'URBAN', '']) {
+  const shares = Array.from({ length: 400 }, (_, s) => over(land, (s * 2654435761) % 4294967296)).sort((a, b) => a - b);
+  assert.ok(shares[0] < 0.05 && shares[399] > 0.95 && shares[399] <= 1.1, `${land}: ${shares[0]} to ${shares[399]}`);
+  assert.equal(over(land, 12345.678), over(land, 12345.678));
+}
+const mid = land => over(land, 0.5 / 0.618034);
+assert.ok(Math.abs(mid('FOREST') - 0.52) < 0.03 && mid('DESERT') < 0.25, 'the middle battle has the cloud its land should');
+// off in Flight Settings: no picture made, no pass drawn
+assert.match(part(A, 'get level() {', '}'), /!SF_PREFS\.clouds \? null/);
+assert.match(part(A, 'draw(r) {', 'const cam'), /if \(!on\) return/);
+assert.match(A, /this\.ready = SF_PREFS\.clouds \? this\.make\(\)/);
 console.log('ok: each weather has its clouds, and only what is drawn knows of them');

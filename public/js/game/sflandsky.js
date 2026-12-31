@@ -16,6 +16,7 @@ import { loadDDS, loadTexture } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { landModelOf } from './sfland.js';
 import { hazeSun, work } from './sflandtex.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const DEG = Math.PI / 180;
 const clamp = THREE.MathUtils.clamp;
@@ -161,8 +162,9 @@ function puffs() {
 
 // Puts the sky of `map` behind the renderer's scene and gives the haze its colour. `ticks` takes what moves in it.
 // Returns { ready (once its clouds are there), above (its colour overhead), free }.
+// `cloudy`: how cloudy the battle is, 0 to 1 (sfclouds.js cloudiness).
 // `given`: { haze, warm }, for a map that says itself what its haze is and what more of it there is toward the sun.
-export async function landSky(renderer, map, ticks, given = null) {
+export async function landSky(renderer, map, ticks, given = null, cloudy = 0.5) {
   const env = map.environment,
     dye = env?.dye || [1, 1, 1],
     own = env?.dye && lighting.fogTint.value.clone(),
@@ -203,7 +205,7 @@ export async function landSky(renderer, map, ticks, given = null) {
     const heaps = clouds && !clouds.stars;
     for (const [o, params] of parts) {
       if (params) {
-        o.material = skyOf(params, clouds, heaps, dusk, ticks, dye);
+        o.material = skyOf(params, clouds, heaps, dusk, ticks, dye, cloudy);
         const { puffs: slot } = o.material.uniforms;
         if (heaps && params.made) ready = puffs().then(tex => mine.push((slot.value = tex)));
         mine.push(o.material);
@@ -283,7 +285,7 @@ function hazeOf(rim, root, made) {
 // (how much the sun shows in a sky as light as that)
 const powerOf = c => clamp(lum(c.r, c.g, c.b) * 1.3, 0.06, 1);
 
-function skyOf(params, clouds, heaps, dusk, ticks, dye) {
+function skyOf(params, clouds, heaps, dusk, ticks, dye, cloudy) {
   const V = (...v) => new THREE.Vector4(...v),
     tint = lighting.fogTint.value,
     over = V(0, 0, 0, 0),
@@ -311,7 +313,11 @@ function skyOf(params, clouds, heaps, dusk, ticks, dye) {
       fogTint: lighting.fogTint
     }
   });
+  // (on a nearly clear day the map's own are few as well, and off they are gone)
+  const { range } = m.uniforms,
+    some = range.value.w - 0.3 * Math.max(0, 1 - 2 * cloudy);
   ticks.push(dt => {
+    if (kind === 0) range.value.w = SF_PREFS.clouds ? some : -4;
     // (each layer of them goes round once in a while: they come back to where they were with no jump)
     over.x = (over.x + dt * rate * 0.4) % 1000;
     over.y = (over.y + dt * rate * 0.17) % 1000;

@@ -6,6 +6,7 @@ import { loadALA } from '../ala.js';
 import { iconAtlas, iconCanvasRect, tintCanvas } from '../icons.js';
 import { parseXML } from '../xml.js';
 import { sideDot } from './sfcolours.js';
+import { drawPilot } from './sfsmallmap.js';
 
 const rgba = (v, def) => {
   const n = String(v || '')
@@ -620,6 +621,10 @@ export class Radar {
     this.over = this.flown && !!w.sfLand; // a battle over land
     this.crowd = this.flown && w.starfighterMode.kind === 'bf2_fleet_battle';
     this.least = !this.flown ? 0 : this.over ? LEAST_LAND : LEAST;
+    // (its frame has the shape of a land map of our own: sfsmallmap.js)
+    const small = this.over && w.sfLand.small,
+      tall = small ? small.tall.toFixed(3) : '';
+    if ((cv.tall || '') !== tall) cv.style.setProperty('--small-map-tall', (cv.tall = tall) || '1');
     const box = cv.getBoundingClientRect(),
       dpr = window.devicePixelRatio || 1;
     // Size the backing store from the content box (the rect includes the border), so drawing never grows the canvas.
@@ -634,8 +639,9 @@ export class Radar {
       H = cv.height;
     const sx = W / (w.max.x - w.min.x),
       sy = H / (w.max.y - w.min.y);
-    const X = x => (x - w.min.x) * sx,
+    let X = x => (x - w.min.x) * sx,
       Y = y => (w.max.y - y) * sy;
+    const lead = small && ui.flownLead?.();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -648,10 +654,11 @@ export class Radar {
       g.drawImage(preview, 0, 0, W, H);
       g.globalAlpha = 1;
     }
+    if (small) ({ X, Y } = small.draw(g, W, H, dpr, lead));
     const fog = r.fog;
     if (w.fog && fog && fog.mesh.visible) g.drawImage(this.fogCanvas(fog, S.fow), 0, 0, W, H);
     if (w.radarFields?.length) g.drawImage(this.fieldLayer(w, W, H, X, Y, sx, sy, S), 0, 0, W, H);
-    if (this.backdrop) g.drawImage(this.grid(W, H), 0, 0);
+    if (this.backdrop && !small) g.drawImage(this.grid(W, H), 0, 0);
     const bit = player.bit,
       radar = this.seeAll || this.radarOn(w, player),
       sel = this.selColor && this.tone(this.selColor);
@@ -682,6 +689,7 @@ export class Radar {
       );
     this.drawEvents(g, X, Y, W, H, w.time);
     this.drawStoryBlips(g, X, Y, w.storyBlips, w.time);
+    if (small && lead) return drawPilot(g, X(lead.x), Y(lead.y), lead.heading, W, H);
     const corners = [
       [0, 0],
       [r.width, 0],
