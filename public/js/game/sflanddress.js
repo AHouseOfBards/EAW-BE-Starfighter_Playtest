@@ -17,6 +17,8 @@ import { tendBase } from './sflandraid.js';
 import { isGunStage, ownBase } from './sflandbase.js';
 import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
+import { sideColor, wearOut } from './sflandworn.js';
+import { uncolorized } from './teamcolor.js';
 import { smoulder } from './sflandfight.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
 import { weatherLevel, weatherSound, weatherTime } from './sfweather.js';
@@ -188,8 +190,32 @@ export class LandDress {
         .map(p => ({ name: p.name, alt: +(/_ALT(\d)/i.exec(p.name) || /_ALT(\d)/i.exec(p.bone.name) || [0, -1])[1], bone: p.bone, sys: null }))
         .filter(p => p.alt > 0);
       for (const p of fx) this.fx.state(p.name);
-      this.wrecks.push({ s, inst, holder, fx, shown: 0, obj: holder, x: s.x, y: s.y, z: s.z, visualRadius: 220 });
+      const w = { s, inst, holder, fx, shown: 0, obj: holder, x: s.x, y: s.y, z: s.z, visualRadius: 220 };
+      this.wear(w, inst.root);
+      this.wrecks.push(w);
     }
+  }
+
+  // Building `w` (one of this.wrecks) under `root` as worn as all of them are, with the ground it stands on up its foot.
+  // (one that grows is no plates and paint)
+  wear(w, root) {
+    const { s } = w,
+      { land } = this;
+    if (ownBase(s.faction)?.grown) return;
+    const scale = s.type.num('Scale_Factor', 1),
+      box = landSolidOf(getModelData(s.type.str('Space_Model_Name')))?.box;
+    w.foot ||= land.footings?.find(f => Math.hypot(f.x - s.x, f.y - s.y) < 6);
+    w.soil ||= { value: new THREE.Color(0.3, 0.27, 0.22) };
+    wearOut(root, {
+      soil: w.soil,
+      z: s.z,
+      tall: (box?.[5] || 60) * scale,
+      scale,
+      wet: land.weather?.kind === 'rain' ? 1 : 0,
+      scheme: uncolorized(s.type, s.faction),
+      mark: sideColor(s.faction),
+      kind: isGunStage(s.stage) ? 1 : 2
+    });
   }
 
   // How each of them looks now, and the shield.
@@ -202,6 +228,7 @@ export class LandDress {
       this.told = true;
     }
     for (const w of this.wrecks) {
+      if (w.foot?.earth && !w.soiled) w.soiled = w.soil.value.setRGB(...w.foot.earth);
       const { s } = w,
         // (a gun has no such models: it is gone, but for its smoke)
         own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
@@ -214,8 +241,9 @@ export class LandDress {
       if (s.unit?.model) {
         if (w.worn !== s.unit.model) {
           w.worn = s.unit.model;
-          reskin(s.unit.obj, ownBase(s.faction)?.skins, ownBase(s.faction)?.paints);
-          this.shine?.hold(s.unit.obj);
+          const { obj } = s.unit;
+          reskin(obj, ownBase(s.faction)?.skins, ownBase(s.faction)?.paints).then(() => this.wear(w, obj));
+          this.shine?.hold(obj);
         }
         s.unit.model.root.visible = !own;
         // (the scaffold a building goes up in is part of its model, and some mods' has nothing of its own to hide it)

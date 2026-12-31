@@ -50,6 +50,10 @@ import { landCarpet } from './sfcarpet.js';
 import { groundLookOf } from './sfgroundlooks.js';
 import { LandClouds } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
+import { ownBase } from './sflandbase.js';
+import { landModelOf } from './sfland.js';
+import { sideColor, wornPiece } from './sflandworn.js';
+import { uncolorized } from './teamcolor.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -316,6 +320,18 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (!drawn.length || drawn.some(d => !/grass/i.test(d?.shader || ''))) return false;
       return (await Promise.all(drawn.map(d => bloomsOf(d.params?.BaseTexture)))).some(Boolean);
     };
+  // (what stands about the raid's base is as worn as its buildings: sflandworn.js)
+  const side = land.standing?.[0]?.faction,
+    about = new Map(
+      side && !ownBase(side)?.grown
+        ? [...(land.base || []), ...(land.stores || [])].map(b => [landModelOf(b.type, land.source), b.type])
+        : []
+    ),
+    worn = {
+      soil: (land.soil ||= { value: new THREE.Color(0.3, 0.27, 0.22) }),
+      wet: land.weather?.kind === 'rain' ? 1 : 0,
+      mark: sideColor(side)
+    };
   for (const o of things) {
     if (!models.has(o.file)) {
       const whole = await loadModel(o.file).catch(() => null),
@@ -459,7 +475,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(stands.flatMap(w => laid ? [0, 0] : slopeUnder(land, w.elements, from.boundingBox))), 2));
       if (tuft?.attributes.leaf) g.setAttribute('bend', new THREE.InstancedBufferAttribute(new Float32Array(stands.flatMap(w => laid ? [0, 0, 0, 0] : bendUnder(land, w.elements, from.boundingBox))), 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array((laid ? t.at.slice(0, 1) : t.at).flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
-      const own = t.plant ? leaves.of(o.material) : land.made?.brook && isBrook(t.file) ? leaves.brook(o.material, brookKind(t.file)) : o.material,
+      const own = t.plant ? leaves.of(o.material) : land.made?.brook && isBrook(t.file) ? leaves.brook(o.material, brookKind(t.file)) : about.has(t.file) ? wornPiece(o.material, about.get(t.file), { ...worn, scheme: uncolorized(about.get(t.file), side), tall: o.geometry.boundingBox.max.z * t.scale }) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, stands.length);
       // (a stream's mouth lies on the lake, which is drawn at 1 and 1.1)
       if (land.made?.brook && /_WATER_MOUTH/i.test(t.file)) im.renderOrder = 1.2;
