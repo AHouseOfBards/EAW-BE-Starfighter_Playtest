@@ -4,6 +4,7 @@ import { swaying } from './swaying.js';
 
 export const sfCrown = swaying({
   name: 'sfCrown',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfCrown',
   textures: ['map'],
   vertex: () => [

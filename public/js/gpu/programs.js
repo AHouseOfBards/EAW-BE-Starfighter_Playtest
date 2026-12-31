@@ -936,6 +936,8 @@ export function simple(spec) {
     ],
     textures: m => [...(spec.textures || []).map(t => m.uniforms[t] && m.uniforms[t].value), ...(spec.soft ? [env.softDepth] : [])],
     soft: spec.soft ? () => true : undefined,
+    // (false: it has no use for a thing's place before the camera, which is another in every frame)
+    modelView: spec.modelView,
     params(m, f, base) {
       const U = m.uniforms;
       for (const [name, kind, k] of at) {

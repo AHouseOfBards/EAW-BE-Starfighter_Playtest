@@ -324,6 +324,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
 const sfPlant = swaying({
   name: 'sfPlant',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
   textures: ['map', 'roof', 'cloudMap'],
   vertex: () => [
@@ -512,6 +513,7 @@ fn rise(p: vec2f) -> vec3f {
 // game/sflandtufts.js: the grass of a battle over a land map, each card turned to the eye.
 const sfTuft = simple({
   name: 'sfTuft',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfTuft',
   textures: ['map', 'cloudMap'],
   vertex: () => [
