@@ -37,11 +37,11 @@ const FRAMES = 150,
 export const RAID = {
   // The attackers have this many, and all of them again with each phase they win (sfdeepstrike.js dsPool): one number for
   // every game and side
-  tickets: 45,
+  tickets: 28,
   // but for a game with its own, by game (sffactions.js sfSource), then `any` for all its sides
   pools: {
     // Humanity's Retaliation (its squadrons have only two or three craft)
-    1886416517: { any: 65 }
+    1886416517: { any: 40 }
   },
   // How tough the buildings are for some sides, by game, then attacker and defender (their `identity` there), or `any` of
   // either: this many times the hull, and as many strikes to destroy

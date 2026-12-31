@@ -1048,7 +1048,7 @@ raided instead.
   for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
   units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
 - The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
-- A Ground Base (`RAID.tickets`, 45 in every game without a row in `RAID.pools`) and a Flagship with a row in `DS_POOLS`
+- A Ground Base (`RAID.tickets`, 28 in every game without a row in `RAID.pools`) and a Flagship with a row in `DS_POOLS`
   give the attackers that many tickets at the start and again with each phase they win. Any other raid starts with its
   `tickets` and gets 10 more a phase.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
