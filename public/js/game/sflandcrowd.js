@@ -22,7 +22,8 @@ const _m = new THREE.Matrix4(),
 
 // Puts the pieces of each of `kinds` ({ m: their matrices, ball: the sphere round each, tint }) in order by the block they
 // are in, as k.parts: block, first and how many, one after the other. Gives the blocks, each with the sphere round it.
-export function blocksOf(kinds, wide = BLOCK) {
+// `high`: how high a block is, where they lie over one another too.
+export function blocksOf(kinds, wide = BLOCK, high = Infinity) {
   const blocks = [],
     at = new Map();
   for (const k of kinds) {
@@ -33,17 +34,20 @@ export function blocksOf(kinds, wide = BLOCK) {
     for (let i = 0; i < n; i++) {
       const x = Math.floor(ball[i * 4] / wide),
         y = Math.floor(ball[i * 4 + 1] / wide),
-        key = x * 65536 + y;
+        z = high < Infinity ? Math.floor(ball[i * 4 + 2] / high) : 0,
+        key = (x * 65536 + y) * 4096 + z;
       let b = at.get(key);
       if (b === undefined) {
         at.set(key, (b = blocks.length));
-        blocks.push({ x: (x + 0.5) * wide, y: (y + 0.5) * wide, z: 0, r: 0, lo: Infinity, hi: -Infinity, out: 0, on: false, d: 0 });
+        blocks.push({ x: (x + 0.5) * wide, y: (y + 0.5) * wide, z: 0, r: 0, lo: Infinity, hi: -Infinity, out: 0, on: false, d: 0, key, box: [x, y, z], many: 0, corners: 0 });
       }
       const o = blocks[b],
         r = ball[i * 4 + 3];
       o.lo = Math.min(o.lo, ball[i * 4 + 2] - r);
       o.hi = Math.max(o.hi, ball[i * 4 + 2] + r);
       o.out = Math.max(o.out, Math.hypot(ball[i * 4] - o.x, ball[i * 4 + 1] - o.y) + r);
+      o.many++;
+      o.corners += k.from.index?.count || 0;
       of[i] = b;
     }
     order.sort((a, b) => of[a] - of[b]);
@@ -74,8 +78,10 @@ export class CityCrowd {
   // `groups`: propsOf's, whose plain solid pieces are taken over from them (`wide`: by blocks of
   // that width; `light`: those that only add light too;
   // `seen`(block, eye): whether a block may be seen at all).
-  constructor(land, groups, wide = BLOCK, light = false, seen = null) {
+  constructor(land, groups, wide = BLOCK, light = false, seen = null, high = Infinity) {
     this.seen = seen;
+    this.known = null; // (what is hidden from where: sflandseen.js Seen)
+    this.cell = -1;
     this.level = land.water;
     this.root = new THREE.Group();
     this.root.updateMatrixWorld = () => {}; // (each stands where its own lists say)
@@ -125,7 +131,7 @@ export class CityCrowd {
       for (const o of taken) o.parent = null;
     }
     this.kinds = [...kinds.values()].flatMap(by => [...by.values()]);
-    this.blocks = blocksOf(this.kinds, wide);
+    this.blocks = blocksOf(this.kinds, wide, high);
     // (the few pairs of near and far there are among all the kinds)
     const reaches = new Map();
     for (const k of this.kinds) {
@@ -152,11 +158,15 @@ export class CityCrowd {
   frame(camera) {
     const { at, way, wide, level } = this;
     camera.updateMatrixWorld();
+    // (its place decides at once, not only every few units)
+    const cell = this.known ? this.known.cellOf(_ball.center.setFromMatrixPosition(camera.matrixWorld)) : -1,
+      other = cell !== this.cell;
+    this.cell = cell;
     _look.set(0, 0, -1).transformDirection(camera.matrixWorld);
     // (rolled about the way it looks, a wide picture sees other corners: its right side counts as well)
     const e = camera.matrixWorld.elements,
       right = (this.right ||= new THREE.Vector3());
-    if (camera.fov < this.fov + 1 && camera.fov > this.fov - 8 && this.aspect === camera.aspect && at.distanceTo(_ball.center.setFromMatrixPosition(camera.matrixWorld)) < STEP && _look.dot(way) > TURN && right.x * e[0] + right.y * e[1] + right.z * e[2] > TURN) return;
+    if (!other && camera.fov < this.fov + 1 && camera.fov > this.fov - 8 && this.aspect === camera.aspect && at.distanceTo(_ball.center.setFromMatrixPosition(camera.matrixWorld)) < STEP && _look.dot(way) > TURN && right.x * e[0] + right.y * e[1] + right.z * e[2] > TURN) return;
     at.setFromMatrixPosition(camera.matrixWorld);
     way.copy(_look);
     right.set(e[0], e[1], e[2]);
@@ -175,7 +185,13 @@ export class CityCrowd {
         for (const { normal: n, constant: c } of sides) if (n.x * x + n.y * y + n.z * z + c < -r) return false;
         return true;
       };
-    for (const b of this.blocks) {
+    const known = cell >= 0 ? this.known.blocksFrom(cell) : null;
+    for (let i = 0; i < this.blocks.length; i++) {
+      const b = this.blocks[i];
+      if (known && !known[i]) {
+        b.on = false;
+        continue;
+      }
       b.d = Math.hypot(b.x - at.x, b.y - at.y);
       b.on =
         (!this.seen || this.seen(b, at)) &&

@@ -1,6 +1,6 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
-import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { CUT_ENDS, PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 import { sfHaze } from './programs-sfhaze.js';
 import { swaying } from './swaying.js';
 import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, TUFTS_WGSL, roofWgsl } from './plantlight.js';
@@ -324,6 +324,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
 const sfPlant = swaying({
   name: 'sfPlant',
+  // (leaves stand before leaves many times over, and each was lit: twiceOf)
+  twice: true,
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
   textures: ['map', 'roof', 'cloudMap'],
   vertex: () => [
@@ -349,7 +352,7 @@ const sfPlant = swaying({
   ],
   code: () => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
+struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
@@ -380,6 +383,7 @@ ${TUFTS_WGSL}
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
   let hides = select(0.0, 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(i.vWorld, P.cameraPosition + to0 * along)), S.watch.w * i.vLeaf.w > 0.0);
   if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
+  ${CUT_ENDS}
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
   let gx = dpdx(i.vUv); let gy = dpdy(i.vUv); let wx = dpdx(i.vWorld); let wy = dpdy(i.vWorld);
@@ -512,6 +516,7 @@ fn rise(p: vec2f) -> vec3f {
 // game/sflandtufts.js: the grass of a battle over a land map, each card turned to the eye.
 const sfTuft = simple({
   name: 'sfTuft',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfTuft',
   textures: ['map', 'cloudMap'],
   vertex: () => [

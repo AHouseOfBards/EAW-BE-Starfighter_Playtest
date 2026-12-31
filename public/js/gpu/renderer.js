@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { families, PARAMS } from './programs.js';
+import { families, PARAMS, twiceOf } from './programs.js';
 import './programs-galactic.js';
 import { env, webkit, dropGPU } from './env.js';
 import { dropDisposeHandlers } from '../rendererrelease.js';
@@ -216,6 +216,21 @@ const _proj = new THREE.Matrix4(),
 
 // (what a family writes of a material: programs.js params: 28 to 30 are where its places are, prepare)
 const _look = new Float32Array(32);
+// What a thing of a family with `storage` has of its own for each of its many.
+const STORED = ['instanceMatrix', 'instanceTint'];
+// In how many passes at most (the picture, a mirror, ...) what one thing was last drawn with is kept (GPURenderer keep), and that of pass `ctx`.
+const KEPT_FOR = 4;
+const keptIn = (o, ctx) => {
+  const all = o.gpuKept;
+  if (all) for (let i = 0; i < all.length; i++) if (all[i].ctx === ctx) return all[i];
+  return null;
+};
+// Whether any of `o` is in view. (Thousands of things stand where their own lists say: their ball need not be moved first.)
+const inView = o => {
+  const ball = o.boundingSphere,
+    e = o.matrixWorld.elements;
+  return ball && e[0] === 1 && e[5] === 1 && e[10] === 1 && e[12] === 0 && e[13] === 0 && e[14] === 0 ? _frustum.intersectsSphere(ball) : _frustum.intersectsObject(o);
+};
 let geoIds = 0;
 export class GPURenderer {
   static async open(wait = START_WAIT_MS, acceptAdapter = null) {
@@ -280,6 +295,8 @@ export class GPURenderer {
     // a pass drawn under a later one on the same canvas: keep it in the MSAA target and let the last pass resolve it all once
     this.holdResolve = false;
     this.sortObjects = true;
+    // (what has many cut-outs before one another is drawn in two goes: programs.js twiceOf)
+    this.inTwo = true;
     this.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.debug = { checkShaderErrors: false };
     this.info = {
@@ -1236,6 +1253,23 @@ export class GPURenderer {
     return st;
   }
 
+  // The two pipelines `pipe` has for two goes (twoGoes), if it has them now. (Not in a small picture such as a mirror's: there the
+  // second go costs more than it spares.)
+  goesOf(pipe) {
+    return this.inTwo && this.passT.samples > 1 && pipe.twice?.ready ? pipe.twice : null;
+  }
+
+  // The first `n` of `list`, one after the other; of those drawn in two goes (programs.js twiceOf) all the cut-outs come first.
+  encodeAll(enc, list, n, last, indirect) {
+    const { calls, triangles } = this.info.render;
+    for (let k = 0; k < n; k++) if (this.goesOf(list[k].pipe)) this.encode(enc, list[k], last, indirect, list[k].pipe.twice.cut);
+    Object.assign(this.info.render, { calls, triangles });
+    for (let k = 0; k < n; k++) {
+      const { pipe } = list[k];
+      this.encode(enc, list[k], last, indirect, this.goesOf(pipe)?.lit || pipe);
+    }
+  }
+
   bundleOf(list, ctx) {
     const T = this.passT,
       enc = this.device.createRenderBundleEncoder({
@@ -1245,7 +1279,7 @@ export class GPURenderer {
       }),
       last = { pipeline: null, g1: null, g3: null, vb: [], vo: [], ib: null };
     enc.setBindGroup(0, ctx.group, [0]);
-    for (const r of list) this.encode(enc, r, last, true);
+    this.encodeAll(enc, list, list.length, last, true);
     this.bundlesMade++;
     return enc.finish();
   }
@@ -1511,7 +1545,7 @@ export class GPURenderer {
     if (object.layers.test(camera.layers)) {
       if (object.isGroup) groupOrder = object.renderOrder;
       else if (object.isMesh || object.isLine || object.isPoints || object.isSprite) {
-        if (object.isMesh && (!object.frustumCulled || _frustum.intersectsObject(object))) {
+        if (object.isMesh && (!object.frustumCulled || inView(object))) {
           const geometry = object.geometry,
             material = object.material;
           if (this.sortObjects) {
@@ -1534,8 +1568,9 @@ export class GPURenderer {
         } else if (!object.isMesh) this.skip('not a mesh: ' + object.type);
       }
     }
-    const ch = object.children;
-    for (let i = 0, l = ch.length; i < l; i++) this.project(ch[i], camera, groupOrder);
+    // (a group of very many may say which of them are shown)
+    const ch = object.gpuShown || object.children;
+    for (let i = 0, l = ch.length; i < l; i++) if (ch[i].visible !== false) this.project(ch[i], camera, groupOrder);
   }
 
   push(object, geometry, material, groupOrder, z, group, block = null) {
@@ -1755,10 +1790,10 @@ export class GPURenderer {
     return r;
   }
 
-  encode(enc, r, last, indirect) {
-    if (r.pipe.pipeline !== last.pipeline) {
-      enc.setPipeline(r.pipe.pipeline);
-      last.pipeline = r.pipe.pipeline;
+  encode(enc, r, last, indirect, { pipeline } = r.pipe) {
+    if (pipeline !== last.pipeline) {
+      enc.setPipeline(pipeline);
+      last.pipeline = pipeline;
     }
     if (r.pipe.stencil && !indirect && last.ref !== r.stencilRef) {
       enc.setStencilReference(r.stencilRef);
@@ -1797,7 +1832,9 @@ export class GPURenderer {
     if (!o.isInstancedMesh || it.group !== null || it.block || it.geometry.index === null) return false;
     if (o.onBeforeRender !== NOOP_OBJECT || o.onAfterRender !== NOOP_OBJECT_AFTER || m.onBeforeRender !== NOOP_MATERIAL) return false;
     const S = this.stateOf(m);
-    return S.fam !== null && S.fam.storage === true && S.light === null && !(m.transparent === true && m.side === THREE.DoubleSide);
+    if (S.fam === null || S.light !== null || (m.transparent === true && m.side === THREE.DoubleSide)) return false;
+    // (a family that has its places as vertex buffers: only where they stay, or each frame would have others)
+    return S.fam.storage === true || (this.stays && S.fam.modelView === false && o.instanceMatrix.gpuStays === true);
   }
 
   drawRun(O, i, j, ctx) {
@@ -1814,7 +1851,8 @@ export class GPURenderer {
       const kept = this.stays && object.instanceMatrix.gpuStays ? this.keptOf(object, geometry, material, ctx) : null;
       if (kept) {
         recs[n++] = kept;
-        sig.push(kept.pipe.pipeline, kept.g1, kept.slot, kept.ib, kept.vb[0], kept.slotGroup);
+        sig.push(this.goesOf(kept.pipe) || kept.pipe.pipeline, kept.g1, kept.slot, kept.ib, kept.vb[0], kept.slotGroup);
+        for (let v = 1; v < kept.vb.length; v++) sig.push(kept.vb[v], kept.vo[v]);
         continue;
       }
       const r = this.prepare(object, geometry, material, null, material.side, ctx);
@@ -1827,6 +1865,7 @@ export class GPURenderer {
       c.slotOffset = r.slotOffset;
       c.slot = r.slot;
       c.indexed = true;
+      c.stencilRef = r.stencilRef;
       c.ib = r.ib;
       c.ibFormat = r.ibFormat;
       c.count = r.count;
@@ -1838,7 +1877,8 @@ export class GPURenderer {
         c.vb[v] = r.vb[v];
         c.vo[v] = r.vo[v];
       }
-      sig.push(c.pipe.pipeline, c.g1, c.slot, c.ib, c.vb[0], c.slotGroup);
+      sig.push(this.goesOf(c.pipe) || c.pipe.pipeline, c.g1, c.slot, c.ib, c.vb[0], c.slotGroup);
+      for (let v = 1; v < c.vb.length; v++) sig.push(c.vb[v], c.vo[v]);
       n++;
     }
     const gens = this.arenaObj.group,
@@ -1847,6 +1887,7 @@ export class GPURenderer {
     let same =
       !!run &&
       run.n === n &&
+      run.sig.length === sig.length &&
       run.ctxGroup === ctx.group &&
       run.arena === gens &&
       run.pslots === pg &&
@@ -1858,23 +1899,19 @@ export class GPURenderer {
           same = false;
           break;
         }
+    // (a bundle costs more to make than its things cost to draw: only once they are as they were in the last frame)
     if (!same) {
-      const T = this.passT;
-      const enc = this.device.createRenderBundleEncoder({
-        colorFormats: T.format ? [T.format] : [],
-        depthStencilFormat: T.depthFormat,
-        sampleCount: T.samples
-      });
-      enc.setBindGroup(0, ctx.group, [0]);
-      const last = { pipeline: null, g1: null, g3: null, vb: [], vo: [], ib: null },
-        calls = this.info.render.calls,
-        tris = this.info.render.triangles;
-      for (let k = 0; k < n; k++) this.encode(enc, recs[k], last, true);
-      this.info.render.calls = calls;
-      this.info.render.triangles = tris;
-      run = { bundle: enc.finish(), n, sig: sig.slice(), ctxGroup: ctx.group, arena: gens, pslots: pg, indirect: ig, T };
+      run = { bundle: null, n, sig: sig.slice(), ctxGroup: ctx.group, arena: gens, pslots: pg, indirect: ig, T: this.passT };
       ctx.runs.set(key, run);
-      this.bundlesMade++;
+      if (this.stays) {
+        if (this.curLight !== this.lighting) this.pass.setBindGroup(0, ctx.group, [0]);
+        this.curLight = this.lighting;
+        this.encodeAll(this.pass, recs, n, this.last, false);
+        return;
+      }
+    }
+    if (run.bundle === null) {
+      run.bundle = this.bundleOf(recs.slice(0, n), ctx);
     }
     for (let k = 0; k < n; k++) {
       this.info.render.calls++;
@@ -1886,17 +1923,18 @@ export class GPURenderer {
   // What a thing whose places stay (stayed) was last drawn with in this pass, if all of it is still so: then nothing of it is
   // worked out again, nor sent. Null if it has to be prepared.
   keptOf(object, geometry, material, ctx) {
-    const k = ctx.kept?.get(object),
+    const k = keptIn(object, ctx),
       S = this.stay;
     if (!k || k.gen !== S.gen || k.slotGroup !== this.pslots.group || k.material !== material || k.geometry !== geometry) return null;
-    const m = object.instanceMatrix,
-      t = geometry.attributes.instanceTint,
-      { index, drawRange } = geometry;
+    const { index, drawRange } = geometry;
+    if (k.arena !== null && k.arena !== this.arenaObj) return null;
+    for (let i = 0; i < k.own.length; i++) {
+      const w = k.own[i],
+        a = w.name === 'instanceMatrix' ? object.instanceMatrix : geometry.attributes[w.name];
+      if (a !== w.a || a.version !== w.version) return null;
+    }
     if (
       k.instances !== object.count ||
-      k.mv !== m.version ||
-      k.t !== t ||
-      k.tv !== t.version ||
       k.index !== index ||
       k.iv !== index.version ||
       k.from !== drawRange.start ||
@@ -1913,60 +1951,61 @@ export class GPURenderer {
       this.stateOf(material).fam.params(material, this.pslots.f32, k.slot * (SLOT / 4) + PARAMS);
       this.pslots.touched.push(k.slot);
     }
-    k.e.frame = k.te.frame = this.frameNo;
+    for (let i = 0; i < k.own.length; i++) k.own[i].e.frame = this.frameNo;
     return k;
   }
 
   // Keeps what `object` has just been prepared to, if its places are on the card and nothing else of it changes from frame to frame.
   keep(object, geometry, material, ctx, r) {
-    const t = geometry.attributes.instanceTint,
-      S = this.stay,
-      e = S.at.get(object.instanceMatrix),
-      te = t && S.at.get(t),
+    const S = this.stay,
       { fam } = this.stateOf(material);
-    if (
-      !t?.gpuStays ||
-      !e ||
-      !te ||
-      object.matrixAutoUpdate !== false ||
-      fam.modelView !== false ||
-      r.pipe.bones ||
-      e.src !== object.instanceMatrix.array ||
-      te.src !== t.array
-    )
-      return;
+    if (object.matrixAutoUpdate !== false || fam.modelView !== false || r.pipe.bones) return;
+    const own = [];
+    for (const name of r.pipe.storage ? STORED : r.pipe.instance.map(i => i[0])) {
+      const a = name === 'instanceMatrix' ? object.instanceMatrix : geometry.attributes[name],
+        e = a?.gpuStays ? S.at.get(a) : null;
+      if (!e || e.src !== a.array || e.version !== a.version) return;
+      own.push({ name, a, version: a.version, e });
+    }
     const L = this.lookOf(material, ctx);
     if (L === null || L.pipe !== r.pipe) return;
     const { index, drawRange } = geometry;
-    ctx.kept ||= new WeakMap();
-    ctx.kept.set(object, {
+    // (kept with the thing itself: a look into a list of many thousands took longer than all the rest)
+    const all = (object.gpuKept ||= []),
+      was = all.findIndex(x => x.ctx === ctx);
+    if (was >= 0) all.splice(was, 1);
+    else if (all.length >= KEPT_FOR) all.shift();
+    all.push({
+      ctx,
       ...r,
       vb: r.vb.slice(),
       vo: r.vo.slice(),
       material,
       geometry,
       gen: S.gen,
-      mv: object.instanceMatrix.version,
-      t,
-      tv: t.version,
+      own,
+      // (where its places are vertex buffers they are those of this arena)
+      arena: r.pipe.storage ? null : this.arenaObj,
       index,
       iv: index.version,
       pv: geometry.attributes.position.version,
       from: drawRange.start,
       many: drawRange.count,
       seen: geometry.gpuLast,
-      turn: L.turn,
-      e,
-      te
+      turn: L.turn
     });
   }
 
   // A material's pipeline, pictures and numbers in this pass, worked out once a frame. `turn` goes up when the numbers change.
   lookOf(material, ctx) {
+    // (most often it is that of the thing before)
+    if (ctx.lookFor === material && ctx.look.frame === this.frameNo) return ctx.look.pipe ? ctx.look : null;
     ctx.looks ||= new WeakMap();
     let L = ctx.looks.get(material);
-    if (L && L.frame === this.frameNo) return L.pipe ? L : null;
+    ctx.lookFor = material;
+    if (L && L.frame === this.frameNo) return (ctx.look = L).pipe ? L : null;
     if (!L) ctx.looks.set(material, (L = { frame: 0, pipe: null, g1: null, params: new Float32Array(_look.length), turn: 0 }));
+    ctx.look = L;
     L.frame = this.frameNo;
     const S = this.stateOf(material),
       pipe = this.pipeline(S, material, true, material.side, false, this.passT);
@@ -2221,7 +2260,50 @@ export class GPURenderer {
       job.then(() => this.pending.delete(job));
       this.pipelines.set(pkey, p);
     }
+    if (fam.twice && p.twice === undefined) p.twice = this.twoGoes(code, desc, skey);
     byT[vkey] = p;
+    return p;
+  }
+
+  // The two pipelines that draw in two goes (programs.js twiceOf) what `desc` draws in one: { ready, cut, lit }, or null where it
+  // cannot be done.
+  twoGoes(code, desc, skey) {
+    const two = desc.depthStencil?.depthWriteEnabled && desc.fragment.targets.length && !desc.fragment.targets[0].blend ? twiceOf(code) : null;
+    if (!two) return null;
+    const d = this.device,
+      p = { ready: false, cut: { pipeline: null }, lit: { pipeline: null } },
+      of = (which, target, depth) => {
+        const label = skey + '|' + which;
+        let module = this.modules.get(label);
+        if (!module) this.modules.set(label, (module = d.createShaderModule({ code: two[which], label })));
+        return {
+          ...desc,
+          label,
+          vertex: { ...desc.vertex, module },
+          fragment: { ...desc.fragment, module, targets: [{ ...desc.fragment.targets[0], ...target }] },
+          depthStencil: { ...desc.depthStencil, ...depth }
+        };
+      },
+      cut = of('cut', { writeMask: 0 }, {}),
+      lit = of('lit', {}, { depthWriteEnabled: false, depthCompare: 'equal' });
+    if (this.syncPipelines) {
+      p.cut.pipeline = d.createRenderPipeline(cut);
+      p.lit.pipeline = d.createRenderPipeline(lit);
+      p.ready = true;
+      return p;
+    }
+    // (until both are there it is drawn in one go)
+    const job = Promise.all([d.createRenderPipelineAsync(cut), d.createRenderPipelineAsync(lit)]).then(
+      ([a, b]) => {
+        p.cut.pipeline = a;
+        p.lit.pipeline = b;
+        p.ready = true;
+      },
+      e => console.error('webgpu pipeline', skey, e.message)
+    );
+    job.label = skey;
+    this.pending.add(job);
+    job.then(() => this.pending.delete(job));
     return p;
   }
 
