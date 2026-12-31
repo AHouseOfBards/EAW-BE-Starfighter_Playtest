@@ -53,8 +53,8 @@ export const RAID = {
     1397421866: { any: 0.9, EMPIRE: { BLACK_SUN: 0.78 }, BLACK_SUN: { any: 1.32 } },
     1886416517: { UNSC: { COVENANT: 0.78 } }
   },
-  // and what a phase missed on its clock costs of them
-  miss: 15,
+  // and what a phase missed on its clock costs of them: about a third, so a raid can still be won after it
+  miss: 9,
   // each phase's clock (seconds)
   time: [0, 300, 300, 300],
   // Each stage's buildings: about where each stands (`at`: how far toward the defenders' edge of the battle, and to one
