@@ -198,10 +198,10 @@ struct VIn { @location(0) position: vec3f, @location(1) depth: f32 }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vWorld: vec3f, @location(1) vMirror: vec4f, @location(2) vDepth: f32 }
 fn cover(at: vec3f, depth: f32) -> f32 {
   let haze = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  return smoothstep(0.0, 1.0, depth * D.shore.y) * haze;
+  return smoothstep(0.0, 1.0, depth * 0.2) * haze;
 }
-fn mirrored(c: f32) -> f32 { let k = 1.0 - c; return 0.32 + 0.64 * k * k * k; }
-fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore.x * 1.3); }
+fn mirrored(c: f32) -> f32 { return 0.02 + 0.98 * pow(1.0 - c, 5.0 - 11.0 * D.rough) / (1.0 + 22.7 * pow(D.rough, 1.5)); }
+fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore * 1.3); }
 `;
 const sfWaterVS = at => `
 @vertex fn vs(i: VIn) -> VOut {
@@ -220,7 +220,8 @@ const sfWaterBed = simple({
   vertex: sfWaterIn,
   params: [
     ['tint', 'c3'],
-    ['shore', 'v2']
+    ['rough', 'f'],
+    ['shore', 'f']
   ],
   code: () => `${SF_WATER}${sfWaterVS('vec4f(0.0)')}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
@@ -238,23 +239,34 @@ const sfWaterTop = simple({
     ['sheen', 'c3'],
     ['time', 'f'],
     ['body', 'c3'],
-    ['bend', 'f'],
+    ['shore', 'f'],
     ['wave', 'v4'],
-    ['shore', 'v2']
+    ['seen', 'v2'],
+    ['rough', 'f']
   ],
   code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
 fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   return vec2f((at.x * cos(r.y) + at.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * D.time, at.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * D.time);
+}
+fn mirrorAt(m: vec4f, eye: vec3f, lean: vec2f, reach: f32) -> vec3f {
+  var way = reflect(-eye, normalize(vec3f(lean, 1.0)));
+  way.z = abs(way.z);
+  let p = m + D.mirror * vec4f((way - vec3f(-eye.xy, eye.z)) * reach, 0.0);
+  let low = vec2f(floor(D.seen.x / 4096.0), D.seen.x % 4096.0) / 2048.0; let high = vec2f(floor(D.seen.y / 4096.0), D.seen.y % 4096.0) / 2048.0;
+  return textureSampleLevel(glassT, glassS, high - abs(high - low - abs(p.xy / max(p.w, 0.01) - low)), 0.0).rgb;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let to = P.cameraPosition - v.vWorld; let far = length(to); let eye = to / far;
   let w = D.wave; let fine = vec4f(w.x * 0.21, w.y + 0.9, w.z * 2.3, w.w + 0.5);
   let d = (textureSample(bumpT, bumpS, slide(v.vWorld, w, -0.7853982)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, w, 0.7853982)).xy - 0.5) * 2.0;
   var f = (textureSample(bumpT, bumpS, slide(v.vWorld, fine, -1.1)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, fine, 0.8)).xy - 0.5) * 2.0;
-  f *= 1.0 / (1.0 + far * far / 810000.0);
+  let small = 1.0 / (1.0 + far * far / 810000.0);
+  f *= small;
   let n = normalize(vec3f(d * 0.09 + f * 0.13, 1.0));
   let F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-  let r = textureSample(glassT, glassS, 0.998 - abs(0.996 - abs((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w - 0.002))).rgb;
+  let lean = (d * 0.35 + f * 0.65) * D.rough; let along = eye.xy / max(length(eye.xy), 0.001) * D.rough * (1.4 - small);
+  let reach = 60.0 + 0.6 * far; let m = v.vMirror;
+  let r = mirrorAt(m, eye, lean, reach) * 0.3 + (mirrorAt(m, eye, lean + along * 0.5, reach) + mirrorAt(m, eye, lean - along * 0.5, reach)) * 0.22 + (mirrorAt(m, eye, lean + along, reach) + mirrorAt(m, eye, lean - along, reach)) * 0.13;
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
   let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
