@@ -613,6 +613,16 @@ export class Radar {
     }
   }
 
+  // The two maps on trial turn and move with the craft, so they are drawn with every picture; draw(), a few times a second,
+  // sees to their size and frame.
+  fly(cv, ui) {
+    const me = this.trial && cv.style.visibility !== 'hidden' ? ui.flownLead?.() : null;
+    if (!me || !ui.world?.sfLand) return;
+    const g = cv.getContext('2d');
+    if (this.trial === 'scope') drawScope(g, cv.width, cv.height, ui.world, me, ui.battlefrontTarget || null, performance.now());
+    else drawChart(g, cv.width, cv.height, ui.world, me, ui.battlefrontTarget || null);
+  }
+
   draw(cv, ui, dt, preview = null) {
     const w = ui.world,
       player = ui.player,
@@ -653,8 +663,8 @@ export class Radar {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, W, H);
-    if (style === 'scope') return drawScope(g, W, H, w, pilot, ui.battlefrontTarget || null, performance.now());
-    if (style) return drawChart(g, W, H, w, pilot, ui.battlefrontTarget || null);
+    this.trial = style;
+    if (style) return this.fly(cv, ui);
     if (!S) return;
     g.fillStyle = css(S.base);
     g.fillRect(0, 0, W, H);

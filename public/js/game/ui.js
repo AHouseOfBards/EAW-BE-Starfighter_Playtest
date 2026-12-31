@@ -2992,6 +2992,7 @@ export class UI {
       this.lastHudState = this.pendingHudState;
       try {
         this.battlefrontHud?.update(this.pendingHudState);
+        if (this.radar.trial) this.radar.fly($('minimap'), this); // (sfmapland.js)
       } catch (err) {
         console.error('[SBF:HUD]', err);
       }

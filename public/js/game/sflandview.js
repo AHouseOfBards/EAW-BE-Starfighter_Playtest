@@ -12,6 +12,7 @@ import { dropOurs } from '../vfs.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
 import { smallMapOf } from './sfsmallmap.js';
+import { MAP_STYLE, MapLand } from './sfmapland.js';
 import { lightLamps } from './citylamps.js';
 import { setDepths, setMist } from './grounddepths.js';
 import { isBrook, noise } from './sfland.js';
@@ -1033,6 +1034,7 @@ export async function layLandView(renderer, world) {
   if (own) ticks.push(fadeShade(root, renderer.camera));
   if (looks?.lamps) lightLamps(root, looks.lamps);
   land.small = smallMapOf(land);
+  if (MAP_STYLE) land.mapLand = new MapLand(land).ready(); // (the two maps on trial)
   if (!land.small) land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);

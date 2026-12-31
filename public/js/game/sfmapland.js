@@ -15,7 +15,7 @@ export const INK = {
   dish: 'rgba(7, 11, 10, 0.92)',
   free: 'rgb(9, 12, 11)',
   low: 'rgba(168, 148, 72, 0.19)',
-  solid: 'rgba(168, 148, 72, 0.33)',
+  solid: 'rgba(168, 148, 72, 0.17)',
   line: 'rgba(222, 201, 128, 0.85)',
   bezel: '#c9a646',
   rule: 'rgba(168, 148, 72, 0.55)',
@@ -57,24 +57,31 @@ export function feel(land) {
     canopy += t.z + t.tall * 0.85;
     round(t.x, t.y, TREE.crown, o => wood[o]++);
   }
-  const had = new Float32Array(nx * ny).fill(-1e9),
-    into = new Float32Array(nx * ny).fill(-1e9);
-  // (buildings and rocks: felt for from above, only where one stands)
+  // (buildings and rocks: how high any of them could be at each place, then felt for from above, once a place. A city has
+  // thousands: every other place there)
+  const could = new Float32Array(nx * ny).fill(-1e9);
   for (const t of land.things?.solid || []) {
     if (!(t.tall > 45) || !(t.wide > 20) || /tree|palm|pine|fern|bush|shroom/i.test(t.type?.name || '')) continue;
-    const from = t.top + 5,
-      to = t.bottom - 5;
-    round(t.x, t.y, Math.min(700, t.wide), (o, x, y) => {
-      if (top[o] > t.top - STEP || had[o] > t.top - STEP) return;
-      const k = land.things.hit(x, y, from, x + 0.1, y, Math.max(to, top[o] + 2));
-      if (!(k > 0)) return;
-      const high = from + (Math.max(to, top[o] + 2) - from) * k,
-        up = high - top[o] > SPAN + 20 ? land.things.hit(x, y, top[o] + 3, x + 0.1, y, high - 2) : 0;
-      had[o] = Math.max(had[o], high);
-      if (!(up > 0 && up * (high - top[o] - 5) > SPAN)) into[o] = Math.max(into[o], high);
+    round(t.x, t.y, Math.min(700, t.wide), o => {
+      if (t.top > could[o]) could[o] = t.top;
     });
   }
-  for (let o = 0; o < top.length; o++) if (into[o] > top[o]) top[o] = into[o];
+  const by = land.city || land.opts?.decks ? 2 : 1;
+  for (let j = 0; j < ny; j += by)
+    for (let i = 0; i < nx; i += by) {
+      const o = j * nx + i,
+        ground = top[o] + 2,
+        from = could[o] + 5;
+      if (from - ground < 45) continue;
+      const x = x0 + i * CELL,
+        y = y0 + j * CELL,
+        k = land.things.hit(x, y, from, x + 0.1, y, ground);
+      if (!(k > 0)) continue;
+      const high = from + (ground - from) * k,
+        up = high - ground > SPAN + 20 ? land.things.hit(x, y, ground + 1, x + 0.1, y, high - 2) : 0;
+      if (up > 0 && up * (high - ground - 3) > SPAN) continue;
+      for (let b = 0; b < by && j + b < ny; b++) for (let a = 0; a < by && i + a < nx; a++) top[o + b * nx + a] = Math.max(top[o + b * nx + a], high);
+    }
   return settled({ nx, ny, x0, y0, cell: CELL, top, wood, canopy: trees > 40 ? canopy / trees : -Infinity }, !!(land.city || land.opts?.decks));
 }
 
@@ -84,7 +91,7 @@ export function settled(shape, city) {
   const { top, nx, ny } = shape,
     lie = city ? null : lieOf(top, nx, ny);
   if (lie) for (let o = 0; o < top.length; o++) top[o] -= lie[o];
-  return { ...shape, top: city ? even(top, nx, ny) : top, lie, city, canopy: shape.canopy - (lie ? mean(lie) : 0) };
+  return { ...shape, top: city ? [0, 1, 2].reduce(a => even(a, nx, ny), top) : top, lie, city, canopy: shape.canopy - (lie ? mean(lie) : 0) };
 }
 
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
@@ -248,7 +255,8 @@ export class MapLand {
     // the ways: a line down the middle of each, how wide, and between which heights it is flown
     this.ways = (land.opts?.ways || []).map(v => ({
       path: roundLine(v.p, v.r || 0),
-      w: v.w,
+      // (a tunnel is drawn a little wider than it is, over the uneven edges of the ground beside it)
+      w: v.wide ? v.w : v.w + 45,
       from: Math.min(...v.z),
       to: Math.max(...v.z) + v.h,
       wide: !!v.wide
@@ -268,12 +276,18 @@ export class MapLand {
     this.slice(this.usual);
   }
 
+  // Every outline a flight can ask for, made while the battle loads: made on the way they held up a picture now and then.
+  ready() {
+    for (let z = Math.max(this.lo, -1200); z <= Math.min(this.hi + STEP, 1000); z += STEP) this.slice(z);
+    return this;
+  }
+
   slice(z) {
     const n = Math.round(z / STEP);
     let s = this.slices.get(n);
     if (!s) {
-      if (this.slices.size > 60) this.slices.clear();
-      this.slices.set(n, (s = pathOf(outlines(this.shape, this.shape.top, n * STEP, this.shape.city ? 1.25 : 0.8))));
+      if (this.slices.size > 90) this.slices.clear();
+      this.slices.set(n, (s = pathOf(outlines(this.shape, this.shape.top, n * STEP, this.shape.city ? 1.5 : 0.8, this.shape.city ? 40 : SMALL))));
     }
     return s;
   }
@@ -293,12 +307,12 @@ export class MapLand {
     return j * nx + i;
   }
 
-  // The word for the level of a city a craft is on, '' elsewhere.
+  // The word for where in a city a craft is, '' over any other land.
   level(x, y, z) {
     if (!this.floors.length) return '';
     if (z > 0) return 'ROOFTOPS';
     const deep = this.ways.filter(v => v.wide && z < v.to).length;
-    if (!deep || z >= this.under(x, y) - 20 || this.ways.some(v => !v.wide && z > v.from - 45 && z < v.to + 45 && z > -470)) return 'STREETS';
+    if (!deep || z >= this.under(x, y) - 20 || z > -470) return z < this.under(x, y) - 20 ? 'TUNNEL' : 'STREETS';
     return z > -800 ? 'UNDERCITY' : 'DEEP LEVEL';
   }
 
@@ -307,7 +321,7 @@ export class MapLand {
     const over = z - this.lies(x, y),
       // (every street of a city is free to one who flies in any of them, though its floor is a little higher)
       at = this.decks && !/UNDER|DEEP/.test(this.level(x, y, z)) ? Math.max(over - UNDER, this.decks) : over - UNDER,
-      low = Math.min(this.usual, at - 160);
+      low = this.shape.city ? Math.min(this.usual, at) : Math.max(HILL / 2, Math.min(this.usual, at));
     g.lineJoin = 'round';
     g.lineCap = 'butt';
     g.fillStyle = INK.low;

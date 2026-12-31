@@ -3,7 +3,7 @@
 // wedge points at what to go for. It takes the place of both the small map and the round radar (sfhud.js).
 import { INK, MapLand, buildingMark, craftMark, eachMark, exitMark, goalMark, heightScale, word } from './sfmapland.js';
 
-const AHEAD = { seconds: 9, least: 1700, most: 3800 }, // how far ahead it reaches
+const AHEAD = { seconds: 10, least: 2600, most: 4200 }, // how far ahead it reaches
   LOW = 0.4, // how far under the middle the craft is, of its radius
   GLIDE = 1.6; // how long it takes to change its reach (seconds)
 export const SCALE_WIDE = 0.1; // the height scale beside it, of its width
@@ -118,17 +118,19 @@ export function drawScope(g, W, H, world, me, target, now) {
   g.strokeStyle = 'rgba(156, 130, 54, 0.65)';
   g.lineWidth = fine;
   g.stroke();
-  if (goal && Math.hypot(goal.x - D / 2, goal.y - D / 2) > r - 6 * px) {
-    // (where the line from the craft to it meets the rim)
-    const a = Math.atan2(goal.y - cy, goal.x - cx),
+  // (where the line from the craft to one meets the rim: the nearest a wedge, the others a small one)
+  for (const [X, Y] of goals) {
+    if (Math.hypot(X - D / 2, Y - D / 2) < r - 6 * px) continue;
+    const near = X === goal.x && Y === goal.y,
+      a = Math.atan2(Y - cy, X - cx),
       b = r * LOW * Math.sin(a),
       l = -b + Math.sqrt(b * b + r * r * (1 - LOW * LOW)),
-      x = cx + Math.cos(a) * l,
-      y = cy + Math.sin(a) * l,
-      out = Math.atan2(y - D / 2, x - D / 2);
+      out = Math.atan2(cy + Math.sin(a) * l - D / 2, cx + Math.cos(a) * l - D / 2),
+      deep = l - (near ? 14 : 7) * px,
+      half = near ? 0.085 : 0.04;
     g.beginPath();
-    g.moveTo(cx + Math.cos(a) * (l - 13 * px), cy + Math.sin(a) * (l - 13 * px));
-    g.arc(D / 2, D / 2, r + 1.4 * px, out - 0.085, out + 0.085);
+    g.moveTo(cx + Math.cos(a) * deep, cy + Math.sin(a) * deep);
+    g.arc(D / 2, D / 2, r + 1.4 * px, out - half, out + half);
     g.closePath();
     g.fillStyle = INK.goal;
     g.fill();
