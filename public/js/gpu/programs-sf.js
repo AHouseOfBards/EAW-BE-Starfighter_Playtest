@@ -322,13 +322,16 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 
 
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
+const solidOf = m => m?.uniforms?.look?.value.x < 0;
 const sfPlant = swaying({
   name: 'sfPlant',
   // (leaves stand before leaves many times over, and each was lit: twiceOf)
   twice: true,
+  // (wood and stone have no holes: sflandplant.js FRAG)
+  variant: m => (solidOf(m) ? 'solid' : ''),
   modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
-  textures: ['map', 'roof', 'cloudMap'],
+  textures: ['map', 'roof', 'cloudMap', 'glow'],
   vertex: () => [
     ['position', 3, 0],
     ['normal', 3, 1],
@@ -348,11 +351,12 @@ const sfPlant = swaying({
     ['hazeSun', 'c3'],
     ['rough', 'f'],
     ['deep', 'v4'],
-    ['cloudAt', 'v4']
+    ['cloudAt', 'v4'],
+    ['reach', 'v4']
   ],
-  code: () => `${roofWgsl('D')}
+  code: m => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
+struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32, @location(7) vLamp: vec3f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
@@ -363,10 +367,13 @@ struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f,
   if (ends && going > 0.0) { o.vSwap = smoothstep(${COMES} * until, until, gone); }
   var k = select(1.0 - going, 1.0, ends);
   if (abs(o.vSwap) > 0.999) { k = 0.0; }
+  let size = length(i.im0.xyz); let round = D.reach.y * size * 1.15 + 12.0; let mid = P.proj * P.view * vec4f(foot + i.im2.xyz * D.reach.x, 1.0);
+  if (k <= 0.0 || (D.reach.y > 0.0 && (mid.w < -round || abs(mid.x) > mid.w + round * length(vec2f(1.0, P.proj[0][0])) || abs(mid.y) > mid.w + round * length(vec2f(1.0, P.proj[1][1]))))) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); return o; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
-  let size = length(i.im0.xyz); let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
+  let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, D.look.y, D.look.z * (0.2 + 0.8 * i.leaf.x * i.leaf.w));
   at.z += i.leaf.x * i.leaf.w * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.55 * sin(S.wind.w * (2.3 + turn) + phase * 6.283);
+  o.vLamp = select(vec3f(0.0), textureSampleLevel(glowT, glowS, at.xy * D.deep.w + 0.5, 0.0).rgb * exp(-h / 34.0), D.deep.y > 0.0);
   o.vLit = clamp(1.3 * (i.light.w + dot((im * vec4f(i.light.xyz, 0.0)).xyz, P.sunDir) / size), 0.0, 1.0);
   o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(P.cameraPosition, foot) - 800.0) / 1300.0, 0.0, 1.0)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec4f(i.own.yzw, h);
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
@@ -377,12 +384,12 @@ ${TUFTS_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
-  if (i.vSwap != 0.0) { let h = tufts(i.vWorld); if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; } }
+  ${solidOf(m) ? '' : `if (i.vSwap != 0.0) { let h = tufts(i.vWorld); if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; } }`}
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
   let hides = select(0.0, 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(i.vWorld, P.cameraPosition + to0 * along)), S.watch.w * i.vLeaf.w > 0.0);
-  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
+  ${solidOf(m) ? '' : 'if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }'}
   ${CUT_ENDS}
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
@@ -396,6 +403,7 @@ ${TUFTS_WGSL}
       let moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
       bark = mix(bark, vec3f(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
   }
+  let lamp = i.vLamp;
   ${PLANT_LIGHT_WGSL}
 }`
 });

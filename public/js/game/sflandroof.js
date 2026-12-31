@@ -12,11 +12,13 @@ const TREE = /(?<!s)tree|palm|maple|(?<!s)pine/i;
 
 const none = new THREE.DataTexture(new Uint8Array([255, 128, 128, 0]), 1, 1, THREE.RGBAFormat);
 none.needsUpdate = true;
+const dark = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+dark.needsUpdate = true;
 // `roof`: red: how much of the sky is seen from the ground there; green, blue: which way most of it lies; alpha: how low the
 // place lies among what is round it. `deep`: how wet it all is, how deep the shade goes, how thick the mist lies (0: none of
 // it, as on every other map; its whole part: how far north and south trees throw shadows), and what turns a place in the
-// world into one in the picture, which goes as far east and west as they do.
-export const ROOF = { roof: { value: none }, deep: { value: new THREE.Vector4(0, 0, 0, 0) } };
+// world into one in the picture, which goes as far east and west as they do. `glow`: the light lamps throw on the ground there.
+export const ROOF = { roof: { value: none }, glow: { value: dark }, deep: { value: new THREE.Vector4(0, 0, 0, 0) } };
 
 const clamp = v => Math.max(0, Math.min(1, v));
 
@@ -114,8 +116,41 @@ export function layRoof(land, { wet = 0, shade = 1, mist = 0 } = {}) {
     if (ROOF.roof.value === map) noRoof();
   };
 }
+
+// The light of the lamps `list`, [{ x, y, r, color }], on what grows about them, in a picture that lies as the roof's does: `none`
+// of it where there is no roof. Returns what frees it.
+const LIT = 1024;
+export function layGlow(list) {
+  const { y, w } = ROOF.deep.value;
+  if (!(y > 0) || !list.length) return () => {};
+  const sum = new Float32Array(LIT * LIT * 3),
+    k = LIT * w,
+    dots = new Uint8Array(LIT * LIT * 4).fill(255);
+  for (const l of list) {
+    const x = l.x * k + LIT / 2,
+      q = l.y * k + LIT / 2,
+      r = l.r * k;
+    for (let j = Math.max(0, Math.floor(q - r)); j <= Math.min(LIT - 1, q + r); j++)
+      for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(LIT - 1, x + r); i++) {
+        const far = Math.min(1, Math.hypot(i + 0.5 - x, j + 0.5 - q) / r),
+          much = (1 - far) ** 2 * (1 + 2 * far);
+        for (let c = 0; c < 3; c++) sum[(j * LIT + i) * 3 + c] += l.color[c] * much;
+      }
+  }
+  for (let o = 0; o < LIT * LIT; o++) for (let c = 0; c < 3; c++) dots[o * 4 + c] = 255 * clamp(sum[o * 3 + c]);
+  const map = new THREE.DataTexture(dots, LIT, LIT, THREE.RGBAFormat);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.generateMipmaps = false;
+  map.needsUpdate = true;
+  ROOF.glow.value = map;
+  return () => {
+    map.dispose();
+    if (ROOF.glow.value === map) ROOF.glow.value = dark;
+  };
+}
 export function noRoof() {
   ROOF.roof.value = none;
+  ROOF.glow.value = dark;
   ROOF.deep.value.set(0, 0, 0, 0);
 }
 

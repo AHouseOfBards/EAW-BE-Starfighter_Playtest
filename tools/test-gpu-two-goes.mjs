@@ -25,6 +25,9 @@ for (const f of twice) {
   const vs = s => s.slice(0, s.indexOf('@fragment'));
   assert.equal(vs(two.cut), vs(two.lit));
 }
+// (wood and stone have no holes: their first go asks nothing of a dot)
+const wood = twiceOf(twice.find(f => f.name === 'sfPlant').code({ defines: {}, uniforms: { look: { value: { x: -1 } } } }, true));
+assert.ok(!wood.cut.includes('discard') && wood.cut.endsWith('@fragment fn fs() {}') && !wood.lit.includes('discard'));
 assert.equal(twiceOf('fn a() {}'), null);
 assert.equal(twiceOf('fn a() { ' + CUT_ENDS + ' }'), null, 'not without a depth that is the same twice');
 
