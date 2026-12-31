@@ -7,6 +7,9 @@ import { iconAtlas, iconCanvasRect, tintCanvas } from '../icons.js';
 import { parseXML } from '../xml.js';
 import { sideDot } from './sfcolours.js';
 import { drawPilot } from './sfsmallmap.js';
+import { MAP_STYLE } from './sfmapland.js';
+import { SCALE_WIDE, drawScope } from './sfnavscope.js';
+import { drawChart } from './sfbattlechart.js';
 
 const rgba = (v, def) => {
   const n = String(v || '')
@@ -622,8 +625,12 @@ export class Radar {
     this.crowd = this.flown && w.starfighterMode.kind === 'bf2_fleet_battle';
     this.least = !this.flown ? 0 : this.over ? LEAST_LAND : LEAST;
     // (its frame has the shape of a land map of our own: sfsmallmap.js)
-    const small = this.over && w.sfLand.small,
-      tall = small ? small.tall.toFixed(3) : '';
+    // (the two new maps, on trial: sfmapland.js)
+    const pilot = MAP_STYLE && this.over ? ui.flownLead?.() : null,
+      style = pilot ? MAP_STYLE : '',
+      small = this.over && !style && w.sfLand.small,
+      tall = style === 'scope' ? (1 / (1 + SCALE_WIDE)).toFixed(3) : style ? (0.93 * w.sfLand.outY / w.sfLand.outX).toFixed(3) : small ? small.tall.toFixed(3) : '';
+    if (cv.classList.contains('sf-own-frame') !== !!style) cv.classList.toggle('sf-own-frame', !!style);
     if ((cv.tall || '') !== tall) cv.style.setProperty('--small-map-tall', (cv.tall = tall) || '1');
     const box = cv.getBoundingClientRect(),
       dpr = window.devicePixelRatio || 1;
@@ -646,6 +653,8 @@ export class Radar {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, W, H);
+    if (style === 'scope') return drawScope(g, W, H, w, pilot, ui.battlefrontTarget || null, performance.now());
+    if (style) return drawChart(g, W, H, w, pilot, ui.battlefrontTarget || null);
     if (!S) return;
     g.fillStyle = css(S.base);
     g.fillRect(0, 0, W, H);
