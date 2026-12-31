@@ -37,7 +37,8 @@ fn glScreen(p: vec4f) -> vec4f { return vec4f(p.x, -p.y, 0.5, p.w); }
 fn glMod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
 // the haze and shade further down (DEPTHS_GLSL in game/grounddepths.js)
 fn deepAt(place: vec3f) -> f32 { return clamp((P.depths.x - place.z) * P.depths.y, 0.0, 1.0); }
-fn hazeAt(place: vec3f) -> vec3f { return mix(P.fogTint, P.deepHaze.rgb, P.deepHaze.a * deepAt(place)); }
+fn deepAir(place: vec3f) -> f32 { return deepAt(place) * min(1.0, (P.depths.x - place.z) / max(1.0, max(P.cameraPosition.z, P.depths.x) - place.z)); }
+fn hazeAt(place: vec3f) -> vec3f { return mix(P.fogTint, P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.0, 0.75, deepAir(place))); }
 fn shadeShare(place: vec3f) -> f32 { return P.deepShade.a * deepAt(place); }
 fn fillTerm(n: vec3f, d: vec3f) -> f32 {
   let x = dot(n, d);
@@ -255,7 +256,7 @@ fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) 
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
 // (far off all of it is one haze, that of the sky's foot, also down in a street)
 // (what lies deep under the streets keeps the haze it has down there, or its openings would show the sky)
-fn underAll(at: vec3f) -> f32 { return smoothstep(0.7, 1.0, deepAt(at)); }
+fn underAll(at: vec3f) -> f32 { return smoothstep(0.35, 0.75, deepAir(at)); }
 fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
 // (a map with a low haze has the haze far off light up toward its sun)
 ${SUN_HAZE}
@@ -266,7 +267,7 @@ fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
   let dz = at.z - P.cameraPosition.z;
   let e = exp(-P.cameraPosition.z / P.lowFog.y);
   let t = P.lowFog.x * distance(P.cameraPosition, at) * select(e, P.lowFog.y * (e - exp(-at.z / P.lowFog.y)) / dz, abs(dz) > 0.5);
-  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * deepAt(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - underAll(at)));
+  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.0, 0.75, deepAir(at))), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - underAll(at)));
 }
 `);
   if (depth) {

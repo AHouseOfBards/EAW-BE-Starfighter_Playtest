@@ -73,8 +73,9 @@ const FRAG = `
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col) * (1.0 - low));
     col = mix(col, fogTint + hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
     }
-    // (from the bottom of a deep city the sky low down, at the end of a street, is lost in the haze of its depths)
-    col = mix(col, deepHaze.rgb, deepHaze.a * smoothstep(0.5, 0.9, (depths.x - cameraPosition.z) * depths.y) * (1.0 - smoothstep(0.17, 0.42, d.z)));
+    // (from the bottom of a deep city the sky low down, at the end of a street, is lost in the haze of its depths. No higher
+    // than the walls there stand in it: over their tops it would lie as a dark bar)
+    col = mix(col, deepHaze.rgb, deepHaze.a * smoothstep(0.4, 0.8, (depths.x - cameraPosition.z) * depths.y) * (1.0 - smoothstep(0.03, 0.15, d.z)));
     // (a grain too fine to see, where the colours change so slowly that they showed in steps)
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);

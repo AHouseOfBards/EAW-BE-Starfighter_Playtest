@@ -255,7 +255,8 @@ export class LandClouds {
     if (this.kind === 'fair') K.much = coverOver(land.source.terrainType, land.seed || 0);
     const V = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }),
       C = () => ({ value: new THREE.Color() }),
-      floor = K.form === 2 ? land.lo : land.hi,
+      // (over a city they hang above its common roofs, not among them; only its great towers go up through them)
+      floor = K.form === 2 ? land.lo : land.hi + (land.made?.clouds?.[this.kind] || 0),
       { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, FAR) },
       own = K.form === 2 ? V(land.halfX, land.halfY) : V(floor + K.span[0], ...K.span.slice(1));
     this.uniforms = { right, up, ahead, sun };
