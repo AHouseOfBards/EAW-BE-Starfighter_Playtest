@@ -1113,7 +1113,7 @@ export async function layLandView(renderer, world) {
     vents?.draw(fx, w.time, eye);
     air.draw(fx, eye);
   };
-  const tiled = { all: [], on: [], eye: new THREE.Vector3(), gone: 0, whole: false, hidden: 0 };
+  const tiled = { all: [], on: [], rest: new Float64Array(0), up: new Uint8Array(0), groups: [], others: new Map(), eye: new THREE.Vector3(), gone: 0, whole: false, hidden: 0 };
   const crowd = kit.length ? new CityCrowd(land, kit, land.opts.seen ? SEEN_BOX[0] : KIT_TILE, true, null, land.opts.seen ? SEEN_BOX[1] : Infinity) : null;
   if (crowd && land.opts.seen) crowd.known = await seenFor(land.opts.seen, crowd.blocks);
   const below = cellars.length
@@ -1311,18 +1311,26 @@ export async function layLandView(renderer, world) {
       // (many thousands of them, and few change from one frame to the next: each says how far the eye can go before it could)
       const groups = [...rungs.toReversed(), props, small, plain, skyline].filter(Boolean),
         many = groups.reduce((n, g) => n + g.userData.tiles.length, 0);
-      if (many !== tiled.all.length) tiled.all = groups.flatMap(g => g.userData.tiles.map(t => ((t.mirrored = g === props || g === skyline), t)));
-      if (tiled.whole !== this.whole || tiled.hidden !== hidden) for (const t of tiled.all) t.rest = -1;
+      let other = many !== tiled.all.length || groups.length !== tiled.groups.length;
+      if (other) {
+        tiled.all = groups.flatMap(g => g.userData.tiles.map(t => ((t.mirrored = g === props || g === skyline), t)));
+        tiled.rest = new Float64Array(many).fill(-1);
+        tiled.up = new Uint8Array(many).fill(2);
+        tiled.groups = groups;
+        // (what stands in a group and is of no tile)
+        const own = new Set(tiled.all.flatMap(t => [t.block, ...t.meshes]));
+        for (const t of tiled.all) t.stand = [...new Set([t.block, ...t.meshes.filter(o => o.parent !== t.block)])].filter(o => o?.parent);
+        tiled.others = new Map([...new Set(tiled.all.flatMap(t => t.stand.map(o => o.parent)))].map(g => [g, g.children.filter(o => !own.has(o))]));
+      }
+      if (tiled.whole !== this.whole || tiled.hidden !== hidden) tiled.rest.fill(-1);
       tiled.whole = this.whole;
       tiled.hidden = hidden;
       tiled.gone += tiled.eye.distanceTo(eye);
       tiled.eye.copy(eye);
-      tiled.on.length = 0;
-      for (const t of tiled.all) {
-        if (t.rest > tiled.gone) {
-          if (t.on) tiled.on.push(t);
-          continue;
-        }
+      const { rest, up: shown, gone } = tiled;
+      for (let i = 0; i < many; i++) {
+        if (rest[i] > gone) continue;
+        const t = tiled.all[i];
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           up = t.pictured ? Math.max(0, Math.abs(eye.z - (t.foot ??= land.heightAt(t.x, t.y))) - 200) : 0,
           on = (t.on = this.whole || ((own ? d < t.far : Math.hypot(Math.max(0, d), up) < Math.min(t.far, hidden)) && d >= (t.near ?? -Infinity) && (!t.deep || deepSeen(land, t.deep, eye))));
@@ -1331,8 +1339,11 @@ export async function layLandView(renderer, world) {
           nearestFirst(t, eye.x, eye.y);
           sorts--;
         }
-        if (on) tiled.on.push(t);
-        t.rest = tiled.gone + (t.deep ? 0 : restOf(t, d, up, on, own, hidden));
+        if (shown[i] !== +on) {
+          shown[i] = +on;
+          other = true;
+        }
+        rest[i] = gone + (t.deep ? 0 : restOf(t, d, up, on, own, hidden));
         if (t.block) t.block.visible = on;
         for (const o of t.meshes) {
           o.visible = on;
@@ -1343,6 +1354,17 @@ export async function layLandView(renderer, world) {
           if (on && o.userData.crown) o.geometry.setDrawRange(0, Math.ceil((o.userData.crown * Math.ceil(keepAt(Math.max(0, d)) * 32)) / 32) * 6);
           else if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : Infinity);
         }
+      }
+      // (and those that are not in sight are not even asked: renderer.js project)
+      if (other) {
+        tiled.on.length = 0;
+        for (const [g, l] of tiled.others) g.gpuShown = l.slice();
+        for (let i = 0; i < many; i++)
+          if (shown[i]) {
+            const t = tiled.all[i];
+            tiled.on.push(t);
+            for (const o of t.stand) o.parent.gpuShown.push(o);
+          }
       }
       crowd?.frame(renderer.camera);
       below?.frame(renderer.camera);

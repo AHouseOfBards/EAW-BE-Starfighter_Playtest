@@ -1549,7 +1549,8 @@ export class GPURenderer {
         } else if (!object.isMesh) this.skip('not a mesh: ' + object.type);
       }
     }
-    const ch = object.children;
+    // (a group of very many may say which of them are shown)
+    const ch = object.gpuShown || object.children;
     for (let i = 0, l = ch.length; i < l; i++) if (ch[i].visible !== false) this.project(ch[i], camera, groupOrder);
   }
 
