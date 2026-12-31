@@ -19,10 +19,10 @@ import { forWork, hazeSun, work } from './sflandtex.js';
 export const FAR_WOODS = {
   // a tree turns into its picture this many times its height away, for each step of the picture's settings, and never nearer
   // or further than this (units)
-  turns: [3.4, 4.4, 5.6],
+  turns: [3.4, 4.2, 4.8],
   nearest: 420,
   // (nor nearer than this where a tree has a plainer model first, which takes its turn before: SWAP)
-  plainer: 1800,
+  plainer: 1450,
   furthest: 2600,
   // of the trees past the battle's edge there are models round the eye as near as this, and stands of them are drawn tree by
   // tree as near as that (sfwoodalong.js)
