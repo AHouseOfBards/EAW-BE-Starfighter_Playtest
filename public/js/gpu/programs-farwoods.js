@@ -51,6 +51,7 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(floor(at), vec
   let up0 = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x); let low = q.vReach.y * cos(up0) - q.vReach.x * sin(up0); let high = q.vReach.z * cos(up0) + q.vReach.x * sin(up0);
   let on = vec2f(q.vOn.x / q.vReach.x * 0.5 + 0.5, (q.vOn.y - low) / (high - low)); let views = vec2f(${VIEWS.turns}.0, ${VIEWS.tilts}.0); let size = vec2f(0.5 / q.vReach.x, -1.0 / (high - low)) / views;
   if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE}) { discard; }
+  if (q.vOn.y < -q.vReach.z * (0.02 + 0.06 * sin(up0))) { discard; }
   let at = (vec2f(one.y % views.x, views.y - 1.0 - one.x) + vec2f(on.x, 1.0 - on.y)) / views; let layer = i32(q.vView.z + 0.5);
   let t = textureSampleGrad(colorsT, colorsS, at, layer, dx * size, dy * size); if (t.a < 0.5) { discard; }
   let way = textureSampleGrad(waysT, waysS, at, layer, dx * size, dy * size);

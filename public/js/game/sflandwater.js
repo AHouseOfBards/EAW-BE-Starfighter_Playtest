@@ -44,7 +44,7 @@ const BED = `
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
 const TOP = `
-  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform vec2 seen; uniform mat4 mirror; uniform float time; uniform vec3 ambient, fillColor;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform vec2 seen; uniform mat4 mirror; uniform float time, laps; uniform vec3 ambient, fillColor;
   ${COMMON}
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
   // What it mirrors where it leans by lean, as light from about as far off as the water is. A lean towards the eye or away moves
@@ -78,7 +78,7 @@ const TOP = `
     float side = vDepth / clamp(length(vec2(dFdx(vDepth), dFdy(vDepth))) / max(length(vec2(length(dFdx(vWorld)), length(dFdy(vWorld)))), 0.0001), 0.1, 0.8);
     float lump = texture2D(bump, vWorld.xy / 130.0).x, froth = texture2D(bump, vWorld.xy / 23.0 + vec2(time * 0.011, -time * 0.008)).x + 0.5 * texture2D(bump, vWorld.yx / 9.0 - vec2(time * 0.017, time * 0.012)).y;
     float lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(time * 0.55 + lump * 14.0);
-    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * laps;
     gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * 0.4 * white + r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
   }`;
 
@@ -296,6 +296,8 @@ export function landWater(sheet, land, units) {
         sunColor: lighting.sunColor,
         wave: U.ripple,
         seen: { value: mirror.seen },
+        // (a lake of our own maps lies still in its wood: nothing breaks on its shore)
+        laps: { value: land.made?.brook ? 0 : 1 },
         ambient: lighting.ambient,
         fillColor: lighting.fillColor
       },

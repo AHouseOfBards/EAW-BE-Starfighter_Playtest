@@ -242,7 +242,8 @@ const sfWaterTop = simple({
     ['shore', 'f'],
     ['wave', 'v4'],
     ['seen', 'v2'],
-    ['rough', 'f']
+    ['rough', 'f'],
+    ['laps', 'f']
   ],
   code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
 fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
@@ -274,7 +275,7 @@ fn mirrorAt(m: vec4f, eye: vec3f, lean: vec2f, reach: f32) -> vec3f {
   let side = v.vDepth / clamp(slope, 0.1, 0.8); let lump = textureSample(bumpT, bumpS, v.vWorld.xy / 130.0).x;
   let froth = textureSample(bumpT, bumpS, v.vWorld.xy / 23.0 + vec2f(D.time * 0.011, -D.time * 0.008)).x + 0.5 * textureSample(bumpT, bumpS, v.vWorld.yx / 9.0 - vec2f(D.time * 0.017, D.time * 0.012)).y;
   let lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(D.time * 0.55 + lump * 14.0);
-  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * D.laps;
   return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * 0.4 * white + r * D.sheen * F + D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
 }`
 });
@@ -494,13 +495,17 @@ fn rise(p: vec2f) -> vec3f {
   let over = mix(vec3f(0.075, 0.095, 0.06) * (0.6 + gaps) + 0.12 * P.fogTint * (1.0 - r.z), P.fogTint * 1.25, sky);
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   var col = mix(bodyLit, over, F) + P.sunColor * open * (pow(h, 500.0) * 2.6 + pow(h, 60.0) * 0.07);
-  let rough = smoothstep(0.56, 0.98, shoal * 0.35 + 0.65 * rise(vec2f(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow; let froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
+  let wx = dpdx(v.vWorld); let wy = dpdy(v.vWorld);
+  let tilt = select(smoothstep(0.05, 0.17, length(vec2f(wx.z * wy.y - wy.z * wx.y, wy.z * wx.x - wx.z * wy.x)) / max(abs(wx.x * wy.y - wx.y * wy.x), 1e-9)), 0.0, runs > 1.5);
+  let rough = smoothstep(0.56, 0.98, 0.42 * tilt + shoal * 0.35 + 0.65 * rise(vec2f(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow; let froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
   let w = vec2f(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6) + time * 13.0 * flow * vec2f(0.6, 0.8) + 2.6 * vec2f(rise(q / 2.7 + 11.0).x, rise(q / 2.3 + 51.0).x); var lace = 1.0 - min(abs(rise(w / vec2f(3.1, 2.6)).x - 0.5), abs(rise(w / vec2f(1.4, 1.2) + 31.0).x - 0.5) * 1.3) * 4.2;
   lace = mix(0.45, clamp(lace, 0.0, 1.0), 1.0 / (1.0 + far * far / 40000.0));
   col = mix(col, vec3f(0.7, 0.75, 0.74) * light, rough * froth * (0.16 + 0.5 * lace));
   var clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   if (D.deep.y > 0.0) { let r0 = skyAt(v.vWorld.xy); col *= mix(1.0, skyOver(r0, vec3f(0.0, 0.0, 1.0), 0.0), 0.7); clear *= 1.0 - mistAt(r0, 0.0, far); }
-  return mix(vec4f(mix(P.fogTint, col, clear), 1.0), fallen, turn);
+  var left = 1.0;
+  if (runs > 1.1 && runs < 1.5) { left = smoothstep(0.0, 190.0, q.y + 90.0 * (rise(v.vWorld.xy / 41.0).x - 0.6) + 26.0 * (rise(v.vWorld.xy / 9.0).x - 0.5)) * mix(1.0 - smoothstep(0.4, 0.95, abs(v.vUv.x - 1.0)), 1.0, smoothstep(110.0, 210.0, q.y)); }
+  return mix(vec4f(mix(P.fogTint, col, clear), left), fallen, turn);
 }`
 });
 
