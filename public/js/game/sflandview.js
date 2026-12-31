@@ -7,6 +7,7 @@ import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
 import { berthView } from './sflandberths.js';
 import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
+import { lampsInside, markInside, onlyInside } from './sflandinside.js';
 import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
 import { seenFor } from './sflandseen.js';
@@ -57,6 +58,9 @@ import { landModelOf } from './sfland.js';
 import { sideColor, wornPiece } from './sflandworn.js';
 import { uncolorized } from './teamcolor.js';
 
+// How far off the pieces of a map of our own are drawn: from outside it one sees right over it to its other side (at 14,000
+// its far corner went, and the empty place stood in the haze as a black slab).
+const ALL_FAR = 40000;
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
 // Props are drawn out to a distance by how tall they are.
@@ -336,11 +340,15 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       wet: land.weather?.kind === 'rain' ? 1 : 0,
       mark: sideColor(side)
     };
+  const ribs = land.opts.made ? onlyInside(land, things) : new Map();
   for (const o of things) {
     if (!models.has(o.file)) {
       const whole = await loadModel(o.file).catch(() => null),
         posed = land.made?.posed?.get(o.type.name);
       models.set(o.file, posed ? buildModel(posed) : whole);
+      // (its tunnels are part of the ground's own pieces, which stand once each)
+      if (whole && land.opts.made && /^SF_CO_CUT/i.test(o.file)) markInside(land, whole, o.m);
+      if (whole && ribs.has(o.file)) markInside(land, whole, ribs.get(o.file), 8);
     }
     const inst = models.get(o.file);
     if (!inst) continue;
@@ -377,6 +385,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     if (!more) at.elements[14] -= (low && (few.has(o.file) || !grassy.has(o.file)) ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
     t.at.push(at);
   }
+  if (land.opts.made) lampsInside(land);
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
   const plants = new Map();
   if (!plain)
@@ -966,7 +975,7 @@ export async function layLandView(renderer, world) {
   }
   // (the same pieces, plainer and plainer the further off they are)
   const rungs = [];
-  if (own) for (const t of props.userData.tiles) t.far = 14000;
+  if (own) for (const t of props.userData.tiles) t.far = ALL_FAR;
   // (the levels under a city's streets: not where nothing shows of them)
   if (own?.decks)
     for (const t of props.userData.tiles) {
@@ -986,7 +995,7 @@ export async function layLandView(renderer, world) {
     from(props.userData.tiles, '', -Infinity, steps[0]);
     for (const [k, end] of ['_F', '_G'].entries()) {
       const g = await propsOf(land, leaves, under, come.map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), 400);
-      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? 14000);
+      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? ALL_FAR);
       soon(g);
       rungs.push(g);
     }
@@ -1000,7 +1009,7 @@ export async function layLandView(renderer, world) {
     const { at, bits } = own.threes,
       isLow = o => o.bottom < BELOW;
     for (const [is, steps, ends] of [
-      [isKit, [...at, 14000], ['', '_F', '_G']],
+      [isKit, [...at, ALL_FAR], ['', '_F', '_G']],
       [isBit, bits, ['', '_F']]
     ]) {
       const many = land.things.list.filter(is);
