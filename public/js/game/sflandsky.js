@@ -27,7 +27,7 @@ const VERT = `
   void main() { vUv = uv; vDir = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // (gpu/programs-sf.js has its twin: change both together)
 const FRAG = `
-  uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, dye, fogTint, hazeSun, sunDir, sunColor;
+  uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, dye, fogTint, hazeSun, sunDir, sunColor; uniform vec2 depths; uniform vec4 deepHaze;
   varying vec2 vUv; varying vec3 vDir;
   // How thick the clouds are at q, whose steps from dot to dot are gx and gy: their heaps, and what is finer.
   float heaps(vec2 q, vec2 gx, vec2 gy) {
@@ -73,6 +73,8 @@ const FRAG = `
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col) * (1.0 - low));
     col = mix(col, fogTint + hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
     }
+    // (from the bottom of a deep city the sky low down, at the end of a street, is lost in the haze of its depths)
+    col = mix(col, deepHaze.rgb, deepHaze.a * smoothstep(0.5, 0.9, (depths.x - cameraPosition.z) * depths.y) * (1.0 - smoothstep(0.17, 0.42, d.z)));
     // (a grain too fine to see, where the colours change so slowly that they showed in steps)
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);
@@ -310,7 +312,9 @@ function skyOf(params, clouds, heaps, dusk, ticks, dye, cloudy) {
       hazeSun,
       sunDir: lighting.sunDir,
       sunColor: lighting.sunColor,
-      fogTint: lighting.fogTint
+      fogTint: lighting.fogTint,
+      depths: lighting.depths,
+      deepHaze: lighting.deepHaze
     }
   });
   // (on a nearly clear day the map's own are few as well, and off they are gone)
