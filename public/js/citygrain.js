@@ -1,6 +1,6 @@
 // The grain of a city's walls and roofs (citysurface.js): one small picture of plain chance, made once in the page. Red: soft
 // patches, 32 across it; green: 64; alpha: 8, for whole quarters; blue: a number of its own for every dot.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/build/three.module.js';
 
 const SIDE = 256;
 

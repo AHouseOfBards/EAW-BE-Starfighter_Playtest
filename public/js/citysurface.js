@@ -41,17 +41,12 @@ vec3 cityWear(vec3 a, vec3 n, vec3 at, float dist) {
     float along = abs(n.x) > abs(n.y) ? at.y : at.x, row = floor(at.z / 19.6);
     vec4 run = cityGrainAt(vec2(along * 0.0049, at.z * 0.00034 + quarter));
     float panel = cityHash(vec2(along / 46.0 + row * 0.37, row));
-    return c * mix(1.2, 0.76, smoothstep(0.3, 0.85, mix(run.r, mix(run.r, run.g, 0.5), near))) * (0.8 + 0.4 * mix(panel, 0.5, smoothstep(1800.0, 5000.0, dist)));
+    c *= mix(1.2, 0.76, smoothstep(0.3, 0.85, mix(run.r, mix(run.r, run.g, 0.5), near))) * (0.8 + 0.4 * mix(panel, 0.5, smoothstep(1800.0, 5000.0, dist)));
+  } else {
+    vec4 mend = cityGrainAt(at.xy / 1376.0);
+    c *= mix(0.72, 1.26, smoothstep(0.25, 0.75, mix(mend.r, mix(mend.r, mend.g, 0.5), near)));
   }
-  // (the lowest floor of all is a grating, closed with plates in many places)
-  if (at.z < -1040.0 && n.z > 0.6) {
-    vec2 i = at.xy / vec2(74.0, 52.0), w = abs(fract(i) - 0.5);
-    float shut = cityHash(i), worn = cityGrainAt(at.xy / 700.0).g;
-    if (shut > 0.42) { c = mix(vec3(0.15, 0.14, 0.13), vec3(0.24, 0.21, 0.18), fract(shut * 7.0)) * (0.7 + 0.6 * worn) * (1.0 - 0.6 * step(0.48, max(w.x, w.y))); }
-    return c * (0.6 + 0.7 * wide.g);
-  }
-  vec4 mend = cityGrainAt(at.xy / 1376.0);
-  return c * mix(0.72, 1.26, smoothstep(0.25, 0.75, mix(mend.r, mix(mend.r, mend.g, 0.5), near)));
+  return c;
 }
 // (what faces down sees only the city: less light, and by day the warm light the roofs and walls throw back)
 vec3 cityForm(vec3 light, vec3 n) { return light * mix(vec3(0.62, 0.56, 0.5), vec3(1.0), smoothstep(-0.7, 0.35, n.z)); }
@@ -63,18 +58,18 @@ vec3 cityPane(vec3 n, float number, float dist) {
 vec3 cityDeep(vec3 a, vec3 n, vec3 at, float deep) {
   if (deep < 0.15) { return vec3(0.0); }
   vec2 q = abs(n.z) < 0.6 ? vec2((abs(n.x) > abs(n.y) ? at.y : at.x) / 120.0, at.z / 85.0) : at.xy / 130.0;
-  float pool = smoothstep(0.5, 0.95, cityNoise(q)), kind = cityGrainAt(at.xy / 7200.0 + 0.3).a;
+  float pool = smoothstep(0.5, 0.95, cityNoise(q)), kind = 0.52 + 0.4 * sin(at.x * 0.0023 + 1.7 * sin(at.y * 0.0017));
   return a * mix(vec3(1.0, 0.68, 0.4), vec3(0.52, 0.8, 0.9), smoothstep(0.4, 0.64, kind)) * pool * smoothstep(0.15, 0.6, deep) * mix(0.42, 0.75, smoothstep(0.1, 0.4, lamps.x));
 }
 // A tunnel's own wall, floor and ceiling (game/sflandinside.js). p: how far along, to the side (-1 to 1) and up (0 to 1).
 // How much light its lamps, in both walls under the ceiling, throw there: they burn at every time of day.
 vec3 cityInsideLight(vec3 p, vec3 n) {
-  vec3 tint = mix(vec3(1.0, 0.66, 0.36), vec3(0.62, 0.86, 1.0), smoothstep(0.55, 0.7, cityNoise(vec2(p.x / 420.0, 9.0))));
+  vec3 tint = mix(vec3(1.0, 0.8, 0.58), vec3(0.62, 0.86, 1.0), smoothstep(0.55, 0.7, cityNoise(vec2(p.x / 420.0, 9.0))));
   float side = abs(p.y), ring = 0.72 + 0.28 * cos(p.x * 0.098175);
-  float wall = (0.16 + 0.95 * exp(-3.2 * abs(0.88 - p.z))) * ring, level = n.z > 0.0 ? 0.3 + 0.3 * side * side : 0.13 + 0.6 * sq(side * side);
-  return tint * mix(wall, level, smoothstep(0.5, 0.8, abs(n.z))) * 2.1 + vec3(0.09, 0.1, 0.11);
+  float wall = (0.24 + 0.9 * exp(-2.4 * abs(0.88 - p.z))) * ring, level = n.z > 0.0 ? 0.3 + 0.3 * side * side : 0.13 + 0.6 * sq(side * side);
+  return tint * mix(wall, level, smoothstep(0.5, 0.8, abs(n.z))) * 2.6 + vec3(0.2, 0.21, 0.22);
 }
-vec3 cityInsideAir(float x) { return mix(vec3(0.12, 0.08, 0.05), vec3(0.06, 0.09, 0.11), smoothstep(0.55, 0.7, cityNoise(vec2(x / 420.0, 9.0)))); }
+vec3 cityInsideAir(float x) { return mix(vec3(0.12, 0.092, 0.066), vec3(0.06, 0.09, 0.11), smoothstep(0.55, 0.7, cityNoise(vec2(x / 420.0, 9.0)))); }
 // What it is made of: cast rings with a joint every 32 units, pipes along the walls, and soot, wet and wear.
 vec3 cityInside(vec3 p, vec3 n) {
   float x = fract(p.x / 32.0), joint = smoothstep(0.0, 0.022, min(x, 1.0 - x)), side = p.y > 0.0 ? 31.0 : 3.0;
@@ -84,16 +79,19 @@ vec3 cityInside(vec3 p, vec3 n) {
     // (three pipes, a kerb, and what has run down from the joints)
     float pipe = fract((p.z - 0.62) * 25.0), on = step(0.62, p.z) * step(p.z, 0.74);
     c *= 1.0 - 0.5 * smoothstep(0.35, 0.8, stain) * (1.0 - 0.5 * p.z);
-    c = mix(c, vec3(0.3, 0.2, 0.14) * (0.25 + 1.5 * pipe * (1.0 - pipe) * 2.0), on);
+    c = mix(c, vec3(0.26, 0.21, 0.17) * (0.25 + 1.5 * pipe * (1.0 - pipe) * 2.0), on);
     c *= mix(0.55, 1.0, smoothstep(0.1, 0.13, p.z)) * mix(0.5, 1.0, joint);
     float plate = step(0.2, p.z) * step(p.z, 0.56) * step(0.62, cityHash(vec2(floor(p.x / 32.0), side + 2.0))) * step(0.16, x) * step(x, 0.84);
     float slat = smoothstep(0.2, 0.5, abs(fract(p.z * 36.0) - 0.5) * 2.0);
-    return mix(c, vec3(0.13, 0.135, 0.14) * (0.35 + 0.9 * slat), plate);
+    c = mix(c, vec3(0.13, 0.135, 0.14) * (0.35 + 0.9 * slat), plate);
+  } else if (n.z < 0.0) {
+    c *= mix(0.35, 0.8, abs(p.y)) * mix(0.3, 1.0, smoothstep(0.1, 0.16, min(x, 1.0 - x)));
+  } else {
+    // (the floor: worn in the middle, a drain along each side)
+    float drain = 1.0 - smoothstep(0.012, 0.03, abs(abs(p.y) - 0.86));
+    c *= mix(1.05, 0.6, smoothstep(0.4, 0.8, stain)) * mix(0.55, 1.0, joint) * (1.0 - 0.75 * drain);
   }
-  if (n.z < 0.0) { return c * mix(0.35, 0.8, abs(p.y)) * mix(0.3, 1.0, smoothstep(0.1, 0.16, min(x, 1.0 - x))); }
-  // (the floor: worn in the middle, a drain along each side)
-  float drain = 1.0 - smoothstep(0.012, 0.03, abs(abs(p.y) - 0.86));
-  return c * mix(1.05, 0.6, smoothstep(0.4, 0.8, stain)) * mix(0.55, 1.0, joint) * (1.0 - 0.75 * drain);
+  return c;
 }
 // (by night the moon is no lamp: it lights roofs, and hardly the walls down in a street)
 float citySun(vec3 at) { return 1.0 - smoothstep(0.42, 0.68, lamps.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
@@ -106,7 +104,7 @@ vec3 cityMirror(vec3 r, float rough, float lit, float deep) {
   // (down in a street the walls stand before the low sky)
   c *= 1.0 - 0.8 * clamp(deep * 3.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.75, r.z));
   c = mix(c, deepHaze.rgb * 1.6 + deepShade.rgb * 0.25, deep);
-  if (rough < 0.42) {
+  if (rough < 0.42 && deep < 0.5) {
     // (a smooth one: roofs before the low sky, and the clouds over them)
     float clear = 1.0 - smoothstep(0.18, 0.42, rough), wide = max(length(r.xy), 0.001);
     float roofs = 0.05 + 0.3 * sq(cityHash(floor(vec2(r.x, r.y) / wide * 9.0 + 40.0))) + 0.1 * cityHash(floor(vec2(r.y, r.x) / wide * 23.0 + 70.0));
@@ -168,17 +166,12 @@ fn cityWear(a: vec3f, n: vec3f, at: vec3f, dist: f32) -> vec3f {
     let along = select(at.x, at.y, abs(n.x) > abs(n.y)); let row = floor(at.z / 19.6);
     let run = cityGrainAt(vec2f(along * 0.0049, at.z * 0.00034 + quarter));
     let panel = cityHash(vec2f(along / 46.0 + row * 0.37, row));
-    return c * mix(1.2, 0.76, smoothstep(0.3, 0.85, mix(run.r, mix(run.r, run.g, 0.5), near))) * (0.8 + 0.4 * mix(panel, 0.5, smoothstep(1800.0, 5000.0, dist)));
+    c *= mix(1.2, 0.76, smoothstep(0.3, 0.85, mix(run.r, mix(run.r, run.g, 0.5), near))) * (0.8 + 0.4 * mix(panel, 0.5, smoothstep(1800.0, 5000.0, dist)));
+  } else {
+    let mend = cityGrainAt(at.xy / 1376.0);
+    c *= mix(0.72, 1.26, smoothstep(0.25, 0.75, mix(mend.r, mix(mend.r, mend.g, 0.5), near)));
   }
-  // (the lowest floor of all is a grating, closed with plates in many places)
-  if (at.z < -1040.0 && n.z > 0.6) {
-    let i = at.xy / vec2f(74.0, 52.0); let w = abs(fract(i) - 0.5);
-    let shut = cityHash(i); let worn = cityGrainAt(at.xy / 700.0).g;
-    if (shut > 0.42) { c = mix(vec3f(0.15, 0.14, 0.13), vec3f(0.24, 0.21, 0.18), fract(shut * 7.0)) * (0.7 + 0.6 * worn) * (1.0 - 0.6 * step(0.48, max(w.x, w.y))); }
-    return c * (0.6 + 0.7 * wide.g);
-  }
-  let mend = cityGrainAt(at.xy / 1376.0);
-  return c * mix(0.72, 1.26, smoothstep(0.25, 0.75, mix(mend.r, mix(mend.r, mend.g, 0.5), near)));
+  return c;
 }
 // (what faces down sees only the city: less light, and by day the warm light the roofs and walls throw back)
 fn cityForm(light: vec3f, n: vec3f) -> vec3f { return light * mix(vec3f(0.62, 0.56, 0.5), vec3f(1.0), smoothstep(-0.7, 0.35, n.z)); }
@@ -190,18 +183,18 @@ fn cityPane(n: vec3f, number: f32, dist: f32) -> vec3f {
 fn cityDeep(a: vec3f, n: vec3f, at: vec3f, deep: f32) -> vec3f {
   if (deep < 0.15) { return vec3f(0.0); }
   let q = select(at.xy / 130.0, vec2f(select(at.x, at.y, abs(n.x) > abs(n.y)) / 120.0, at.z / 85.0), abs(n.z) < 0.6);
-  let pool = smoothstep(0.5, 0.95, cityNoise(q)); let kind = cityGrainAt(at.xy / 7200.0 + 0.3).a;
+  let pool = smoothstep(0.5, 0.95, cityNoise(q)); let kind = 0.52 + 0.4 * sin(at.x * 0.0023 + 1.7 * sin(at.y * 0.0017));
   return a * mix(vec3f(1.0, 0.68, 0.4), vec3f(0.52, 0.8, 0.9), smoothstep(0.4, 0.64, kind)) * pool * smoothstep(0.15, 0.6, deep) * mix(0.42, 0.75, smoothstep(0.1, 0.4, P.lamps.x));
 }
 // A tunnel's own wall, floor and ceiling (game/sflandinside.js). p: how far along, to the side (-1 to 1) and up (0 to 1).
 // How much light its P.lamps, in both walls under the ceiling, throw there: they burn at every time of day.
 fn cityInsideLight(p: vec3f, n: vec3f) -> vec3f {
-  let tint = mix(vec3f(1.0, 0.66, 0.36), vec3f(0.62, 0.86, 1.0), smoothstep(0.55, 0.7, cityNoise(vec2f(p.x / 420.0, 9.0))));
+  let tint = mix(vec3f(1.0, 0.8, 0.58), vec3f(0.62, 0.86, 1.0), smoothstep(0.55, 0.7, cityNoise(vec2f(p.x / 420.0, 9.0))));
   let side = abs(p.y); let ring = 0.72 + 0.28 * cos(p.x * 0.098175);
-  let wall = (0.16 + 0.95 * exp(-3.2 * abs(0.88 - p.z))) * ring; let level = select(0.13 + 0.6 * sq(side * side), 0.3 + 0.3 * side * side, n.z > 0.0);
-  return tint * mix(wall, level, smoothstep(0.5, 0.8, abs(n.z))) * 2.1 + vec3f(0.09, 0.1, 0.11);
+  let wall = (0.24 + 0.9 * exp(-2.4 * abs(0.88 - p.z))) * ring; let level = select(0.13 + 0.6 * sq(side * side), 0.3 + 0.3 * side * side, n.z > 0.0);
+  return tint * mix(wall, level, smoothstep(0.5, 0.8, abs(n.z))) * 2.6 + vec3f(0.2, 0.21, 0.22);
 }
-fn cityInsideAir(x: f32) -> vec3f { return mix(vec3f(0.12, 0.08, 0.05), vec3f(0.06, 0.09, 0.11), smoothstep(0.55, 0.7, cityNoise(vec2f(x / 420.0, 9.0)))); }
+fn cityInsideAir(x: f32) -> vec3f { return mix(vec3f(0.12, 0.092, 0.066), vec3f(0.06, 0.09, 0.11), smoothstep(0.55, 0.7, cityNoise(vec2f(x / 420.0, 9.0)))); }
 // What it is made of: cast rings with a joint every 32 units, pipes along the walls, and soot, wet and wear.
 fn cityInside(p: vec3f, n: vec3f) -> vec3f {
   let x = fract(p.x / 32.0); let joint = smoothstep(0.0, 0.022, min(x, 1.0 - x)); let side = select(3.0, 31.0, p.y > 0.0);
@@ -211,16 +204,19 @@ fn cityInside(p: vec3f, n: vec3f) -> vec3f {
     // (three pipes, a kerb, and what has run down from the joints)
     let pipe = fract((p.z - 0.62) * 25.0); let on = step(0.62, p.z) * step(p.z, 0.74);
     c *= 1.0 - 0.5 * smoothstep(0.35, 0.8, stain) * (1.0 - 0.5 * p.z);
-    c = mix(c, vec3f(0.3, 0.2, 0.14) * (0.25 + 1.5 * pipe * (1.0 - pipe) * 2.0), on);
+    c = mix(c, vec3f(0.26, 0.21, 0.17) * (0.25 + 1.5 * pipe * (1.0 - pipe) * 2.0), on);
     c *= mix(0.55, 1.0, smoothstep(0.1, 0.13, p.z)) * mix(0.5, 1.0, joint);
     let plate = step(0.2, p.z) * step(p.z, 0.56) * step(0.62, cityHash(vec2f(floor(p.x / 32.0), side + 2.0))) * step(0.16, x) * step(x, 0.84);
     let slat = smoothstep(0.2, 0.5, abs(fract(p.z * 36.0) - 0.5) * 2.0);
-    return mix(c, vec3f(0.13, 0.135, 0.14) * (0.35 + 0.9 * slat), plate);
+    c = mix(c, vec3f(0.13, 0.135, 0.14) * (0.35 + 0.9 * slat), plate);
+  } else if (n.z < 0.0) {
+    c *= mix(0.35, 0.8, abs(p.y)) * mix(0.3, 1.0, smoothstep(0.1, 0.16, min(x, 1.0 - x)));
+  } else {
+    // (the floor: worn in the middle, a drain along each side)
+    let drain = 1.0 - smoothstep(0.012, 0.03, abs(abs(p.y) - 0.86));
+    c *= mix(1.05, 0.6, smoothstep(0.4, 0.8, stain)) * mix(0.55, 1.0, joint) * (1.0 - 0.75 * drain);
   }
-  if (n.z < 0.0) { return c * mix(0.35, 0.8, abs(p.y)) * mix(0.3, 1.0, smoothstep(0.1, 0.16, min(x, 1.0 - x))); }
-  // (the floor: worn in the middle, a drain along each side)
-  let drain = 1.0 - smoothstep(0.012, 0.03, abs(abs(p.y) - 0.86));
-  return c * mix(1.05, 0.6, smoothstep(0.4, 0.8, stain)) * mix(0.55, 1.0, joint) * (1.0 - 0.75 * drain);
+  return c;
 }
 // (by night the moon is no lamp: it lights roofs, and hardly the walls down in a street)
 fn citySun(at: vec3f) -> f32 { return 1.0 - smoothstep(0.42, 0.68, P.lamps.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
@@ -232,7 +228,7 @@ fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
   c = mix(c * 0.2, c, smoothstep(-soft, 0.06 + soft * 0.4, r.z));
   c *= 1.0 - 0.8 * clamp(deep * 3.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.75, r.z));
   c = mix(c, P.deepHaze.rgb * 1.6 + P.deepShade.rgb * 0.25, deep);
-  if (rough < 0.42) {
+  if (rough < 0.42 && deep < 0.5) {
     // (a smooth one: roofs before the low sky, and the clouds over them)
     let clear = 1.0 - smoothstep(0.18, 0.42, rough); let wide = max(length(r.xy), 0.001);
     let roofs = 0.05 + 0.3 * sq(cityHash(floor(vec2f(r.x, r.y) / wide * 9.0 + 40.0))) + 0.1 * cityHash(floor(vec2f(r.y, r.x) / wide * 23.0 + 70.0));

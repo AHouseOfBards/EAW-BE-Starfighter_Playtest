@@ -50,7 +50,7 @@ export const MADE = {
           { at: -1075, wide: 45, thick: 0.0011, tint: [0.075, 0.12, 0.135] }
         ],
         lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, lit: 0, streets: 0.04 },
-        depths: { from: -40, to: -760, haze: [0.085, 0.13, 0.155], shade: [0.21, 0.265, 0.31] }
+        depths: { from: -40, to: -760, haze: [0.095, 0.142, 0.17], shade: [0.27, 0.33, 0.38] }
       },
       NIGHT: {
         // (the city lights the haze that lies over it; its canyons are full of light, and over the dark roofs it is cold)

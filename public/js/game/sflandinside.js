@@ -9,6 +9,10 @@ import { waysOf } from './sflandways.js';
 const SLACK = 7, // so far outside its measures a wall may stand
   ENDS = 4; // (the wall round a mouth is the street's)
 
+// (the sheets that light a wall or the air by a lamp: a tunnel's own light has no need of them, and they ended in a hard edge
+// right across it, which looked like sun through its roof)
+const SHEET = 1000; // (square units: the glow of a single lamp is smaller)
+
 const inside = new WeakMap();
 
 // The tunnels of `land`: { line, w, h, x0, y0, x1, y1, along: how far along each point of the line is }.
@@ -30,7 +34,7 @@ function tunnelsOf(land) {
 }
 
 // Where [x, y, z] is in the tunnel W: [along, aside, up], or null outside.
-function placeIn(W, x, y, z) {
+function placeIn(W, x, y, z, ends = ENDS) {
   if (x < W.x0 || x > W.x1 || y < W.y0 || y > W.y1) return null;
   let near = Infinity,
     at = null;
@@ -47,11 +51,12 @@ function placeIn(W, x, y, z) {
     at = [W.along[i - 1] + l * k, (((x - a[0]) * dy - (y - a[1]) * dx) / l / W.w) * 2, (z - (a[2] + (b[2] - a[2]) * k)) / W.h + 0.5];
   }
   const slack = SLACK / W.h;
-  return near <= W.w / 2 + SLACK && at[2] > -slack && at[2] < 1 + slack && at[0] > ENDS && at[0] < W.along.at(-1) - ENDS ? at : null;
+  return near <= W.w / 2 + SLACK && at[2] > -slack && at[2] < 1 + slack && at[0] >= ends && at[0] <= W.along.at(-1) - ends ? at : null;
 }
 
 // Tells the corners of model `inst`, which stands once, by the matrix `m`, which of them lie in a tunnel of `land`.
-export function markInside(land, inst, m) {
+// `aside`: so much further along than it stands (a rib stands on the joint of two rings, which is dark).
+export function markInside(land, inst, m, aside = 0) {
   const ways = tunnelsOf(land);
   if (!ways.length) return 0;
   const p = new THREE.Vector3(),
@@ -62,8 +67,9 @@ export function markInside(land, inst, m) {
   inst.root.traverse(o => {
     const g = o.geometry,
       mat = [].concat(o.material || [])[0],
-      color = g?.attributes.color;
-    if (!o.isMesh || !color || !mat?.defines?.CITY || g.userData.inside) return;
+      color = g?.attributes.color,
+      sheet = !!mat?.defines?.ADDITIVE;
+    if (!o.isMesh || g.userData.inside || !(sheet ? g.index : color && mat?.defines?.CITY)) return;
     g.userData.inside = true;
     M.multiplyMatrices(to, o.matrixWorld);
     if (!g.boundingBox) g.computeBoundingBox();
@@ -73,6 +79,20 @@ export function markInside(land, inst, m) {
     const pos = g.attributes.position,
       n = pos.count,
       at = new Array(n).fill(null);
+    if (sheet) {
+      const t = g.index.array,
+        keep = [],
+        q = new THREE.Vector3();
+      for (let i = 0; i + 2 < t.length; i += 3) {
+        q.set(0, 0, 0);
+        const at = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(pos, t[i + k]).applyMatrix4(M));
+        for (const a of at) q.addScaledVector(a, 1 / 3);
+        const wide = at[1].sub(at[0]).cross(at[2].sub(at[0])).length() / 2 > SHEET;
+        if (!wide || !here.some(W => placeIn(W, q.x, q.y, q.z, 0))) keep.push(t[i], t[i + 1], t[i + 2]);
+      }
+      g.setIndex(keep);
+      return;
+    }
     let any = false;
     for (let i = 0; i < n; i++) {
       // (a lamp stays one)
@@ -96,10 +116,25 @@ export function markInside(land, inst, m) {
     }
     const to4 = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      if (at[i]) to4.set([...at[i], -1], i * 4), marked++;
+      if (at[i]) to4.set([at[i][0] + aside, at[i][1], at[i][2], -1], i * 4), marked++;
       else to4.set([color.getX(i), color.getY(i), color.getZ(i), color.getW(i)], i * 4);
     }
     g.setAttribute('color', new THREE.BufferAttribute(to4, 4));
   });
   return marked;
+}
+
+// The files of `things` that stand in the tunnels of `land` and nowhere else (their ribs): file -> where the first one stands.
+export function onlyInside(land, things) {
+  const ways = tunnelsOf(land),
+    out = new Map();
+  if (!ways.length) return out;
+  for (const o of things) {
+    if (out.get(o.file) === null || !/^SF_CO_KIT/i.test(o.file)) continue;
+    const z = o.m[14];
+    if (!ways.some(W => placeIn(W, o.m[12], o.m[13], z) || placeIn(W, o.m[12], o.m[13], z + W.h / 2))) out.set(o.file, null);
+    else if (!out.has(o.file)) out.set(o.file, o.m);
+  }
+  for (const [k, m] of out) if (!m) out.delete(k);
+  return out;
 }
