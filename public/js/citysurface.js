@@ -45,9 +45,14 @@ vec3 cityWear(vec3 a, vec3 n, vec3 at, float dist, vec4 wide) {
     vec4 run = cityGrainOf(vec2(along * 0.0049, at.z * 0.00034 + quarter), dist * 0.000004);
     float panel = cityHash(vec2(along / 46.0 + row * 0.37, row));
     c *= mix(1.2, 0.76, smoothstep(0.3, 0.85, mix(run.r, mix(run.r, run.g, 0.5), near))) * (0.8 + 0.4 * mix(panel, 0.5, smoothstep(1800.0, 5000.0, dist)));
+    // (from far off its walls are flat: there wide bays and setbacks of several storeys take the place of the panels)
+    float high = floor(at.z / 92.0 + cityHash(vec2(floor(along / 460.0), 3.0)));
+    c *= 1.0 + (cityHash(vec2(along / 115.0 + high * 0.37, high)) - 0.5) * 0.55 * smoothstep(1800.0, 4200.0, dist);
   } else {
     vec4 mend = cityGrainOf(at.xy / 1376.0, dist * 0.000001);
     c *= mix(0.72, 1.26, smoothstep(0.25, 0.75, mix(mend.r, mix(mend.r, mend.g, 0.5), near)));
+    // (from far off the roofs of a quarter are more of one colour: copper and sand in one, slate in the next)
+    c = mix(c, dot(c, vec3(0.3, 0.59, 0.11)) * mix(vec3(1.24, 0.96, 0.68), vec3(0.8, 1.0, 1.2), quarter), 0.55 * smoothstep(500.0, 2600.0, dist));
   }
   return c;
 }
@@ -66,7 +71,7 @@ vec3 cityDeep(vec3 a, vec3 n, vec3 at, float deep, vec4 wide) {
 }
 // A tunnel's own wall, floor and ceiling (game/sflandinside.js), its lamps' light on them with it. c: how far along (0 under a
 // lamp), to the side (-1 to 1), how high (0 to 1), and less than nothing: its height, and behind the point how far apart its
-// lamps are / 128. Every line in it is worked out, so it is sharp from near by, and as wide as a dot of the screen from far off.
+// lamps are / 128 (512 more: one of its ribs, whose posts are plain plate). Every line in it is worked out, so it is sharp from near by, and as wide as a dot of the screen from far off.
 // (how far x is from the next whole number of n)
 float cityCell(float x, float n) { return abs(fract(x / n + 0.5) - 0.5) * n; }
 // (a line w to each side of where d is 0; px: how wide a dot of the screen is there)
@@ -74,15 +79,34 @@ float cityLine(float d, float w, float px) { return clamp((w - d) / px + 0.5, 0.
 vec3 cityInsideTint(float x) { return mix(vec3(1.0, 0.78, 0.54), vec3(0.6, 0.85, 1.0), smoothstep(0.55, 0.7, cityNoise(vec2(x / 420.0, 9.0)))); }
 vec3 cityInsideAir(float x) { return cityInsideTint(x) * vec3(0.11, 0.112, 0.12); }
 vec3 cityTunnel(vec4 c, vec3 at, vec3 n, vec3 v, float dist, vec3 bolts) {
-  float high = floor(-c.a), lamp = fract(-c.a) * 128.0, face = abs(dot(n, v)), px = dist * 0.00084 + 0.001, pxl = px / max(0.07, face);
+  float tall = floor(-c.a), lamp = fract(-c.a) * 128.0, face = abs(dot(n, v)), px = dist * 0.00084 + 0.001, pxl = px / max(0.07, face);
   // (cast rings: one from lamp to lamp, or two where a rib stands between)
-  bool wall = abs(n.z) < 0.6, two = lamp > 50.0;
+  bool rib = tall > 511.0, wall = abs(n.z) < 0.6, two = lamp > 50.0;
+  float high = rib ? tall - 512.0 : tall;
+  // (what stands out from its wall: a rib, the pipes from one to the next, a tray)
+  bool out_ = rib || ((wall || abs(c.z - 0.5) < 0.46) && (1.0 - abs(c.y)) * high * 0.62 > 2.6);
   float ring = two ? 32.0 : lamp, s = two ? c.x : c.x + 0.5 * lamp, x = cityCell(s, ring), no = floor(s / ring), side = c.y > 0.0 ? 31.0 : 3.0;
   float under = cityCell(c.x, lamp);
   vec2 to = vec2(under, lamp - under), q;
   float age = cityHash(vec2(no, side)), lum, joint, lip = 0.0, shine = 0.0;
   vec3 a = mix(vec3(0.4, 0.38, 0.35), vec3(0.33, 0.35, 0.375), age);
-  if (wall) {
+  if (out_) {
+    float up = c.z * high, low = 0.88 * high - up;
+    vec2 beam = exp(-(to * to) / sq(9.0 + 0.3 * max(low, 0.0)));
+    lum = ((beam.x + beam.y) * (low > 0.0 ? 1.15 / (1.0 + low * low / 1500.0) : exp(low * 0.16)) + 0.1 * c.z) * (0.72 + 0.28 * n.z);
+    q = vec2(abs(n.x) > abs(n.y) ? at.y : at.x, wall ? up : (abs(n.x) > abs(n.y) ? at.x : at.y));
+    float wet = cityNoise(vec2(s * 0.14, up * 0.03 + side));
+    if (!rib && abs(c.z - 0.685) < 0.075) {
+      // (a pipe: rust from its clamps down, a pale line where the light runs along it)
+      float clip = cityLine(cityCell(s + 8.0, 16.0), 0.7, pxl);
+      a = mix(mix(vec3(0.3, 0.25, 0.21), vec3(0.2, 0.17, 0.15), smoothstep(0.4, 0.75, wet)), vec3(0.34), clip) * (0.75 + 0.5 * smoothstep(0.2, 0.8, n.z));
+      joint = cityLine(abs(cityCell(s + 8.0, 16.0) - 0.85), 0.12, pxl);
+    } else {
+      a = mix(vec3(0.33, 0.315, 0.29), vec3(0.27, 0.285, 0.305), age) * mix(1.14, 0.7, smoothstep(0.35, 0.8, wet)) * mix(0.62, 1.0, smoothstep(0.07, 0.13, c.z));
+      joint = rib && wall ? max(cityLine(cityCell(up - 0.3 * high, 0.26 * high), 0.13, px), cityLine(abs(up - 0.1 * high), 0.2, px)) : 0.0;
+      lip = rib && wall ? cityLine(abs(cityCell(up - 0.3 * high, 0.26 * high) - 0.24), 0.08, px) : 0.0;
+    }
+  } else if (wall) {
     float up = c.z * high, low = 0.88 * high - up, row = floor(up / 12.0), half_ = cityHash(vec2(row, no + side)) > 0.45 ? 0.5 : 1.0;
     vec2 beam = exp(-(to * to) / sq(6.0 + 0.3 * max(low, 0.0)));
     lum = (beam.x + beam.y) * (low > 0.0 ? 1.15 / (1.0 + low * low / 1500.0) : exp(low * 0.16)) + 0.1 * c.z;
@@ -107,7 +131,10 @@ vec3 cityTunnel(vec4 c, vec3 at, vec3 n, vec3 v, float dist, vec3 bolts) {
     }
     // (three pipes on the wall, with a clamp every so often)
     float pipe = (c.z - 0.62) * 25.0;
-    if (pipe > 0.0 && pipe < 3.0) {
+    if (two) {
+      // (the shade behind the real ones)
+      a *= 1.0 - 0.5 * smoothstep(0.55, 0.6, c.z) * (1.0 - smoothstep(0.735, 0.76, c.z));
+    } else if (pipe > 0.0 && pipe < 3.0) {
       float round_ = fract(pipe), clip = cityLine(cityCell(s + 0.25 * ring, ring * 0.5), 0.7, pxl);
       a = mix(vec3(0.31, 0.265, 0.225), vec3(0.33, 0.33, 0.33), clip) * (0.08 + 1.5 * round_ * (1.0 - smoothstep(0.8, 1.0, round_)) + 0.6 * cityLine(abs(round_ - 0.74) * high / 25.0, 0.16, px)) * mix(1.0, 0.75 + 0.5 * run.r, 1.0 - clip);
       joint = cityLine(abs(cityCell(s + 0.25 * ring, ring * 0.5) - 0.8), 0.12, pxl); lip = 0.0;
@@ -218,9 +245,14 @@ fn cityWear(a: vec3f, n: vec3f, at: vec3f, dist: f32, wide: vec4f) -> vec3f {
     let run = cityGrainOf(vec2f(along * 0.0049, at.z * 0.00034 + quarter), dist * 0.000004);
     let panel = cityHash(vec2f(along / 46.0 + row * 0.37, row));
     c *= mix(1.2, 0.76, smoothstep(0.3, 0.85, mix(run.r, mix(run.r, run.g, 0.5), near))) * (0.8 + 0.4 * mix(panel, 0.5, smoothstep(1800.0, 5000.0, dist)));
+    // (from far off its walls are flat: there wide bays and setbacks of several storeys take the place of the panels)
+    let high = floor(at.z / 92.0 + cityHash(vec2f(floor(along / 460.0), 3.0)));
+    c *= 1.0 + (cityHash(vec2f(along / 115.0 + high * 0.37, high)) - 0.5) * 0.55 * smoothstep(1800.0, 4200.0, dist);
   } else {
     let mend = cityGrainOf(at.xy / 1376.0, dist * 0.000001);
     c *= mix(0.72, 1.26, smoothstep(0.25, 0.75, mix(mend.r, mix(mend.r, mend.g, 0.5), near)));
+    // (from far off the roofs of a quarter are more of one colour: copper and sand in one, slate in the next)
+    c = mix(c, dot(c, vec3f(0.3, 0.59, 0.11)) * mix(vec3f(1.24, 0.96, 0.68), vec3f(0.8, 1.0, 1.2), quarter), 0.55 * smoothstep(500.0, 2600.0, dist));
   }
   return c;
 }
@@ -243,14 +275,33 @@ fn cityLine(d: f32, w: f32, px: f32) -> f32 { return clamp((w - d) / px + 0.5, 0
 fn cityInsideTint(x: f32) -> vec3f { return mix(vec3f(1.0, 0.78, 0.54), vec3f(0.6, 0.85, 1.0), smoothstep(0.55, 0.7, cityNoise(vec2f(x / 420.0, 9.0)))); }
 fn cityInsideAir(x: f32) -> vec3f { return cityInsideTint(x) * vec3f(0.11, 0.112, 0.12); }
 fn cityTunnel(c: vec4f, at: vec3f, n: vec3f, v: vec3f, dist: f32, bolts: vec3f) -> vec3f {
-  let high = floor(-c.a); let lamp = fract(-c.a) * 128.0; let face = abs(dot(n, v)); let px = dist * 0.00084 + 0.001; let pxl = px / max(0.07, face);
-  let wall = abs(n.z) < 0.6; let two = lamp > 50.0;
+  let tall = floor(-c.a); let lamp = fract(-c.a) * 128.0; let face = abs(dot(n, v)); let px = dist * 0.00084 + 0.001; let pxl = px / max(0.07, face);
+  let rib = tall > 511.0; let wall = abs(n.z) < 0.6; let two = lamp > 50.0;
+  let high = select(tall, tall - 512.0, rib);
+  let out_ = rib || ((wall || abs(c.z - 0.5) < 0.46) && (1.0 - abs(c.y)) * high * 0.62 > 2.6);
   let ring = select(lamp, 32.0, two); let s = select(c.x + 0.5 * lamp, c.x, two); let x = cityCell(s, ring); let no = floor(s / ring); let side = select(3.0, 31.0, c.y > 0.0);
   let under = cityCell(c.x, lamp);
   let to = vec2f(under, lamp - under); var q: vec2f;
   let age = cityHash(vec2f(no, side)); var lum: f32; var joint: f32; var lip = 0.0; var shine = 0.0;
   var a = mix(vec3f(0.4, 0.38, 0.35), vec3f(0.33, 0.35, 0.375), age);
-  if (wall) {
+  if (out_) {
+    let up = c.z * high; let low = 0.88 * high - up;
+    let beam = exp(-(to * to) / sq(9.0 + 0.3 * max(low, 0.0)));
+    lum = ((beam.x + beam.y) * (select(exp(low * 0.16), 1.15 / (1.0 + low * low / 1500.0), low > 0.0)) + 0.1 * c.z) * (0.72 + 0.28 * n.z);
+    q = vec2f(select(at.x, at.y, abs(n.x) > abs(n.y)), select(select(at.y, at.x, abs(n.x) > abs(n.y)), up, wall));
+    let wet = cityNoise(vec2f(s * 0.14, up * 0.03 + side));
+    if (!rib && abs(c.z - 0.685) < 0.075) {
+      let clip = cityLine(cityCell(s + 8.0, 16.0), 0.7, pxl);
+      a = mix(mix(vec3f(0.3, 0.25, 0.21), vec3f(0.2, 0.17, 0.15), smoothstep(0.4, 0.75, wet)), vec3f(0.34), clip) * (0.75 + 0.5 * smoothstep(0.2, 0.8, n.z));
+      joint = cityLine(abs(cityCell(s + 8.0, 16.0) - 0.85), 0.12, pxl);
+    } else {
+      a = mix(vec3f(0.33, 0.315, 0.29), vec3f(0.27, 0.285, 0.305), age) * mix(1.14, 0.7, smoothstep(0.35, 0.8, wet)) * mix(0.62, 1.0, smoothstep(0.07, 0.13, c.z));
+      if (rib && wall) {
+        let seam = cityCell(up - 0.3 * high, 0.26 * high);
+        joint = max(cityLine(seam, 0.13, px), cityLine(abs(up - 0.1 * high), 0.2, px)); lip = cityLine(abs(seam - 0.24), 0.08, px);
+      }
+    }
+  } else if (wall) {
     let up = c.z * high; let low = 0.88 * high - up; let row = floor(up / 12.0); let half_ = select(1.0, 0.5, cityHash(vec2f(row, no + side)) > 0.45);
     let beam = exp(-(to * to) / sq(6.0 + 0.3 * max(low, 0.0)));
     lum = (beam.x + beam.y) * (select(exp(low * 0.16), 1.15 / (1.0 + low * low / 1500.0), low > 0.0)) + 0.1 * c.z;
@@ -271,7 +322,8 @@ fn cityTunnel(c: vec4f, at: vec3f, n: vec3f, v: vec3f, dist: f32, bolts: vec3f) 
       joint = cityLine(abs(edge), 0.12, pxl); lip = cityLine(abs(edge + 0.65), 0.09, pxl);
     }
     let pipe = (c.z - 0.62) * 25.0;
-    if (pipe > 0.0 && pipe < 3.0) {
+    if (two) { a *= 1.0 - 0.5 * smoothstep(0.55, 0.6, c.z) * (1.0 - smoothstep(0.735, 0.76, c.z)); }
+    else if (pipe > 0.0 && pipe < 3.0) {
       let round_ = fract(pipe); let clip = cityLine(cityCell(s + 0.25 * ring, ring * 0.5), 0.7, pxl);
       a = mix(vec3f(0.31, 0.265, 0.225), vec3f(0.33, 0.33, 0.33), clip) * (0.08 + 1.5 * round_ * (1.0 - smoothstep(0.8, 1.0, round_)) + 0.6 * cityLine(abs(round_ - 0.74) * high / 25.0, 0.16, px)) * mix(1.0, 0.75 + 0.5 * run.r, 1.0 - clip);
       joint = cityLine(abs(cityCell(s + 0.25 * ring, ring * 0.5) - 0.8), 0.12, pxl); lip = 0.0;

@@ -2,7 +2,8 @@
 // it cannot get in there, whatever the shadow map has room for. Nothing of that is in the map's files. The corners of what
 // lies within one of its tunnels (`ways` of the map, sflandmade.js) are told so once, when the piece is loaded: how far along
 // it a corner is, how far to the side (-1 to 1) and how high (0 the floor, 1 the ceiling) take the place of its tone, and
-// less than nothing that of its fourth number: the tunnel's height and, behind the point, how far apart its lamps are / 128.
+// less than nothing that of its fourth number: the tunnel's height and, behind the point, how far apart its lamps are / 128
+// (and RIB more: a rib).
 // (Its lamps are found in the pieces themselves, and `along` counts from one of them: lampsInside.)
 import * as THREE from 'three';
 import { waysOf } from './sflandways.js';
@@ -15,6 +16,8 @@ const SLACK = 7, // so far outside its measures a wall may stand
 const SHEET = 1000; // (square units: the glow of a single lamp is smaller)
 
 const inside = new WeakMap();
+
+const RIB = 512; // (so much more in the fourth number of a rib's corners)
 
 const GAPS = [64, 40], // how far apart its lamps are: on every other rib, or in a row along the wall
   LAMP_UP = 0.8; // (a lamp lower down is some door's)
@@ -59,8 +62,8 @@ function placeIn(W, x, y, z, ends = ENDS) {
 }
 
 // Tells the corners of model `inst`, which stands once, by the matrix `m`, which of them lie in a tunnel of `land`.
-// `aside`: so much further along than it stands (a rib stands on the joint of two rings, which is dark).
-export function markInside(land, inst, m, aside = 0) {
+// `rib`: whether it is one of its ribs, which have a look of their own (RIB).
+export function markInside(land, inst, m, rib = false) {
   const ways = tunnelsOf(land);
   if (!ways.length) return 0;
   const p = new THREE.Vector3(),
@@ -71,7 +74,7 @@ export function markInside(land, inst, m, aside = 0) {
   inst.root.traverse(o => {
     const mat = [].concat(o.material || [])[0];
     // (a rib's foot is of a kind that has no tone, and two kinds of rib may share it)
-    if (aside && o.isMesh && mat?.defines?.CITY && !mat.defines.USE_VCOLOR && !Array.isArray(o.material)) {
+    if (rib && o.isMesh && mat?.defines?.CITY && !mat.defines.USE_VCOLOR && !Array.isArray(o.material)) {
       o.material = mat.clone();
       o.material.uniforms = { ...mat.uniforms };
       o.material.defines = { ...mat.defines, USE_VCOLOR: 1 };
@@ -127,7 +130,7 @@ export function markInside(land, inst, m, aside = 0) {
     for (let i = 0; i + 2 < count; i += 3) {
       const [a, b, c] = [v(i), v(i + 1), v(i + 2)].map(k => burns[k]);
       if (!a || !b || !c || a[2] < LAMP_UP) continue;
-      if (aside) ways.ribs = true;
+      if (rib) ways.ribs = true;
       else whose[v(i)].lamps.push((a[0] + b[0] + c[0]) / 3);
     }
     if (!any) return;
@@ -142,7 +145,7 @@ export function markInside(land, inst, m, aside = 0) {
     }
     const to4 = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      if (at[i]) to4.set([at[i][0] + aside, at[i][1], at[i][2], -Math.round(whose[i].h)], i * 4), marked++;
+      if (at[i]) to4.set([at[i][0], at[i][1], at[i][2], -Math.round(whose[i].h) - (rib ? RIB : 0)], i * 4), marked++;
       // (its lamps burn by day too: 3)
       else to4.set([color.getX(i), color.getY(i), color.getZ(i), burns[i]?.[2] > LAMP_UP ? 3 : color.getW(i)], i * 4);
     }

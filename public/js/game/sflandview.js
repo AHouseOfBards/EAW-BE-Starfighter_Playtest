@@ -345,7 +345,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       models.set(o.file, posed ? buildModel(posed) : whole);
       // (its tunnels are part of the ground's own pieces, which stand once each)
       if (whole && land.opts.made && /^SF_CO_CUT/i.test(o.file)) markInside(land, whole, o.m);
-      if (whole && ribs.has(o.file)) markInside(land, whole, ribs.get(o.file), 8);
+      if (whole && ribs.has(o.file)) markInside(land, whole, ribs.get(o.file), true);
     }
     const inst = models.get(o.file);
     if (!inst) continue;
