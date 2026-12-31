@@ -73,6 +73,7 @@ export function markInside(land, inst, m, aside = 0) {
     // (a rib's foot is of a kind that has no tone, and two kinds of rib may share it)
     if (aside && o.isMesh && mat?.defines?.CITY && !mat.defines.USE_VCOLOR && !Array.isArray(o.material)) {
       o.material = mat.clone();
+      o.material.uniforms = { ...mat.uniforms };
       o.material.defines = { ...mat.defines, USE_VCOLOR: 1 };
       const g = (o.geometry = o.geometry.clone());
       g.userData = {};
@@ -117,8 +118,8 @@ export function markInside(land, inst, m, aside = 0) {
         }
       // (a lamp stays one)
       if (color.getW(i) > 1.5) burns[i] = at[i];
-      if (burns[i]) at[i] = null;
       any ||= !!at[i];
+      if (burns[i]) at[i] = null;
     }
     const t = g.index?.array,
       count = t ? t.length : n,
@@ -142,7 +143,8 @@ export function markInside(land, inst, m, aside = 0) {
     const to4 = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       if (at[i]) to4.set([at[i][0] + aside, at[i][1], at[i][2], -Math.round(whose[i].h)], i * 4), marked++;
-      else to4.set([color.getX(i), color.getY(i), color.getZ(i), color.getW(i)], i * 4);
+      // (its lamps burn by day too: 3)
+      else to4.set([color.getX(i), color.getY(i), color.getZ(i), burns[i]?.[2] > LAMP_UP ? 3 : color.getW(i)], i * 4);
     }
     const tone = new THREE.BufferAttribute(to4, 4);
     g.setAttribute('color', tone);

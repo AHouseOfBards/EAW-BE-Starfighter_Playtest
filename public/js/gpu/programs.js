@@ -421,6 +421,7 @@ fn rock(p: vec3f) -> f32 {
   let wide = cityGrainAt(v.vWorldPos.xy / 6080.0);
   albedo = cityWear(albedo, gn, v.vWorldPos, cityFar, wide);
   col = citySurface(albedo * D.diffuse * ls.rgb, cityForm(light, gn), st.rgb, cityPane(n, nt.a, cityFar), vv, shadowLit, deepShare, ${CITY_FAR.replace('at', 'v.vWorldPos').replace('eye', 'P.cameraPosition')}) + cityLamps(${on('USE_VCOLOR') ? 'cityLight(v.vColor, D.emissive) * cityHue(base.rgb)' : 'D.emissive'}, nt.a, cityFar) + cityFoot(albedo, n, v.vWorldPos.z) + cityDeep(albedo, gn, v.vWorldPos, deepShare, wide)${on('ROAD') ? ' + cityRoad(v.vUv, cityFar)' : ''};
+  ${on('USE_VCOLOR') ? 'if (v.vColor.a > 2.5) { col = mix(v.vColor.rgb, vec3f(1.0), 0.3) * 1.25; }' : ''}
   }`
             : `let sh = pow(max(dot(n, normalize(P.sunDir + vv)), 1e-4), st.a * 32.0) * sun * own.z;
   var col = albedo * hullLight(D.diffuse * light * ls.rgb, own.w) + P.sunSpecular * st.rgb * sh + D.emissive * nt.a;`

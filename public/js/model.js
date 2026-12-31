@@ -489,6 +489,10 @@ void main() {
   vec4 wide = cityGrainAt(vWorldPos.xy / 6080.0);
   albedo = cityWear(albedo, gn, vWorldPos, cityFar, wide);
   col = citySurface(albedo * diffuse * ls.rgb, cityForm(light, gn), st.rgb, cityPane(n, nt.a, cityFar), v, shadowLit, deepShare, ${CITY_FAR.replace('at', 'vWorldPos').replace('eye', 'cameraPosition')}) + cityLamps(lampTone, nt.a, cityFar) + cityFoot(albedo, n, vWorldPos.z) + cityDeep(albedo, gn, vWorldPos, deepShare, wide);
+  #ifdef USE_VCOLOR
+  // (a tunnel's own lamp, at every time of day)
+  if (vColor.a > 2.5) col = mix(vColor.rgb, vec3(1.0), 0.3) * 1.25;
+  #endif
   }
   #ifdef ROAD
   col += cityRoad(vUv, cityFar);
