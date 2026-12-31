@@ -216,7 +216,7 @@ for (const t of land.things.list) {
   seats++;
 }
 console.log(`${seats} of the base's buildings level`);
-// (the beta has 3171 such: small parts a little off what holds them. No more may come; they are to go)
-assert.ok(loose.length <= (process.env.NONE ? 0 : 3171), `${loose.length} parts of the city float, the first: ${loose.slice(0, 5).map(say).join('; ')}`);
+// (the city has 173 such: small parts a little off what holds them. No more may come; they are to go)
+assert.ok(loose.length <= (process.env.NONE ? 0 : 173), `${loose.length} parts of the city float, the first: ${loose.slice(0, 5).map(say).join('; ')}`);
 console.log('ok');
 process.exit(0);
