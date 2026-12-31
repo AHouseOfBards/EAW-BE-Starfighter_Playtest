@@ -901,6 +901,18 @@ const basic = {
 };
 
 const SIZE = { f: [4, 4], v2: [8, 8], c3: [12, 16], v4: [16, 16], m4: [64, 16] };
+// Where in the drawing of a thing with cut-outs all that is cut has been left out: what follows is its colour alone.
+export const CUT_ENDS = '// (cut)';
+
+// A thing with cut-outs in two goes, from its own `code`: first what is cut and how deep the rest lies (`cut`), then the colour of what
+// is in front (`lit`). A shader that may leave a dot out has the card work out every leaf behind another, and in a wood they are
+// dozens. In two goes the short one alone is worked out for all. (Both have the same place for each corner to the last bit: `invariant`.)
+export function twiceOf(code) {
+  const at = code.indexOf(CUT_ENDS);
+  if (at < 0 || !code.includes('@invariant')) return null;
+  return { cut: code.slice(0, at) + 'return vec4f(0.0);\n}', lit: code.replaceAll('discard;', '') };
+}
+
 export function simple(spec) {
   const fields = [],
     at = [];
@@ -923,6 +935,7 @@ export function simple(spec) {
     `struct Draw { model: mat4x4f, modelView: mat4x4f, ${fields.join(', ')}${fields.length ? ',' : ''} }\n${tex}\n@group(2) @binding(0) var<uniform> D: Draw;\n`;
   return {
     name: spec.name,
+    twice: spec.twice,
     match: spec.match,
     key: (m, instanced) => spec.name + (instanced ? '|I' : '') + (spec.variant ? '|' + spec.variant(m) : ''),
     code: (m, instanced) => head + spec.code(m, instanced),

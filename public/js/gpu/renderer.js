@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { families, PARAMS } from './programs.js';
+import { families, PARAMS, twiceOf } from './programs.js';
 import './programs-galactic.js';
 import { env, webkit, dropGPU } from './env.js';
 import { dropDisposeHandlers } from '../rendererrelease.js';
@@ -295,6 +295,8 @@ export class GPURenderer {
     // a pass drawn under a later one on the same canvas: keep it in the MSAA target and let the last pass resolve it all once
     this.holdResolve = false;
     this.sortObjects = true;
+    // (what has many cut-outs before one another is drawn in two goes: programs.js twiceOf)
+    this.inTwo = true;
     this.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.debug = { checkShaderErrors: false };
     this.info = {
@@ -1251,6 +1253,23 @@ export class GPURenderer {
     return st;
   }
 
+  // The two pipelines `pipe` has for two goes (twoGoes), if it has them now. (Not in a small picture such as a mirror's: there the
+  // second go costs more than it spares.)
+  goesOf(pipe) {
+    return this.inTwo && this.passT.samples > 1 && pipe.twice?.ready ? pipe.twice : null;
+  }
+
+  // The first `n` of `list`, one after the other; of those drawn in two goes (programs.js twiceOf) all the cut-outs come first.
+  encodeAll(enc, list, n, last, indirect) {
+    const { calls, triangles } = this.info.render;
+    for (let k = 0; k < n; k++) if (this.goesOf(list[k].pipe)) this.encode(enc, list[k], last, indirect, list[k].pipe.twice.cut);
+    Object.assign(this.info.render, { calls, triangles });
+    for (let k = 0; k < n; k++) {
+      const { pipe } = list[k];
+      this.encode(enc, list[k], last, indirect, this.goesOf(pipe)?.lit || pipe);
+    }
+  }
+
   bundleOf(list, ctx) {
     const T = this.passT,
       enc = this.device.createRenderBundleEncoder({
@@ -1260,7 +1279,7 @@ export class GPURenderer {
       }),
       last = { pipeline: null, g1: null, g3: null, vb: [], vo: [], ib: null };
     enc.setBindGroup(0, ctx.group, [0]);
-    for (const r of list) this.encode(enc, r, last, true);
+    this.encodeAll(enc, list, list.length, last, true);
     this.bundlesMade++;
     return enc.finish();
   }
@@ -1771,10 +1790,10 @@ export class GPURenderer {
     return r;
   }
 
-  encode(enc, r, last, indirect) {
-    if (r.pipe.pipeline !== last.pipeline) {
-      enc.setPipeline(r.pipe.pipeline);
-      last.pipeline = r.pipe.pipeline;
+  encode(enc, r, last, indirect, { pipeline } = r.pipe) {
+    if (pipeline !== last.pipeline) {
+      enc.setPipeline(pipeline);
+      last.pipeline = pipeline;
     }
     if (r.pipe.stencil && !indirect && last.ref !== r.stencilRef) {
       enc.setStencilReference(r.stencilRef);
@@ -1832,7 +1851,7 @@ export class GPURenderer {
       const kept = this.stays && object.instanceMatrix.gpuStays ? this.keptOf(object, geometry, material, ctx) : null;
       if (kept) {
         recs[n++] = kept;
-        sig.push(kept.pipe.pipeline, kept.g1, kept.slot, kept.ib, kept.vb[0], kept.slotGroup);
+        sig.push(this.goesOf(kept.pipe) || kept.pipe.pipeline, kept.g1, kept.slot, kept.ib, kept.vb[0], kept.slotGroup);
         for (let v = 1; v < kept.vb.length; v++) sig.push(kept.vb[v], kept.vo[v]);
         continue;
       }
@@ -1858,7 +1877,7 @@ export class GPURenderer {
         c.vb[v] = r.vb[v];
         c.vo[v] = r.vo[v];
       }
-      sig.push(c.pipe.pipeline, c.g1, c.slot, c.ib, c.vb[0], c.slotGroup);
+      sig.push(this.goesOf(c.pipe) || c.pipe.pipeline, c.g1, c.slot, c.ib, c.vb[0], c.slotGroup);
       for (let v = 1; v < c.vb.length; v++) sig.push(c.vb[v], c.vo[v]);
       n++;
     }
@@ -1887,7 +1906,7 @@ export class GPURenderer {
       if (this.stays) {
         if (this.curLight !== this.lighting) this.pass.setBindGroup(0, ctx.group, [0]);
         this.curLight = this.lighting;
-        for (let k = 0; k < n; k++) this.encode(this.pass, recs[k], this.last, false);
+        this.encodeAll(this.pass, recs, n, this.last, false);
         return;
       }
     }
@@ -2241,7 +2260,50 @@ export class GPURenderer {
       job.then(() => this.pending.delete(job));
       this.pipelines.set(pkey, p);
     }
+    if (fam.twice && p.twice === undefined) p.twice = this.twoGoes(code, desc, skey);
     byT[vkey] = p;
+    return p;
+  }
+
+  // The two pipelines that draw in two goes (programs.js twiceOf) what `desc` draws in one: { ready, cut, lit }, or null where it
+  // cannot be done.
+  twoGoes(code, desc, skey) {
+    const two = desc.depthStencil?.depthWriteEnabled && desc.fragment.targets.length && !desc.fragment.targets[0].blend ? twiceOf(code) : null;
+    if (!two) return null;
+    const d = this.device,
+      p = { ready: false, cut: { pipeline: null }, lit: { pipeline: null } },
+      of = (which, target, depth) => {
+        const label = skey + '|' + which;
+        let module = this.modules.get(label);
+        if (!module) this.modules.set(label, (module = d.createShaderModule({ code: two[which], label })));
+        return {
+          ...desc,
+          label,
+          vertex: { ...desc.vertex, module },
+          fragment: { ...desc.fragment, module, targets: [{ ...desc.fragment.targets[0], ...target }] },
+          depthStencil: { ...desc.depthStencil, ...depth }
+        };
+      },
+      cut = of('cut', { writeMask: 0 }, {}),
+      lit = of('lit', {}, { depthWriteEnabled: false, depthCompare: 'equal' });
+    if (this.syncPipelines) {
+      p.cut.pipeline = d.createRenderPipeline(cut);
+      p.lit.pipeline = d.createRenderPipeline(lit);
+      p.ready = true;
+      return p;
+    }
+    // (until both are there it is drawn in one go)
+    const job = Promise.all([d.createRenderPipelineAsync(cut), d.createRenderPipelineAsync(lit)]).then(
+      ([a, b]) => {
+        p.cut.pipeline = a;
+        p.lit.pipeline = b;
+        p.ready = true;
+      },
+      e => console.error('webgpu pipeline', skey, e.message)
+    );
+    job.label = skey;
+    this.pending.add(job);
+    job.then(() => this.pending.delete(job));
     return p;
   }
 
