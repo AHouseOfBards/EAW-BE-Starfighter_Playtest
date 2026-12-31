@@ -134,11 +134,11 @@ await load(free, async () => {
 });
 await load(free, async () => assert.doesNotThrow(checkFiles, 'the next battle starts clean'));
 // (a list that is no list, and one cut short)
-const { listedHere } = await import('../public/js/game/madelist.js');
+const { openList } = await import('../public/js/game/madelist.js');
 answer = () => new Response(new Uint8Array(64));
-await assert.rejects(listedHere('http://localhost/a/LIST.BIN', 'A.ALO'));
+await assert.rejects(openList('http://localhost/a/LIST.BIN'));
 answer = () => new Response(Uint8Array.from([...Buffer.from('SFM2'), 9, 0, 0, 0, 200]));
-await assert.rejects(listedHere('http://localhost/b/LIST.BIN', 'A.ALO'));
+await assert.rejects(openList('http://localhost/b/LIST.BIN'));
 // (a remade map cut short: the game's own map does not stand in for it without a word)
 const { setBeta } = await import('../public/js/game/sfbetamaps.js'),
   { remakeOf } = await import('../public/js/game/sfremake.js');
