@@ -70,7 +70,7 @@ export class WoodAlong {
     this.at = { x: eye.x, y: eye.y };
     const near = [],
       put = [],
-      models = this.beside * 1.2 + STEP + 20;
+      models = this.beside * 1.2 * TALLER[1] + STEP + 20;
     this.stands(eye.x, eye.y, this.far + STEP + 20, s => near.push(...this.treesOf(s)));
     const off = t => (t.x - eye.x) ** 2 + (t.y - eye.y) ** 2,
       sorted = near.map(t => [off(t), t]).sort((a, b) => a[0] - b[0]);
@@ -89,7 +89,7 @@ export class WoodAlong {
     // (none that is a picture until the eye has gone on so far: they took the places of nearer ones, whose pictures then came in with
     // nothing behind them)
     for (const [d, t] of put) {
-      const until = untilOf(t, this.beside);
+      const until = untilOf(t, this.beside, this.kinds[t.layer].tall);
       if (Math.sqrt(d) < until + STEP + 20) this.models[t.layer].put(t, until);
     }
     for (const m of this.models)
@@ -105,8 +105,10 @@ export class WoodAlong {
     for (const m of this.models) for (const o of m.meshes) o.geometry.dispose();
   }
 }
-// From how far off the tree `t` is its picture: each at its own distance.
-export const untilOf = (t, beside) => beside * (1 + 0.2 * Math.abs((t.x * 0.7549 + t.y * 0.5698) % 1));
+// From how far off the tree `t` is its picture: each at its own distance, and one that is taller (its kind is `tall`) from further
+// off, or it filled a third of the view as a blurred picture.
+const TALLER = [380, 1.5];
+export const untilOf = (t, beside, tall) => beside * Math.max(1, Math.min(TALLER[1], (tall * t.size) / TALLER[0])) * (1 + 0.2 * Math.abs((t.x * 0.7549 + t.y * 0.5698) % 1));
 
 // The models of the trees of a kind that are near the eye: the parts one of its tiles has, with places of their own.
 function modelsOf(kind) {

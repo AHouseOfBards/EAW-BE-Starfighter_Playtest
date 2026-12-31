@@ -631,6 +631,8 @@ const VERT = `
     vec4 mid = projectionMatrix * viewMatrix * vec4(foot + instanceMatrix[2].xyz * reach.x, 1.0);
     if (k <= 0.0 || reach.y > 0.0 && (mid.w < -round || abs(mid.x) > mid.w + round * length(vec2(1.0, projectionMatrix[0][0])) || abs(mid.y) > mid.w + round * length(vec2(1.0, projectionMatrix[1][1])))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     at = mix(foot, at, k);
+    // (its wood grows out from its middle as its leaves come before the picture: whole at once, it stood there as a bare dark tree)
+    if (look.x <= 0.0 && ends > 0.5 && vSwap > 0.0) at.xy = mix(foot.xy, at.xy, 1.0 - smoothstep(0.15, 0.7, vSwap));
     float h = max(0.0, at.z - foot.z), turn = fract(leaf.z), phase = turn + own.x;
     at += swayed(mix(foot.xy, at.xy, look.z), h, own.x, look.y, look.z * (0.2 + 0.8 * leaf.x * leaf.w));
     // (its leaves on their own, up and down)
