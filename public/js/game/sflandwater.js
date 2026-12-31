@@ -1,5 +1,5 @@
 // The water of a Starfighter battle over a land map (sflandview.js), flown low over and seen from close by: it mirrors
-// strongly across its surface and little straight down, where its bed shows and goes dark with depth; the sun glitters on
+// strongly across its surface and hardly straight down, where its bed shows and goes dark with depth; the sun glitters on
 // it; small ripples run over its waves; and what it mirrors is drawn at the screen's own size every frame, craft too. The
 // sheet itself, and the map's colours and waves for it, are the land game's (terrain.js buildWater). Lava, ice, and water
 // a mod draws with its own effect stay as they are.
@@ -11,6 +11,10 @@ import { SF_PREFS } from './sfprefs.js';
 // How far from the eye, and how high over the water, a craft is mirrored (units).
 const CRAFT_FAR = 1500,
   CRAFT_HIGH = 500;
+// How much more of the mirror's picture is drawn than the water lies in, to each side and up and down (shares of it).
+const RIM = [0.08, 0.14];
+// How rough the water is: how much its smallest waves lean, by what the weather is.
+const ROUGH = { still: 0.05, rain: 0.11, snow: 0.06, sand: 0.12 };
 // How deep it is where it is all there: its edge fades out over this, and no more of it.
 const EDGE = 5;
 
@@ -21,14 +25,16 @@ const VERT = `
   varying vec3 vWorld; varying vec4 vMirror; varying float vDepth;
   void main() { vWorld = position; vDepth = depth; vMirror = mirror * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const COMMON = `
-  uniform vec3 fogTint; uniform vec2 fogRange, shore;
+  uniform vec3 fogTint; uniform vec2 fogRange; uniform float shore, rough;
   varying vec3 vWorld; varying vec4 vMirror; varying float vDepth;
   float cover() {
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, vWorld)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    return smoothstep(0.0, 1.0, vDepth * shore.y) * haze;
+    return smoothstep(0.0, 1.0, vDepth * ${(1 / EDGE).toFixed(3)}) * haze;
   }
-  float mirrored(float c) { float k = 1.0 - c; return 0.32 + 0.64 * k * k * k; }
-  float deep() { return 1.0 - exp(-max(vDepth, 0.0) * shore.x * 1.3); }`;
+  // (straight down hardly anything, and nearly all of it at a flat angle, less where it is rough: its waves turn their sides to
+  // the eye, which mirror less than a sheet seen as low)
+  float mirrored(float c) { return 0.02 + 0.98 * pow(1.0 - c, 5.0 - 11.0 * rough) / (1.0 + 22.7 * pow(rough, 1.5)); }
+  float deep() { return 1.0 - exp(-max(vDepth, 0.0) * shore * 1.3); }`;
 // what is under it: tinted, and darker the deeper it is
 const BED = `
   uniform vec3 tint;
@@ -38,19 +44,32 @@ const BED = `
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
 const TOP = `
-  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend; uniform vec3 ambient, fillColor;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform vec2 seen; uniform mat4 mirror; uniform float time, laps; uniform vec3 ambient, fillColor;
   ${COMMON}
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
+  // What it mirrors where it leans by lean, as light from about as far off as the water is. A lean towards the eye or away moves
+  // that far more than one to the side does, so ripples draw things out up and down. (Past the picture's edge it is read
+  // back inwards: its last dots would be drawn out into streaks.)
+  vec3 mirrorAt(vec3 eye, vec2 lean, float reach) {
+    vec3 way = reflect(-eye, normalize(vec3(lean, 1.0)));
+    way.z = abs(way.z);
+    vec4 p = vMirror + mirror * vec4((way - vec3(-eye.xy, eye.z)) * reach, 0.0);
+    vec2 low = vec2(floor(seen.x / 4096.0), mod(seen.x, 4096.0)) / 2048.0, high = vec2(floor(seen.y / 4096.0), mod(seen.y, 4096.0)) / 2048.0;
+    return texture2D(glass, high - abs(high - low - abs(p.xy / max(p.w, 0.01) - low))).rgb;
+  }
   void main() {
     vec3 eye = cameraPosition - vWorld; float far = length(eye); eye /= far;
     vec4 fine = vec4(wave.x * 0.21, wave.y + 0.9, wave.z * 2.3, wave.w + 0.5);
     vec2 d = (texture2D(bump, slide(wave, -0.7853982)).xy - 0.5) * 2.0 + (texture2D(bump, slide(wave, 0.7853982)).xy - 0.5) * 2.0;
     vec2 f = (texture2D(bump, slide(fine, -1.1)).xy - 0.5) * 2.0 + (texture2D(bump, slide(fine, 0.8)).xy - 0.5) * 2.0;
-    f *= 1.0 / (1.0 + far * far / 810000.0);
+    float small = 1.0 / (1.0 + far * far / 810000.0);
+    f *= small;
     vec3 n = normalize(vec3(d * 0.09 + f * 0.13, 1.0));
     float F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-    // (past the picture's edge it is read back inwards: its last dots would be drawn out into stripes)
-    vec3 r = texture2D(glass, 0.998 - abs(0.996 - abs((vMirror.xy + (d + f * 0.7) * bend) / vMirror.w - 0.002))).rgb;
+    // (what is too small to see there blurs it, up and down: the more the further off, and the rougher it is)
+    vec2 lean = (d * 0.35 + f * 0.65) * rough, along = eye.xy / max(length(eye.xy), 0.001) * rough * (1.4 - small);
+    float reach = 60.0 + 0.6 * far;
+    vec3 r = mirrorAt(eye, lean, reach) * 0.3 + (mirrorAt(eye, lean + along * 0.5, reach) + mirrorAt(eye, lean - along * 0.5, reach)) * 0.22 + (mirrorAt(eye, lean + along, reach) + mirrorAt(eye, lean - along, reach)) * 0.13;
     float h = max(dot(n, normalize(eye + sunDir)), 0.0);
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
@@ -59,7 +78,7 @@ const TOP = `
     float side = vDepth / clamp(length(vec2(dFdx(vDepth), dFdy(vDepth))) / max(length(vec2(length(dFdx(vWorld)), length(dFdy(vWorld)))), 0.0001), 0.1, 0.8);
     float lump = texture2D(bump, vWorld.xy / 130.0).x, froth = texture2D(bump, vWorld.xy / 23.0 + vec2(time * 0.011, -time * 0.008)).x + 0.5 * texture2D(bump, vWorld.yx / 9.0 - vec2(time * 0.017, time * 0.012)).y;
     float lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(time * 0.55 + lump * 14.0);
-    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * laps;
     gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * 0.4 * white + r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
   }`;
 
@@ -74,6 +93,9 @@ class Mirror {
     this.target.texture.colorSpace = THREE.NoColorSpace;
     this.eye = new THREE.PerspectiveCamera();
     this.matrix = new THREE.Matrix4();
+    // The part of the picture that is drawn: its low corner and its high one, each as one number, x * 4096 + y in 2048ths of the
+    // picture. (Four numbers do not fit into the water's block for WebGPU.)
+    this.seen = new THREE.Vector2(0, 2048 * 4097);
   }
 
   // `sheets`: the boxes of the water in sight. Only that part of the picture is drawn which they look into.
@@ -116,6 +138,10 @@ class Mirror {
     e[10] = _clip.z + 1 + 0.00002;
     e[14] = _clip.w;
     const part = this.partOf(sheets, w, h);
+    // (half a dot inside it, or what lies beside it runs in)
+    const [x, y] = [w, h].map((n, c) => Math.ceil(((part[c] + 0.5) / n) * 2048)),
+      [right, top] = [w, h].map((n, c) => Math.floor(((part[c] + part[c + 2] - 0.5) / n) * 2048));
+    this.seen.set(x * 4096 + y, right * 4096 + top);
     crop(p, part, w, h);
     crop(sky, part, w, h);
     target.viewport.set(...part);
@@ -156,8 +182,8 @@ class Mirror {
       });
     }
     // (and a little more, as its waves bend what it shows)
-    const [x0, y0] = [w, h].map((n, c) => Math.max(0, Math.floor((lo[c] - 0.08) * n))),
-      [x1, y1] = [w, h].map((n, c) => Math.min(n, Math.ceil((hi[c] + 0.08) * n)));
+    const [x0, y0] = [w, h].map((n, c) => Math.max(0, Math.floor((lo[c] - RIM[c]) * n))),
+      [x1, y1] = [w, h].map((n, c) => Math.min(n, Math.ceil((hi[c] + RIM[c]) * n)));
     return [x0, y0, Math.max(4, x1 - x0), Math.max(4, y1 - y0)];
   }
 }
@@ -217,9 +243,17 @@ function pieces(geo) {
   });
 }
 
+const WAVES = 'W_WaterBump00.tga',
+  BLUE = 'w_water_fallback_blue.tga';
 // The picture of the waves for a map that names `textures` for its water. (Where the first is none, all its water was as flat as
 // a mirror, and its foam an unbroken line along the shore: a made map can name pictures no game has.)
-export const wavesOf = textures => (/bump/i.test(textures[0]) ? textures[0].replace(/(\.\w+)?$/, m => m || '.tga') : 'W_WaterBump00.tga');
+export const wavesOf = textures => (/bump/i.test(textures[0]) ? textures[0].replace(/(\.\w+)?$/, m => m || '.tga') : WAVES);
+// The picture `name`, or `spare` once it shows that the game has none of that name.
+export const pictureOr = (name, spare) => {
+  const u = { value: loadTexture(name) };
+  u.value.userData.ready?.then(t => { if (t.userData.missing) u.value = loadTexture(spare); });
+  return u;
+};
 
 // Our water in place of `sheet` (terrain.js buildWater's, laid over the battle's ground), or `sheet` itself where it is
 // not plain water. `units(eye)`: the battle's craft now that it can mirror for a camera at `eye`.
@@ -235,14 +269,14 @@ export function landWater(sheet, land, units) {
     tint = new THREE.Vector3(...land.source.terrain.water.tint),
     // (many maps name the picture of the waves there, whose colours are slopes and no colour of water)
     named = land.source.terrain.water.textures[1],
-    own = named && !/bump/i.test(named) ? named : 'w_water_fallback_blue',
+    own = named && !/bump/i.test(named) ? named : BLUE,
     mirror = new Mirror(land.water),
     time = { value: 0 },
     light = lighting.ambient.value.clone().add(lighting.fillColor.value),
     sun = lighting.sunColor.value,
     lit = new THREE.Vector3(light.r + sun.r * 0.4, light.g + sun.g * 0.4, light.b + sun.b * 0.4),
     // (nothing at the very edge, whatever the map asks for: it would end in a line)
-    shared = { time, mirror: { value: mirror.matrix }, shore: { value: new THREE.Vector2(U.shore.value.x, 1 / EDGE) }, fogTint: lighting.fogTint, fogRange: lighting.fogRange },
+    shared = { time, rough: { value: ROUGH[land.weather?.kind] ?? ROUGH.still }, mirror: { value: mirror.matrix }, shore: { value: U.shore.value.x }, fogTint: lighting.fogTint, fogRange: lighting.fogRange },
     make = (name, fragmentShader, uniforms, blendSrc, blendDst) =>
       new THREE.ShaderMaterial({ name, vertexShader: VERT, fragmentShader, uniforms: { ...shared, ...uniforms }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc, blendDst }),
     bed = make('sfWaterBed', BED, { tint: { value: tint } }, THREE.ZeroFactor, THREE.SrcColorFactor),
@@ -250,18 +284,20 @@ export function landWater(sheet, land, units) {
       'sfWaterTop',
       TOP,
       {
-        bump: { value: loadTexture(wavesOf(land.source.terrain.water.textures)) },
+        bump: pictureOr(wavesOf(land.source.terrain.water.textures), WAVES),
         // (the map's own picture of its water, for its colour)
-        own: { value: loadTexture(/\.\w+$/.test(own) ? own : own + '.tga') },
+        own: pictureOr(/\.\w+$/.test(own) ? own : own + '.tga', BLUE),
         glass: { value: mirror.target.texture },
         // (what it mirrors keeps its own colours, but for a little of the water's)
         sheen: { value: tint.clone().lerp(new THREE.Vector3(1, 1, 1), 0.65) },
-        // (its own colour, deep down, as the light has it)
-        body: { value: tint.clone().multiply(lit).multiplyScalar(0.85) },
+        // (its own colour, deep down, as the light has it: water takes red away first)
+        body: { value: tint.clone().multiply(lit).multiply(new THREE.Vector3(0.52, 0.86, 1.03)) },
         sunDir: lighting.sunDir,
         sunColor: lighting.sunColor,
         wave: U.ripple,
-        bend: { value: U.bend.value * 200 },
+        seen: { value: mirror.seen },
+        // (a lake of our own maps lies still in its wood: nothing breaks on its shore)
+        laps: { value: land.made?.brook ? 0 : 1 },
         ambient: lighting.ambient,
         fillColor: lighting.fillColor
       },

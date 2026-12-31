@@ -6,7 +6,8 @@ import { betaMap } from './sfbetamaps.js';
 // `deepest`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
 // 1/e, its colour, and from what height that counts (`foot`). `depths`: another haze and shade further down
-// (grounddepths.js). `mist`: layers of mist that lie level, from the top down (there too). `ceiling`: over the highest ground. `threes`: the
+// (grounddepths.js). `mist`: layers of mist that lie level, from the top down (there too). `ceiling`: over the highest ground. `clouds`: how
+// much higher than elsewhere they hang. `threes`: the
 // CUT pieces that come in three (_F, _G: plainer, as plain as they get; all KIT pieces do), and how far off those are drawn;
 // `bits`: from where its BIT pieces, small things nothing hits, are plainer, and from where they are not drawn at all.
 // `kinds`: its pieces.
@@ -23,6 +24,8 @@ export const MADE = {
     // (height 0: the plates the low city stands on; the deepest place lies this far under them)
     deepest: -1122,
     ceiling: 1900,
+    // (how much higher its clouds hang than over open land, by the weather)
+    clouds: { fair: 700, rain: 450, snow: 450 },
     haze: [1500, 12000],
     low: [0.00016, 1000, [0.31, 0.26, 0.24]],
     // (at the feet of its towers, in its canyons, and over the floor of both levels below)
@@ -46,11 +49,11 @@ export const MADE = {
         mist: [
           { at: 95, wide: 75, thick: 0.0009, tint: [0.6, 0.675, 0.74], warm: 1 },
           { at: -235, wide: 95, thick: 0.0008, tint: [0.42, 0.5, 0.56], warm: 0.5 },
-          { at: -690, wide: 70, thick: 0.0008, tint: [0.2, 0.29, 0.33] },
-          { at: -1075, wide: 45, thick: 0.0011, tint: [0.14, 0.21, 0.23] }
+          { at: -690, wide: 70, thick: 0.0008, tint: [0.11, 0.165, 0.19] },
+          { at: -1075, wide: 45, thick: 0.0011, tint: [0.075, 0.12, 0.135] }
         ],
         lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, lit: 0, streets: 0.04 },
-        depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
+        depths: { from: -40, to: -760, haze: [0.095, 0.142, 0.17], shade: [0.27, 0.33, 0.38] }
       },
       NIGHT: {
         // (the city lights the haze that lies over it; its canyons are full of light, and over the dark roofs it is cold)
@@ -113,7 +116,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 1000, KIT: 760, BIT: 60, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 1100, KIT: 760, BIT: 60, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).

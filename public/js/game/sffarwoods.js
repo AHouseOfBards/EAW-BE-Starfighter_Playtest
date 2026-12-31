@@ -11,7 +11,7 @@ import { lighting } from '../model.js';
 import { DOTS, VIEWS } from './farbake.js';
 import { SHADE_GLSL } from './sfclouds.js';
 import { sowFar, standOf } from './sflandfarsow.js';
-import { FADES, PLANT_LIGHT, SUNLIT, SWAPS } from './sflandplant.js';
+import { COMES, FADES, PLANT_LIGHT, SUNLIT, SWAPS, TUFTS } from './sflandplant.js';
 import { WoodAlong, untilOf } from './sfwoodalong.js';
 import { ROOF, ROOF_GLSL } from './sflandroof.js';
 import { forWork, hazeSun, work } from './sflandtex.js';
@@ -19,10 +19,10 @@ import { forWork, hazeSun, work } from './sflandtex.js';
 export const FAR_WOODS = {
   // a tree turns into its picture this many times its height away, for each step of the picture's settings, and never nearer
   // or further than this (units)
-  turns: [3.4, 4.4, 5.6],
+  turns: [3.4, 4.2, 4.8],
   nearest: 420,
   // (nor nearer than this where a tree has a plainer model first, which takes its turn before: SWAP)
-  plainer: 1800,
+  plainer: 1450,
   furthest: 2600,
   // of the trees past the battle's edge there are models round the eye as near as this, and stands of them are drawn tree by
   // tree as near as that (sfwoodalong.js)
@@ -208,14 +208,18 @@ function nearestFirst(mesh, eye) {
 
 const VERT = `
   varying vec2 vOn; varying vec3 vWorld; varying vec4 vOwn; varying vec2 vTurn;
-  flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap; flat varying float vGone;
+  flat varying vec4 vReach; flat varying vec4 vView;
   void main() {
     vec4 a = instanceMatrix[0], reach = instanceMatrix[1];
-    vec3 foot = a.xyz, to = cameraPosition - foot - vec3(0.0, 0.0, 0.5 * (reach.y + reach.z));
-    float off = distance(cameraPosition, foot.xyz), far = length(to); vec3 d = to / far;
-    // (a tree of a stand is there while the stand's own picture is not: instanceMatrix[3] has where that stands)
-    vec2 stand = instanceMatrix[3].zw; vGone = stand == vec2(0.0) ? 0.0 : smoothstep(${(FADES * FAR_WOODS.stand).toFixed(1)}, ${FAR_WOODS.stand.toFixed(1)}, distance(cameraPosition, vec3(foot.xy + stand, foot.z)));
-    vSwap = reach.w > 0.0 ? smoothstep(${FADES} * reach.w, reach.w, off) : 1.0;
+    vec3 foot = a.xyz; float off = distance(cameraPosition, foot.xyz);
+    // (a tree of a stand is there while the stand's own picture is not. The stand grows up among them, then they sink away in it:
+    // going tuft by tuft their tops were lattices before the sky. instanceMatrix[3] has where that stands)
+    vec2 stand = instanceMatrix[3].zw; float gone = stand == vec2(0.0) ? 0.0 : smoothstep(${(COMES * FAR_WOODS.stand).toFixed(1)}, ${FAR_WOODS.stand.toFixed(1)}, distance(cameraPosition, vec3(foot.xy + stand, foot.z)));
+    float come = reach.w > 0.0 ? smoothstep(${FADES} * reach.w, ${COMES} * reach.w, off) : 1.0;
+    float there = come;
+    if (reach.x > 150.0) { reach.xyz *= max(come, 0.01); come = 1.0; }
+    reach.xyz *= max(1.0 - gone, 0.01);
+    vec3 to = cameraPosition - foot - vec3(0.0, 0.0, 0.5 * (reach.y + reach.z)); float far = length(to); vec3 d = to / far;
     // from how high and from which side it is seen, in steps of its views
     float up = asin(clamp(d.z, -1.0, 1.0)), tilt = clamp((degrees(up) - ${VIEWS.low}.0) / ${VIEWS.step}.0, 0.0, ${VIEWS.tilts - 1}.0), turn = (atan(d.y, d.x) - a.w) / 6.2831853 * ${VIEWS.turns}.0;
     vView = vec4(tilt, mod(turn, ${VIEWS.turns}.0), instanceMatrix[3].x, instanceMatrix[3].y);
@@ -225,9 +229,10 @@ const VERT = `
     float level = cos(max(up, 0.0)), steep = sin(max(up, 0.0)) + 0.2;
     vOn = vec2(position.x * 2.0 * reach.x, mix(min(0.0, reach.y) - reach.x * steep, reach.z * min(1.0, level + 0.1) + reach.x * steep, position.y + 0.5));
     vWorld = foot + side * vOn.x + rise * vOn.y;
-    // (its foremost leaves are before its trunk: it is drawn that much nearer to the eye, and as much smaller)
-    vec3 at = vWorld + (cameraPosition - vWorld) * min(0.4, 0.8 * reach.x / far);
-    gl_Position = vSwap > 0.0 && vGone < 1.0 ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+    // (its foremost leaves are before its trunk: it is drawn that much nearer to the eye, and as much smaller. It comes from as far
+    // behind its model, through it: tuft by tuft each hole in it was a dark fleck on the leaves)
+    vec3 at = vWorld + (cameraPosition - vWorld) * min(0.4, 0.8 * reach.x / far) * (2.0 * come - 1.0);
+    gl_Position = there > 0.0 && gone < 1.0 ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const FRAG = `
   precision highp sampler2DArray;
@@ -235,20 +240,19 @@ const FRAG = `
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
   varying vec2 vOn; varying vec3 vWorld; varying vec4 vOwn; varying vec2 vTurn;
-  flat varying vec4 vReach; flat varying vec4 vView; flat varying float vSwap; flat varying float vGone;
+  flat varying vec4 vReach; flat varying vec4 vView;
   ${ROOF_GLSL}
   ${SHADE_GLSL}
   ${SUNLIT}
-  float dither(vec2 at) { return fract(52.9829189 * fract(dot(floor(at), vec2(0.06711056, 0.00583715)))); }
+  ${TUFTS}
   void main() {
-    // (the model has the dots this one leaves out)
-    if (vSwap < 1.0 && dither(gl_FragCoord.xy) >= vSwap) discard;
-    if (vGone > 0.0 && dither(gl_FragCoord.xy) < vGone) discard;
-    // from one view to the next dot by dot
-    vec2 mixed = smoothstep(0.3, 0.7, fract(vView.xy)), one = floor(vView.xy) + vec2(step(dither(gl_FragCoord.xy + 17.0), mixed.x), step(dither(gl_FragCoord.yx + 41.0), mixed.y));
+    // from one view to the next tuft by tuft
+    vec2 mixed = smoothstep(0.38, 0.62, fract(vView.xy)), one = floor(vView.xy) + vec2(step(tufts(vec3(vOn.x, 17.0, vOn.y)), mixed.x), step(tufts(vec3(vOn.x + 41.0, 3.0, vOn.y)), mixed.y));
     float up = radians(${VIEWS.low}.0 + ${VIEWS.step}.0 * one.x), low = vReach.y * cos(up) - vReach.x * sin(up), high = vReach.z * cos(up) + vReach.x * sin(up);
     vec2 on = vec2(vOn.x / vReach.x * 0.5 + 0.5, (vOn.y - low) / (high - low)), views = vec2(${VIEWS.turns}.0, ${VIEWS.tilts}.0), size = vec2(0.5 / vReach.x, -1.0 / (high - low)) / views;
     if (min(on.x, on.y) < ${EDGE} || max(on.x, on.y) > ${1 - EDGE}) discard;
+    // (its picture is drawn nearer to the eye than it stands: what of its trunk is in the ground would hang before it as a dark peg)
+    if (vOn.y < -vReach.z * (0.02 + 0.06 * sin(up))) discard;
     vec3 at = vec3((vec2(mod(one.y, views.x), views.y - 1.0 - one.x) + vec2(on.x, 1.0 - on.y)) / views, vView.z);
     vec2 gx = dFdx(vOn) * size, gy = dFdy(vOn) * size;
     vec4 t = textureGrad(colors, at, gx, gy); if (t.a < 0.5) discard;
@@ -270,8 +274,9 @@ const FRAG = `
         gl_FragColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
         return;
       }
-      // (one of ours: what lies light in its crown and faces the sun has it, as its model has)
-      float vLit = vView.w > 1.5 ? clamp(1.3 * (0.6 * vLeaf.y + 0.42 * dot(n, sunDir)), 0.0, 1.0) : 1.0;
+      // (one of ours: what lies light in its crown and faces the sun has it, as its model has; less is seen of that toward the sun)
+      float vLit = vView.w > 1.5 ? clamp((1.24 - 0.24 * dot(v, sunDir)) * (0.6 * vLeaf.y + 0.42 * dot(n, sunDir)), 0.0, 1.0) : 1.0;
+      vec3 lamp = vec3(0.0);
       ${PLANT_LIGHT}
     }
   }`;

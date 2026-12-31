@@ -35,7 +35,10 @@ export function setDepths(lighting, depths) {
 export const DEPTHS_GLSL = `
 uniform vec2 depths; uniform vec4 deepHaze, deepShade;
 float deepAt(vec3 place) { return clamp((depths.x - place.z) * depths.y, 0.0, 1.0); }
-vec3 hazeAt(vec3 place) { return mix(fogTint, deepHaze.rgb, deepHaze.a * deepAt(place)); }
+// (deepAir: as much of it as the way from the eye goes through the depths: from high over the roofs the bottom of the city lies in the pale
+// air above it for the most part, and was a black hole there)
+float deepAir(vec3 place) { return deepAt(place) * min(1.0, (depths.x - place.z) / max(1.0, max(cameraPosition.z, depths.x) - place.z)); }
+vec3 hazeAt(vec3 place) { return mix(fogTint, deepHaze.rgb, deepHaze.a * smoothstep(0.0, 0.75, deepAir(place))); }
 float shadeShare(vec3 place) { return deepShade.a * deepAt(place); }`;
 
 

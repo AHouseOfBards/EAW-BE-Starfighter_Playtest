@@ -7,10 +7,12 @@ import { folkView } from './sflandfolk.js';
 import { ventView } from './sflandvents.js';
 import { berthView } from './sflandberths.js';
 import { buildModel, dropModels, lightenModels, lighting, loadModel } from '../model.js';
+import { lampsInside, markInside, onlyInside } from './sflandinside.js';
 import { gfx } from '../gfx.js';
 import { dropOurs } from '../vfs.js';
 import { buildWater, drawSky } from './terrain.js';
 import { deepSeen } from './sflandmade.js';
+import { mapLandOf } from './sfmapland.js';
 import { lightLamps } from './citylamps.js';
 import { setDepths, setMist } from './grounddepths.js';
 import { isBrook, noise } from './sfland.js';
@@ -35,7 +37,7 @@ import { landGlow, lightOf, lightTop } from './sflandglow.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, hazeSun, landGround, lieOf } from './sflandtex.js';
 import { crownKind, crownPlant, crownSize, crownTint, keepAt } from './sfcrown.js';
-import { HEAVY, SWAP, SWAPS, SWAY, Sway, THIN, plantOf, swapAt } from './sflandplant.js';
+import { HEAVY, SWAP, SWAPS, SWAY, Sway, SMALL, THIN, plantOf, reaches, swapAt } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { layRoof, noRoof } from './sflandroof.js';
@@ -48,9 +50,16 @@ import { LandHaze } from './sfhaze.js';
 import { LAND, stepWeather } from './sflandstate.js';
 import { landCarpet } from './sfcarpet.js';
 import { groundLookOf } from './sfgroundlooks.js';
-import { LandClouds } from './sfclouds.js';
+import { LandClouds, cloudiness } from './sfclouds.js';
 import { ClearView, ownCraft } from './sflandcam.js';
+import { ownBase } from './sflandbase.js';
+import { landModelOf } from './sfland.js';
+import { sideColor, wornPiece } from './sflandworn.js';
+import { uncolorized } from './teamcolor.js';
 
+// How far off the pieces of a map of our own are drawn: from outside it one sees right over it to its other side (at 14,000
+// its far corner went, and the empty place stood in the haze as a black slab).
+const ALL_FAR = 40000;
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
 // Props are drawn out to a distance by how tall they are.
@@ -70,6 +79,8 @@ const CLOUDS = 7;
 const PLAIN = 3400;
 // On a remake: how wide the pieces are that its woods are drawn in, and from how far off with their plainer trees.
 const NEAR_TILE = 800;
+// (units the eye goes between two looks at a tile in sight)
+const REST = 30;
 // The near plane of a camera over the land that is no craft's (units): right over the ground, where a craft's chase view has
 // about the same, and from up high, where the far ground would flicker with one so near.
 const CLOSE = [1.55, 20];
@@ -316,11 +327,27 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (!drawn.length || drawn.some(d => !/grass/i.test(d?.shader || ''))) return false;
       return (await Promise.all(drawn.map(d => bloomsOf(d.params?.BaseTexture)))).some(Boolean);
     };
+  // (what stands about the raid's base is as worn as its buildings: sflandworn.js)
+  const side = land.standing?.[0]?.faction,
+    about = new Map(
+      side && !ownBase(side)?.grown
+        ? [...(land.base || []), ...(land.stores || [])].map(b => [landModelOf(b.type, land.source), b.type])
+        : []
+    ),
+    worn = {
+      soil: (land.soil ||= { value: new THREE.Color(0.3, 0.27, 0.22) }),
+      wet: land.weather?.kind === 'rain' ? 1 : 0,
+      mark: sideColor(side)
+    };
+  const ribs = land.opts.made ? onlyInside(land, things) : new Map();
   for (const o of things) {
     if (!models.has(o.file)) {
       const whole = await loadModel(o.file).catch(() => null),
         posed = land.made?.posed?.get(o.type.name);
       models.set(o.file, posed ? buildModel(posed) : whole);
+      // (its tunnels are part of the ground's own pieces, which stand once each)
+      if (whole && land.opts.made && /^SF_CO_CUT/i.test(o.file)) markInside(land, whole, o.m);
+      if (whole && ribs.has(o.file)) markInside(land, whole, ribs.get(o.file), true);
     }
     const inst = models.get(o.file);
     if (!inst) continue;
@@ -357,6 +384,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     if (!more) at.elements[14] -= (low && (few.has(o.file) || !grassy.has(o.file)) ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
     t.at.push(at);
   }
+  if (land.opts.made) lampsInside(land);
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
   const plants = new Map();
   if (!plain)
@@ -401,7 +429,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
           w.scale(new THREE.Vector3(wide, wide, high));
         }
       const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => plant.shade ? crownTint(w.elements[12], w.elements[13], w.elements[14]) : shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0, Math.max(...plant.map(p => p.gain)), land.made?.wood && !t.stone))), 4);
-      for (const { geo, material, cut, gain, own: first, crown, half } of plant) {
+      for (const { geo, material, cut, gain, own: first, crown, half, far } of plant) {
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
         g.setIndex(geo.index);
@@ -410,6 +438,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         // (as far as the wind may move it)
         g.boundingBox = geo.boundingBox.clone().expandByScalar(4);
         const im = new THREE.InstancedMesh(g, crown ? leaves.crown(material, half) : leaves.look(material, cut, gain, t.stone ? null : t.tree), t.at.length);
+        reaches(im.material, geo);
         t.at.forEach((w, i) => im.setMatrixAt(i, w));
         // (all its parts stand in the same places: one list of them, put in order by nearestFirst)
         if (t.lists) im.instanceMatrix = t.lists[0];
@@ -419,12 +448,13 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         im.visible = false;
         im.userData.plant = true;
         im.userData.first = first;
+        if (far) (im.userData.far = far), g.setDrawRange(0, far.from);
         if (crown) im.userData.crown = crown;
         t.tall = Math.max(t.tall, (geo.boundingBox.max.z - geo.boundingBox.min.z) * t.scale);
         group.add(im);
         t.meshes.push(im);
         count++;
-        tris += (g.index.count / 3) * t.at.length;
+        tris += ((far?.from ?? g.index.count) / 3) * t.at.length;
       }
     }
     if (plant?.shade) {
@@ -459,7 +489,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(stands.flatMap(w => laid ? [0, 0] : slopeUnder(land, w.elements, from.boundingBox))), 2));
       if (tuft?.attributes.leaf) g.setAttribute('bend', new THREE.InstancedBufferAttribute(new Float32Array(stands.flatMap(w => laid ? [0, 0, 0, 0] : bendUnder(land, w.elements, from.boundingBox))), 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array((laid ? t.at.slice(0, 1) : t.at).flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
-      const own = t.plant ? leaves.of(o.material) : land.made?.brook && isBrook(t.file) ? leaves.brook(o.material, brookKind(t.file)) : o.material,
+      const own = t.plant ? leaves.of(o.material) : land.made?.brook && isBrook(t.file) ? leaves.brook(o.material, brookKind(t.file)) : about.has(t.file) ? wornPiece(o.material, about.get(t.file), { ...worn, scheme: uncolorized(about.get(t.file), side), tall: o.geometry.boundingBox.max.z * t.scale }) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, stands.length);
       // (a stream's mouth lies on the lake, which is drawn at 1 and 1.1)
       if (land.made?.brook && /_WATER_MOUTH/i.test(t.file)) im.renderOrder = 1.2;
@@ -522,6 +552,10 @@ const KIT_TILE = 400,
 
 // The speeders of `traffic` (sflandtraffic.js), those within REACH of the eye (or as far off as their lane says, `far`).
 // From DOT on they are drawn larger the farther they are, so they stay the same small dot.
+const _seen = new THREE.Frustum(),
+  _through = new THREE.Matrix4(),
+  _round = new THREE.Sphere(),
+  inSight = (x, y, z, r) => (_round.center.set(x, y, z), (_round.radius = r), _seen.intersectsSphere(_round));
 async function trafficView(traffic) {
   const REACH = 3600,
     DOT = 3000,
@@ -550,7 +584,7 @@ async function trafficView(traffic) {
   let shown = null;
   return {
     root,
-    frame(time, dt, eye) {
+    frame(time, dt, eye, sees) {
       // (the battle's clock goes by its steps, thirty a second: drawn, they glide)
       shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
       const n = [0, 0, 0];
@@ -559,8 +593,10 @@ async function trafficView(traffic) {
         l.cars.forEach((c, k) => {
           traffic.place(l, k, shown, at);
           if (Math.abs(at.x - eye.x) > reach || Math.abs(at.y - eye.y) > reach) return;
+          const grown = l.far ? Math.max(1, Math.hypot(at.x - eye.x, at.y - eye.y) / DOT) : 1;
+          if (!sees(at.x, at.y, at.z, 60 * grown)) return;
           m.makeRotationZ(Math.atan2(at.s, at.c));
-          if (l.far) m.scale(big.setScalar(Math.max(1, Math.hypot(at.x - eye.x, at.y - eye.y) / DOT)));
+          if (l.far) m.scale(big.setScalar(grown));
           m.setPosition(at.x, at.y, at.z);
           for (const [im, own] of kinds[c.kind]) im.setMatrixAt(n[c.kind], w.multiplyMatrices(m, own));
           n[c.kind]++;
@@ -664,6 +700,16 @@ function shadeOf(x, y, mean, under, leaf = 0, gain = 1, wood = false) {
 }
 
 // Puts the plants of tile `t` in order, the nearest to (x, y) first: in a dense wood each dot was worked out many times over.
+// How far the eye can go, any way it likes, before tile `t` of propsOf, `d` off now, has to be looked at again: until it comes
+// into sight or leaves it; and one in sight by its steps (its place in the order, its leaves), which need not be to the unit.
+function restOf(t, d, up, on, own, hidden) {
+  const to = own ? t.far : Math.min(t.far, hidden),
+    off = own ? d : Math.hypot(Math.max(0, d), up),
+    near = t.near ?? -Infinity;
+  if (on) return Math.min(REST, to - off, d - near);
+  return Math.max(off - to, near - d);
+}
+
 function nearestFirst(t, x, y) {
   const at = t.lists[0].array,
     n = at.length / 16,
@@ -676,43 +722,22 @@ function nearestFirst(t, x, y) {
     list.needsUpdate = true;
   }
   t.from = { x, y };
+  t.away = Float32Array.from(order, i => Math.sqrt(far[i]));
 }
-
-// The battle's ground from above for the radar: its hills lit from one side and lighter the higher they are, its water.
-function pictureOf(land) {
-  const S = 256,
-    cv = document.createElement('canvas');
-  cv.width = S;
-  cv.height = S;
-  const g = cv.getContext('2d'),
-    img = g.createImageData(S, S),
-    n = { x: 0, y: 0, z: 1 },
-    share = h => Math.max(0, Math.min(1, (h - land.lo) / (land.hi - land.lo)));
-  // (on a map that is nearly all low ground under a few high peaks, the low ground is spread over more of the range, or
-  // it would be all but black)
-  const lows = [];
-  for (let j = 0; j < 64; j++)
-    for (let i = 0; i < 64; i++)
-      lows.push(share(land.heightAt(((i + 0.5) / 64 - 0.5) * 2 * land.outX, ((j + 0.5) / 64 - 0.5) * 2 * land.outY)));
-  const mid = lows.sort((a, b) => a - b)[lows.length >> 1],
-    lift = mid < 0.12 ? Math.log(0.3) / Math.log(Math.max(0.01, mid)) : 1;
-  for (let j = 0, o = 0; j < S; j++)
-    for (let i = 0; i < S; i++, o += 4) {
-      const x = ((i + 0.5) / S - 0.5) * 2 * land.outX,
-        y = (0.5 - (j + 0.5) / S) * 2 * land.outY,
-        h = land.heightAt(x, y),
-        wet = land.water !== null && h < land.water;
-      land.normalAt(x, y, n);
-      const lit = Math.max(0, Math.min(1, 0.55 + (-n.x + n.y) * 0.9)),
-        up = share(h) ** lift,
-        v = wet ? 0.12 : (0.25 + 0.75 * up) * (0.35 + 0.9 * lit);
-      img.data[o] = 150 * v;
-      img.data[o + 1] = wet ? 60 : 185 * v;
-      img.data[o + 2] = wet ? 130 : 215 * v;
-      img.data[o + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  return cv;
+// How many of the plants of tile `t`, which stand nearest first, may be there at all for an eye at (x, y): those past `t.far` are gone
+// or are another's. (A tile was drawn whole for the one tree of it that was near: hundreds of trees, corner by corner, for nothing.)
+function thereOf(t, x, y) {
+  const n = t.at.length;
+  if (!t.away || !(t.far < Infinity)) return n;
+  const most = t.far + Math.hypot(x - t.from.x, y - t.from.y) + 2 * REST;
+  let lo = 0,
+    hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (t.away[mid] > most) hi = mid;
+    else lo = mid + 1;
+  }
+  return Math.max(1, lo);
 }
 
 // Puts `world`'s ground into the renderer's scene. Called as the battle loads (sfrender.js readySfBackdrop).
@@ -852,10 +877,11 @@ export async function layLandView(renderer, world) {
   }
   // (their pictures are made off this thread while the rest is laid)
   let laid = null;
+  const scope = mapLandOf(land);
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
-  const sky = await landSky(renderer, land.source, ticks, looks?.sky),
+  const sky = await landSky(renderer, land.source, ticks, looks?.sky, land.weather ? 0.5 : cloudiness(land.seed || 0)),
     grown = groundLookOf(land.map, land.source.terrainType),
     under = await groundUnder(land, grown);
   // (bad weather has its own cloud and haze, whatever sky the map has over it)
@@ -929,7 +955,7 @@ export async function layLandView(renderer, world) {
   }
   // (the same pieces, plainer and plainer the further off they are)
   const rungs = [];
-  if (own) for (const t of props.userData.tiles) t.far = 14000;
+  if (own) for (const t of props.userData.tiles) t.far = ALL_FAR;
   // (the levels under a city's streets: not where nothing shows of them)
   if (own?.decks)
     for (const t of props.userData.tiles) {
@@ -949,7 +975,7 @@ export async function layLandView(renderer, world) {
     from(props.userData.tiles, '', -Infinity, steps[0]);
     for (const [k, end] of ['_F', '_G'].entries()) {
       const g = await propsOf(land, leaves, under, come.map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), 400);
-      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? 14000);
+      from(g.userData.tiles, end, steps[k], steps[k + 1] ?? ALL_FAR);
       soon(g);
       rungs.push(g);
     }
@@ -963,7 +989,7 @@ export async function layLandView(renderer, world) {
     const { at, bits } = own.threes,
       isLow = o => o.bottom < BELOW;
     for (const [is, steps, ends] of [
-      [isKit, [...at, 14000], ['', '_F', '_G']],
+      [isKit, [...at, ALL_FAR], ['', '_F', '_G']],
       [isBit, bits, ['', '_F']]
     ]) {
       const many = land.things.list.filter(is);
@@ -1015,7 +1041,6 @@ export async function layLandView(renderer, world) {
   for (const o of await floors) soon(o);
   if (own) ticks.push(fadeShade(root, renderer.camera));
   if (looks?.lamps) lightLamps(root, looks.lamps);
-  land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
@@ -1077,6 +1102,7 @@ export async function layLandView(renderer, world) {
     vents?.draw(fx, w.time, eye);
     air.draw(fx, eye);
   };
+  const tiled = { all: [], on: [], rest: new Float64Array(0), up: new Uint8Array(0), groups: [], others: new Map(), eye: new THREE.Vector3(), gone: 0, whole: false, hidden: 0 };
   const crowd = kit.length ? new CityCrowd(land, kit, KIT_TILE, true) : null;
   const below = cellars.length
     ? new CityCrowd(land, cellars, KIT_TILE, true, (b, eye) => deepSeen(land, { x: b.x, y: b.y, wide: KIT_TILE, lower: b.z < -700 }, eye))
@@ -1093,6 +1119,7 @@ export async function layLandView(renderer, world) {
   // (what the raid's buildings change to as they are hit comes to it from there)
   const shine = (dress.shine = new LandShine());
   await Promise.all([look.ready, leaves.ready(), sky.ready, clouds.ready, shine.hold(root)]);
+  land.mapLand = await scope;
   forgetSmalls();
   renderer.scene.add(root);
   // (hundreds of MB of models nobody else has: they go with the battle)
@@ -1269,30 +1296,86 @@ export async function layLandView(renderer, world) {
         if (renderer.chase) renderer.chase.baseNear = near;
       }
       woods?.userData.frame(eye);
-      let sorts = 2;
-      for (const t of [...rungs.toReversed().flatMap(g => g.userData.tiles), ...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
+      let sorts = 2,
+        cuts = 6;
+      // (many thousands of them, and few change from one frame to the next: each says how far the eye can go before it could)
+      const groups = [...rungs.toReversed(), props, small, plain, skyline].filter(Boolean),
+        many = groups.reduce((n, g) => n + g.userData.tiles.length, 0);
+      let other = many !== tiled.all.length || groups.length !== tiled.groups.length;
+      if (other) {
+        tiled.all = groups.flatMap(g => g.userData.tiles.map(t => ((t.mirrored = g === props || g === skyline), t)));
+        tiled.rest = new Float64Array(many).fill(-1);
+        tiled.up = new Uint8Array(many).fill(2);
+        tiled.groups = groups;
+        // (what stands in a group and is of no tile)
+        const own = new Set(tiled.all.flatMap(t => [t.block, ...t.meshes]));
+        for (const t of tiled.all) t.stand = [...new Set([t.block, ...t.meshes.filter(o => o.parent !== t.block)])].filter(o => o?.parent);
+        tiled.others = new Map([...new Set(tiled.all.flatMap(t => t.stand.map(o => o.parent)))].map(g => [g, g.children.filter(o => !own.has(o))]));
+      }
+      if (tiled.whole !== this.whole || tiled.hidden !== hidden) tiled.rest.fill(-1);
+      tiled.whole = this.whole;
+      tiled.hidden = hidden;
+      tiled.gone += tiled.eye.distanceTo(eye);
+      tiled.eye.copy(eye);
+      const { rest, up: shown, gone } = tiled;
+      for (let i = 0; i < many; i++) {
+        if (rest[i] > gone) continue;
+        const t = tiled.all[i];
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           up = t.pictured ? Math.max(0, Math.abs(eye.z - (t.foot ??= land.heightAt(t.x, t.y))) - 200) : 0,
           on = (t.on = this.whole || ((own ? d < t.far : Math.hypot(Math.max(0, d), up) < Math.min(t.far, hidden)) && d >= (t.near ?? -Infinity) && (!t.deep || deepSeen(land, t.deep, eye))));
-        // (a few tiles a frame, and only those the eye has gone some way past)
-        if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
-          nearestFirst(t, eye.x, eye.y);
-          sorts--;
+        // (a few tiles a frame, and only those the eye has gone some way past. One with trees on both sides of where they end or turn
+        // into another's is put in order sooner, however few it has: only the near ones of it are drawn, thereOf)
+        let waits = false;
+        if (on && t.lists && t.at.length > 1) {
+          const past = t.from ? Math.hypot(eye.x - t.from.x, eye.y - t.from.y) : Infinity,
+            parts = t.tree && t.far < Infinity && d + t.wide * 1.4 > t.far;
+          if (parts && past > 150) {
+            if (cuts) nearestFirst(t, eye.x, eye.y), cuts--;
+            else waits = true;
+          } else if (sorts && t.at.length > 7 && d < 2400 && past > 60 + Math.max(0, d) * 0.3) {
+            nearestFirst(t, eye.x, eye.y);
+            sorts--;
+          }
         }
+        if (shown[i] !== +on) {
+          shown[i] = +on;
+          other = true;
+        }
+        rest[i] = gone + (t.deep || waits ? 0 : restOf(t, d, up, on, own, hidden));
         if (t.block) t.block.visible = on;
+        const there = on && t.lists ? (this.whole ? t.at.length : thereOf(t, eye.x, eye.y)) : null;
         for (const o of t.meshes) {
           o.visible = on;
-          // (the nearest first, and all of them before the ground they hide: each dot is worked out once, not many times)
-          o.renderOrder = -1 + d * 1e-5;
+          if (there !== null && o.userData.plant) o.count = there;
+          // (the nearest first, and all of them before the ground they hide: each dot is worked out once, not many times. By steps:
+          // with an order of its own at every distance none of what was drawn last could be kept: renderer.js drawRun)
+          o.renderOrder = -1 + Math.round(d / 60) * 6e-4;
           // (what was added to a plant is not seen from there on: sflandplant.js)
-          if (on && o.userData.crown) o.geometry.setDrawRange(0, Math.ceil(o.userData.crown * keepAt(Math.max(0, d))) * 6);
-          else if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : Infinity);
+          if (on && o.userData.crown) o.geometry.setDrawRange(0, Math.ceil((o.userData.crown * Math.ceil(keepAt(Math.max(0, d)) * 32)) / 32) * 6);
+          else if (on && o.userData.far && d > SMALL) o.geometry.setDrawRange(o.userData.far.from, d > THIN[1] ? o.userData.far.own : o.userData.far.all);
+          else if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : (o.userData.far?.from ?? Infinity));
         }
+      }
+      // (and those that are not in sight are not even asked: renderer.js project)
+      if (other) {
+        tiled.on.length = 0;
+        for (const [g, l] of tiled.others) g.gpuShown = l.slice();
+        for (let i = 0; i < many; i++)
+          if (shown[i]) {
+            const t = tiled.all[i];
+            tiled.on.push(t);
+            for (const o of t.stand) o.parent.gpuShown.push(o);
+          }
       }
       crowd?.frame(renderer.camera);
       below?.frame(renderer.camera);
-      traffic?.frame(world.time, dt, eye);
-      folk?.frame(world.time, dt, eye);
+      if (traffic || folk) {
+        camera.updateMatrixWorld();
+        _seen.setFromProjectionMatrix(_through.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        traffic?.frame(world.time, dt, eye, inSight);
+        folk?.frame(world.time, dt, eye, inSight);
+      }
       berths?.frame(dt, eye);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
@@ -1307,14 +1390,15 @@ export async function layLandView(renderer, world) {
         r.clearDepth();
         for (const m of ground.children) m.material = look.plain;
         // (nor what was added to its plants: hardly seen in ripples, and half the picture's cost)
-        const plants = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].flatMap(t => t.meshes.filter(o => o.visible && o.userData.first)),
-          full = plants.map(o => o.geometry.drawRange.count);
-        for (const o of plants) o.geometry.setDrawRange(0, o.userData.crown ? Math.ceil(o.userData.crown * 0.25) * 6 : o.userData.first);
+        const mirrored = tiled.on.filter(t => t.mirrored),
+          plants = mirrored.flatMap(t => t.meshes.filter(o => o.visible && o.userData.first)),
+          full = plants.map(o => ({ ...o.geometry.drawRange }));
+        for (const o of plants) o.geometry.setDrawRange(o.userData.far?.from ?? 0, o.userData.crown ? Math.ceil(o.userData.crown * 0.25) * 6 : (o.userData.far?.own ?? o.userData.first));
         small.visible = false;
         const near = carpet?.visible;
         if (carpet) carpet.visible = false;
         // (nor what is far off: a few dots of a ripple)
-        const far = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].filter(t => Math.hypot(t.x - eyeOf.position.x, t.y - eyeOf.position.y) > MIRRORED + t.wide).flatMap(t => t.meshes.filter(o => o.visible));
+        const far = mirrored.filter(t => Math.hypot(t.x - eyeOf.position.x, t.y - eyeOf.position.y) > MIRRORED + t.wide).flatMap(t => t.meshes.filter(o => o.visible));
         for (const o of far) o.visible = false;
         renderer.scene.children = [root, ...craft.map(u => u.obj).filter(o => o.parent === renderer.scene)];
         try {
@@ -1322,7 +1406,7 @@ export async function layLandView(renderer, world) {
         } finally {
           renderer.scene.children = all;
           for (const m of ground.children) m.material = material;
-          plants.forEach((o, i) => o.geometry.setDrawRange(0, full[i]));
+          plants.forEach((o, i) => o.geometry.setDrawRange(full[i].start, full[i].count));
           small.visible = true;
           if (carpet) carpet.visible = near;
           for (const o of far) o.visible = true;

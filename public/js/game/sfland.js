@@ -17,13 +17,14 @@ import { shapeGround } from './sflandshape.js';
 import { MADE, madeOf, rounded } from './sflandmade.js';
 import { trafficOf } from './sflandtraffic.js';
 import { remakeOf } from './sfremake.js';
+import { fileError } from './sfalive.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
 export const SRC_CELL = 20; // (a land map's own grid: terrain.js CELL)
 
 // Whether the model `file` is running water of one of our own maps, or a shaft of sun there (sflandbrook.js).
-export const isBrook = file => /_WATER_(\d+|POOL|LIP|FALL\d|VEIL\d+|FOAM|MIST)\.ALO$|_SHAFT_\w\.ALO$/i.test(file || '');
+export const isBrook = file => /_WATER_(\d+|POOL|MOUTH|LIP|FALL\d|VEIL\d+|FOAM|MIST)\.ALO$|_SHAFT_\w\.ALO$/i.test(file || '');
 
 // The model `type` has on land map `map`: a mod's own for its kind of terrain, or its usual one. (As land.js
 // landModelName, which a battle thread cannot load; test-sf-ground-raid.mjs holds the two together.)
@@ -239,6 +240,8 @@ function cleanBorder(t) {
 
 // The ground made from a land map (ted.js loadMap), its middle at (0, 0).
 export function makeLand(map, opts = {}) {
+  // (a map file cut short has no ground in it)
+  if (!map.terrain) throw fileError(`${map.file || 'the map'} has no ground in it: the file is damaged`);
   const O = { ...LAND, ...opts },
     t = map.terrain,
     n = t.size,

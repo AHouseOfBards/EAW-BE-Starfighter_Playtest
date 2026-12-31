@@ -37,11 +37,11 @@ const FRAMES = 150,
 export const RAID = {
   // The attackers have this many, and all of them again with each phase they win (sfdeepstrike.js dsPool): one number for
   // every game and side
-  tickets: 45,
+  tickets: 28,
   // but for a game with its own, by game (sffactions.js sfSource), then `any` for all its sides
   pools: {
     // Humanity's Retaliation (its squadrons have only two or three craft)
-    1886416517: { any: 65 }
+    1886416517: { any: 42 }
   },
   // How tough the buildings are for some sides, by game, then attacker and defender (their `identity` there), or `any` of
   // either: this many times the hull, and as many strikes to destroy
@@ -53,8 +53,8 @@ export const RAID = {
     1397421866: { any: 0.9, EMPIRE: { BLACK_SUN: 0.78 }, BLACK_SUN: { any: 1.32 } },
     1886416517: { UNSC: { COVENANT: 0.78 } }
   },
-  // and what a phase missed on its clock costs of them
-  miss: 15,
+  // and what a phase missed on its clock costs of them: about a third, so a raid can still be won after it
+  miss: 9,
   // each phase's clock (seconds)
   time: [0, 300, 300, 300],
   // Each stage's buildings: about where each stands (`at`: how far toward the defenders' edge of the battle, and to one
@@ -141,10 +141,6 @@ function buildingType(name, stage, faction, map) {
     Affiliation: faction,
     Shield_Points: 0,
     HardPoints: '',
-    // (its mark on the small map, as large as the base game's: some mods' satellites have next to none, or none)
-    // (the small guns have none: they are no target of any phase)
-    Is_Visible_On_Radar: stage === SMALL_GUN ? 'No' : 'Yes',
-    Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
     ...(isGunStage(stage)

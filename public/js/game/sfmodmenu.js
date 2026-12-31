@@ -6,10 +6,10 @@ import { ACTIONS } from './keybinds.js';
 // keeps the game's whole menu and none of this applies.
 
 // The first screen: Starfighter Command's own menu, with Options and the game and mod page in it, and Back to the host.
-export function openModMenu(front) {
+export function openModMenu(front, at) {
   // (back from Flight Academy: this is that screen)
   sessionStorage.removeItem('swr-menu-at');
-  front.starfighterMenu({ host: true });
+  front.starfighterMenu({ host: true, at });
   return true;
 }
 

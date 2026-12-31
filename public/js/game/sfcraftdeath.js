@@ -175,6 +175,7 @@ export class CraftDeaths {
     const from = holder.at; // ({ position, quaternion }: where the craft was)
     d.parts = P.map((p, i) => {
       const group = copyOf(p.group);
+      from.light?.(group);
       group.quaternion.premultiply(from.quaternion);
       group.position.applyQuaternion(from.quaternion);
       const out = group.position.clone(),
