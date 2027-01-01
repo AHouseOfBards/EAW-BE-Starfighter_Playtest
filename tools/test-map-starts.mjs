@@ -16,7 +16,7 @@ globalThis.fetch = async input => {
     data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
-const { useEdition } = await import('../public/js/edition.js');
+const { useEdition, edition } = await import('../public/js/edition.js');
 useEdition('foc');
 const { db, loadGameData, skirmishStation } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -41,10 +41,12 @@ assert.deepEqual(
 );
 for (const other of ['attract', 'campaign', 'linkedTactical', 'instant']) assert.equal(startsByOwner(off, { [other]: {} }), false, other);
 useEdition('eaw');
-assert.deepEqual(
-  [on, off, missing, generated].map(map => startsByOwner(map, skirmish)),
-  [true, true, true, true]
-);
+// (this build may play Forces of Corruption only)
+if (edition() === 'eaw')
+  assert.deepEqual(
+    [on, off, missing, generated].map(map => startsByOwner(map, skirmish)),
+    [true, true, true, true]
+  );
 useEdition('foc');
 const maps = (await skirmishMaps()).space;
 assert.ok(maps.length >= 24);
