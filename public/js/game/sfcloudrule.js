@@ -34,6 +34,14 @@ export const cloudiness = seed => (((seed * 0.618034) % 1) + 1) % 1;
 const MOST = 1.1;
 export const coverOver = (kind, seed) => MOST * (0.02 + 0.98 * cloudiness(seed) ** Math.log2(MOST / (COVER[String(kind || '').toUpperCase()] ?? 0.46)));
 
+// How much of the lift a land's own row asks for its fair clouds have in the battle of this seed: all of it on most days, and
+// less and less on the cloudiest quarter of them, until the clouds hang as low as over any other land.
+const LIFTED = 0.75;
+export const liftShare = seed => {
+  const low = Math.max(0, (cloudiness(seed) - LIFTED) / (1 - LIFTED));
+  return 1 - low * low * (3 - 2 * low);
+};
+
 const part = (seed, k) => (((seed * k) % 1) + 1) % 1;
 // What the clouds over `land` are like: a row of KINDS, with how much of the sky they cover there, where they are counted
 // from (`floor`), and over which part of their picture the battle begins (`from`, shares of it).
@@ -42,8 +50,8 @@ export function lookOf(land) {
     K = { ...KINDS[kind], kind },
     seed = land.seed || 0;
   if (kind === 'fair') K.much = coverOver(land.source?.terrainType, seed);
-  // (over a city they hang above its common roofs, not among them; only its great towers go up through them)
-  K.floor = K.form === 2 ? land.lo : land.hi + (land.opts?.clouds?.[kind] || 0);
+  // (over a city they hang above its common roofs on most days, and only its great towers go up through them; on the cloudiest they sink among the roofs)
+  K.floor = K.form === 2 ? land.lo : land.hi + (land.opts?.clouds?.[kind] || 0) * (kind === 'fair' ? liftShare(seed) : 1);
   K.from = [part(seed, 0.5698403), part(seed, 0.3819661)];
   // (a cloud's span as it is over the map; for banks how far the map reaches from its middle)
   K.own = K.form === 2 ? [land.halfX, land.halfY, 0, 0] : [K.floor + K.span[0], ...K.span.slice(1)];
