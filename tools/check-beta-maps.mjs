@@ -266,8 +266,15 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
     for (const turn of ['first', 'again']) {
       const what = `${b.name}, ${turn} time`;
       await until(`[...document.querySelectorAll('#sf-free-menu .card')].some(c=>/beta/i.test(c.innerText)&&c.innerText.includes(${JSON.stringify(b.name)}))`, 60, `${what}: its card`);
-      // (a map that is chosen already is flown by a second press)
       await ask(`(()=>{window.loadLog=[];window.loadFailed='';const c=[...document.querySelectorAll('#sf-free-menu .card')].find(c=>/beta/i.test(c.innerText)&&c.innerText.includes(${JSON.stringify(b.name)}));if(!c.classList.contains('on'))c.click()})()`);
+      // (Enter held down and pressed again on its card, as a player's keyboard does it: the set-up must stay open)
+      await ask(`[...document.querySelectorAll('#sf-free-menu .card')].find(c=>c.classList.contains('on')).focus()`);
+      for (let i = 0; i < 24; i++) {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', autoRepeat: i % 12 !== 0 });
+        if (i % 12 === 11) await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await sleep(30);
+      }
+      if (!(await ask(`!!document.querySelector('#sf-free-menu')&&!window.game?.world?.sfLand`))) throw new Error(`${what}: choosing it started the flight`);
       await sleep(800);
       said.length = 0;
       const from = Date.now();

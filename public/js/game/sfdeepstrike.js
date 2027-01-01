@@ -34,7 +34,7 @@ import { noReinforcements } from './sfstats.js';
 import { DS_VARIANTS } from './sfmodes.js';
 import { squadSizeFor } from './sfdefs.js';
 import { sideOf } from './sflandmade.js';
-import { flakShare, GROUND_STAGES, GROUND_TARGET, RAID, raidFor } from './sflandraid.js';
+import { flakShare, GROUND_TARGET, groundStage, RAID, raidFor } from './sflandraid.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const live = u => !!u && !u.dead;
@@ -327,10 +327,8 @@ export const DS_TRANSPORT_BOMBER = 0.9;
 export const DS_TRANSPORT_PILOT = 0.6;
 
 // What each side is told as each stage of the raid starts (`title`, `sub`), and what it has to do, on the bar at the top
-// (`goal`).
+// (`goal`). (Those of a raid over a land map: sflandraid.js groundStage)
 const STAGES = {
-  // (a raid over a land map: sflandraid.js)
-  ground: GROUND_STAGES,
   capital: {
     1: {
       atk: { title: 'RAID THE ENEMY FLAGSHIP', sub: 'DESTROY ITS CRUISERS', goal: 'DESTROY THE CRUISERS' },
@@ -1219,7 +1217,7 @@ export const deepStrikeMethods = {
 
   // The words for this stage of the raid (or another), for each side.
   stageText(p = this.dsPhase) {
-    return STAGES[this.variant]?.[p] || NO_STAGE;
+    return (this.variant === 'ground' ? groundStage(this.world.sfLand, p) : STAGES[this.variant]?.[p]) || NO_STAGE;
   },
 
   advancePhase(atk, def) {

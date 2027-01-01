@@ -10,6 +10,7 @@ import { hardcoreLabel } from './sfhardcore.js';
 import { sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
 import { TIMES } from './sftimeofday.js';
+import { SETS, setsOf } from './sflandsets.js';
 import { WEATHER } from './sfweather.js';
 import { db } from '../gamedata.js';
 import { esc, openScreen } from './sfscreen.js';
@@ -57,6 +58,9 @@ export function setupRows(st, { sides = ['', ''], map = null, raids = !!raidMaps
     const has = (key, list) => ({ ...one('', key, list), list: list.map(([v, label]) => [label, (list.some(([x]) => x === st[key]) ? st[key] : '') === v, () => (st[key] = v)]) });
     if (ground && map?.times?.length > 1) rows.push({ ...has('dsTime', [['', 'Random'], ...map.times.map(t => [t, TIMES[t]])]), title: 'Time of day' });
     if (ground && map?.weather?.length) rows.push({ ...has('dsWeather', [['', 'Random'], ['none', 'Clear'], ...map.weather.map(k => [k, WEATHER[k].label])]), title: 'Weather' });
+    // (what the defenders' base can have)
+    const sets = ground ? setsOf(st.teamFactions?.[st.dsRole === 'defend' ? 0 : 1]) : [];
+    if (sets.length > 1) rows.push({ ...has('dsSet', [['', 'Random'], ...sets.map(k => [k, SETS[k].label])]), title: 'First objective' });
   }
   if (!ground)
     rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae and ion storms', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Small moons and planets', 'mapScenery')] });
@@ -120,6 +124,8 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     own = f => db.text.get(String(db.faction(f)?.str('Text_ID') || '').toUpperCase()) || f,
     label = f => sfSideLabel(f, factions, own(f)),
     ground = () => st.mode === 'deep_strike' && st.dsVariant === 'ground';
+  // (kept from a game that has ground bases to attack, in one that has none)
+  if (st.dsVariant === 'ground' && raidMapsKnown()?.length === 0) st.dsVariant = '';
   lastMap[isRaidMap(st.mapFile) ? 'ground' : 'space'] = st.mapFile;
   let pick = null,
     changing = -1,
@@ -149,8 +155,9 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
   let starting = false;
   const acts = {
     async start() {
-      if (!st.mapFile || starting) return;
-      const m = pick.chosen,
+      const m = pick.chosen;
+      if (!m || starting) return;
+      const
         // (what this map does not have is not asked of it)
         asked = m?.read && ground() ? { ...st, dsTime: m.times?.includes(st.dsTime) ? st.dsTime : '', dsWeather: st.dsWeather === 'none' || m.weather?.includes(st.dsWeather) ? st.dsWeather : '' } : st;
       const setup = setupBattle(asked, factions, { credits: init.credits, popCap: init.popCap, colors });
@@ -288,7 +295,15 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
     Object.assign(m, await mapFacts(m), { read: true });
-    if (pick.chosen === m) options();
+    if (pick.chosen !== m) return;
+    // (drawn anew, the options keep the focus on the same button: by its words, as a map can bring rows of its own)
+    const { do: act, row, i } = document.activeElement?.dataset || {},
+      was = act === 'opt' && [rows[row].title, rows[row].list[i][0]];
+    options();
+    if (!was) return;
+    const n = rows.findIndex(r => r.title === was[0]),
+      at = rows[n]?.list.findIndex(([text]) => text === was[1]);
+    (screen.$(`[data-row="${n}"][data-i="${at}"]`) || screen.$('.opts button'))?.focus({ focusVisible: true });
   }
   // Everything that follows from the mode and its target; the maps only when they are other ones.
   function fill() {
@@ -305,6 +320,7 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     teams();
   }
   fill();
-  screen.$('[data-do="start"]').focus();
+  // (the first thing to choose, and not the button that starts the battle: a second press would)
+  screen.$(`[data-mode="${st.mode}"]`).focus();
   return true;
 }
