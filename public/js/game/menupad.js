@@ -10,6 +10,7 @@
 // flown, leave it to a menu that is up (padMenuOpen).
 
 import { activePad, mouseMoved, watchPadCursor } from './padcursor.js';
+import { openPadKeyboard, padKeyboardOpen } from '../padkeyboard.js';
 
 const MAIN = new Set([
   'IDD_MAIN_MENU_DIALOG',
@@ -75,6 +76,8 @@ const INITIAL_REPEAT = 0.25; // initial delay before holding repeats
 // The dialogs up, the newest last: { id, veil, ctls, api }.
 const dialogs = [];
 const prev = {};
+// (the keyboard on the screen was up in the last frame)
+let typed = false;
 let raf = 0,
   focused = null,
   nextStep = 0,
@@ -105,6 +108,17 @@ const game = () => (typeof window === 'undefined' ? null : window.game);
 export function padMenuOpen() {
   const i = top();
   return i >= 0 && !readsItself(dialogs[i]) && dialogs[i].veil.style.display !== 'none' && padScopeOf(dialogs, i, game()) !== false;
+}
+
+// Whether a screen of our own has the controller: one that is worked from here (`page` or `own`), or else the Hangar or
+// the scoreboard, which read it themselves. padinput.js then leaves it alone: it moves a pointer of its own and clicks
+// under it, and would press a second button with the same A.
+export function padOnScreen() {
+  // (a menu over them has it, and so has the chat box, which is typed in by the pointer's keyboard)
+  if (!padMenuOpen() && !game()?.chatDlg && (document.getElementById('sbf-post-scoreboard') || game()?.ui?.hangarPicker?.visible)) return true;
+  const i = top(),
+    d = dialogs[i];
+  return !!(d?.page || d?.own) && d.veil.style.display !== 'none' && padScopeOf(dialogs, i, game()) !== false;
 }
 
 function unfocus() {
@@ -272,7 +286,12 @@ function activate(d, scope) {
   if (!cur || !list.includes(cur)) return take(d, start(d, list));
   if (cur !== focused) focus(cur);
   // (a key's box on the keyboard pages is pressed, not typed in)
-  if (focused.tagName === 'INPUT' && !focused.readOnly && !/checkbox|radio|button/.test(focused.type)) return focused.focus();
+  if (focused.tagName === 'INPUT' && !focused.readOnly && !/checkbox|radio|button/.test(focused.type)) {
+    focused.focus();
+    // (on a screen of ours no click of the pointer brings the keyboard)
+    if ((d.page || d.own) && focused.type !== 'range') openPadKeyboard(focused);
+    return;
+  }
   if (focused.tagName === 'SELECT') return choose(focused, 1, true);
   const combo = focused.classList.contains('dlg-combo') ? focused : null,
     option = focused.classList.contains('dlg-opt');
@@ -333,7 +352,10 @@ function poll() {
     just = n => down(n) && !prev[n];
   const d = dialogs[i],
     scope = padScopeOf(dialogs, i, game());
-  const away = document.getElementById('sbf-post-scoreboard') || readsItself(d);
+  // (while the keyboard is up, and in the frame that closes it, what is pressed is the keyboard's: padinput.js)
+  const typing = padKeyboardOpen(),
+    away = document.getElementById('sbf-post-scoreboard') || readsItself(d) || ((d.page || d.own) && (typing || typed));
+  typed = typing;
   if (!pad || scope === false || away || d.veil.style.display === 'none') {
     unfocus();
     for (const n of [0, 1, 2, 3, 4, 5, 9]) prev[n] = down(n);

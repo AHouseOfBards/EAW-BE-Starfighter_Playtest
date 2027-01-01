@@ -331,7 +331,7 @@ export function showPilotStats(onClose = null) {
   addEventListener('keydown', onKey, true);
   draw();
   document.body.append(el);
-  registerPadDialog({ id: 'SF_PILOT_STATS', veil: el, start: $('[data-page="all"]'), ctls: new Map([['IDC_BACK_BUTTON', $('[data-do="back"]')]]), api: { padScope: () => true } });
+  registerPadDialog({ id: 'SF_PILOT_STATS', veil: el, own: true, start: $('[data-page="all"]'), ctls: new Map([['IDC_BACK_BUTTON', $('[data-do="back"]')]]), api: { padScope: () => true } });
   focusOn($('[data-page="all"]'));
 }
 
