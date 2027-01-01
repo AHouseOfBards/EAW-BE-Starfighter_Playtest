@@ -1,7 +1,8 @@
 // The clouds over a land map: they stand in the air with depth, light on the side the sun is and dark below, a craft flies
 // past them and through them, and their shadows lie on the ground under them. In bad weather they are the storm's: a low torn
 // ceiling for rain, a soft pale one for snow, and for sand banks of it that roll over the ground, with a wall of it all
-// round. Drawing only: what the computer's pilots see, and what a missile holds on to, knows nothing of them.
+// round. Drawing only: their numbers, and what they do to locks and missiles, are in sfcloudrule.js. A match without clouds
+// (land.noClouds, the host's choice) has none of it worked out or drawn.
 //
 // One picture, smaller than the screen, is worked out first each frame: for each of its dots the way out from the eye is gone
 // along in steps through the layer the clouds are in, and it is kept how much cloud there is, how far off it begins and
@@ -12,38 +13,12 @@ import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
 import { sunIn } from './sfcloudin.js';
+import { cloudiness, driftNow, giveClouds, lookOf, shapesOf } from './sfcloudrule.js';
 import { COVER_TILE as TILE, FREE, SOLID } from './sflandtexwork.js';
 import { work } from './sflandtex.js';
 import { SF_PREFS } from './sfprefs.js';
 import { landWind, weatherTime } from './sfweather.js';
 
-// Each kind:
-//   form    0 clouds with a flat foot and a round top, 1 a ceiling, torn below, 2 banks that lie on the ground
-//   foot    where they begin and end, units over the highest ground of the battle (banks: over the lowest)
-//   span    single clouds (a ceiling's: the scraps below it): where the lowest foot is, how much higher the highest, how
-//           tall the flattest is and how much taller the tallest
-//   rise    how much a ceiling's foot rises and falls
-//   much    how much of the sky they cover
-//   thick   how much of the view one unit of cloud takes
-//   heap    how large their heaps are (units to a tile): the finer ones on them go by it
-//   lit, dim    their light and their dark side, beside the light there is
-//   shade   how much of the sun their shadow takes
-//   drift   how fast they go beside the wind
-//   haze    how much of the haze before them they have: a clear day's more than the ground, so that each row stands paler
-//           than the one before it; a storm's would all be lost in it
-const KINDS = {
-  fair: { form: 0, foot: [200, 3300], span: [270, 1450, 130, 2250], rise: 0, much: 0.34, thick: 0.013, heap: 900, lit: 1.06, dim: 0.62, shade: 0.42, drift: 2, haze: 1.35 },
-  rain: { form: 1, foot: [240, 1500], span: [250, 300, 90, 260], rise: 480, much: 0.7, thick: 0.01, heap: 1300, lit: 0.98, dim: 0.4, shade: 0, drift: 1.2, haze: 0.45 },
-  snow: { form: 1, foot: [270, 1600], span: [280, 340, 100, 300], rise: 520, much: 0.7, thick: 0.0045, heap: 1700, lit: 1.03, dim: 0.74, shade: 0, drift: 0.8, haze: 0.5 },
-  sand: { form: 2, foot: [-60, 2100], span: [0, 0, 1, 0], rise: 0, much: 0.4, thick: 0.018, heap: 1100, lit: 1.08, dim: 0.44, shade: 0, drift: 1, haze: 0.3 }
-};
-// How much of the sky fair clouds cover over each kind of land in the middle one of its battles.
-const COVER = { DESERT: 0.2, VOLCANIC: 0.4, URBAN: 0.4, ARCTIC: 0.48, SWAMP: 0.56, FOREST: 0.52, TEMPERATE: 0.48 };
-// How cloudy the battle of this seed is, 0 (nearly clear) to 1 (well covered): the same for all who are in it.
-export const cloudiness = seed => (((seed * 0.618034) % 1) + 1) % 1;
-// How much of the sky that is over land of this kind. Any land can have a clear day and a covered one; over a dry one more are clear.
-const MOST = 1.1;
-export const coverOver = (kind, seed) => MOST * (0.02 + 0.98 * cloudiness(seed) ** Math.log2(MOST / (COVER[String(kind || '').toUpperCase()] ?? 0.46)));
 const FAR = 15000;
 // By the setting for shaders: how many times smaller than the screen the picture is, and how many times longer its steps are.
 const LEVELS = [null, [4, 1.5], [3, 1], [3, 1]];
@@ -251,14 +226,12 @@ export class LandClouds {
   constructor(renderer, world, land, sky) {
     Object.assign(this, { renderer, world, land });
     this.kind = land.weather?.kind || 'fair';
-    const K = (this.look = { ...KINDS[this.kind] });
-    if (this.kind === 'fair') K.much = coverOver(land.source.terrainType, land.seed || 0);
+    const K = (this.look = lookOf(land));
     const V = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }),
       C = () => ({ value: new THREE.Color() }),
-      // (over a city they hang above its common roofs, not among them; only its great towers go up through them)
-      floor = K.form === 2 ? land.lo : land.hi + (land.made?.clouds?.[this.kind] || 0),
+      { floor } = K,
       { right, up, ahead, sun } = { right: V(0, 0, 0, K.form), up: V(), ahead: V(0, 0, 0, K.thick), sun: V(0, 0, 1, FAR) },
-      own = K.form === 2 ? V(land.halfX, land.halfY) : V(floor + K.span[0], ...K.span.slice(1));
+      own = V(...K.own);
     this.uniforms = { right, up, ahead, sun };
     this.march = new THREE.Mesh(
       quad(),
@@ -300,7 +273,6 @@ export class LandClouds {
       part = k => (((seed * k) % 1) + 1) % 1,
       [a, b, c] = [part(0.7548777), part(0.5698403), part(0.3819661)],
       all = Math.max(a, b, c);
-    this.from = [b, c];
     if (H) {
       this.high = new THREE.Mesh(
         quad(),
@@ -346,17 +318,16 @@ export class LandClouds {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.colours(sky);
     renderer.scene.add(this.over);
-    this.ready = SF_PREFS.clouds ? this.make() : Promise.resolve();
+    this.ready = this.make();
   }
 
-  // Their pictures, made the first time they are to be seen: a pilot who has them off waits for none.
   make() {
-    const K = this.look;
+    if (this.land.noClouds) return Promise.resolve();
     // (those far above come later: they take longer to make)
-    return (this.making ||= Promise.all([
-      work('cloud', { much: this.kind === 'fair' ? K.much : 0.3, single: this.kind === 'fair' }).then(p => p && this.fill(p.mips)),
+    return Promise.all([
+      work('cloud', shapesOf(this.look)).then(p => p && this.fill(p.mips)),
       this.high && work('cloudhigh', {}).then(p => p && this.fillHigh(p.mips[0].data))
-    ]));
+    ]);
   }
 
   // Their light and dark side: as light as the hour is, in the colours of its sun and its sky.
@@ -406,18 +377,13 @@ export class LandClouds {
 
   fill([solid, cover]) {
     if (this.gone) return;
+    giveClouds(this.land, solid.data, cover.data);
     const { data } = cover,
       n = Math.round(Math.sqrt(data.length / 4)),
       { layer } = this.march.material.uniforms,
-      { much, shade } = this.look;
-    if (this.kind === 'fair') this.made = { solid: solid.data, cover: data, side: n, heap: this.look.heap };
-    if (this.kind !== 'fair') {
-      const sorted = Uint8Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3]).sort(),
-        from = sorted[Math.floor(sorted.length * (1 - much))] / 255,
-        most = sorted[Math.floor(sorted.length * 0.995)] / 255;
-      layer.value.z = from;
-      layer.value.w = 1 / Math.max(0.05, most - from);
-    }
+      { shade } = this.look;
+    if (this.kind === 'fair') this.made = this.land.clouds;
+    else [, , layer.value.z, layer.value.w] = this.land.clouds.layer;
     const T = (this.pictures = [picture(solid.data, SOLID.wide, SOLID.wide), picture(data, n, n)]),
       C = T[1];
     C.wrapS = C.wrapT = THREE.RepeatWrapping;
@@ -452,7 +418,7 @@ export class LandClouds {
   // { map, at (as lighting.cloudAt has it) }, or null.
   get shadow() {
     // (off: nor the map's own picture of one, or shadows would go over the ground under an empty sky)
-    if (!SF_PREFS.clouds) return (this.none ||= { map: picture(new Uint8Array(4).fill(255), 1, 1), at: new THREE.Vector3(0, 0, TILE) });
+    if (this.land.noClouds) return (this.none ||= { map: picture(new Uint8Array(4).fill(255), 1, 1), at: new THREE.Vector3(0, 0, TILE) });
     if (!this.shades || !this.level) return null;
     const s = lighting.sunDir.value,
       { drift, layer } = this.march.material.uniforms,
@@ -461,22 +427,17 @@ export class LandClouds {
     return { map: this.shades, at: (this.at ||= new THREE.Vector3()).set(drift.value.x + s.x * k, drift.value.y + s.y * k, TILE) };
   }
 
-  // (off in Flight Settings: nothing of them is worked out or drawn)
   get level() {
-    return !SF_PREFS.clouds ? null : LEVELS[Math.max(0, Math.min(3, gfx.shader | 0))];
+    return this.land.noClouds ? null : LEVELS[Math.max(0, Math.min(3, gfx.shader | 0))];
   }
 
   // `flash`: the lightning there is now.
   frame(dt, flash = 0) {
-    if (!SF_PREFS.clouds) return;
-    this.make();
+    if (this.land.noClouds) return;
     const wind = landWind(this.land, 0),
       U = this.march.material.uniforms,
-      go = weatherTime(this.world) * wind.speed * this.look.drift;
-    // (the cover goes with the wind and the heaps rise through it, so their shapes change on the way; each battle begins
-    // over another part of it)
-    const [ox, oy] = this.from;
-    U.drift.value.set(ox * TILE - wind.x * go, oy * TILE - wind.y * go, -weatherTime(this.world) * 4, this.look.rise);
+      [ox, oy] = this.look.from;
+    driftNow(this.world, this.look, U.drift.value).w = this.look.rise;
     if (this.high) {
       const far = weatherTime(this.world) * wind.speed * ABOVE[this.kind].drift,
         P = this.high.material.uniforms.place.value;

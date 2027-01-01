@@ -53,7 +53,7 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - **Beta map:** our remade Endor is playable in Free Flight under Ground (work in progress).
 - **Republic at War** and **Age of Legends** are playable in all modes (not balanced yet), and Remake 5.0's three land maps are in.
 - Every craft has its own 3D cockpit with working instruments. In-world signs use Aurebesh and other Star Wars scripts; combat labels stay in English.
-- Weather and cloud layers over Ground Base maps. Rain, snow, and sandstorms hit your canopy, hide AI pilots from each other, and shorten torpedo locks and AA range. You start Ground Base raids by diving through the clouds.
+- Weather and cloud layers over Ground Base maps. Rain, snow, and sandstorms hit your canopy, hide AI pilots from each other, and shorten torpedo locks and AA range. The host can turn clouds off for the whole match; while they're on, torpedoes take longer to lock on through them. You start Ground Base raids by diving through the clouds.
 - Engine flames track your throttle, flare on afterburner, and light the hull. Low-flying craft kick up water wakes, dust, and snow. Destroyed craft burn, break apart, scorch the ground, or throw up steam in water.
 - Ground Base attackers have a pool of tickets, refilled after each phase win. Nine AA guns guard the base-game generators and command center.
 - AI pilots fly lower through canyons and valleys, spread into pairs on approach, and handle terrain better on Hard.

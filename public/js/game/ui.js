@@ -65,6 +65,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
+import { lockTimes } from './sfcloudrule.js';
 import { LockLine } from './sflandsight.js';
 import { lockRange, weatherHides } from './sfweather.js';
 import { mixin } from './sfmixin.js';
@@ -1624,7 +1625,8 @@ export class UI {
         !(this.torpReloadTimer > 0) &&
         this.world.inCone(lead, lockedPos.x, lockedPos.y, lockedPos.z || 0, lockCone, lockCone, Infinity)
       ) {
-        this.torpedoLockTimer = Math.min(2.0, prevLock + (dt * 2.0) / lockNeed);
+        // (longer, the more of it cloud hides: sfcloudrule.js)
+        this.torpedoLockTimer = Math.min(2.0, prevLock + (dt * 2.0) / (lockNeed * lockTimes(this.world, lead, lockedPos)));
         const nowLockMs = performance.now();
         if (prevLock < 2.0 && this.torpedoLockTimer >= 2.0) {
           this.game.audio?.play?.('GUI_TOGGLE_ROCKET_ATTACK_ON');

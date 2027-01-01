@@ -50,7 +50,8 @@ import { LandHaze } from './sfhaze.js';
 import { LAND, stepWeather } from './sflandstate.js';
 import { landCarpet } from './sfcarpet.js';
 import { groundLookOf } from './sfgroundlooks.js';
-import { LandClouds, cloudiness } from './sfclouds.js';
+import { LandClouds } from './sfclouds.js';
+import { cloudiness } from './sfcloudrule.js';
 import { ClearView, ownCraft } from './sflandcam.js';
 import { ownBase } from './sflandbase.js';
 import { landModelOf } from './sfland.js';
@@ -881,7 +882,7 @@ export async function layLandView(renderer, world) {
   const floors = Promise.all([layFloors(land, new Promise(r => (laid = r))), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
   const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
-  const sky = await landSky(renderer, land.source, ticks, looks?.sky, land.weather ? 0.5 : cloudiness(land.seed || 0)),
+  const sky = await landSky(renderer, land.source, ticks, looks?.sky, land.noClouds ? null : land.weather ? 0.5 : cloudiness(land.seed || 0)),
     grown = groundLookOf(land.map, land.source.terrainType),
     under = await groundUnder(land, grown);
   // (bad weather has its own cloud and haze, whatever sky the map has over it)

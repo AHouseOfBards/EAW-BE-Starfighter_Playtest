@@ -2,6 +2,7 @@
 import { simRandom } from './simrandom.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { turnToward, sweepBox } from './projflight.js';
+import { HIDDEN, cloudHides, narrowed } from './sfcloudrule.js';
 import { TRACK } from './sfordnance.js';
 import { slipOf, throughSlip } from './sfslip.js';
 import { hyperVoice } from './sfvoice.js';
@@ -173,13 +174,17 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
     if (!t) {
       if (this.time < T.next) return;
       T.next = this.time + TRACK.every;
-      if (!(t = T.t = this.trackFind(p))) return;
+      if (!(t = T.t = this.trackFind(p))) {
+        // (in cloud it searches less often)
+        if (this.sfLand) T.next += HIDDEN.trackEvery * cloudHides(this, p, { x: p.x + p.vx, y: p.y + p.vy, z: p.z + p.vz });
+        return;
+      }
     }
     const dx = t.x - p.x,
       dy = t.y - p.y,
       dz = (t.z || 0) - p.z,
       d = Math.hypot(dx, dy, dz) || 1;
-    if (dx * p.vx + dy * p.vy + dz * p.vz < TRACK.cone * d * p.speed) {
+    if (dx * p.vx + dy * p.vy + dz * p.vz < this.trackCone(p, t) * d * p.speed) {
       T.t = null;
       T.next = this.time + TRACK.every;
       return;
@@ -189,6 +194,11 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
     p.vx = _p4.x * p.speed;
     p.vy = _p4.y * p.speed;
     p.vz = _p4.z * p.speed;
+  },
+
+  // The cosine of half the cone it sees `t` in: smaller, the more of it cloud hides (sfcloudrule.js).
+  trackCone(p, t) {
+    return this.sfLand ? narrowed(TRACK.cone, HIDDEN.track, cloudHides(this, p, t)) : TRACK.cone;
   },
 
   // The enemy craft or ship in missile p's cone, within TRACK.scan, nearest its line: only the unit grid's cells ahead.
@@ -214,7 +224,7 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
         d = Math.hypot(dx, dy, dz);
       if (!(d > 1) || d > scan) return;
       const c = (dx * ux + dy * uy + dz * uz) / d;
-      if (c > bc && !this.jammed(o)) {
+      if (c > bc && !this.jammed(o) && c > this.trackCone(p, o)) {
         bc = c;
         best = o;
       }

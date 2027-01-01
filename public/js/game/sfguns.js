@@ -1,6 +1,7 @@
 import { db } from '../gamedata.js';
 import { modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
 import { sfAltFire, ALT_FIRE, altWeapon, gunPoints, twinPoints, CHARGE_TIME } from './sfaltfire.js';
+import { lockTimes } from './sfcloudrule.js';
 import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
 import { sfIsRemake, sfTurretShot } from './sffactions.js';
@@ -195,7 +196,8 @@ export const gunMethods = ({ leadOf }) => ({
             const isMissileShip = phys.ordnanceKind === 'missile';
             const remakeTorp = this.starfighterMode && !isMissileShip && sfIsRemake();
             const fighterChance = remakeTorp ? sk.torpFighterChance * 0.35 : sk.torpFighterChance;
-            const canFireAtFighter = !tgt.isFighter
+            // (what it waited for a lock on, below, it has chosen already)
+            const canFireAtFighter = !tgt.isFighter || st.cloudLock === tgt
               ? true
               : isPlayerWingman
                 ? false
@@ -211,13 +213,22 @@ export const gunMethods = ({ leadOf }) => ({
             const lined = canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far),
               // (over a land map its torpedoes lock on only to what it sees, as a player's do)
               hidden = lined && !!this.sfLand && !isMissileShip && coverBetween(this, u, tgt);
-            if (hidden) st.aiTorpCd = LOCK_GRACE;
-            else if (lined) {
+            if (hidden) {
+              st.aiTorpCd = LOCK_GRACE;
+              st.cloudLock = null;
+            } else if (lined) {
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip
                 ? matchedHp?.proj || stockOrdnance('missile', torpHp?.proj)
                 : matchedHp?.proj || stockOrdnance('torpedo', torpHp?.proj);
-              if (torpProj) {
+              // (an AI pilot's torpedo has its lock at once, but not through cloud: there it takes as much longer as a
+              // player's, and the target must still be ahead then)
+              const wait = isMissileShip || st.cloudLock === tgt ? 0 : (lockTimes(this, u, tgt) - 1) * (phys.torpLockTime || 2);
+              st.cloudLock = null;
+              if (wait > 0.1) {
+                st.cloudLock = tgt;
+                st.aiTorpCd = wait;
+              } else if (torpProj) {
                 const hp = st.aimHp && st.aimHp.alive && st.aimHp.unit === tgt ? st.aimHp : null;
                 const c = Math.cos(u.heading),
                   s = Math.sin(u.heading),
@@ -245,6 +256,7 @@ export const gunMethods = ({ leadOf }) => ({
                 }
               }
             } else {
+              st.cloudLock = null;
               st.aiTorpCd = isBomber && tgt.isFighter ? 3.5 : 1.2;
             }
           }

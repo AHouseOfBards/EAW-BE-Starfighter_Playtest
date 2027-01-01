@@ -87,8 +87,7 @@ export const SETTINGS = [
     rows: [
       share('shake', 1, 'Camera shake'),
       share('flash', 1, 'Flash strength', 'Hits, jumps, explosions and lightning', FLASH_LEAST),
-      flip('water', 1, 'Detailed water', 'Turn off if battles over water run slowly'),
-      flip('clouds', 1, 'Clouds', 'Clouds over land maps')
+      flip('water', 1, 'Detailed water', 'Turn off if battles over water run slowly')
     ]
   },
   { id: 'hud', title: 'HUD', rows: [flip('minimap', 1, 'Minimap', 'Off leaves the round radar'), flip('safeMarkers', 0, 'Colourblind-safe markers', 'Blue for your side, orange for the enemy')] },

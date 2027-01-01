@@ -5,6 +5,7 @@ import { DS_VARIANTS, SF_MODES, findRaidMaps, raidMapsKnown, sfSquadsPerSide } f
 import { SF_MAP_DEFAULTS } from './sfscenery.js';
 import { timeWish } from './sftimeofday.js';
 import { SET_NOTE, SET_WISHES, setWish } from './sflandsets.js';
+import { CLOUD_NOTE, CLOUD_WISHES } from './sfcloudrule.js';
 import { WEATHER_NOTE, WEATHER_WISHES, weatherWish } from './sfweather.js';
 
 // The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
@@ -124,6 +125,12 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
               ticks: WEATHER_WISHES.map(([key, label]) => ({ label, on: st => weatherWish(st.dsWeather) === key, pick: st => (st.dsWeather = key) }))
             },
             {
+              title: 'Ground Base clouds',
+              one: true,
+              note: CLOUD_NOTE,
+              ticks: CLOUD_WISHES.map(([none, label]) => ({ label, on: st => !!st.dsNoClouds === none, pick: st => (st.dsNoClouds = none) }))
+            },
+            {
               title: 'Ground Base first objective',
               one: true,
               note: SET_NOTE,
@@ -158,6 +165,7 @@ export const SF_OPTION_DEFAULTS = {
   dsVariant: '',
   dsAttacker: 0,
   dsWeather: '',
+  dsNoClouds: false,
   dsTime: '',
   dsSet: '',
   ...Object.fromEntries(MAP_TICKS.map(([kind, key]) => [key, SF_MAP_DEFAULTS[kind]]))
@@ -179,6 +187,7 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
       attackerTeam,
       ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}),
       ...(weatherWish(st.dsWeather) ? { dsWeather: st.dsWeather } : {}),
+      ...(st.dsNoClouds ? { noClouds: true } : {}),
       ...(setWish(st.dsSet) ? { raidSet: st.dsSet } : {}),
       ...(st.dsVariant === 'ground' && timeWish(st.dsTime) ? { timeOfDay: st.dsTime } : {}),
       ...map
