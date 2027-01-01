@@ -341,7 +341,7 @@ class Bridge {
     r.loopAllowed = o.loopAllowed;
     r.modeTag = o.modeTag;
     // (a map of our own has tunnels)
-    if (this.world.sfLand?.opts.ways) {
+    if (this.world.sfLand?.opts.ways && !LATER) {
       const pair = c.fg?.pair,
         mate = pair && pair[0] !== c && !pair[0].dead ? pair[0] : T.squad?.direct && T.lead !== c ? T.lead : null,
         foe = c.partner || T.exactTarget || (T.tgt?.isFighter ? T.tgt : null);
@@ -571,6 +571,17 @@ class Bridge {
     return best;
   }
 
+  // On a map of our own, after the craft it follows into a tunnel (sflandways.js).
+  followsIn(c, o, T) {
+    if (!LATER || !this.world.sfLand?.opts.ways) return 0;
+    const { pair } = c.fg,
+      mate = pair && pair[0] !== c && !pair[0].dead ? pair[0] : T.squad?.direct && T.lead !== c ? T.lead : null,
+      foe = c.partner || T.exactTarget || (T.tgt?.isFighter ? T.tgt : null);
+    if (!followWays(this.world, c.ref, foe && !foe.dead ? foe.ref : null, mate?.ref || null, T.top, o)) return 0;
+    const on = c.ref.fstate.inWay;
+    return !on ? 1 : on.tight ? 3 : 2;
+  }
+
   // Over a land map, a craft's way flown ahead of time (sfforesee.js, pilotai/foresight.js).
   foresees() {
     return !!this.world.sfLand;
@@ -716,6 +727,7 @@ class Bridge {
   }
 }
 
+const LATER = (globalThis.process?.env.WB ?? 'rsnlmb').includes('l');
 const _normal = { x: 0, y: 0, z: 0 },
   _best = { x: 0, y: 0, z: 0 };
 const missed = hit => hit === null || hit < 0 || hit > 1;

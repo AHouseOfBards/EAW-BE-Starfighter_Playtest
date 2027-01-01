@@ -21,6 +21,7 @@ const STEP = 10, // units between two points of a line
   SLOWS = 700, // how far ahead it slows down for a bend
   EARLY = 30; // points before the middle of an opening overhead where the climb through it begins
 
+const WB = globalThis.process?.env.WB ?? 'rsnlmb';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   turnOf = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -513,6 +514,11 @@ export function followWays(world, u, foe, mate, top, order) {
     st.inWay = null;
     return false;
   }
+  // (up or aside out of a street or a level under one: not back down to the middle of it)
+  if (WB.includes('s') && !a && F.way?.wide && !F.leaves) {
+    const q = F.way.line[F.i];
+    if (Math.hypot(q[0] - u.x, q[1] - u.y) > F.way.w * 0.6 || Math.abs(q[2] - (u.z || 0)) > F.way.h * 0.6) F.way = null;
+  }
   if (F.join && Math.hypot(F.join[0] - u.x, F.join[1] - u.y, F.join[2] - (u.z || 0)) < look) F.join = null;
   // on a level under a street, and out of it again: where the other flew
   const k = F.in && t && !F.leaves && (a ? a.way.wide : F.tracks) ? nearest(t, u, Math.max(0, (F.at || 0) - t.gone - 2), 320) : -1;
@@ -529,6 +535,8 @@ export function followWays(world, u, foe, mate, top, order) {
     if (!a || a.way.wide) for (let i = k; i < k + 24 && !mouth; i++) mouth = !!t[i]?.[3] && !t[i][3].wide;
     g = t[openTo(land, u, t, k, Math.min(t.length - 1, k + Math.round((mouth ? look * 0.7 : look) / LANE)))];
     if (mouth) [line, from] = [t, k];
+    // (in time for the bend at that mouth)
+    if (WB.includes('b') && t.slice(k, k + Math.round(SLOWS / LANE)).some(p => p[3] && !p[3].wide)) most = bendsAhead(t, k, 1, LANE, SLOWS, turning);
     if (mouth && g[3] && !g[3].wide) g = onLine(g);
     if (!a && !t.slice(k, k + 40).some(p => p[3])) {
       st.inWay = null;
@@ -563,7 +571,8 @@ export function followWays(world, u, foe, mate, top, order) {
         well && left < SLOWS
           ? onward(land, W, dir, t ? t.slice(Math.max(0, nearest(t, u, 0, 400))).find(p => p[3] && p[3] !== W)?.[3] : null)
           : null;
-    if (next?.turn > 0.1) most = Math.min(most, Math.sqrt(((turning * CORNER) / next.turn) ** 2 + 2 * BRAKE * Math.max(0, left)));
+    if (next?.turn > 0.1)
+      most = Math.min(most, Math.sqrt(((turning * CORNER) / next.turn) ** 2 + 2 * BRAKE * Math.max(0, left)));
     if (well && (j - last) * dir >= 0) {
       // through the well, into the next
       const turn = next.turn;
@@ -613,6 +622,18 @@ export function followWays(world, u, foe, mate, top, order) {
     // (its line once in or before the mouth, not where the other brushed the wall)
     if (g[3] && !g[3].wide) g = onLine(g);
   }
+  // (only close to a tunnel's mouth, and not down onto something that the other flew over)
+  const ahead = line && line !== t ? ((toward > 0 ? F.way.from : F.way.to) - from) * toward * STEP : 0,
+    near =
+      !!line &&
+      (line === t ? t.slice(from, from + 24).some(p => p[3] && !p[3].wide) : WB.includes('n') ? !F.way.wide && ahead > -3 * STEP && ahead < 24 * LANE : ahead < 24 * LANE);
+  // (what it follows went over a rim or round a corner, and the way straight there leads through that: its own pilot has it
+  // back. Not in a tunnel or at its mouth: that line is known to be clear, with less room than `open` asks for)
+  F.tight = WB.includes('m') ? !!(a && !a.way.sky) || near || mouth || atMouth(F, u) : a ? !a.way.sky : near || mouth || atMouth(F, u);
+  if (WB.includes('r') && !F.tight && !open(land, u, g, g[2])) {
+    st.inWay = null;
+    return false;
+  }
   // each pilot's own unsteady hand
   const s = Math.sin(world.time * 1.7 + u.id * 2.4) * skill.waySway,
     z = Math.sin(world.time * 2.3 + u.id) * skill.waySway * 0.45,
@@ -621,13 +642,8 @@ export function followWays(world, u, foe, mate, top, order) {
   order.gx = g[0] - Math.sin(h) * s;
   order.gy = g[1] + Math.cos(h) * s;
   let gz = g[2];
-  if (line) {
-    // (only close to the mouth, and not down onto something that the other flew over)
-    const near =
-        line === t
-          ? t.slice(from, from + 24).some(p => p[3] && !p[3].wide)
-          : ((toward > 0 ? F.way.from : F.way.to) - from) * toward * STEP < 24 * LANE,
-      low = near ? downTo(u, line, from, toward, g) : gz;
+  if (near) {
+    const low = downTo(u, line, from, toward, g);
     if (low < gz && open(land, u, g, low)) gz = low;
   }
   order.gz = gz + z;
@@ -643,6 +659,11 @@ export function followWays(world, u, foe, mate, top, order) {
   order.turnFactor = 9; // (all its skill gives)
   order.loopAllowed = false;
   return true;
+}
+// Whether craft u, which has been in a tunnel, is still beside its line, and not over the roof of it.
+function atMouth(F, u) {
+  const q = F.in && F.way && !F.way.wide && F.way.line[F.i];
+  return !!q && Math.hypot(q[0] - u.x, q[1] - u.y) < F.way.w && Math.abs(q[2] - (u.z || 0)) < F.way.h;
 }
 const wayTurn = (u, skill) => sfCraftFlight(u.type).yaw * Math.min(1, skill.turnSkill ?? 1);
 

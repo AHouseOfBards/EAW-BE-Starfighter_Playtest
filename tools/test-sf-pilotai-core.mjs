@@ -302,6 +302,34 @@ for (const starfighter of [true, false]) {
   assert.equal(dragPartner(w.B, u, foe), null, 'one that is not is left alone');
 }
 
+// after another craft into a tunnel: on the way there a pilot looks ahead along the way that one took, in the tunnel it trusts
+// its line; and it flies no faster than that asks for
+for (const [follows, looked] of [
+  [0, false],
+  [2, true],
+  [3, false]
+]) {
+  const w = battle(),
+    seen = [];
+  Object.assign(w.B.host, {
+    foresees: () => true,
+    startPath() {},
+    clearFor: (u, x, y, z, want, turn, loops, secs) => (seen.push([x, y, z]), secs),
+    followsIn: (u, o) => (follows && Object.assign(o, { gx: 111, gy: 222, gz: -33, want: 77, loopAllowed: false }), follows)
+  });
+  const q = squad(w, 1, [[0, 0, 0, 0]]),
+    u = q.fighters[0];
+  u.skill = u.skillVsHuman = { ...ROW, foresight: 1, lookEvery: 0.1, lowClear: 20, looksAt: 8 };
+  q.target = squad(w, 2, [[900, 0, 0, Math.PI]]);
+  w.B.filled++;
+  AI.beginStep(w.B);
+  const o = AI.flyPilot(w.B, u, DT, Object.assign(w.task, { squad: q, lead: u, mode: q.mode, tgt: q.target, top: 200, low: 60, gzBase: 0, protectUnit: null, exactTarget: null }));
+  AI.endStep(w.B);
+  assert.equal(seen.some(([x, y, z]) => x === 111 && y === 222 && z === -33), looked, `follows ${follows}: looks along that way`);
+  if (follows) assert(o.gx === 111 && o.gz === -33 && o.want <= 77, `follows ${follows}: and flies it, as fast as it can turn there`);
+  else assert(seen.length && o.gx !== 111, 'otherwise it looks along its own');
+}
+
 // the same battle twice is the same battle
 {
   const run = () => {

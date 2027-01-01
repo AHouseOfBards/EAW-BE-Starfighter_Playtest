@@ -91,10 +91,16 @@ function decide(B, u, fg, dt, T) {
       o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
     if (B.host.takeCover && hemmedIn(B, u, fg)) o.gz = Math.max(o.gz, u.z + 0.9 * Math.hypot(o.gx - u.x, o.gy - u.y));
   }
-  if (o && B.starfighter && B.host.foresees?.()) foresee(B, u, fg, o, T, !!most && !!fg.low && !fg.low.at.rises && !fg.low.at.out);
+  // (after another craft into a tunnel: before it looks ahead, or the way there would be one it never looked along. Not while
+  // it climbs out of too small a place)
+  const follows = (o && B.starfighter && !most && !(B.time < fg.climbsUntil) && B.host.followsIn?.(u, o, T)) || 0,
+    pace = follows > 1 ? o.want : most; // (no faster than it can turn there)
+  if (follows > 1) o.cruise = o.follow = false;
+  if (follows > 2) fg.veers = false;
+  else if (o && B.starfighter && B.host.foresees?.()) foresee(B, u, fg, o, T, !!most && !!fg.low && !fg.low.at.rises && !fg.low.at.out, follows > 1);
   const foe = foeOf(fg);
   const r = governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);
-  if (most) r.want = Math.min(r.want, most);
+  if (pace) r.want = Math.min(r.want, pace);
   return r;
 }
 
