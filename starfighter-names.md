@@ -97,6 +97,9 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | missile | Fast and straight, follows only what is dead ahead | stopped |
 | linked shot, ion shot | The second fire of a craft with no torpedoes or missiles | stopped; an ion shot also shuts a craft's engines down |
 
+Over a land map a torpedo needs a clear line to lock on. The ground and buildings cut it after half a second, trees don't.
+The same goes for AI pilots.
+
 A torpedo that goes through the shield and lands on a hardpoint damages the hardpoint, not the hull.
 
 ### Key systems
