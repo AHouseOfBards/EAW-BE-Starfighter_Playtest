@@ -743,8 +743,10 @@ export function textureBytes() {
 
 // Whether there is a file for the texture `name`, one that can be read or not.
 export const textureFound = async name => !!(await textureFile(name));
-export async function loadDDS(name) {
-  const buf = await textureFile(name, { keep: false });
+// `keep`: the file stays in memory, for one that is asked for again and again. A land map asks for the same pictures many
+// times while it loads; where each time does the whole work anew, Endor takes twice as long to load.
+export async function loadDDS(name, keep = false) {
+  const buf = await textureFile(name, { keep });
   if (!buf) return null;
   try {
     return await parseAnyTexture(buf);
