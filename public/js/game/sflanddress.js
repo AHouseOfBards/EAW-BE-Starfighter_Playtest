@@ -14,7 +14,8 @@ import { Decals } from './landdecals.js';
 import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
-import { isGunStage, ownBase } from './sflandbase.js';
+import { ownBase } from './sflandbase.js';
+import { fallOf, gunsAt } from './sflandsets.js';
 import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
 import { sideColor, wearOut } from './sflandworn.js';
@@ -214,7 +215,7 @@ export class LandDress {
       wet: land.weather?.kind === 'rain' ? 1 : 0,
       scheme: uncolorized(s.type, s.faction),
       mark: sideColor(s.faction),
-      kind: isGunStage(s.stage) ? 1 : 2
+      kind: gunsAt(this.land, s.stage) ? 1 : 2
     });
   }
 
@@ -256,7 +257,7 @@ export class LandDress {
         if (s.unit.proxies) s.unit.proxies = s.unit.proxies.filter(p => !p.damage);
       }
       // (buildings with no models of their damage burn by it, as ships do: sfdamage.js drawWear)
-      if (s.unit && !s.unit.dead && ownBase(s.faction)?.falls && !w.inst.alts?.[1]?.length) {
+      if (s.unit && !s.unit.dead && fallOf(this.land, s) && !w.inst.alts?.[1]?.length) {
         const worn = Math.max(0, 1 - s.unit.health / s.unit.maxHealth);
         s.unit.sfWear = worn > 0.2 ? [worn, worn, 1] : undefined;
       }
@@ -265,7 +266,7 @@ export class LandDress {
       if (w.shown === at) continue;
       w.shown = at;
       w.inst.alts?.forEach((list, k) => list?.forEach(m => (m.visible = k === s.alt && !m.userData.hiddenByDefault)));
-      if (s.gone) this.mark(isGunStage(s.stage) ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
+      if (s.gone) this.mark(gunsAt(this.land, s.stage) ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
       const most = Math.max(0, ...w.fx.map(p => p.alt));
       for (const p of w.fx) {
         const on = p.alt === Math.min(at, most);

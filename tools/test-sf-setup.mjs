@@ -54,12 +54,15 @@ assert(!titles(st, { raids: true }).includes('Weather'), 'no weather in space');
 pick(st, 'Target', 'Ground Base', { raids: true });
 pick(st, 'Attackers', 'Galactic Empire', { raids: true });
 const land = { raids: true, map: { times: ['day', 'night'], weather: ['rain'] } };
-assert.deepEqual(titles(st, land), ['Target', 'Attackers', 'Time of day', 'Weather', 'Difficulty']);
-assert.deepEqual(titles(st, { raids: true, map: { times: ['day'], weather: [] } }), ['Target', 'Attackers', 'Difficulty'], 'nothing to choose with one light and no weather');
+assert.deepEqual(titles(st, land), ['Target', 'Attackers', 'Time of day', 'Weather', 'First objective', 'Difficulty']);
+assert.deepEqual(titles(st, { raids: true, map: { times: ['day'], weather: [] } }), ['Target', 'Attackers', 'First objective', 'Difficulty'], 'nothing to choose with one light and no weather');
 pick(st, 'Time of day', 'Night', land);
 pick(st, 'Weather', 'Rain', land);
+assert.equal(setupRows(st, { sides, ...land }).find(r => r.title === 'First objective').list.find(([, on]) => on)[0], 'Random', 'at random unless the host picks');
+assert(!('raidSet' in battle(st).sfOptions));
+pick(st, 'First objective', 'Fuel tanks', land);
 b = battle(st);
-assert.deepEqual([b.fog, b.sfOptions], [true, { attackerTeam: 1, variant: 'ground', dsWeather: 'rain', timeOfDay: 'night' }]);
+assert.deepEqual([b.fog, b.sfOptions], [true, { attackerTeam: 1, variant: 'ground', dsWeather: 'rain', raidSet: 'fuel', timeOfDay: 'night' }]);
 // (another map without them shows Random, and the choice is kept)
 const other = setupRows(st, { sides, raids: true, map: { times: ['day', 'dusk'], weather: ['snow'] } });
 assert.deepEqual(['Time of day', 'Weather'].map(t => other.find(r => r.title === t).list.find(([, on]) => on)[0]), ['Random', 'Random']);

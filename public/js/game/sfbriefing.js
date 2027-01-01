@@ -6,6 +6,7 @@
 //                   a sentence.
 //   {near}          "near Kuat", nothing under a title with a map's own name, or "in deep space"
 //   {six} {two}     how many transports and escorts a convoy has
+//   {guns}          what a ground base's first phase is about (sflandsets.js)
 
 import { db } from '../gamedata.js';
 import { keysText } from './keybinds.js';
@@ -13,6 +14,7 @@ import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { betaOf, downloadLine } from './sfbetamaps.js';
 import { layRaid } from './sflandraid.js';
+import { SETS } from './sflandsets.js';
 import { weatherLine } from './sfweather.js';
 import { ownSpaceName } from './sfmapnames.js';
 import { LAND_NAMES, isLandSite, wantsLand } from './sfland.js';
@@ -90,7 +92,7 @@ export const BRIEFINGS = {
     'Our {six} transports {near} have only {two} escorts, and {enemy} bombers are coming for them. Stay close and shoot the bombers down.'
   ],
   'deep_strike:ground:attack': [
-    'We have found {an enemy} base {on}. Destroy its anti-aircraft guns, then its shield generators. Do not fly into the shield over the command center: it destroys any craft that touches it.',
+    'We have found {an enemy} base {on}. Destroy its {guns}, then its shield generators. Do not fly into the shield over the command center: it destroys any craft that touches it.',
     '{Enemy} reinforcements are on their way to a base {on}. Destroy its command center before they arrive. Nothing gets through its shield, so its shield generators have to go first.',
     'We are raiding {an enemy} base {on}. Protect our bombers on their runs, because they do most of the damage. Keep clear of the shield over the command center until it is down.'
   ],
@@ -166,7 +168,8 @@ export function fillBriefing(text, setup, place, on = 'on', isNamed = false) {
     near: place ? 'near ' + place.replace(/^The /, 'the ') : isNamed ? '' : 'in deep space',
     on: place ? on + ' ' + place.replace(/^The /, 'the ') : 'on the planet below',
     six: count(DS_TRANSPORTS),
-    two: count(DS_ESCORTS)
+    two: count(DS_ESCORTS),
+    guns: (SETS[setup.sfOptions?.raidSetNow] || SETS.guns).label.toLowerCase()
   };
   words['an enemy'] = article(words.enemy);
   return (words.near ? text : text.replaceAll(' {near}', '')).replace(/\{([^}]+)\}/g, (all, k) => {

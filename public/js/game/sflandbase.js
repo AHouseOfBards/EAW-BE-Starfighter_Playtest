@@ -47,9 +47,8 @@ const REBELS = [
     ]
   };
 // The small guns about a base's generators and command center are numbered as if they were a raid's fourth stage, but no
-// stage is about them. Which of a base's things are guns:
+// stage is about them.
 export const SMALL_GUN = 4;
-export const isGunStage = stage => stage === 1 || stage === SMALL_GUN;
 // A side's small gun, by the model of its anti-aircraft gun.
 const SMALL = {
   'RB_AA-TURRET': 'RB_TURRET',
@@ -74,6 +73,7 @@ const SMALL = {
 // stand on the bare ground; `all`: its guns and vehicles have one too, and those on concrete the map has (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
 // `power`: false where its buildings and guns have none for a hit to drain. Halo's plasma takes a target's power before its
 // hull, and would do nothing else to them for minutes; other games' ion guns drain it as they always have.
+// `sets`: what else than guns its first phase can be about, where not all of sflandsets.js.
 // `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js). `paints`: its pictures in other paint (the same).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
@@ -82,6 +82,7 @@ const OWN = {
   UNSC: {
     power: false,
     floor: { all: true },
+    sets: ['comms', 'fuel'], // (its shield generators are the reactor)
     parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth', 'UNSC_PELICAN']],
     small: { type: 'Rebel_Anti_Infantry_Turret' },
     made: {
@@ -104,6 +105,7 @@ const OWN = {
   // mod has no shield generator for it: this is its plasma tower, made the size of a building.
   COVENANT: {
     power: false,
+    sets: [],
     parts: ['COVN_AA_WRAITH', 'SF_COVN_Pylon', 'SF_COVN_Citadel', ['SF_COVN_Scarab', 'SF_COVN_Hall', 'SF_COVN_Foundry', 'SF_COVN_Works']],
     // (the mod has the model of its plasma turret and no such turret)
     small: { type: 'SF_COVN_Turret', SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38', SF_Tip: 'FP_01' },

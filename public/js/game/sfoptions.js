@@ -4,6 +4,7 @@ import { openDialog } from './dialogs.js';
 import { DS_VARIANTS, SF_MODES, findRaidMaps, raidMapsKnown, sfSquadsPerSide } from './sfmodes.js';
 import { SF_MAP_DEFAULTS } from './sfscenery.js';
 import { timeWish } from './sftimeofday.js';
+import { SET_NOTE, SET_WISHES, setWish } from './sflandsets.js';
 import { WEATHER_NOTE, WEATHER_WISHES, weatherWish } from './sfweather.js';
 
 // The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
@@ -121,6 +122,12 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
               one: true,
               note: WEATHER_NOTE,
               ticks: WEATHER_WISHES.map(([key, label]) => ({ label, on: st => weatherWish(st.dsWeather) === key, pick: st => (st.dsWeather = key) }))
+            },
+            {
+              title: 'Ground Base first objective',
+              one: true,
+              note: SET_NOTE,
+              ticks: SET_WISHES.map(([key, label]) => ({ label, on: st => setWish(st.dsSet) === key, pick: st => (st.dsSet = key) }))
             }
           ]
         : []),
@@ -152,6 +159,7 @@ export const SF_OPTION_DEFAULTS = {
   dsAttacker: 0,
   dsWeather: '',
   dsTime: '',
+  dsSet: '',
   ...Object.fromEntries(MAP_TICKS.map(([kind, key]) => [key, SF_MAP_DEFAULTS[kind]]))
 };
 // Those of them in `from` (a lobby's settings, or the ones saved from the last).
@@ -166,7 +174,15 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
   // (the Map ticks, where they differ from SF_MAP_DEFAULTS)
   const changed = MAP_TICKS.filter(([kind, key]) => typeof st?.[key] === 'boolean' && st[key] !== SF_MAP_DEFAULTS[kind]),
     map = changed.length && kind !== 'flight_academy' ? { map: Object.fromEntries(changed.map(([kind, key]) => [kind, st[key]])) } : {};
-  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}), ...(weatherWish(st.dsWeather) ? { dsWeather: st.dsWeather } : {}), ...(st.dsVariant === 'ground' && timeWish(st.dsTime) ? { timeOfDay: st.dsTime } : {}), ...map };
+  if (kind === 'deep_strike')
+    return {
+      attackerTeam,
+      ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}),
+      ...(weatherWish(st.dsWeather) ? { dsWeather: st.dsWeather } : {}),
+      ...(setWish(st.dsSet) ? { raidSet: st.dsSet } : {}),
+      ...(st.dsVariant === 'ground' && timeWish(st.dsTime) ? { timeOfDay: st.dsTime } : {}),
+      ...map
+    };
   if (kind !== 'bf2_fleet_battle') return map.map ? map : undefined;
   return {
     ...map,

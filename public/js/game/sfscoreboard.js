@@ -480,7 +480,14 @@ export function buildNextSetup(baseSetup, card, swapSides, gonePeers) {
   delete next.sfNetPlayers;
   next.fog = sfModeFog(next.starfighterMode); // only Deep Strike is fought under fog
   // Deep Strike keeps who attacks, and takes the card's target (rolled when it has none).
-  const { variant: _last, landMap: _ground, landSeed: _place, weatherNow: _sky, ...options } = baseSetup.sfOptions || {};
+  const {
+    variant: _last,
+    landMap: _ground,
+    landSeed: _place,
+    weatherNow: _sky,
+    raidSetNow: _first,
+    ...options
+  } = baseSetup.sfOptions || {};
   if (next.starfighterMode === 'deep_strike' && DS_VARIANTS[card.variant]) options.variant = card.variant;
   next.sfOptions = options;
   // A side swap moves the players, not the factions: each plays the other faction next (and in Deep Strike the

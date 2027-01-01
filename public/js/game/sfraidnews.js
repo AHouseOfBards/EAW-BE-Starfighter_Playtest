@@ -1,5 +1,6 @@
 // What both sides are told when the raiders of a Deep Strike or a Ground Base destroy something that counts
 // (starfighter-hud.md): the words only; sfdeepstrike.js tellLosses says when.
+import { SETS } from './sflandsets.js';
 import { systemName } from './sfsystems.js';
 
 // One, and several.
@@ -7,7 +8,6 @@ const UNITS = {
   cruiser: ['A CRUISER', 'CRUISERS'],
   escort: ['AN ESCORT', 'ESCORTS'],
   transport: ['A TRANSPORT', 'TRANSPORTS'],
-  gun: ['AN ANTI-AIRCRAFT GUN', 'ANTI-AIRCRAFT GUNS'],
   shield: ['A SHIELD GENERATOR', 'SHIELD GENERATORS']
 };
 // Key systems, by their marks' names (sfsystems.js systemName), where the name alone does not make a sentence. `all`: what
@@ -21,8 +21,9 @@ const SYSTEMS = {
 };
 
 const isSystem = p => p.unit !== undefined;
-const unitKind = u => (u.sfGround === 1 ? 'gun' : u.sfGround ? 'shield' : u.sfTransport ? 'transport' : u.sfRole === 'escort' ? 'escort' : 'cruiser');
+const unitKind = u => (u.sfGround ? 'shield' : u.sfTransport ? 'transport' : u.sfRole === 'escort' ? 'escort' : 'cruiser');
 const wordsOf = p => {
+  if (p.sfGround === 1) return (SETS[p.world?.sfLand?.first] || SETS.guns).news;
   if (!isSystem(p)) return UNITS[unitKind(p)];
   const name = systemName(p),
     S = SYSTEMS[name];

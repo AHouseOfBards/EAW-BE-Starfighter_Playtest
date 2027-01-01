@@ -32,7 +32,8 @@ const { isBrook } = await import('../public/js/game/sfland.js');
 const { crowdedBy, fitOf, footOf, stonesOf } = await import('../public/js/game/sflandseat.js');
 const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
 const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
-const { isGunStage, ownBase } = await import('../public/js/game/sflandbase.js');
+const { ownBase } = await import('../public/js/game/sflandbase.js');
+const { gunsAt } = await import('../public/js/game/sflandsets.js');
 const { partsOf } = await import('../public/js/game/sflandguns.js');
 const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
 // each of its sides defends once
@@ -201,7 +202,7 @@ for (const file of maps)
       // a building's whole foot is on its floor, but for one on concrete the map has already or with a foot of its own
       const o = land.footings.find(f => f.stage === s.stage && f.m[12] === s.x && f.m[13] === s.y);
       assert.ok(o, `${name}: ${s.type.name} has a foot`);
-      if (!isGunStage(s.stage) && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
+      if (!gunsAt(land, s.stage) && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
         assert.equal(!!o.slab, !(o.look?.none?.includes(s.stage) || ownBase(sides[1])?.grown), `${name}: ${s.type.name} has a floor`);
         for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) {
           const x = o.x + 0.8 * (o.c * u * o.hu - o.s * v * o.hv),
