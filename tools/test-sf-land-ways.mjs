@@ -58,4 +58,40 @@ const u = craft(2, -420, 0, -50);
   assert(o.want <= 45, 'no faster than the craft can');
 }
 
+{
+  // (the edge over the mouth hides the low place it dives for in every other step: its aim goes up and down no faster than
+  // its slope, by time and not by step, and on a way it takes anew it starts at the height it has there)
+  const fly = (dt, n, ground) => {
+    const v = craft(5, -300, 0, 40),
+      t0 = world.time,
+      hit = land.hit;
+    let step = 0;
+    land.hit = (ax, ay, az, bx, by, bz) => (ground && step % 2 && bz < -75 ? 0.5 : -1);
+    track();
+    const aims = [];
+    for (; step < n; step++) {
+      followWays(world, v, foe, null, 200, order());
+      aims.push(v.fstate.inWay.aim);
+      world.time += dt;
+      v.x += 120 * dt;
+    }
+    land.hit = hit;
+    world.time = t0;
+    return aims;
+  };
+  for (const dt of [1 / 30, 1 / 10]) {
+    const a = fly(dt, Math.round(1 / dt), true);
+    assert(a.every((z, i) => !i || Math.abs(z - a[i - 1]) <= 0.45 * 120 * dt + 1e-6), 'the aim moves no faster than its slope');
+    assert(Math.max(...a) - Math.min(...a) > 5, 'but it moves');
+  }
+  const v = craft(6, -420, 0, -50);
+  track();
+  followWays(world, v, foe, null, 200, order());
+  const own = v.fstate.inWay.aim;
+  v.fstate.inWay.aim = 900;
+  v.fstate.inWay = null;
+  followWays(world, v, foe, null, 200, order());
+  assert.equal(v.fstate.inWay.aim, own, 'a way taken anew starts at its own height');
+}
+
 console.log('land ways: all good');

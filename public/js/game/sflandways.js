@@ -15,6 +15,7 @@ const STEP = 10, // units between two points of a line
   RISE = 230, // ...and how far up it leads by then
   CLEAR = 130, // over the buildings beside a street
   LATE = 40, // the most a pilot aims under a way down to make up for flying over it
+  SLOPE = 0.45, // the most its aim rises or sinks for each unit it flies, so that its nose does not go up and down
   BRAKE = 20, // units a second it is slower after each second of braking, a heavy one
   CORNER = 170, // how round the corner is that a craft flies from one tunnel into the next
   SLOWS = 700, // how far ahead it slows down for a bend
@@ -559,6 +560,12 @@ export function followWays(world, u, foe, mate, top, order) {
     const low = downTo(u, line, from, toward, g);
     if (low < gz && open(land, u, g, low)) gz = low;
   }
+  // (what it aims for can be another height from one step to the next: it goes there as a slope. Not where it climbs out)
+  const since = world.time - F.aimAt,
+    step = SLOPE * v * since;
+  if (!F.leaves && since >= 0 && since < 1) gz = F.aim + clamp(gz - F.aim, -step, step);
+  F.aim = gz;
+  F.aimAt = world.time;
   order.gz = gz + z;
   // as fast as it can still turn there
   const need = Math.max(bend, (2 * Math.sin(Math.min(1.5, off))) / Math.max(40, Math.hypot(g[0] - u.x, g[1] - u.y)));
