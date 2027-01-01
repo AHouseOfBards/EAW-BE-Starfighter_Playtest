@@ -43,7 +43,7 @@ export function lookOf(land) {
     seed = land.seed || 0;
   if (kind === 'fair') K.much = coverOver(land.source?.terrainType, seed);
   // (over a city they hang above its common roofs, not among them; only its great towers go up through them)
-  K.floor = K.form === 2 ? land.lo : land.hi + (land.made?.clouds?.[kind] || 0);
+  K.floor = K.form === 2 ? land.lo : land.hi + (land.opts?.clouds?.[kind] || 0);
   K.from = [part(seed, 0.5698403), part(seed, 0.3819661)];
   // (a cloud's span as it is over the map; for banks how far the map reaches from its middle)
   K.own = K.form === 2 ? [land.halfX, land.halfY, 0, 0] : [K.floor + K.span[0], ...K.span.slice(1)];

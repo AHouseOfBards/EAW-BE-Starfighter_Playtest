@@ -40,6 +40,18 @@ for (const kind of Object.keys(lands)) {
   console.log(`ok: ${name}: some of a craft 700 off is hidden for ${all.filter(v => v > 0.1).length} of ${all.length} places, nearly all for ${all.filter(v => v > 0.9).length}`);
 }
 
+// ---- the city's row asks for its clouds to hang higher: they do, by as much, and over no other land
+{
+  const { MADE } = await import('../public/js/game/sflandmade.js'),
+    row = MADE['SF_CO_CORUSCANT.TED'],
+    land = { ...lands[''], weather: null };
+  assert.ok(row.clouds.fair > 0);
+  assert.equal(lookOf({ ...land, opts: row }).floor - lookOf({ ...land, opts: {} }).floor, row.clouds.fair);
+  assert.equal(lookOf({ ...land, opts: row }).own[0] - lookOf(land).own[0], row.clouds.fair);
+  for (const [file, M] of Object.entries(MADE)) if (M !== row) assert.ok(!M.clouds, `${file} asks for none`);
+  console.log(`ok: fair clouds over the city hang ${row.clouds.fair} higher`);
+}
+
 // ---- what it does
 const F = worldOf(''),
   within = spots.find(p => p.z > 600 && cloudHides(F, p, { ...p, x: p.x + 600 }) > 0.98);
