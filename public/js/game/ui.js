@@ -65,6 +65,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
+import { LockLine } from './sflandsight.js';
 import { lockRange, weatherHides } from './sfweather.js';
 import { mixin } from './sfmixin.js';
 import { isField } from './sfscenery.js';
@@ -1550,6 +1551,7 @@ export class UI {
             altCharge: this.altCharged(),
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
+            lockBlocked: !!this.lockBlocked,
             torpLockRange: this.torpLockRange,
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
             ...(this.world.starfighterMode
@@ -1612,8 +1614,13 @@ export class UI {
       // False without a guided torpedo left to fire.
       this.torpInRange = !!(!isMissileShip && capsNow.canTorp && locked && lockedPos && (this.torpAmmo ?? 0) > 0 && lockedDist <= torpLockMaxRange);
       this.torpLockRange = torpLockMaxRange;
+      // (over a land map a lock needs a clear line to the target: sflandsight.js)
+      const line = this.torpInRange && this.world.sfLand ? (this.lockLine ||= new LockLine()).look(this.world, lead, locked) : null;
+      this.lockBlocked = line === 'lost';
+      if (this.lockBlocked && prevLock >= 1) this.game.message('LOCK LOST · TARGET BEHIND COVER', 'bad');
       if (
         this.torpInRange &&
+        !this.lockBlocked &&
         !(this.torpReloadTimer > 0) &&
         this.world.inCone(lead, lockedPos.x, lockedPos.y, lockedPos.z || 0, lockCone, lockCone, Infinity)
       ) {
@@ -1792,6 +1799,7 @@ export class UI {
         target: locked,
         targetHp: this.battlefrontTargetHp,
         torpedoLock: this.torpedoLockTimer,
+        lockBlocked: !!this.lockBlocked,
         canTorp: capsNow.canTorp,
         ordnanceKind: capsNow.ordnanceKind,
         altFire: this.altFire(lead),

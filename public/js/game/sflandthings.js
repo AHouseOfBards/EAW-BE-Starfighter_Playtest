@@ -554,8 +554,8 @@ export function standThings(land, modelOf) {
     return k;
   };
   const _o = { x: 0, y: 0, z: 1 };
-  // The first thing a step from (ax, ay, az) to (bx, by, bz) meets.
-  const hit = (ax, ay, az, bx, by, bz, o = null) => {
+  // The first thing a step from (ax, ay, az) to (bx, by, bz) meets (`built`: that is no plant).
+  const hit = (ax, ay, az, bx, by, bz, o = null, built = false) => {
     if (!cells.size) return -1;
     const dx = bx - ax,
       dy = by - ay,
@@ -577,6 +577,7 @@ export function standThings(land, modelOf) {
         for (const t of c.list) {
           if (t.seen === turn) continue;
           t.seen = turn;
+          if (built && t.plant) continue;
           // (how near the step comes to it, seen from above)
           const k = Math.max(0, Math.min(1, ((t.x - ax) * dx + (t.y - ay) * dy) / len2)),
             px = ax + dx * k - t.x,

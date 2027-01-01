@@ -95,7 +95,8 @@ export function scopeSolution(state, eye, q) {
     right: toShip(q, ...X),
     model: modelFor(t),
     // the torpedoes: null out of range, or with none to fire (concussion missiles are not guided), else how far locked on, 0 to 1
-    torp: state.torpInRange ? Math.min(1, (state.torpedoLock || 0) / TORP_LOCK) : null
+    torp: state.torpInRange ? Math.min(1, (state.torpedoLock || 0) / TORP_LOCK) : null,
+    cover: !!state.lockBlocked // (ground or a building between)
   };
 }
 
@@ -1163,7 +1164,7 @@ function torpLight(g, sol) {
   g.lineWidth = 2.5;
   g.strokeRect(x, y, w, h);
   g.fillStyle = locked ? '#ffffff' : TORP_IN;
-  text(g, locked ? 'LOCKED' : sol.torp > 0 ? 'LOCKING' : 'IN RANGE', 0, y + 19, 18);
+  text(g, locked ? 'LOCKED' : sol.cover ? 'COVER' : sol.torp > 0 ? 'LOCKING' : 'IN RANGE', 0, y + 19, 18);
 }
 
 // The missile lead marker, the same on every screen: a diamond where a missile meets the target, while it is in view.

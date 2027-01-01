@@ -30,6 +30,16 @@ const LOOKS = {
 // most, how many puffs each and how thick.
 const SPRAY = { slow: 110, fast: 340, far: 420, most: 4, n: 18, thick: 0.34, own: Array.from({ length: 18 }, (_, i) => (i * 0.618034 + 0.31) % 1) };
 const KIND = { rain: 0, snow: 1, sand: 2 };
+// How rough it makes water (sflandwater.js): in a lull, and how much more in a gust. Snow stills it.
+const ON_WATER = { rain: [0.55, 0.45], snow: [0.05, 0.2], sand: [0.4, 0.5] };
+
+// Fills `at` for the water at `time` (weatherTime): what falls on it (0 rain, 1 snow, 2 dust) with how much of it as its
+// fraction, and how rough it is, 0 to 1. (Two numbers, or they do not fit into the water's block for WebGPU.)
+export function weatherOnWater(land, time, at) {
+  const { kind } = land.weather,
+    [lull, more] = ON_WATER[kind];
+  at.set(KIND[kind] + Math.min(0.999, weatherLevel(time)), lull + more * landWind(land, time).gust);
+}
 
 // What each cockpit looks out through, where it is not a plain canopy (sfcockpitvariants.js COCKPITS, or the cabin's own name
 // in sfcockpitcabins.js). Where its panes are comes from the cabin itself: nothing is on it but on them.
