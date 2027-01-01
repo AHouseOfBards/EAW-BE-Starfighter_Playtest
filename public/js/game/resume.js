@@ -30,6 +30,7 @@ function saveable(g) {
     !s.starfighterMode &&
     !s.benchmark &&
     !s.net &&
+    !g.netClient &&
     !s.linkedTactical &&
     window.parent === window
   );
@@ -82,6 +83,14 @@ export function watchForResume(game) {
         writing = null;
       });
   });
+}
+
+// Saves the running game for the page that is about to be loaded, which goes on with it at once.
+export async function keepForNextPage(game) {
+  if (!saveable(game)) return false;
+  await putSave(await snapshotNow(game), ID);
+  sessionStorage.setItem('swr-load', ID);
+  return true;
 }
 
 export async function pendingResume() {

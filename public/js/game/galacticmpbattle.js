@@ -1,4 +1,6 @@
 import { db } from '../gamedata.js';
+import { checkedKept } from './shiprecords.js';
+import { checkedCaptured } from './capturedships.js';
 import { startStrategicMusic } from './galacticmusic.js';
 import { isTacticalSuperweapon } from './tacticalsuperweapon.js';
 import { linkedTacticalSetup, linkedMapLoaded, finishLinkedTactical } from './linktactical.js';
@@ -7,6 +9,7 @@ import { snapshotGalaxy } from './galaxy.js';
 import { plainGlobalValues } from './globalvalues.js';
 import { plainGalaxyRewards, plainPowers } from './battlepowers.js';
 import { rosterUnitIds } from './battleunits.js';
+import { ownText } from '../ownlabels.js';
 
 const key = x => String(x || '').toUpperCase();
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -82,7 +85,9 @@ export function checkedResult(galaxy, b, r, part = null) {
     winner: r.winner,
     alive: [...new Set(list(r.alive).filter(id => typeof id === 'string' && roster.has(id)))].sort(),
     // which galactic unit each roster entry is comes from the setup, never from the report
-    unitIds: rosterUnitIds(cb)
+    unitIds: rosterUnitIds(cb),
+    ...(r.kept ? { kept: checkedKept(r.kept, roster) } : {}),
+    ...(r.captured && !land ? { captured: checkedCaptured(r.captured, roster, sides) } : {})
   };
   if (Number.isInteger(r.victoryType)) out.victoryType = r.victoryType;
   const pl = galaxy.planets[b.p];
@@ -180,7 +185,7 @@ export function checkedResult(galaxy, b, r, part = null) {
   return out;
 }
 
-// An Orbital Battlefront's result (see orbitgc.js): its surface battle's part, checked as a land battle's, and its
+// An Orbital Battlefront's result (see fronts.js): its surface battle's part, checked as a land battle's, and its
 // space battle's when that was decided, checked as a space battle's.
 function checkedOrbital(galaxy, b, r) {
   if (!r || typeof r !== 'object' || r.mode !== 'orbital') return null;
@@ -194,8 +199,17 @@ function checkedOrbital(galaxy, b, r) {
 }
 
 export function channel(session, tag) {
-  const offs = [];
-  const sub = off => (offs.push(off), off);
+  // What still listens. A handler that stops listening leaves this list at once: the galaxy's channel lasts the whole
+  // campaign and each battle listens through it, so a handler left here would keep that battle in memory.
+  const subscriptions = new Set();
+  const sub = off => {
+    const unsubscribe = () => {
+      subscriptions.delete(unsubscribe);
+      off();
+    };
+    subscriptions.add(unsubscribe);
+    return unsubscribe;
+  };
   return {
     get id() {
       return session.id;
@@ -230,7 +244,7 @@ export function channel(session, tag) {
     },
     linkMode: peer => session.linkMode?.(peer),
     close() {
-      for (const off of offs.splice(0)) off();
+      for (const unsubscribe of [...subscriptions]) unsubscribe();
     }
   };
 }
@@ -257,6 +271,10 @@ export class MpBattles {
     entry[key] = Math.round(m.usedJSHeapSize / 1048576);
   }
 
+  get unseatedHost() {
+    return this.game.net?.lock.hostPlayer === -1;
+  }
+
   humansOf(b) {
     return [b.attacker, b.defender, ...(b.allies || [])].filter(f => this.game.isHuman(f));
   }
@@ -269,10 +287,12 @@ export class MpBattles {
     b.humans = humans;
     if (b.linked) this.linkedSetup(b);
     else b.setup = b.mode === 'land' && !b.orbital ? game.landBattleSetup() : game.battleSetup();
+    if (game.shipRules) b.setup.hostRules = game.shipRules;
     // (an Orbital Battlefront: the land battle's setup, carrying its space battle's, see galactic.js)
     const space = b.setup.campaign?.orbital?.space || null;
     if (game.setup.cheats === true) for (const s of [b.setup, space]) if (s) s.cheats = true;
     const spaceSetup = space || (b.mode !== 'land' ? b.setup : null);
+    if (game.setup.battlefront) for (const setup of [b.setup, space]) if (setup) setup.battlefront = game.setup.battlefront;
     if (spaceSetup?.spaceShooter && game.setup.craftScale) spaceSetup.craftScale = game.setup.craftScale;
     b.local = humans.some(f => key(f) === key(game.me));
     if (game.playable(humans)) {
@@ -297,6 +317,8 @@ export class MpBattles {
         if (space) space.campaign.missionPlayer = missionPlayer;
       }
       const watching = game.setup.players.filter(p => p.human && !p.left).flatMap(p => peersOf(p).filter(x => !fighting.has(x)).map(x => ({ peer: x, name: p.name })));
+      // a dedicated server plays no side, and still runs the battle
+      if (this.unseatedHost) watching.unshift({ peer: 0, name: 'Server' });
       b.setup.spectators = watching.map(p => p.peer);
       b.setup.spectatorNames = watching.map(p => p.name);
       if (space) {
@@ -418,7 +440,7 @@ export class MpBattles {
     game.audio?.hold?.();
     this.noteMemory(b, 'beforeMB');
     const frame = (b.frame = document.createElement('iframe'));
-    frame.title = 'Tactical battle';
+    frame.title = ownText('Tactical battle');
     frame.allow = 'autoplay';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483646;background:#000';
     this.covered = Array.from(document.body.children || []).map(el => [el, el.inert]);
@@ -436,7 +458,8 @@ export class MpBattles {
     const g = this.game.galaxy,
       planet = g.planets[b.p],
       name = db.t(planet?.type.str('Text_ID')) || planet?.name || '';
-    return `${new Intl.ListFormat('en', { type: 'conjunction' }).format(b.humans.map(f => this.game.playerName(f)))} ${b.humans.length > 1 ? 'are' : 'is'} fighting at ${name}. The galaxy waits until the battle is over.`;
+    const names = b.humans.map(f => this.game.playerName(f)).join(', ');
+    return ownText('Battle at {name}: {names}. The galaxy waits until the battle is over.', { name, names });
   }
 
   returned(result) {
@@ -463,12 +486,13 @@ export class MpBattles {
         report[part] = rest;
       }
     this.waitForOutcome(b);
+    if (this.unseatedHost && this.game.setup.net.me === 0) return this.result(null, b.id, report);
     this.game.order({ c: 'result', id: b.id, r: report });
   }
 
   waitForOutcome(battle) {
     this.closeFrame(battle);
-    this.game.message('Waiting for the battle to be taken into the galaxy...');
+    this.game.message(ownText('Waiting for the battle to be taken into the galaxy...'));
   }
 
   hostPeer(b) {
@@ -476,11 +500,12 @@ export class MpBattles {
     return fighting.includes(0) ? 0 : fighting.length ? Math.min(...fighting) : undefined;
   }
 
+  // (no pid: this machine's own result, from a host without a seat)
   result(faction, id, r, pid) {
     const game = this.game,
       b = this.current;
     if (!b || b.id !== id || b.done) return;
-    const peer = game.setup.players?.[pid]?.peer;
+    const peer = pid === undefined ? 0 : game.setup.players?.[pid]?.peer;
     // A spectator can host the simulation. Only the authority can commit casualties.
     const hostRun = !!(b.setup?.net?.authoritative || b.setup?.shooter || b.setup?.spaceShooter);
     if (hostRun ? peer !== 0 : !b.humans.some(f => key(f) === key(faction))) return;

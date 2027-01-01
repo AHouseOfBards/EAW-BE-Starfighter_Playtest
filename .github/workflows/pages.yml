@@ -39,6 +39,8 @@ jobs:
           npx --yes esbuild@0.25.10 public/sw.js --minify --format=iife --outfile=public/sw.js --allow-overwrite --log-level=error
           npx --yes esbuild@0.25.10 public/style.css --minify --outfile=public/style.css --allow-overwrite --log-level=error
           node tools/minify-html.mjs public/*.html
+      # (no dedicated server here: with the maps of the Starfighter modes its zip is over the size a site takes, and it would
+      # look for its updates on playeaw.com. The page offers none where there is none: public/js/serveroffer.js)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

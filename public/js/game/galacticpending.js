@@ -8,6 +8,7 @@ import { openDialog } from './dialogs.js';
 import { intelligence, VIS } from './galacticfog.js';
 import { fleetsVisibleAt } from './orbitpanes.js';
 import { allied } from './galacticrelation.js';
+import { ownText } from '../ownlabels.js';
 
 const key = x => String(x || '').toUpperCase();
 export const PENDING_SHELLS = ['PENDING_BATTLE_SHELL', 'STORY_PENDING_BATTLE_SHELL'];
@@ -260,7 +261,7 @@ export class PendingBattle {
       dlg.show(`IDC_RESULT_PLAYER_${i}`, here);
       if (!here) continue;
       const a = r.answers.get(v);
-      dlg.setText(`IDC_NAME_PLAYER_${i}`, this.game.setup.players?.[v]?.name || 'Player');
+      dlg.setText(`IDC_NAME_PLAYER_${i}`, this.game.setup.players?.[v]?.name || ownText('Player'));
       dlg.setText(
         `IDC_RESULT_PLAYER_${i}`,
         a ? db.t(a === 'fight' ? 'TEXT_ASK_BUTTON_TACTICAL' : 'TEXT_ASK_BUTTON_AUTO_RESOLVE') : db.t('TEXT_WAITING')
@@ -326,7 +327,7 @@ export class PendingBattle {
       for (const n of SHELLS) ui.visibility(n, false);
       return unasked();
     }
-    ui.place(this.name, [0, Math.max(768, (1024 * innerHeight) / innerWidth) / 2]);
+    this.place();
     this.paint();
     ui.play(this.name);
     return true;
@@ -438,8 +439,15 @@ export class PendingBattle {
     snapNativeText(shell.root);
   }
 
+  // At the top of the screen, which moves with the shape of the window.
+  place() {
+    this.game.scriptUI.place(this.name, [0, Math.max(768, (1024 * innerHeight) / innerWidth) / 2]);
+  }
+
   resize() {
-    if (this.request) this.paint();
+    if (!this.request || !this.game.scriptUI?.shells.get(this.name)) return;
+    this.place();
+    this.paint();
   }
   refreshLanguage() {
     if (this.request) this.paint();

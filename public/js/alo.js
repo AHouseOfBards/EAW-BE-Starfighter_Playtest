@@ -58,7 +58,7 @@ export function keepPositionsOnly(on = true) {
 }
 
 function parseGeometry(r, c, posOnly = false) {
-  const g = { nVerts: 0, nPrims: 0, format: '', stride: 0, vertices: null, indices: null, boneMap: null };
+  const g = { nVerts: 0, nPrims: 0, format: '', stride: 0, vertices: null, indices: null, indexCount: 0, boneMap: null };
   let at = -1;
   for (const k of r.chunks(c.start, c.end)) {
     switch (k.type) {
@@ -70,6 +70,7 @@ function parseGeometry(r, c, posOnly = false) {
         g.format = r.str(k.start, k.end);
         break;
       case 0x10004:
+        g.indexCount = (k.end - k.start) >> 1;
         g.indices = new Uint16Array(r.buf.slice(k.start, k.end));
         break;
       case 0x10005:
@@ -121,6 +122,8 @@ function readVertices(buf, g, at) {
     rigid = /RSkin/.test(g.format);
   const skinIndex = skinned ? new Float32Array(n * 4) : null,
     skinWeight = skinned ? new Float32Array(n * 4) : null;
+  // grass: the middle of the blade each vertex belongs to, which it turns about
+  const bladeRoot = /Grass/.test(g.format) && stride === 144 ? new Float32Array(n * 3) : null;
   const idxAt = stride === 144 ? 112 : 96,
     wAt = idxAt + 16;
   for (let i = 0; i < n; i++) {
@@ -133,6 +136,7 @@ function readVertices(buf, g, at) {
     }
     uv[i * 2] = src.getFloat32(o + 24, true);
     uv[i * 2 + 1] = src.getFloat32(o + 28, true);
+    if (bladeRoot) for (let k = 0; k < 3; k++) bladeRoot[i * 3 + k] = src.getFloat32(o + 128 + k * 4, true);
     if (col) for (let k = 0; k < 4; k++) col[i * 4 + k] = src.getFloat32(o + 80 + k * 4, true);
     if (skinned) {
       for (let k = 0; k < 4; k++) {
@@ -142,7 +146,7 @@ function readVertices(buf, g, at) {
       if (rigid) skinIndex[i * 4 + 1] = skinIndex[i * 4 + 2] = skinIndex[i * 4 + 3] = skinIndex[i * 4];
     }
   }
-  return { pos, nrm, uv, tan, bin, col, skinIndex, skinWeight };
+  return { pos, nrm, uv, tan, bin, col, skinIndex, skinWeight, ...(bladeRoot ? { bladeRoot } : {}) };
 }
 
 function parseMesh(r, c, outline) {
@@ -157,6 +161,7 @@ function parseMesh(r, c, outline) {
     } else if (outline) continue;
     else if (k.type === 0x10100) material = parseMaterial(r, k);
     else if (k.type === 0x10000) {
+      // (the Starfighter modes read them as part of a craft's hull: sfengines.js)
       mesh.subs.push({ material, geometry: parseGeometry(r, k, /shadowvolume/i.test(material?.shader || '')) });
     }
   }
@@ -228,10 +233,30 @@ export function loadALO(name) {
   if (!p) {
     const read = () => fetchModelBytes(name).then(buf => (buf ? diag.task('model ' + name, () => parseALO(buf)) : null)),
       own = ownModel('Data/Art/Models/' + name, positionsOnly);
-    p = own ? own.then(m => m || read()) : read();
-    models.set(key, p);
-  }
+    p = (own ? own.then(m => m || read()) : read()).then(model => (p.model = model));
+  } else models.delete(key);
+  models.set(key, p); // the last one asked for goes last
   return p;
+}
+
+// Forgets the models asked for longest ago, so the vertex data of the rest fits in `budget` bytes. Returns the rest.
+export function forgetOldModels(budget) {
+  const rest = new Set(),
+    counted = new Set();
+  let bytes = 0;
+  for (const [key, { model }] of [...models].reverse()) {
+    if (!model) continue;
+    for (const { subs } of model.meshes)
+      for (const { geometry } of subs)
+        for (const array of [geometry.indices, ...Object.values(geometry.vertices || {})]) {
+          if (!array || counted.has(array)) continue;
+          counted.add(array);
+          bytes += array.byteLength;
+        }
+    if (bytes > budget) models.delete(key);
+    else rest.add(model);
+  }
+  return rest;
 }
 
 const OUTLINE_READ = 4096;

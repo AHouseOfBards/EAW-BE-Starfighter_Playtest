@@ -9,6 +9,10 @@ import { simRandom } from './simrandom.js';
 import { takeUnitName } from './unitnames.js';
 import { giveFreeUpgrades } from './planetabilities.js';
 import { rosterUnitIds } from './battleunits.js';
+import { keptShips, startWith, usesRecords } from './shiprecords.js';
+import { chosenToBegin, standAt } from './fleetplacing.js';
+import { capturedShips } from './shipcontrol.js';
+import { cameLate, placeLateFleets } from './latefleets.js';
 
 const CLASS = s => {
   const v = String(s || '').toLowerCase();
@@ -357,20 +361,60 @@ export function markers(map, name) {
 // free map marker whose Marker_For_Specific_Object_Type lists its type (mods such as Awakening of the Rebellion put
 // those between the station and the attacker's approach), otherwise the next free Orbital Special Structure Position
 // in map order. A structure left over once its own markers are taken uses the general markers too (our own guess).
-// Returns a picker: type -> marker, or null when every marker is taken.
+// `first` picks a marker for a type, or null when every marker is taken; `every` takes all free markers that list it.
 export function orbitalStructureSlots(map) {
   const general = markers(map, 'Orbital Special Structure Position'),
     specific = map.objects
       .filter(o => o.type.list('Marker_For_Specific_Object_Type').length)
       .map(o => ({ ...markerAt(o), types: new Set(o.type.list('Marker_For_Specific_Object_Type').map(n => n.toUpperCase())) }));
   const taken = new Set();
-  return type => {
-    const name = type.name.toUpperCase(),
-      marker = specific.find(m => !taken.has(m) && m.types.has(name)) || general.find(m => !taken.has(m));
-    if (!marker) return null;
-    taken.add(marker);
-    return marker;
+  const listing = type => specific.filter(m => !taken.has(m) && m.types.has(type.name.toUpperCase()));
+  return {
+    first(type) {
+      const marker = listing(type)[0] || general.find(m => !taken.has(m));
+      if (!marker) return null;
+      taken.add(marker);
+      return marker;
+    },
+    every(type) {
+      const free = listing(type);
+      for (const marker of free) taken.add(marker);
+      return free;
+    }
   };
+}
+
+const placedInstead = type => db.type(type.str('Place_Other_Type_At_Every_Specific_Marker_Position'));
+
+// The structures that stand in a planet's space battle, as [{ type, index }]: the planet's own by their index, then
+// the ones they bring along (Tactical_Additional_Structure_Type), each kind once and with index -1.
+function orbitalStructuresInBattle(types) {
+  const all = types.map((type, index) => ({ type, index }));
+  for (const type of types) {
+    const extra = type && db.type(type.list('Tactical_Additional_Structure_Type')[0]);
+    if (extra?.behaviors().has('DUMMY_ORBITAL_STRUCTURE') && !all.some(entry => entry.type === extra)) all.push({ type: extra, index: -1 });
+  }
+  return all.filter(entry => entry.type);
+}
+
+// Every type a planet's orbital structures put into the battle, for loading their models.
+export const orbitalBattleTypes = types => orbitalStructuresInBattle(types).map(({ type }) => placedInstead(type) || type);
+
+// What is built where: a structure that places another type (the Golan stations of the Remake mod) is only a stand-in,
+// and the other type goes to every marker that lists it; without such a marker nothing of it is in the battle.
+export function orbitalStructurePlan(map, types) {
+  const slots = orbitalStructureSlots(map),
+    all = orbitalStructuresInBattle(types),
+    plan = [];
+  for (const { type, index } of all) {
+    const other = placedInstead(type);
+    if (other) for (const marker of slots.every(other)) plan.push({ type: other, index, marker });
+  }
+  for (const { type, index } of all) {
+    const marker = !placedInstead(type) && slots.first(type);
+    if (marker) plan.push({ type, index, marker });
+  }
+  return plan;
 }
 
 // The attacker's entry markers belong to the attacking player, so story scripts counting that player's objects
@@ -497,17 +541,36 @@ export function hyperspaceOpening(g, { entry, own = entry, local, lead, speech, 
   };
 }
 
+// Where the defenders gather and where the attackers arrive.
+export function gatheringPlaces(map) {
+  const defend = markers(map, 'Defending Forces Position')[0] || { x: 0, y: 0 },
+    entries = markers(map, 'Attacker Entry Position'),
+    entry = entries.sort((a, b) => Math.hypot(a.x - defend.x, a.y - defend.y) - Math.hypot(b.x - defend.x, b.y - defend.y))[0] || {
+      x: -defend.x || -2000,
+      y: -defend.y || 0
+    };
+  return { defend, entry };
+}
+
+// Units that begin a battle whatever is chosen: those without a population and passengers of the flagship.
+export const isNoChoice = u => spacePop(u.type) < 1 || (!!u.companyType && ridesFlagship(u.companyType));
+
+// The units of one side as they fight: troops in the ship that carries them.
+export function battleUnits(units) {
+  return units.map(u => {
+    const company = u.company && db.type(u.company);
+    if (company) return { ...u, companyType: company };
+    const type = tacticalTransportType(u);
+    return type === u.type ? u : { ...u, type, companyType: u.type };
+  });
+}
+
 // `random` picks the station position: the battle's seeded random, so every peer agrees.
 export function placeCampaignBattle(w, map, teams, cb, random = simRandom) {
   w.holdHyperspace = cb.linked?.cinematic === 2;
   const stations = markers(map, 'Space Station Position'),
-    defend = markers(map, 'Defending Forces Position')[0] || { x: 0, y: 0 };
-  const entries = markers(map, 'Attacker Entry Position'),
-    superPosition = markers(map, 'Death Star Position')[0] || null;
-  const entry = entries.sort((a, b) => Math.hypot(a.x - defend.x, a.y - defend.y) - Math.hypot(b.x - defend.x, b.y - defend.y))[0] || {
-    x: -defend.x || -2000,
-    y: -defend.y || 0
-  };
+    superPosition = markers(map, 'Death Star Position')[0] || null,
+    { defend, entry } = gatheringPlaces(map);
   {
     const m = map.objects.find(o => markerName(o.type) === 'ATTACKER ENTRY POSITION');
     const p = ((m?.rot[1] || 0) * Math.PI) / 180,
@@ -527,15 +590,12 @@ export function placeCampaignBattle(w, map, teams, cb, random = simRandom) {
   const side = (s, at, facing, hyper) => {
     const team = teams[s.team],
       p = owner(team);
-    const roster = s.units.map(u => {
-      const company = u.company && db.type(u.company);
-      if (company) return { ...u, companyType: company };
-      const type = tacticalTransportType(u);
-      return type === u.type ? u : { ...u, type, companyType: u.type };
-    });
+    const roster = battleUnits(s.units);
     const factionCap = p.faction?.num('Space_Tactical_Unit_Cap', 0) ?? 0;
     const populationCap = w.conquestFleet && p.popCapFixed > 0 ? p.popCapFixed : factionCap;
-    const { field, waiting } = splitForCap(roster, populationCap, s === cb.attacker ? cb.linked : null, w.conquestFleet?.placement(team));
+    const usual = splitForCap(roster, populationCap, s === cb.attacker ? cb.linked : null, w.conquestFleet?.placement(team));
+    // who a mod's script chose to begin (fleetplacing.js)
+    const { field, waiting } = roster.some(u => u.begins !== undefined) ? chosenToBegin(usual, populationCap, isNoChoice, w.conquestFleet?.placement(team)) : usual;
     const lead = flagshipRecord(field),
       aboard = lead ? field.filter(u => u.companyType && ridesFlagship(u.companyType)) : [];
     const companies = [],
@@ -552,19 +612,20 @@ export function placeCampaignBattle(w, map, teams, cb, random = simRandom) {
       if (list.length) riders.set(ship, list);
     };
     const placed = field.filter(r => !aboard.includes(r));
-    for (const { u, x, y } of arrange(placed, at, facing)) {
-      const e = w.spawn(u.type, p, x, y, facing);
+    for (const { u, x, y, heading = facing } of standAt(arrange(placed, at, facing), at, facing, s === cb.attacker ? defend : entry)) {
+      const e = w.spawn(u.type, p, x, y, heading);
       if (!e) {
         book.absent.push(u.gid);
         continue;
       }
-      if (superPosition && !e.isSquad && e.type.ownCategories().has('SUPER')) placeAtMarker(e, superPosition);
+      if (superPosition && !u.place && !e.isSquad && e.type.ownCategories().has('SUPER')) placeAtMarker(e, superPosition);
       spawned.push([u, e]);
       if (u.companyType) companies.push([u.companyType, e]);
       if (u.companyType && ridesFlagship(u.companyType)) board(e, u.companyType);
       if (hyper && !w.tacticalSuperweapons?.record(e)) w.startHyperspace(e);
       book.entity.set(u.gid, e);
       takeUnitName(e, u.unitName);
+      startWith(w, e, u);
     }
     const flagship = lead ? pickFlagship(spawned) : null;
     if (flagship && (aboard.length || companies.some(([c]) => c.list('Company_Units').some(n => flagshipRider(db.type(n))))))
@@ -608,15 +669,17 @@ export function placeCampaignBattle(w, map, teams, cb, random = simRandom) {
   if (d.station) {
     const st = stations[Math.floor(random() * stations.length)] || defend; // seeded: every peer puts the station in the same place
     const team = teams[d.team];
-    book.station = team.station = team.firstStation = w.spawn(db.type(d.station), owner(team), st.x, st.y, st.heading);
+    // not the team's firstStation: only the station a skirmish begins with counts for nothing to the computer player
+    book.station = team.station = w.spawn(db.type(d.station), owner(team), st.x, st.y, st.heading);
   }
-  const orbitalSlot = orbitalStructureSlots(map);
-  for (const n of d.orbital || []) {
-    const t = db.type(n.type ?? n),
-      at = t && orbitalSlot(t),
-      e = at && w.spawn(t, owner(teams[d.team]), at.x, at.y, at.heading);
-    if (n.gid) book.orbital.set(n.gid, e || null);
-    takeUnitName(e, n.unitName);
+  const orbital = d.orbital || [];
+  for (const record of orbital) if (record.gid) book.orbital.set(record.gid, null);
+  for (const { type, index, marker } of orbitalStructurePlan(map, orbital.map(record => db.type(record.type ?? record)))) {
+    const structure = w.spawn(type, owner(teams[d.team]), marker.x, marker.y, marker.heading),
+      record = orbital[index];
+    if (!record) continue;
+    if (record.gid && !book.orbital.get(record.gid)) book.orbital.set(record.gid, structure || null);
+    takeUnitName(structure, record.unitName);
   }
   side(d, defend, Math.atan2(entry.y - defend.y, entry.x - defend.x), false);
   side(cb.attacker, entry, Math.atan2(defend.y - entry.y, defend.x - entry.x), true);
@@ -625,6 +688,7 @@ export function placeCampaignBattle(w, map, teams, cb, random = simRandom) {
       const at = t === teams[d.team] ? defend : entry;
       t.spawnPoints.push({ x: at.x, y: at.y, heading: Number.isFinite(at.heading) ? at.heading : Math.atan2(-at.y, -at.x) });
     }
+  placeLateFleets(cb, book.anchors);
   w.recountPop();
   return book;
 }
@@ -713,8 +777,15 @@ export function battleResult(w, book, cb, winnerTeam, { fieldLost = false } = {}
   }
   const stationLevel =
     book.station && !book.station.dead ? (book.station.stationLevel ?? book.station.type.num('Base_Level', 0)) : undefined;
-  // orbital structures that never spawned (no marker) count as surviving
-  for (const [gid, e] of book.orbital || []) if (!e || !e.dead) alive.push(gid);
+  // Orbital structures that never spawned (no marker) count as surviving, and so does one that placed another type
+  // while any of that type is left on its side.
+  const orbitalTypes = new Map((cb.defender.orbital || []).map(record => [record.gid, db.type(record.type ?? record)]));
+  const placedLives = gid => {
+    const type = orbitalTypes.get(gid),
+      other = type && placedInstead(type);
+    return !!other && w.units.some(unit => !unit.dead && unit.type === other && unit.player.team === w.teams[cb.defender.team]);
+  };
+  for (const [gid, structure] of book.orbital || []) if (!structure || !structure.dead || placedLives(gid)) alive.push(gid);
   return {
     planet: cb.planet,
     alive,
@@ -723,6 +794,9 @@ export function battleResult(w, book, cb, winnerTeam, { fieldLost = false } = {}
     stationFought: cb.defender.station || null,
     orbitalFought: [...(book.orbital || new Map()).keys()],
     unitIds: rosterUnitIds(cb),
+    ...cameLate(cb),
+    ...capturedShips(w, unit => gone(unit, unit.player.team)),
+    ...(usesRecords(w.battleRules) ? { kept: keptShips(w, book) } : {}),
     winner: winnerTeam === cb.attacker.team ? 'attacker' : 'defender',
     ...linked
   };

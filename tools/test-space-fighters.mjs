@@ -216,6 +216,32 @@ function firingPass(name) {
   assert.equal(world.projectiles.length, 2, 'the launcher finishes the salvo when the target returns');
 }
 
+// Bombers ordered to attack one hardpoint of a ship fire every weapon at it, not at whichever is nearest.
+{
+  const { execute } = await import('../public/js/game/commands.js');
+  const { w: world, empire, rebel, run } = battle(32);
+  const bombers = world.spawn(T('TIE_Bomber_Squadron'), empire, -2500, 0);
+  const ship = world.spawn(T('Star_Destroyer'), rebel, 0, 0, Math.PI / 2);
+  ship.holdFire = true;
+  for (const hardpoint of ship.hardpoints) hardpoint.health = hardpoint.maxHealth = 1e9;
+  const nearest = world.nearestHp(ship, bombers.fighters[0]);
+  const ordered = ship.hardpoints.find(hardpoint => hardpoint.targetable && hardpoint.def.str('Type').trim() === 'HARD_POINT_SHIELD_GENERATOR');
+  assert(ordered && ordered !== nearest, 'the ordered shield generator is not the nearest hardpoint');
+  const aimedAt = new Map();
+  const launch = world.launch;
+  world.launch = function (projectile, shooter, target, hardpoint, ...rest) {
+    const launched = launch.call(this, projectile, shooter, target, hardpoint, ...rest);
+    if (launched && shooter.squad === bombers) aimedAt.set(hardpoint, (aimedAt.get(hardpoint) || 0) + 1);
+    return launched;
+  };
+  // The order as it reaches the battle of every player: by unit number and hardpoint place, through JSON.
+  const order = { c: 'attack', u: [bombers.id], t: ship.id, hp: ship.hardpoints.indexOf(ordered) };
+  execute(world, empire, JSON.parse(JSON.stringify(order)));
+  run(40);
+  assert(aimedAt.get(ordered) >= 6, 'the bombers fire at the ordered hardpoint');
+  assert.equal(aimedAt.size, 1, 'and at no other one');
+}
+
 {
   const { world, fighter, target } = firingPass('TIE_Defender');
   const weapon = fighter.weapon;
@@ -372,13 +398,37 @@ if (station) {
   world.launch = () => true;
   const pilot = Object.assign(Object.create(SpaceShooter.prototype), {
     world, me: fighter, ctl: { fire: true }, energy: 1, stats: { shots: 0 }, cam: { shake: 0 },
-    q: new THREE.Quaternion(), r: {}
+    q: new THREE.Quaternion(), r: {}, alternate: { step() {}, leavesOut: () => false }
   });
   pilot.buildGuns();
   pilot.fighterGuns(fighter, DT);
   assert.ok(shots.length, 'a piloted fighter plays its laser sound');
   assert.equal(shots[0].name, fighter.type.str('SFXEvent_Fire'));
   assert.ok(Math.abs(shots[0].height - fighter.z) < 100, 'the sound starts at flight altitude');
+}
+
+{
+  // Two squadrons, each led by a craft on the tail of an enemy wingman: neither side may drive the other faster and faster.
+  const { w, empire, rebel } = battle(2);
+  const pair = [w.spawn(T('TIE_Interceptor_Squadron'), empire, 0, 0), w.spawn(T('A_Wing_Squadron'), rebel, 300, 0)];
+  w.dogfight = (u, squad, target, lead) => (u === lead ? { x: 0, y: 0, z: NaN, v: target.fighters[1].speed } : null);
+  for (let step = 0; step < 60; step++) {
+    for (const [i, squad] of pair.entries()) {
+      const [lead, wing] = squad.fighters;
+      squad.mode = 'combat';
+      squad.target = pair[1 - i];
+      squad.err = 1e4; // the wing is far behind its place
+      wing.x = lead.x - Math.cos(lead.heading) * 2000;
+      wing.y = lead.y - Math.sin(lead.heading) * 2000;
+      for (const f of [lead, wing]) {
+        w.updateFighter(f, DT);
+        f.speed = f.fstate.move.want;
+      }
+    }
+  }
+  const fastest = Math.max(...pair.map(squad => squad.fighters[0].maxSpeed));
+  for (const squad of pair)
+    for (const f of squad.fighters.slice(0, 2)) assert(f.speed <= 1.51 * fastest, `a chase stays within the craft's speeds: ${f.speed} for ${fastest}`);
 }
 
 console.log('space fighters: ok');

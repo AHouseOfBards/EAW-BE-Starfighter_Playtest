@@ -1,12 +1,14 @@
 import { fastForwardToggle } from './galacticspeed.js';
+import { describeType, linesBelow, loadDescriptions } from './descriptions.js';
 import { db, loadFileList } from '../gamedata.js';
 import { fetchText, fetchBinary } from '../vfs.js';
 import { BinkPlayer } from '../bink.js';
 import { movieDefinitions } from './galacticmovies.js';
 import { parseXML } from '../xml.js';
-import { loadALO, parseALO } from '../alo.js';
+import { loadALO } from '../alo.js';
 import { loadTextureCanvas } from '../dds.js';
-import { iconUrl, iconCanvasRect, iconAtlas, drawIcon, warmIcons, iconAdditiveUrl, tintCanvas, atlasLayer, iconSource } from '../icons.js';
+import { iconUrl, iconCanvasRect, iconAtlas, drawIcon, iconAdditiveUrl, tintCanvas, atlasLayer, iconSource } from '../icons.js';
+import { releaseCanvas } from '../canvasrelease.js';
 import { fontPixels } from '../fontpolicy.js';
 import { fontFamily } from '../fonts.js';
 import { snapPictures } from './pixelsnap.js';
@@ -15,14 +17,16 @@ import { buildCost, isUpgradeType, companySpaceUnits, spacePop } from './sim.js'
 import { encyclopediaAbilityIcons } from './nativeabilityicons.js';
 import { encyclopediaHeader, encyclopediaLines, classColumns } from './encyclopedialayout.js';
 import { layoutSelectionPanels, slotClickSelection } from './commandbargroups.js';
-import { abilityLocked } from './blackmarket.js';
-import { powerSwitchedOff } from './battlepowers.js';
+import { abilityWithheld } from './abilitywithheld.js';
 import { battlePlanetName } from './battleplanet.js';
 import { playerSpecial } from './superweapon.js';
 import { SuperLaserSwitch } from './superlaserswitch.js';
+import { onLanguageChange } from '../language.js';
 import { withKey, keysOf, keyName, onBindingsChange, tacticalKeys } from './keybinds.js';
 import { TooltipGate } from './tooltipgate.js';
-import { loadBarSkins, textureKey, decodeSkinIcons } from './barskins.js';
+import { offerReserve } from './reservechoice.js';
+import { loadBarSkins, textureKey, prepareBar, faceplateMeshes, faceplateTexture } from './barskins.js';
+import { ownLine, ownText } from '../ownlabels.js';
 
 const BAR_H = 330,
   BAR_W = 1080;
@@ -400,47 +404,49 @@ async function tacticalShell(model, comps) {
   };
 }
 
-export async function loadFactionModel(base, faction, name) {
-  const file = base?.skins?.get(String(faction || '').toUpperCase())?.models.get(name.toUpperCase());
-  const buf = file ? await fetchBinary('Data/Art/Models/' + file, { keep: false }).catch(() => null) : null;
-  return buf ? parseALO(buf) : null;
+const barOfFaction = (base, faction) => base?.skins?.get(String(faction || '').toUpperCase()) || null;
+
+export async function loadFactionModel(base, faction, control) {
+  const bar = barOfFaction(base, faction),
+    file = bar?.models.get(control);
+  if (!file) return null;
+  const model = await loadALO(file).catch(() => null);
+  if (!model) console.warn('command bars:', bar.name, 'names a model that was not found:', file);
+  return model;
 }
 
-const variants = new Map();
+async function factionHud(base, bar, faction) {
+  const comps = new Map(base.comps);
+  for (const component of bar.components) comps.set(component.attrs.Name.toUpperCase(), component);
+  await prepareBar(bar);
+  const [shell, reinforce] = await Promise.all([
+    loadFactionModel(base, faction, 'I_TACTICAL_CONTROLS'),
+    loadFactionModel(base, faction, 'I_MAIN_REINFORCE')
+  ]);
+  return {
+    ...base,
+    bar,
+    comps,
+    ...(shell ? await tacticalShell(shell, comps) : {}),
+    ...(reinforce ? { reinforce: uiMeshes(reinforce) } : {})
+  };
+}
+
+// one for each bar, which several factions can share
+const factionHuds = new Map();
 export async function loadHudAssets(faction = '') {
-  const base = await loadBaseHud();
-  const key = String(faction || '').toUpperCase(),
-    skin = base?.skins?.get(key);
-  if (!skin || (!skin.models.size && !skin.xml.length)) return base;
-  if (!variants.has(key))
-    variants.set(
-      key,
-      (async () => {
-        const comps = new Map(base.comps);
-        for (const xml of await Promise.all(skin.xml.map(f => fetchText('Data/XML/' + f).catch(() => null))))
-          if (xml)
-            for (const top of parseXML(xml).children) for (const c of top.children) if (c.attrs.Name) comps.set(c.attrs.Name.toUpperCase(), c);
-        const named = [];
-        for (const c of comps.values())
-          for (const k of c.children) if (/Texture_Name|Overlay_Name/i.test(k.tag)) named.push(...k.text.trim().split(/\s+/));
-        await decodeSkinIcons(skin, named);
-        const [shell, reinforce] = await Promise.all([
-          loadFactionModel(base, key, 'I_TACTICAL_CONTROLS'),
-          loadFactionModel(base, key, 'I_MAIN_REINFORCE')
-        ]);
-        return {
-          ...base,
-          comps,
-          ...(shell ? await tacticalShell(shell, comps) : {}),
-          ...(reinforce ? { reinforce: uiMeshes(reinforce) } : {}),
-          faction: key
-        };
-      })().catch(e => {
+  const base = await loadBaseHud(),
+    bar = barOfFaction(base, faction);
+  if (!bar) return base;
+  if (!factionHuds.has(bar))
+    factionHuds.set(
+      bar,
+      factionHud(base, bar, faction).catch(e => {
         console.warn('command bar of', faction, e);
         return base;
       })
     );
-  return variants.get(key);
+  return factionHuds.get(bar);
 }
 
 let pending = null;
@@ -488,16 +494,10 @@ async function buildBaseHud() {
   if (padShell) assets.padMenu = uiMeshes(padShell);
   if (evil && good && evilTex && goodTex)
     assets.heroes = { evil: { meshes: uiMeshes(evil), tex: evilTex }, good: { meshes: uiMeshes(good), tex: goodTex } };
-  const names = [];
-  for (const c of comps.values())
-    for (const k of c.children) if (/Texture_Name|Overlay_Name/i.test(k.tag)) names.push(...k.text.trim().split(/\s+/));
-  for (const t of db.types.values()) {
-    const n = t.str('Icon_Name');
-    if (n) names.push(n);
-  }
-  for (const n of Object.values(ABILITY_ICONS)) names.push(n + '.tga');
-  await warmIcons(names);
-  assets.skins = await loadBarSkins().catch(() => new Map());
+  assets.skins = await loadBarSkins().catch(e => {
+    console.warn('command bars', e);
+    return new Map();
+  });
   return assets;
 }
 
@@ -568,6 +568,7 @@ export const exactViewport = () => ({
 export class CommandBar {
   constructor(game, ui, data) {
     this.game = game;
+    loadDescriptions();
     this.ui = ui;
     this.world = game.world;
     this.player = game.human;
@@ -579,7 +580,7 @@ export class CommandBar {
     this.rshell = data.reinforce;
     this.padShell = data.padMenu || null;
     this.heroShells = data.heroes || null;
-    this.skin = data.skins?.get(String(this.player?.factionName || '').toUpperCase()) || null;
+    this.skin = barOfFaction(data, this.player?.factionName);
     this.root = document.getElementById('cmdbar');
     this.root.replaceChildren();
     this.sig = '';
@@ -619,17 +620,36 @@ export class CommandBar {
       delete mm.dataset.component;
     }
     this.offKeys?.();
+    this.offLanguage?.();
     for (const off of this.windowWheelOffs || []) off();
     this.padMenu?.root.remove();
     if (this.light) {
       this.light.dead = true;
       this.light.player.dispose();
-      this.light.canvas.remove();
+      releaseCanvas(this.light.canvas);
       this.light = null;
     }
     removeEventListener('resize', this.onResize);
+    this._plateVersion = (this._plateVersion || 0) + 1;
     this._artObserver?.disconnect();
-    if (this._artFrame) cancelAnimationFrame(this._artFrame);
+    this._artObserver = null;
+    for (const k of ['_artFrame', '_pictureFrame', 'scrollFrame', '_plateSnapFrame', '_infoSnapFrame', '_heroSnapFrame']) {
+      if (this[k]) {
+        globalThis.cancelAnimationFrame?.(this[k]);
+        this[k] = 0;
+      }
+    }
+    releaseCanvas(this.plate);
+    this.plate = null;
+    releaseCanvas(this.scrollLayer);
+    this.scrollLayer = null;
+    releaseCanvas(this.plateTop);
+    this.plateTop = null;
+    if (this.frames) {
+      for (const cv of this.frames.values()) releaseCanvas(cv);
+      this.frames.clear();
+    }
+    this.frameArt = null;
     for (const ev of ['pointermove', 'pointerdown']) removeEventListener(ev, this.onPoint, true);
   }
 
@@ -653,13 +673,13 @@ export class CommandBar {
     const n = this.textureName(name, prop, index);
     return this.skinIcon(n) || iconUrl(n);
   }
+  // a texture's picture and size: the bar's own, or the one in the command bar texture
+  picture(name) {
+    const own = this.skinIcon(name);
+    return own ? { url: own, rect: this.skin.rects.get(textureKey(name)), ownArt: true } : { url: iconUrl(name), rect: iconCanvasRect(name) };
+  }
   skinIcon(name) {
     return (name && this.skin?.icons.get(textureKey(name))) || '';
-  }
-  skinTexture(name) {
-    // a .tga name loads the .tga when the game has one and the .dds of the same name when it does not (as in the
-    // original game), so mods that ship their bar art only as a .tga still get their faceplate
-    return this.skin?.files.get(textureKey(name)) || name;
   }
   rect(name) {
     const m = this.shell.get(name.toUpperCase());
@@ -831,7 +851,10 @@ export class CommandBar {
           .join(' ')
           .split(/\s+/)[0]
       : '';
-    b.title = title || (tipId && db.t(tipId)) || '';
+    // what the button says when pointed at, in the language of the moment
+    b._tip = () => (typeof title === 'function' ? title() : title) || (tipId && db.t(tipId)) || '';
+    b.title = b._tip();
+    (this.tipButtons ||= []).push(b);
     b.onmouseenter = () => {
       if (!b.classList.contains('dis')) this.game.audio.play(c ? c.val('Mouse_Over_SFX') : '');
     };
@@ -870,7 +893,7 @@ export class CommandBar {
     const kinds = this.abilityKinds();
     for (const r of this.abilityButtons || []) {
       const n = kinds.indexOf(r.def.kind) + 1;
-      r.hint = (n && n <= 5 ? withKey(r.def.label, 'ABILITY_' + n) : r.def.label) + r.rest;
+      r.hint = (n && n <= 5 ? withKey(ownText(r.def.label), 'ABILITY_' + n) : ownText(r.def.label)) + r.rest;
       r.b.setAttribute('aria-label', r.hint);
       keyBadge(r.b, n && n <= 5 ? 'ABILITY_' + n : null);
     }
@@ -987,6 +1010,7 @@ export class CommandBar {
       cv.height = ch;
       drawIcon(cv.getContext('2d'), atlas, image.x, image.y, image.w, image.h, fx, fy, w * unit, h * unit);
       url = cv.toDataURL();
+      releaseCanvas(cv);
       if (cache.size > 600) cache.clear();
       cache.set(key, url);
     }
@@ -1050,26 +1074,20 @@ export class CommandBar {
     return t;
   }
 
-  async drawFaceplate({ exclude = [], splitTop = false } = {}) {
-    const f = this.player.factionName.toUpperCase();
-    const altOf = n => {
-      const m = /_ALT(\d+)$/.exec(n);
-      return m ? +m[1] : -1;
-    };
-    const visible = [...this.shell].filter(([n, m]) => !exclude.includes(n) && !m.hidden && m.texture && m.indices.length >= 3);
-    const mine =
-      (this.skin && visible.find(([n, m]) => altOf(n) >= 0 && this.skin.files.has(textureKey(m.texture)))) ||
-      visible.find(([n]) => altOf(n) >= 0 && n.includes(f));
-    const alt = mine ? altOf(mine[0]) : Math.min(...visible.map(([n]) => altOf(n)).filter(n => n >= 0), 0);
-    const pick = visible
-      .filter(([n]) => altOf(n) < 0 || altOf(n) === alt)
-      .map(([, m]) => m)
+  async drawFaceplate({ control = 'I_TACTICAL_CONTROLS', exclude = [], splitTop = false } = {}) {
+    const visible = [...this.shell].filter(([name, mesh]) => !exclude.includes(name) && !mesh.hidden && mesh.texture && mesh.indices.length >= 3);
+    const shown = faceplateMeshes(this.skin, this.player.factionName, visible);
+    const ownFaceplate = this.skin?.faceplates.get(control),
+      replaced = ownFaceplate && faceplateTexture(shown);
+    const textureOf = ({ texture }) => (replaced && textureKey(texture) === replaced ? ownFaceplate : texture);
+    const pick = shown
+      .map(([, mesh]) => mesh)
       .sort((p, q) => (p.depth ?? 0) - (q.depth ?? 0) || q.rect.w * q.rect.h - p.rect.w * p.rect.h);
     const W = Math.max(BAR_W, ...pick.map(m => Math.ceil(m.rect.x + m.rect.w))),
       H = Math.max(BAR_H, ...pick.map(m => Math.ceil(m.rect.y + m.rect.h)));
     const version = (this._plateVersion = (this._plateVersion || 0) + 1);
     const images = new Map();
-    for (const mesh of pick) images.set(mesh, await loadTextureCanvas(this.skinTexture(mesh.texture)).catch(() => null));
+    for (const mesh of pick) images.set(mesh, await loadTextureCanvas(textureOf(mesh)).catch(() => null));
     if (version !== this._plateVersion) return;
     // The engine draws the faceplate meshes straight to the screen, so each screen pixel samples the art once. Paint
     // the plate one canvas pixel to one device pixel at the plate's own sub-pixel offset, then move the canvas onto
@@ -1141,13 +1159,18 @@ export class CommandBar {
       contentW: Math.max(0, ...pick.map(m => m.rect.x + m.rect.w))
     };
     const scrolling = pick.filter(m => meshShade(m).scroll && images.get(m));
-    this.scrollLayer?.remove();
+    releaseCanvas(this.scrollLayer);
     this.scrollLayer = null;
     if (this.scrollFrame) cancelAnimationFrame(this.scrollFrame);
     this.scrollFrame = 0;
     if (scrolling.length) {
       g.clearRect(0, 0, cv.width, cv.height);
       for (const mesh of pick) if (!scrolling.includes(mesh)) paintMesh(g, mesh);
+      // Pre-shade scrolling meshes once so the animation loop avoids recomputing tints every frame.
+      const scrollingData = scrolling.map(mesh => {
+        const shade = meshShade(mesh);
+        return { mesh, art: shadedImage(images.get(mesh), shade.mult), additive: shade.additive, scroll: shade.scroll };
+      });
       const layer = document.createElement('canvas');
       layer.width = cv.width;
       layer.height = cv.height;
@@ -1167,14 +1190,19 @@ export class CommandBar {
         last = now;
         const t = now / 1000;
         lg.clearRect(0, 0, layer.width, layer.height);
-        for (const mesh of scrolling) {
-          const r = meshShade(mesh).scroll;
-          paintMesh(lg, mesh, [(t * r[0]) % 1, (t * r[1]) % 1]);
+        for (const item of scrollingData) {
+          const r = item.scroll;
+          const shift = [(t * r[0]) % 1, (t * r[1]) % 1];
+          const moved = { ...item.mesh, verts: item.mesh.verts.map(v => ({ ...v, u: v.u + shift[0], v: v.v + shift[1] })) };
+          lg.save();
+          if (item.additive) lg.globalCompositeOperation = 'lighter';
+          drawMesh(lg, item.art, moved, toPlate);
+          lg.restore();
         }
       };
       this.scrollFrame = requestAnimationFrame(tick);
     }
-    this.plateTop?.remove();
+    releaseCanvas(this.plateTop);
     this.plateTop = null;
     if (splitTop) this.splitTopPlate(cv, g, k);
     this.snapPlates();
@@ -1296,10 +1324,11 @@ export class CommandBar {
     root.appendChild(mm);
     const scan = this.shell.get('RADAR');
     if (scan && scan.texture)
-      loadTextureCanvas(this.skinTexture(scan.texture)).then(cv => {
+      loadTextureCanvas(this.skin?.radarScan || scan.texture).then(cv => {
         if (!cv) return;
         const o = this.place(el('scan', root), 'radar');
         o.style.backgroundImage = css(cv.toDataURL());
+        releaseCanvas(cv);
       });
 
     // the readouts are TextButtons drawn as the original draws them: native glyphs anchored on their bones plus
@@ -1318,11 +1347,11 @@ export class CommandBar {
 
     this.bHelp = this.button('b_droid_help_tactical', {
       onClick: () => game.advisor && game.advisor.openLog(),
-      title: db.t('TEXT_TOOLTIP_DROID_ADVISOR')
+      title: () => db.t('TEXT_TOOLTIP_DROID_ADVISOR')
     });
     this.bStory = this.button('b_story_arc_t', {
       onClick: () => game.advisor && game.advisor.openHolocron(),
-      title: db.t('TEXT_TOOLTIP_STORY_BUTTON')
+      title: () => db.t('TEXT_TOOLTIP_STORY_BUTTON')
     });
     this.bPause = this.button('b_play_pause_t', { onClick: () => game.togglePause() });
     this.bFast = this.button('b_fast_forward_t', { onClick: () => game.setSpeed(fastForwardToggle(game.speed)) });
@@ -1331,7 +1360,7 @@ export class CommandBar {
     const swi = sw ? sw.index : 0;
     this.bWeapon = this.button('b_special_weapon', {
       iconName: this.textureName('b_special_weapon', 'Icon_Alternate_Texture_Name', swi),
-      title:
+      title: () =>
         db.t(
           (this.comp('b_special_weapon')
             ? this.comp('b_special_weapon')
@@ -1341,14 +1370,14 @@ export class CommandBar {
                 .split(/\s+/)
                 .filter(Boolean)[swi]
             : '') || ''
-        ) || 'Planetary weapon',
+        ) || ownText('Planetary weapon'),
       onClick: () => {
         const sp = this.weaponOf();
         if (!sp) return;
         const x = sp.weapon;
-        const why = sp.charge < 1 ? 'Not ready' : x && !x.enabled() ? 'Purchase a special weapon upgrade' : null;
+        const why = sp.charge < 1 ? ownText('Not ready') : x && !x.enabled() ? ownText('Purchase a special weapon upgrade') : null;
         if (why) {
-          if (x && x.charge < 0.99) x.announce('Charging');
+          if (x && x.charge < 0.99) x.announce(ownText('Charging'));
           game.message(why, 'bad');
           return;
         }
@@ -1368,7 +1397,7 @@ export class CommandBar {
     }
     this.superLaser = game.world.tacticalSuperweapons ? new SuperLaserSwitch(this, ui, game) : null;
     this.bPing = this.button('b_special_weapon2', {
-      title: db.t('TEXT_PLACE_BEACON') || 'Place beacon',
+      title: () => db.t('TEXT_PLACE_BEACON') || ownText('Place beacon'),
       onClick: () => {
         if (this.bPing.classList.contains('dis')) return;
         ui.arm(ui.armed === 'beacon' ? null : 'beacon');
@@ -1383,25 +1412,24 @@ export class CommandBar {
         if (this.reinforceOpen) game.audio.play(p.faction.str('Reinforcements_Selection_SFXEvent'));
         this.refresh();
       },
-      title: db.t('TEXT_TOOLTIP_REINFORCEMENTS') || 'Reinforcements'
+      title: () => db.t('TEXT_TOOLTIP_REINFORCEMENTS') || ownText('Reinforcements')
     });
     this.bReinforce.style.setProperty('--flash', css(this.tex('b_reinforcement', 'Flash_Texture_Name')));
     // The flash texture outlines the button's square backing; a button drawn without one (a round mod icon) blinks its icon.
     this.bReinforce.classList.toggle('hb-flash-icon', !this.tex('b_reinforcement', 'Blank_Texture_Name'));
     this.bRetreat = this.button('b_retreat', {
-      onClick: () => game.retreatClicked && game.retreatClicked(),
-      title: game.canRetreat && game.canRetreat() ? '' : 'Retreat — not available in this battle'
+      onClick: () => game.retreatClicked && game.retreatClicked()
     });
     if (!(game.canRetreat && game.canRetreat())) this.bRetreat.classList.add('dis');
-    this.bOptions = this.button('b_option_t', { onClick: () => game.toggleMenu(), title: 'Menu [Esc]' });
+    this.bOptions = this.button('b_option_t', { onClick: () => game.toggleMenu() });
 
     const orders = [
-      ['c_button00', 'attack', 'Attack', 'ATTACK'],
-      ['c_button01', 'attackmove', 'Attack move', 'ATTACK_MOVE'],
-      ['c_button02', 'move', 'Move', 'MOVE'],
-      ['c_button03', 'waypoint', db.t('TEXT_TOOLTIP_WAYPOINT') || 'Set waypoint', 'WAYPOINT'],
-      ['c_button04', 'stop', 'Stop', 'STOP'],
-      ['c_button05', 'guard', 'Guard', 'GUARD']
+      ['c_button00', 'attack', ownText('Attack'), 'ATTACK'],
+      ['c_button01', 'attackmove', ownText('Attack move'), 'ATTACK_MOVE'],
+      ['c_button02', 'move', ownText('Move'), 'MOVE'],
+      ['c_button03', 'waypoint', ownText('Set waypoint'), 'WAYPOINT'],
+      ['c_button04', 'stop', ownText('Stop'), 'STOP'],
+      ['c_button05', 'guard', ownText('Guard'), 'GUARD']
     ];
     this.orderButtons = orders.map(([name, mode]) => {
       const b = this.button(name, {
@@ -1414,11 +1442,12 @@ export class CommandBar {
       return b;
     });
     const keyTips = () => {
-      this.bPause.title = withKey('Pause', 'PAUSE');
+      this.bPause.title = withKey(this.bPause._tip() || ownText('Pause'), 'PAUSE');
       const up = keysOf('SPEED_UP')[0],
         down = keysOf('SPEED_DOWN')[0];
-      this.bFast.title = 'Fast forward' + (up || down ? ` [${[up, down].filter(Boolean).map(keyName).join(' / ')}]` : '');
-      this.bCamera.title = withKey('Cinematic camera', 'BATTLE_CAM');
+      this.bFast.title = (this.bFast._tip() || ownText('Fast forward')) + (up || down ? ` [${[up, down].filter(Boolean).map(keyName).join(' / ')}]` : '');
+      this.bCamera.title = withKey(this.bCamera._tip() || ownText('Cinematic camera'), 'BATTLE_CAM');
+      this.bOptions.title = ownText('{_tip} [Esc]', { _tip: this.bOptions._tip() || 'Menu' });
       for (const [b, id] of [
         [this.bPause, 'PAUSE'],
         [this.bFast, 'SPEED_UP'],
@@ -1433,13 +1462,17 @@ export class CommandBar {
         keyBadge(b, id);
       keyBadge(this.bOptions, null, 'Escape');
       orders.forEach(([, , text, id], i) => {
-        this.orderButtons[i].title = withKey(text, id, game.setup);
+        this.orderButtons[i].title = withKey(this.orderButtons[i]._tip() || text, id, game.setup);
         keyBadge(this.orderButtons[i], id, tacticalKeys(id, game.setup)[0]);
       });
       this.abilityTips();
     };
     keyTips();
     this.offKeys = onBindingsChange(keyTips);
+    this.offLanguage = onLanguageChange(() => {
+      for (const button of this.tipButtons) button.title = button._tip();
+      keyTips();
+    }, 2);
 
     this.borders = [];
     this.slots = [];
@@ -1645,7 +1678,10 @@ export class CommandBar {
   }
 
   showInfo(type, { builder = null, pinned = false, flagship = false, unitName = '' } = {}) {
-    const key = type.name + '|' + (builder ? builder.id : '') + (flagship ? '|flagship' : '') + (unitName ? '|' + unitName : '');
+    const tech = (builder?.player || this.player)?.techLevel,
+      written = describeType(type, tech)?.join('\n'),
+      below = linesBelow(type, tech).join('\n'),
+      key = type.name + '|' + (builder ? builder.id : '') + (flagship ? '|flagship' : '') + (unitName ? '|' + unitName : '') + (written ? '|' + written : '') + (below ? '|' + below : '');
     this.infoPinned = pinned;
     const box = this.info;
     if (this.infoKey === key) {
@@ -1667,12 +1703,14 @@ export class CommandBar {
     const craft = db.type(type.list('Squadron_Units')[0]);
     const name = (craft && db.t(craft.str('Text_ID'))) || db.t(src('Text_ID').str('Text_ID')) || type.name.replace(/_/g, ' ');
     const cls = db.t(src('Encyclopedia_Unit_Class').str('Encyclopedia_Unit_Class'));
-    const text = src('Encyclopedia_Text')
-      .list('Encyclopedia_Text')
-      .map(id => db.text.get(id.toUpperCase()))
-      .filter(s => s !== undefined)
-      .join('\n')
-      .replace(/\\n/g, '\n');
+    const ownText = () =>
+      src('Encyclopedia_Text')
+        .list('Encyclopedia_Text')
+        .map(id => db.text.get(id.toUpperCase()))
+        .filter(s => s !== undefined)
+        .join('\n')
+        .replace(/\\n/g, '\n');
+    const text = [written || ownText(), below].filter(Boolean).join('\n \n');
     const icons = k =>
       src(k)
         .list(k)
@@ -1715,8 +1753,8 @@ export class CommandBar {
         f.appendChild(i);
       }
     };
-    fill('.good', db.t('TEXT_GOOD_AGAINST') || 'Strong Against :', good);
-    fill('.bad', db.t('TEXT_VULNERABLE_TO') || db.t('TEXT_WEAK_AGAINST') || 'Weak Against :', bad);
+    fill('.good', db.t('TEXT_GOOD_AGAINST') || ownText('Strong Against :'), good);
+    fill('.bad', db.t('TEXT_VULNERABLE_TO') || db.t('TEXT_WEAK_AGAINST') || ownText('Weak Against :'), bad);
     if (!good.length && !bad.length) q('.eagainst').style.display = 'none';
     if (builder) this.infoWhy(type, builder);
     box.classList.remove('hidden');
@@ -1816,9 +1854,9 @@ export class CommandBar {
     const q = sel => box.querySelector(sel);
     q('.etop').style.backgroundImage = css(iconUrl('e_topbar2.tga'));
     q('.eicon').style.backgroundImage = css(abilityIcon(def.kind, def.icon));
-    q('.etop b').textContent = def.label;
+    q('.etop b').textContent = ownText(def.label);
     q('.ebody').style.backgroundImage = css(iconUrl('e_background.tga'));
-    q('.eclass span').textContent = rec.hint.slice(def.label.length).replace(/^\s*/, '');
+    q('.eclass span').textContent = rec.hint.slice(ownText(def.label).length).replace(/^\s*/, '');
     q('.eline').style.backgroundImage = css(iconUrl('e_line.tga'));
     q('.etext').textContent = def.description || '';
     box.classList.remove('hidden');
@@ -1834,7 +1872,7 @@ export class CommandBar {
   }
 
   infoWhy(type, builder) {
-    const why = this.world.cantBuild(builder, type, this.player);
+    const why = ownLine(this.world.cantBuild(builder, type, this.player));
     const w = this.info.querySelector('.ewhy');
     if (w && w.textContent !== (why || '')) {
       w.textContent = why || '';
@@ -2055,7 +2093,7 @@ export class CommandBar {
     const shown =
       (p.techLevel ?? (lv ? +lv[1] : 1)) + (game.setup?.campaign ? p.faction?.num('Displayed_Tech_Level_Adjustment', 0) || 0 : 0);
     this.setReadout(this.tPlanet, 'Text_Planet_tactical', battlePlanetName(game));
-    this.setReadout(this.tTech, 'Text_Tactical_Tech', this.techReadoutShown() ? `${db.t('TEXT_TECH') || 'Tech:'} ${shown}` : '');
+    this.setReadout(this.tTech, 'Text_Tactical_Tech', this.techReadoutShown() ? `${db.t('TEXT_TECH') || ownText('Tech:')} ${shown}` : '');
     this.setReadout(this.tPop, 'Text_Planetary_Pop', `${p.pop}/${p.popCap}`);
     this.bPause.classList.toggle('sel', game.paused);
     this.bFast.classList.toggle('sel', game.speed > 1);
@@ -2191,8 +2229,8 @@ export class CommandBar {
               def,
               units: unitsWith(units, def.kind),
               rest:
-                (def.target === 'unit' ? ' — then click an enemy' : def.target === 'point' ? ' — then click a location' : '') +
-                (def.autofire ? ' · right-click: auto-fire' : '')
+                (def.target === 'unit' ? ownText(' — then click an enemy') : def.target === 'point' ? ownText(' — then click a location') : '') +
+                (def.autofire ? ownText(' · right-click: auto-fire') : '')
             };
             b.onclick = () => {
               this.game.audio.play('GUI_Button_Press_2_SFX');
@@ -2241,7 +2279,7 @@ export class CommandBar {
         if (s.hpFill !== fill) {
           s.hpFill = fill;
           s.hp.firstChild.style.backgroundImage = css(fill);
-          this.queuePictureSnap(s.hp);
+          this.queuePictureSnap(s.hp.firstChild);
         }
         const hasShield = !u.isSquad && u.maxShield > 0;
         s.sh.style.display = hasShield ? '' : 'none';
@@ -2276,8 +2314,7 @@ export class CommandBar {
       );
       b.classList.toggle(
         'off',
-        (!!def.mustBuy && abilityLocked(this.world.campaign, def, this.world.marketOf(units[0]))) ||
-          (!!this.world.powerOverrides && units.every(u => powerSwitchedOff(this.world, u.player?.factionName ?? this.world.factions?.[u.side], u.type, def))) ||
+        abilityWithheld(this.world.battle || this.world, def, units) ||
           (!!this.world.abilityBlocked && units.every(u => u.dead || this.world.abilityBlocked(u, def.kind)))
       );
       const cd =
@@ -2318,7 +2355,7 @@ export class CommandBar {
       const first = x.u.buildQueues.get(x.name)[0] === x.it;
       q.querySelector('.prog').style.height = 100 * (x.it.left / x.it.total) + '%';
       q.lastChild.textContent = first ? Math.round(100 * (1 - x.it.left / x.it.total)) + '%' : '';
-      q.setAttribute('aria-label', (db.t(x.it.type.str('Text_ID')) || x.it.type.name) + ' — click to cancel');
+      q.setAttribute('aria-label', (db.t(x.it.type.str('Text_ID')) || x.it.type.name) + ownText(' — click to cancel'));
       if (this.queueHovered === i && this.tipTarget?.id !== 'queue' + i + '|' + x.it.type.name) this.queueHover(i, true);
     });
   }
@@ -2679,7 +2716,7 @@ export class CommandBar {
       cv.style.cssText = `position:absolute;left:0;top:0;width:${Math.ceil(R.w)}px;height:${Math.ceil(R.h)}px`;
       frames.set(rows, cv);
       const frame = cv;
-      this.frameArt ||= loadTextureCanvas(mesh.texture);
+      this.frameArt ||= loadTextureCanvas(this.skin?.reinforcements || mesh.texture);
       this.frameArt.then(img => {
         if (img) drawMesh(frame.getContext('2d'), img, mesh, (x, y) => [(x + ox) * 3, (oy - y) * 3]);
       });
@@ -2710,6 +2747,7 @@ export class CommandBar {
       s.style.setProperty('--over', css(iconAdditiveUrl('i_button_unit_frame_select.tga')));
       s.innerHTML = `<span>${n > 1 ? n : ''}</span>`;
       s.onmouseenter = () => this.tipOn('rein' + i, t);
+      offerReserve(this.ui, s, t, full(t));
       if (full(t)) {
         // The slot's Disabled_Texture_Name is drawn over the icon, as the original does.
         const slot = `r_${String(r).padStart(2, '0')}${String(c).padStart(2, '0')}`;

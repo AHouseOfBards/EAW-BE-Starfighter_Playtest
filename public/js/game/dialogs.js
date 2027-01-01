@@ -9,6 +9,7 @@ import { iconUrl, iconCanvasRect, iconSource, registerPicture } from '../icons.j
 import { watchPictures } from './pixelsnap.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { registerPadDialog, unregisterPadDialog } from './menupad.js';
+import { releaseCanvas } from '../canvasrelease.js';
 import { wrapDialogText, wrapStaticText, dialogFontPixels, dialogStaticText, textPixelRatio } from './dialogtext.js';
 
 let data = null;
@@ -128,8 +129,16 @@ async function image(name) {
         .then(async cv => {
           if (!cv) return null;
           const url = await canvasUrl(cv);
-          registerPicture(url, { canvas: cv });
-          return { url, w: cv.width, h: cv.height };
+          const w = cv.width,
+            h = cv.height;
+          if (w * h > 0 && w * h <= 4_200_000) {
+            try {
+              const data = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h);
+              registerPicture(url, { data });
+            } catch {}
+          }
+          releaseCanvas(cv);
+          return { url, w, h };
         })
         .catch(() => null)
     );
@@ -1038,7 +1047,7 @@ export async function openDialog(
   };
   addEventListener('resize', resize);
   // pictures drawn one to one at the device pixels they land on, while the dialog is zoomed (pixelsnap.js)
-  watchPictures(el);
+  const pictureWatcher = watchPictures(el);
   await frame(el, laid.w, laid.h, k => tex(id, null, k), 'Frame_', true, nativeFrame);
   const ctls = new Map(),
     sources = new Map(),
@@ -1691,9 +1700,10 @@ export async function openDialog(
       const close = () => {
         c._drop.hidden = true;
         removeEventListener('mousedown', away, true);
+        removeEventListener('wheel', away, true);
       };
       const away = ev => {
-        if (!c.contains(ev.target) && !c._drop.contains(ev.target)) close();
+        if (!c._drop.contains(ev.target) && (ev.type === 'wheel' || !c.contains(ev.target))) close();
       };
       c._drop.replaceChildren();
       c._drop.classList.toggle('grid', options.length > 12 && options.every(o => o.color));
@@ -1720,7 +1730,10 @@ export async function openDialog(
         c._drop.style.left = c._drop.classList.contains('grid')
           ? Math.max(0, Math.min(parseFloat(c.style.left), el.offsetWidth - c._drop.offsetWidth - 4)) + 'px'
           : c.style.left;
+        // a box in a column that has been scrolled (scrollRows in menus.js) is drawn away from its own place
+        c._drop.style.transform = c.style.transform;
         addEventListener('mousedown', away, true);
+        addEventListener('wheel', away, true);
         if (window.game) window.game.audio.play('GUI_Button_Press_2_SFX');
       };
       set(value);
@@ -1791,6 +1804,7 @@ export async function openDialog(
     },
     close() {
       layoutVersion++;
+      pictureWatcher?.disconnect?.();
       unsubscribeLanguage();
       refreshers.clear();
       sources.clear();

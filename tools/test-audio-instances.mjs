@@ -142,7 +142,7 @@ audio.forceNext = true;
 audio.play('No_Such_Event');
 assert.deepEqual([audio.boostNext, audio.forceNext], [0, false], 'a missing event takes its own boost with it');
 
-// A recording the mod lists but does not have is passed over once found missing, in a Starfighter battle only.
+// A recording the mod lists but does not have is passed over once found missing.
 soundEvent('Test_Half_There', { Samples: 'Gone.wav Here.wav', Play_Sequentially: 'Yes', Is_2D: 'Yes', Max_Instances: 30, Min_Volume: 100, Max_Volume: 100 });
 const whole = audio.buffer;
 audio.buffer = async file => (/Gone/i.test(file) ? null : whole());
@@ -151,7 +151,7 @@ for (let i = 0; i < 6; i++) {
   audio.play('Test_Half_There');
   await settle();
 }
-assert.equal(context.started.length, 3, 'elsewhere every play of it is silent, as before');
+assert.equal(context.started.length, 5, 'only the play that finds it missing is silent');
 audio.standIn = name => name;
 context.started.length = 0;
 for (let i = 0; i < 6; i++) {

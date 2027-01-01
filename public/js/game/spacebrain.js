@@ -1,4 +1,5 @@
 import { db } from '../gamedata.js';
+import { standingStationLevel } from './sim.js';
 import { readBrain, aiSets, aiPlayer, aiPlayerType, Reason, catParam, typeParam } from './landbrain.js';
 
 const FILES = [
@@ -56,8 +57,8 @@ export class SpaceMind extends Reason {
     this.grids = new Map();
     const st = player.station,
       foe = world.teams.find(t => t !== player.team && t.station && !t.station.dead);
-    this.level = st && !st.dead && st !== player.team.firstStation ? st.type.num('Base_Level', 1) : 0;
-    this.theirLevel = foe && foe.station !== foe.firstStation ? foe.station.type.num('Base_Level', 1) : 0;
+    this.level = st !== player.team.firstStation ? standingStationLevel(st) : 0;
+    this.theirLevel = foe && foe.station !== foe.firstStation ? standingStationLevel(foe.station) : 0;
   }
 
   weigh(u, att) {
@@ -334,7 +335,7 @@ export class SpaceMind extends Reason {
             'HARD_POINT_' +
             ((params.find(([k]) => /Hard_Point_Type/i.test(k)) || [0, ''])[1].match(/\[([^\]]*)\]/) || ['', ''])[1].trim().toUpperCase();
           // Hangar scripts check the bay before scheduling launches.
-          if (w.carrierFighters === false && kind === 'HARD_POINT_FIGHTER_BAY' && w.scripts?.current?.e === u && !w.scripts.game.setup?.sandbox) return 0;
+          if (w.carrierFighters === false && kind === 'HARD_POINT_FIGHTER_BAY' && w.scripts?.current?.e === u && !w.scripts.game.setup?.emptyBattle) return 0;
           const hps = u ? u.hardpoints.filter(h => h.kind === kind) : [];
           return hps.length ? hps.filter(h => h.alive).length / hps.length : 0;
         }

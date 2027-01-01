@@ -49,6 +49,8 @@ import { flashSpawned, tutorialFx } from './tutorialrewards.js';
 import { planetCreditValue, planetMaxStarbase, planetMaxGroundSlots, planetRevealed } from './planetstats.js';
 import { generatedPlotSave, restoreGeneratedPlot } from './randomstory.js';
 import { changeGalacticOwner, shipOwner } from './galacticowner.js';
+import { GalaxyScripts } from './galaxyscripts.js';
+import { typeFacts } from './typescripts.js';
 
 const SIDE_LIVE = new Set([
   'Find_Player',
@@ -91,6 +93,125 @@ const moduleKey = s => {
     else if (part && part !== '.') out.push(part);
   return out[0] === 'DATA' && out[1] === 'SCRIPTS' ? out.slice(2).join('/') : out.join('/');
 };
+const reverseString = s => {
+  let out = '';
+  for (let i = s.length - 1; i >= 0; i--) out += s[i];
+  return out;
+};
+const lowerBound = (sorted, prefix) => {
+  let lo = 0,
+    hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] < prefix) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+const compareStrings = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const sameFiles = (a, b) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+const buildScriptIndex = files => {
+  const index = new Map(),
+    prefetchModules = new Map(),
+    moduleAliases = new Map();
+  for (const path of files.slice().sort((a, b) => Number(!/\\LIBRARY\\/i.test(a)) - Number(!/\\LIBRARY\\/i.test(b)))) {
+    const parts = key(path)
+      .replace(/^.*?\/SCRIPTS\//, '')
+      .replace(/\.LUA$/, '')
+      .split('/');
+    for (let i = 0; i < parts.length; i++) {
+      const n = parts.slice(i).join('/');
+      if (!index.has(n)) index.set(n, path);
+      const aliases = moduleAliases.get(n) || [];
+      aliases.push(parts.join('/'));
+      moduleAliases.set(n, aliases);
+    }
+    if (parts.at(-1) === 'INIT')
+      for (let i = 0; i < parts.length - 1; i++) {
+        const alias = parts.slice(i, -1).join('/'),
+          modules = prefetchModules.get(alias) || [];
+        modules.push(parts.join('/'));
+        prefetchModules.set(alias, modules);
+      }
+  }
+  const aliasEntries = [...moduleAliases.entries()].sort((a, b) => compareStrings(a[0], b[0]));
+  const moduleAliasKeys = aliasEntries.map(e => e[0]);
+  const moduleAliasValues = aliasEntries.map(e => e[1]);
+  const suffixEntries = [...index.keys()].map(name => [reverseString(name), name]).sort((a, b) => compareStrings(a[0], b[0]));
+  const indexSuffixKeys = suffixEntries.map(e => e[0]);
+  const indexSuffixNames = suffixEntries.map(e => e[1]);
+  return {
+    files: files.slice(),
+    index,
+    prefetchModules,
+    moduleAliases,
+    moduleAliasKeys,
+    moduleAliasValues,
+    indexSuffixKeys,
+    indexSuffixNames,
+    prefetchCache: new Map()
+  };
+};
+const scriptIndexCache = new WeakMap();
+const getScriptIndex = (cacheKey, files) => {
+  if (cacheKey) {
+    const cached = scriptIndexCache.get(cacheKey);
+    if (cached && sameFiles(cached.files, files)) return cached;
+  }
+  const built = buildScriptIndex(files);
+  if (cacheKey) scriptIndexCache.set(cacheKey, built);
+  return built;
+};
+const extractPrefetchDeps = src => {
+  const requires = new Set(),
+    modContent = new Set(),
+    quoted = new Set(),
+    quotedPrefixes = new Set(),
+    assigned = new Set();
+  for (const m of src.matchAll(/require\s*\(?\s*["']([^"']+)["']/g)) requires.add(m[1]);
+  for (const m of src.matchAll(/ModContentLoader\.get\s*\(\s*["']([^"']+)["']/g)) modContent.add('/' + moduleKey(m[1]));
+  for (const m of src.matchAll(/["']([^"'\r\n]+)["']/g)) {
+    const name = moduleKey(m[1]);
+    quoted.add(name);
+    if (/[/_]$/.test(name)) quotedPrefixes.add(name);
+  }
+  for (const m of src.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*=/g)) assigned.add(moduleKey(m[1]));
+  return {
+    requires: [...requires],
+    modContent: [...modContent],
+    quoted: [...quoted],
+    quotedPrefixes: [...quotedPrefixes],
+    assigned: [...assigned]
+  };
+};
+const resolvePrefetchTargets = (scriptIndex, deps) => {
+  const targets = new Set();
+  for (const name of deps.requires) targets.add(name);
+  const { indexSuffixKeys, indexSuffixNames, moduleAliases, prefetchModules, moduleAliasKeys, moduleAliasValues } = scriptIndex;
+  for (const suffix of deps.modContent) {
+    const rev = reverseString(suffix);
+    for (let i = lowerBound(indexSuffixKeys, rev); i < indexSuffixKeys.length; i++) {
+      if (!indexSuffixKeys[i].startsWith(rev)) break;
+      targets.add(indexSuffixNames[i]);
+    }
+  }
+  for (const name of deps.quoted) {
+    for (const candidate of moduleAliases.get(name) || []) targets.add(candidate);
+    for (const candidate of prefetchModules.get(name) || []) targets.add(candidate);
+  }
+  for (const prefix of deps.quotedPrefixes) {
+    for (let i = lowerBound(moduleAliasKeys, prefix); i < moduleAliasKeys.length; i++) {
+      if (!moduleAliasKeys[i].startsWith(prefix)) break;
+      for (const candidate of moduleAliasValues[i]) targets.add(candidate);
+    }
+  }
+  for (const name of deps.assigned) for (const candidate of moduleAliases.get(name) || []) targets.add(candidate);
+  return [...targets];
+};
 const yes = s => /^(true|yes|1)$/i.test(String(s));
 // Objects newest first, as the engine walks its object list from the back: script spawns latest first, then the
 // campaign starting forces from the last one in the file to the first. Objects with no birth stamp keep their
@@ -104,6 +225,8 @@ const byBirth = list =>
         .map(e => e[2])
     : list;
 const WARM_PASSES = 600;
+// events that happen when a script or a click asks for them, not because of how the galaxy stands
+const ASKED_FOR = new Set(['STORY_AI_NOTIFICATION', 'STORY_CLICK_GUI']);
 // How long a production the scoring script heard keeps naming its builder in the messages it passes on.
 const ACTOR_MESSAGE_SECONDS = 5;
 const scriptNames = new WeakMap();
@@ -182,7 +305,13 @@ export function campaignStoryPlots(game) {
 }
 
 export class GalacticStoryHost extends StoryPlots {
-  static async create(game, { warm = true } = {}) {
+  static async create(game, options) {
+    const host = await GalacticStoryHost.createStory(game, options);
+    if (host) await GalaxyScripts.create(host, game.galaxy.storyLuaSaved?.mods, options?.modScripts);
+    return host;
+  }
+
+  static async createStory(game, { warm = true } = {}) {
     const restoring = !!game.setup?.restore;
     const files = [
       ...(await simulationFiles('SCRIPTS\\\\.*\\.LUA$')),
@@ -235,9 +364,12 @@ export class GalacticStoryHost extends StoryPlots {
     super();
     this.game = game;
     this.galacticRandom = new GalacticRandom(game.setup?.seed);
-    this.index = new Map();
-    this.prefetchModules = new Map();
-    this.moduleAliases = new Map();
+    const scriptIndex = getScriptIndex(game?.data || files, files);
+    this.scriptIndex = scriptIndex;
+    this.index = scriptIndex.index;
+    this.prefetchModules = scriptIndex.prefetchModules;
+    this.moduleAliases = scriptIndex.moduleAliases;
+    this.prefetchCache = scriptIndex.prefetchCache;
     this.sources = new Map();
     this.pending = new Map();
     this.sourceQueue = [];
@@ -269,12 +401,15 @@ export class GalacticStoryHost extends StoryPlots {
     this.lastLogicTick = -1;
     this.resetDepth = 0;
     this.loadRequest = null;
+    this.loadEvent = null;
     this.storyGoals = [];
     this.storyGoalId = 0;
     this.created = [];
     this.objectWrappers = new WeakMap();
     this.fleetWrappers = new WeakMap();
     this.objectScripts = new Map();
+    // the galaxy scripts of the mods that are on
+    this.mods = null;
     this.popup = game.neutralizePopup ||= NeutralizeShell.available(game) ? new NeutralizeShell(game) : new GalacticNeutralizePopup(game);
     if (viewer) return;
     game.galaxy.storySnapshot = () => this.combatSnapshot();
@@ -295,26 +430,6 @@ export class GalacticStoryHost extends StoryPlots {
         return null;
       }
     };
-    for (const path of files.slice().sort((a, b) => Number(!/\\LIBRARY\\/i.test(a)) - Number(!/\\LIBRARY\\/i.test(b)))) {
-      const parts = key(path)
-        .replace(/^.*?\/SCRIPTS\//, '')
-        .replace(/\.LUA$/, '')
-        .split('/');
-      for (let i = 0; i < parts.length; i++) {
-        const n = parts.slice(i).join('/');
-        if (!this.index.has(n)) this.index.set(n, path);
-        const aliases = this.moduleAliases.get(n) || [];
-        aliases.push(parts.join('/'));
-        this.moduleAliases.set(n, aliases);
-      }
-      if (parts.at(-1) === 'INIT')
-        for (let i = 0; i < parts.length - 1; i++) {
-          const alias = parts.slice(i, -1).join('/'),
-            modules = this.prefetchModules.get(alias) || [];
-          modules.push(parts.join('/'));
-          this.prefetchModules.set(alias, modules);
-        }
-    }
     this.vm = new LuaVM(fengari, { source: n => this.source(n) });
     this.vm.traceHost = () => ({ inst: this.current, t: this.game.galaxy ? this.game.galaxy.time : NaN, mode: 'G' });
     this.vm.pairsLua50();
@@ -678,8 +793,8 @@ export class GalacticStoryHost extends StoryPlots {
     if (this.recording && !this.sideContext) this.recording.displays.push(deliver);
   }
 
-  addScript(name, scoring = false) {
-    const inst = {
+  newInstance(name, scoring = false) {
+    return {
       name,
       key: moduleKey(name),
       scoring,
@@ -699,6 +814,10 @@ export class GalacticStoryHost extends StoryPlots {
       actor: null,
       actorKey: null
     };
+  }
+
+  addScript(name, scoring = false) {
+    const inst = this.newInstance(name, scoring);
     this.instances.push(inst);
     this.source(inst.key);
     return inst;
@@ -724,22 +843,13 @@ export class GalacticStoryHost extends StoryPlots {
             this.errors.set('Lua source: ' + path, 'Indexed Lua source was not readable');
           this.sources.set(n, src);
           this.pending.delete(n);
-          if (this.disposed) return;
-          for (const m of (src || '').matchAll(/require\s*\(?\s*["']([^"']+)["']/g)) this.source(m[1]);
-          for (const m of (src || '').matchAll(/ModContentLoader\.get\s*\(\s*["']([^"']+)["']/g)) {
-            const suffix = '/' + moduleKey(m[1]);
-            for (const name of this.index.keys()) if (name.endsWith(suffix)) this.source(name);
+          if (this.disposed || !src) return;
+          let cached = this.prefetchCache.get(n);
+          if (!cached || cached.src !== src) {
+            cached = { src, targets: resolvePrefetchTargets(this.scriptIndex, extractPrefetchDeps(src)) };
+            this.prefetchCache.set(n, cached);
           }
-          for (const m of (src || '').matchAll(/["']([^"'\r\n]+)["']/g)) {
-            const name = moduleKey(m[1]);
-            for (const candidate of this.moduleAliases.get(name) || []) this.source(candidate);
-            for (const candidate of this.prefetchModules.get(name) || []) this.source(candidate);
-            if (/[/_]$/.test(name))
-              for (const [alias, candidates] of this.moduleAliases)
-                if (alias.startsWith(name)) for (const candidate of candidates) this.source(candidate);
-          }
-          for (const m of (src || '').matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*=/g))
-            for (const candidate of this.moduleAliases.get(moduleKey(m[1])) || []) this.source(candidate);
+          for (const target of cached.targets) this.source(target);
         });
       this.pending.set(n, p);
     }
@@ -1138,14 +1248,7 @@ export class GalacticStoryHost extends StoryPlots {
         __wrap: true,
         __type: t,
         __name: t.name,
-        Is_Valid: () => true,
-        Get_Name: () => key(t.name),
-        Get_Combat_Rating: () => strategicPower(t),
-        Get_Score_Cost_Credits: () => t.num('Score_Cost_Credits'),
-        Get_Build_Cost: () => t.num('Build_Cost_Credits'),
-        Get_Tech_Level: () => t.num('Tech_Level', 0),
-        Is_Hero: () => t.bool('Is_Named_Hero') || t.bool('Is_Generic_Hero'),
-        Get_Base_Level: () => t.num('Base_Level', 0),
+        ...typeFacts(t),
         Is_Build_Locked: player => {
           const p = this.game.galaxy.players.find(x => key(x.faction) === key(player?.__faction));
           if (!p) return false;
@@ -1782,6 +1885,8 @@ export class GalacticStoryHost extends StoryPlots {
     if (result) {
       if (planet) result.__object.planet = planet;
       if (owner) result.__object.owner = owner;
+      // a refit gives a ship another type
+      if (result.__object.record === record) result.__object.type = record.carries || record.type;
       return result;
     }
     const object =
@@ -2121,6 +2226,7 @@ export class GalacticStoryHost extends StoryPlots {
   }
   fleetEntered(fleet, planet) {
     const { live, object } = this.fleetArrival(fleet, planet);
+    this.mods?.tell('On_Fleet_Arrived', this.planet(planet), this.player(fleet.owner), fleet.units.map(record => this.object(record, planet, shipOwner(record, fleet))));
     this.signalArrival('STORY_ENTER', planet, object);
     for (const hero of this.fleetHeroes(live)) this.signalHero('STORY_MOVE', hero, planet);
   }
@@ -2458,6 +2564,7 @@ export class GalacticStoryHost extends StoryPlots {
       object = wrapper.__object;
     object.finalBlowOwner = killer || this.neutralOwner();
     this.scoringCall('Galactic_Unit_Destroyed_Event', wrapper, this.player(object.finalBlowOwner));
+    this.mods?.tell('On_Unit_Killed', wrapper, killer ? this.player(killer) : undefined, this.planet(planet));
     const after = () => {
       destroyStory(this, record.type, record.carries || record.type, planet);
       this.game.victory?.heroKilled(record, planet, owner, object.finalBlowOwner);
@@ -2482,8 +2589,9 @@ export class GalacticStoryHost extends StoryPlots {
     battleClassSummary(this, planet, owners);
     return null;
   }
-  battleFinished(planet, owners, sides, winner, space) {
+  battleFinished(planet, owners, sides, winner, space, context, ships) {
     battleStory(this, planet, owners, sides, winner, space);
+    if (planet && owners[winner]) this.mods?.battleDecided(planet, owners[winner], owners[1 - winner], space, ships);
   }
   stationChanged(planet, oldType, newType, killer) {
     if (oldType === newType) return;
@@ -2513,6 +2621,7 @@ export class GalacticStoryHost extends StoryPlots {
     conquerStory(this, planet);
     politicalControlStory(this, planet);
     this.scoringCall('Galactic_Planet_Faction_Change', this.planet(planet), this.player(planet.owner), this.player(oldOwner));
+    this.mods?.tell('On_Planet_Captured', this.planet(planet), this.ownerPlayer(planet.owner), this.ownerPlayer(oldOwner));
     this.game.victory?.ownershipChanged();
     this.objectCache = null;
     this.reasonCache.clear();
@@ -2541,7 +2650,12 @@ export class GalacticStoryHost extends StoryPlots {
         break;
       case 'ENABLE_EVENT':
       case 'DISABLE_EVENT':
-        if (key(p[0]) === 'TUTORIAL_CLICK_GUI') game.scriptUI?.enable(p[1] || '', e.reward === 'ENABLE_EVENT');
+        if (key(p[0]) === 'TUTORIAL_CLICK_GUI') {
+          const enable = [p[1] || '', e.reward === 'ENABLE_EVENT'];
+          game.scriptUI?.enable(...enable);
+          // whether a button works is the same for every player
+          game.campaignEvents?.add('control', ['enable', ...enable]);
+        }
         else if (/^(TUTORIAL_|STORY_)/.test(key(p[0]))) {
           const blocked = (game.blockedEvents ||= new Set());
           if (e.reward === 'ENABLE_EVENT') blocked.delete(key(p[0]));
@@ -2817,6 +2931,7 @@ export class GalacticStoryHost extends StoryPlots {
       case 'LOAD_CAMPAIGN': {
         const factions = [...db.factions.values()],
           faction = factions[+p[1]];
+        this.loadEvent = e;
         this.loadRequest = {
           mode: 'galactic',
           campaign: p[0],
@@ -2916,7 +3031,7 @@ export class GalacticStoryHost extends StoryPlots {
         Is_Thread_Active: id => inst.threads.some(t => t.id === id)
       }
     };
-    if (extra) Object.assign(values, extra);
+    Object.assign(values, extra, inst.extraValues);
     for (const k of Object.keys(values))
       if (values[k] && values[k].__wrap) {
         values[k].__inst = inst;
@@ -2928,7 +3043,9 @@ export class GalacticStoryHost extends StoryPlots {
       object = this.persist.refValue(env).value,
       info = vm.envInfo.get(object);
     const owner =
-      index >= 0
+      inst.mode
+        ? ['menv', 'mloaded', inst.mode.id]
+        : index >= 0
         ? ['env', 'loaded', index]
         : inst.plan && inst.id !== undefined
           ? ['penv', 'ploaded', inst.id]
@@ -3113,10 +3230,16 @@ export class GalacticStoryHost extends StoryPlots {
     } finally {
       this.running = false;
     }
+    this.mods?.update(step);
     if (this.loadRequest) {
-      const request = this.loadRequest;
-      this.loadRequest = null;
-      this.game.onLoadCampaign?.(request);
+      const request = this.loadRequest,
+        event = this.loadEvent;
+      this.loadRequest = this.loadEvent = null;
+      // a refused campaign leaves this galaxy running: a script or a click can ask for another one through the same event
+      if (this.game.onLoadCampaign?.(request) === false && ASKED_FOR.has(event.type)) {
+        event.completed = false;
+        event.active = true;
+      }
     }
   }
 
@@ -3296,6 +3419,7 @@ export class GalacticStoryHost extends StoryPlots {
   dispose() {
     this.disposed = true;
     this.popup.close();
+    this.mods?.dispose();
     for (const inst of this.instances) this.drop(inst);
     for (const inst of this.objectScripts?.values() || []) if (inst) this.drop(inst);
     this.objectScripts?.clear();

@@ -1,5 +1,24 @@
+import { stepScriptedShips } from './shipcontrol.js';
 import { battleEra, spaceLoadout } from './battleera.js';
+import { placeAddedBones } from './addedbones.js';
 import { revealApplies } from './fogreveal.js';
+import { absorb, recharge, sharesOf, strengthen } from './shieldsides.js';
+import { leaveWreck, stepWrecks, stopShot, wreckBlocks, wreckStrike } from './wrecks.js';
+import { groundInFront, isBehindGround, isOnGround } from './groundhits.js';
+import {
+  isBehindPortal,
+  isPartBehind,
+  isPartlyThrough,
+  leaveStep,
+  levelOut,
+  portalLeft,
+  portalOf,
+  portalRate,
+  strikeThrough
+} from './portalrules.js';
+import { takeAway } from './shipcourse.js';
+import { flyIn, flyStep } from './groundarrival.js';
+import { credit, noteHit } from './shiprecords.js';
 import { ScanAhead, scanRange } from './scanjobs.js';
 import { hardcoreOn, hardcoreHull, hardcoreShield } from './sfhardcore.js';
 const SEARCH = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
@@ -11,15 +30,16 @@ const LIGHT_CHECK = !!SEARCH?.has('lightcheck');
 export const lightCheck = { steps: 0, used: 0 };
 import { isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
-import { flyStep } from './sflandraid.js';
+import { flyStep as flyOverLand } from './sflandraid.js';
 import { rideStep } from './sfwingin.js';
 import { crashAI } from './sfcrash.js';
 import { ALT_FIRE } from './sfaltfire.js';
 import { topUpSpaceCredits, battlePopulationLifted, liftSpacePopulationCaps } from './cheats.js';
 import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
+import { GroundFlight } from './groundflight.js';
 import { FighterDecisions } from './fighterdecisions.js';
-import { startFlight, playFlight, predictFlight } from './spaceflight.js';
+import { startFlight, playFlight, predictFlight, noteCourse, leftCourseAt } from './spaceflight.js';
 import { evaluateFotGFlightAI, beginDecisions, endDecisions, turnShare, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
 import { craftVoice, sfGunPitch, sfGunReach, sfGunSound, sfShipSound } from './sfvoice.js';
@@ -37,6 +57,9 @@ import { prioritySet, priorityOf, setOf } from './priorities.js';
 import { BountyBook, bountyValue } from './bounty.js';
 import { losingSideBonus } from './losingbonus.js';
 import { getModelData, buildModel, flattenModel, PartGroup } from '../model.js';
+import { flyCourse } from './shipcourse.js';
+import { boltSize, boltSpeed } from './boltspeeds.js';
+import { keepInSight, sightOf, torpedoAtShip } from './missilesights.js';
 import { HitGrid } from './hitgrid.js';
 import { HULL_FRAME, ShotSieve, besideHull } from './sfshotsieve.js';
 import { Shot, ShotStore, SHOT_PLAIN, SHOT_GENERAL } from './shots.js';
@@ -75,12 +98,13 @@ import {
 import { fireNum, startingWeapon, fireSound, weaponFireSound, fixedMuzzle, swapMode } from './weaponswap.js';
 import { leadPoint, fieldPassed, mergeWings, recheckForces, wingSpeed, dropEscort } from './orders.js';
 import { basisOf } from '../particlesim.js';
+import { emitterPoints } from './emitterpoints.js';
 import { unitNameFor } from './unitnames.js';
 import { CombatMods, MOD, SPACE, bonusSourceDefs, bonusTypeFits, bonusOwnerFits } from './combatmods.js';
 import { pilotArmor, scatterVsFighter } from './sfshipguns.js';
 import { gunMethods } from './sfguns.js';
 import { mixin } from './sfmixin.js';
-import { armOrdnance, boltSize, craftShields, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN } from './sfordnance.js';
+import { armOrdnance, boltSize as sfBoltSize, craftShields, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN } from './sfordnance.js';
 import { pastPlace } from './sfhits.js';
 import { slipHides, slipHidesPart, slipLeft, slipLevel, slipOf, slipRate, slipSolid, throughSlip } from './sfslip.js';
 import { normalizeLaunched } from './sfstats.js';
@@ -88,6 +112,8 @@ import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipGrowth, sfShipScale, sfWe
 import { powerOn } from './battlepowers.js';
 import { heroAiAbilities, heroAbilities, isHeroCraft, aimSpoil, SF_HERO_RULES } from './sfheroabilities.js';
 import { worldMethods } from './sfworld.js';
+import { missileReach } from './battleweather.js';
+import { canAimAt } from './closedtargets.js';
 export const spacePop = t =>
   t.has('Space_Override_Population_Value') ? t.num('Space_Override_Population_Value', 0) : t.num('Population_Value', 0);
 
@@ -105,6 +131,19 @@ export function stationLevel(unit) {
   if (!total || base > total) return base;
   if (gone >= total) return 0;
   return Math.max(0, Math.min(base, base - Math.trunc((gone * base) / total)));
+}
+
+// The station level a computer player goes by: it falls with the lost hard points, and a station that has no
+// smaller station of that level to fall back to counts as none at all.
+export function standingStationLevel(unit) {
+  if (!unit || unit.dead || !(unit.health > 0)) return 0;
+  const level = stationLevel(unit);
+  let type = unit.type;
+  for (const seen = new Set(); type && !seen.has(type); type = db.type(type.str('Prev_Level_Base').trim())) {
+    if (type.num('Base_Level', 0) === level) return level;
+    seen.add(type);
+  }
+  return 0;
 }
 const PROBE_CELL = 1024,
   PROBE_PAD = 80,
@@ -245,6 +284,8 @@ export function craftScaleFor(world, type) {
   const c = sizeClass(type);
   return c === 'FIGHTER' || c === 'BOMBER' ? k : 1;
 }
+// The scale a type is drawn at in this battle: its true size where the mode has those (truesizes.js).
+export const scaleIn = (world, type) => world?.trueSizes?.scaleOf(type) || type.num('Scale_Factor', 1) * craftScaleFor(world, type);
 
 export function sizeClass(type) {
   const cats = type.categories();
@@ -255,8 +296,8 @@ export function sizeClass(type) {
 
 // A unit still out in hyperspace: before its arrival streak shows it is not in the battle (it cannot be seen,
 // targeted or hit). Once it shows (HYPER.show) it fights while it finishes the jump.
-// (nor one whose middle is still behind its slipspace portal: that is where it is aimed at. sfslip.js)
-export const inJump = o => !!o.hyper && (!o.hyper.shown || slipHides(o, o.x, o.y));
+// Nor is one whose middle is still behind its portal, as that is where it is aimed at (portalrules.js, sfslip.js).
+export const inJump = o => !!o.hyper && (!o.hyper.shown || slipHides(o, o.x, o.y) || isBehindPortal(o, o.x, o.y));
 const unshown = o => !!o.hyper && !o.hyper.shown;
 // Units are more vulnerable right after they are brought in (GameConstants: "Units are more vulnerable right after
 // being unloaded"). The engine gives each reinforcement, and each member of a reinforced squadron, a timed DEFENSE
@@ -496,7 +537,9 @@ export function modelsForType(type, factions = null, out = new Set(), seen = new
     'Create_Team_Type',
     'Projectile_Types',
     'Tactical_Buildable_Constructed',
-    'Next_Level_Base'
+    'Next_Level_Base',
+    // for mods: what a battle script brings in for units of this type
+    'Script_Spawned_Types'
   ])
     for (const n of type.list(k)) modelsForType(db.type(n), factions, out, seen, later);
   for (let n = 0; n < SPAWN_TIERS; n++)
@@ -655,6 +698,8 @@ function nextMuzzle(unit, weapon) {
   return muzzles[index] || { x: unit.isFighter ? 8 : 0, y: 0, z: unit.isFighter ? 0 : unit.height * 0.5 };
 }
 
+const MISSILE_FLIES_ON = 1.27; // a missile fired from farther off flies so much farther than that, after a target that gets away
+
 function weaponShotOptions(weapon, muzzle) {
   const category = categoryOf(weapon.proj);
   if (category !== CAT.ROCKET && category !== CAT.MPTL_ROCKET) return { range: weapon.range, damage: weapon.damage };
@@ -662,7 +707,7 @@ function weaponShotOptions(weapon, muzzle) {
   return { rocketMuzzle: muzzle, range: weapon.proj.num('Projectile_Max_Flight_Distance', weapon.range), damage: weapon.damage };
 }
 
-function shotDamage(proj, override) {
+export function shotDamage(proj, override) {
   const d = override > 0 ? override : proj.num('Projectile_Damage', 5);
   if (d !== 0) return d;
   const blast = proj.num('Projectile_Blast_Area_Damage', 0);
@@ -754,6 +799,13 @@ export class Team {
     this.bit = id >= 0 ? 1 << id : 0;
     this.mapSide = false;
   }
+
+  // The station a skirmish begins with. One made at a team's marker counts for nothing to the computer players until
+  // it is upgraded; one that stands on the map itself (every map of the first game) counts from the start.
+  beginWith(station, { fromMarker = false } = {}) {
+    this.station = station;
+    this.firstStation = fromMarker ? station : null;
+  }
 }
 
 // How far a ship bigger than a fighter can move within one step, and more: its fastest flight, a departure at full
@@ -837,13 +889,6 @@ export class Player {
 }
 
 class Hardpoint {
-  // (never one behind its ship's slipspace portal: sfslip.js)
-  get targetable() {
-    return this.aimable && !(this.unit.hyper && slipHidesPart(this));
-  }
-  set targetable(yes) {
-    this.aimable = yes;
-  }
   constructor(unit, def) {
     this.unit = unit;
     this.def = def;
@@ -853,7 +898,7 @@ class Hardpoint {
     this.alive = true;
     this.mesh = def.str('Collision_Mesh').trim().toUpperCase();
     this.route = null;
-    this.aimable = def.bool('Is_Targetable', true);
+    this.canBeAimedAt = def.bool('Is_Targetable', true);
     this.destroyable = def.bool('Is_Destroyable', true);
     this.proj = db.type(def.str('Fire_Projectile_Type'));
     this.isWeapon = !!this.proj;
@@ -892,6 +937,8 @@ class Hardpoint {
     this.local = { x: 0, y: 0, z: 0 };
     this.fireLocal = [];
     this.turretPivot = null;
+    // the yaw and pitch a player's craft holds this turret at (craftturrets.js)
+    this.heldAim = null;
     this.randomBetweenBones = def.bool('Randomize_Between_Fire_Bones', true);
     this.facing = 0;
     this.model = null;
@@ -910,6 +957,11 @@ class Hardpoint {
     this.sfBlockedUntil = undefined;
     this.sfHullAim = undefined;
   }
+  // Never one behind the portal its ship comes through.
+  get targetable() {
+    return this.canBeAimedAt && !(this.unit.hyper && (slipHidesPart(this) || isPartBehind(this)));
+  }
+
   worldPos(out) {
     const local = this.local;
     return placeOnUnit(this.unit, local.x, local.y, local.z, out);
@@ -974,10 +1026,9 @@ const _uo = { x: 0, y: 0, z: 0 },
 
 let nextId = 1;
 let shotIds = 0;
-// While a unit is fitted out (stillModel: its hardpoints, muzzles and effect bones) its model does not move:
-// modelMatrix brings the model's matrices up to date once, instead of for every bone it is asked about.
-let fitting = false,
-  fitRoot = null;
+// The model whose matrices are up to date while its unit is fitted out (Unit.withModelHeld), and whether one is.
+let isFitting = false,
+  heldRoot = null;
 export function resetEntityIds() {
   nextId = 1;
   // shot ids seed per-shot rolls (detUnitRand), so every page and every replay starts them at the same place
@@ -996,7 +1047,7 @@ function uprightTurn(inst, bone) {
 }
 
 export class Unit {
-  constructor(world, type, player, x, y, heading, unitEra = null) {
+  constructor(world, type, player, x, y, heading, unitEra = null, asShip = false) {
     this.world = world;
     this.id = nextId++;
     this.type = type;
@@ -1015,8 +1066,12 @@ export class Unit {
     const beh = type.behaviors(),
       cats = type.categories();
     this.revealsFiring = beh.has('REVEAL');
-    this.isFighter = beh.has('FIGHTER_LOCOMOTOR') && !sfShipOnFighterLocomotor(world, cats);
-    this.isMobile = beh.has('FIGHTER_LOCOMOTOR') || beh.has('SIMPLE_SPACE_LOCOMOTOR') || beh.has('STARSHIP_LOCOMOTOR');
+    // (a script can bring in as a ship what a mod flies the way it flies fighters, as some do with corvettes)
+    // (and a mod's corvette of a Starfighter battle is a ship whatever it flies as: sfshipscale.js)
+    const isShip = asShip || sfShipOnFighterLocomotor(world, cats);
+    this.asShip = asShip;
+    this.isFighter = beh.has('FIGHTER_LOCOMOTOR') && !isShip;
+    this.isMobile = asShip || beh.has('FIGHTER_LOCOMOTOR') || beh.has('SIMPLE_SPACE_LOCOMOTOR') || beh.has('STARSHIP_LOCOMOTOR');
     this.isPad = isBuildPadType(type, beh);
     this.isStation = type.tag.toLowerCase() === 'starbase';
     if (beh.has('BUZZ_DROIDS')) {
@@ -1042,7 +1097,7 @@ export class Unit {
       else if (this.sizeClass === 'FRIGATE') sfCapScale = 2.75;
       else sfCapScale = 2.375;
     }
-    this.scale = type.num('Scale_Factor', 1) * sfCapScale * craftScaleFor(world, type);
+    this.scale = sfCapScale === 1 ? scaleIn(world, type) : type.num('Scale_Factor', 1) * sfCapScale * craftScaleFor(world, type);
     this.armor = type.str('Armor_Type', 'Armor_Default');
     this.shieldArmor = type.str('Shield_Armor_Type', 'Shield_Default');
     const M = spaceSpeedFactor();
@@ -1064,6 +1119,15 @@ export class Unit {
     }
     this.maxShield = type.num('Shield_Points', 0);
     this.shield = this.maxShield;
+    // the sides of its shield, for mods that ask for them, and what another page says of them (shieldsides.js)
+    this.shieldSides = null;
+    this.shownSides = null;
+    // rank and experience of a ship that remembers its battles (shiprecords.js); earned is null for one that does not
+    this.shipRank = 0;
+    this.rankFireRate = 1;
+    this.rankShieldRegen = 1;
+    this.earned = null;
+    this.hurtByShips = null;
     this.shieldRate = type.num('Shield_Refresh_Rate', 0) / db.constants.num('ShieldRechargeIntervalInSecs', 3);
     this.shieldDownTimer = 0;
     this.shieldTick = 0;
@@ -1138,6 +1202,11 @@ export class Unit {
     this.weapon = null;
     this.weapons = null;
     this.weaponIndex = 0;
+    // the numbers a mode gave this craft, and the missile launcher they add (craftfit.js)
+    this.numbers = null;
+    this.launcher = null;
+    this.worth = 0; // points for destroying it, where a script says so
+    this.linked = 1; // bolts its own gun fires together
     this.obj = new THREE.Group();
     this.obj.quaternion._onChange(NO_EULER);
     this.model = null;
@@ -1243,6 +1312,7 @@ export class Unit {
     this.pitch = undefined;
     this.pitched = undefined;
     this.flip = undefined;
+    this.isPlaced = undefined;
     this.launchZ = undefined;
     this.slot = undefined;
     this.member = undefined;
@@ -1287,6 +1357,8 @@ export class Unit {
     this.baseMaxSpeed = undefined;
     this.scripted = undefined;
     this.scriptHidden = undefined;
+    // seen from its own cockpit by the player in it, so its model is not drawn
+    this.flownInside = false;
     this.cannotDie = undefined;
     this.holdFire = undefined;
     this.invulnerable = undefined;
@@ -1294,7 +1366,19 @@ export class Unit {
     this.scriptNoAI = undefined;
     this.scriptSelectable = undefined;
     this.noGarrison = undefined;
+    this.building = null; // a building on the ground of a battle over land: { of, times, text } (groundbuildings.js)
+    this.scriptOrders = false; // brought in by a mode's script, which alone gives it orders (fleetscript.js)
+    this.scriptCourse = null; // where that script flies it (shipcourse.js)
+    this.departs = null; // the same of a ship that leaves, on a page that only draws the battle (departure.js)
+    this.leastHull = 0; // the share of its hull weapons cannot take
+    this.harm = null; // the shares of its damage that reach ships and craft
+    this.defense = null; // how much of what hits it counts (shipdefense.js)
+    this.strike = null; // its part of the work of a bomber strike
     this.suspended = undefined;
+    this.course = null;
+    this.restricted = null;
+    this.captured = false;
+    this.capturedName = null;
     this.aiPower = undefined;
     this.aiPlan = undefined;
     this.goalTarget = undefined;
@@ -1422,7 +1506,7 @@ export class Unit {
     this.obj.userData.ship = true;
     this.selectScale = t.num('Select_Box_Scale', this.visualRadius * 2);
 
-    this.stillModel(() => {
+    this.withModelHeld(() => {
       for (const name of t.list('HardPoints')) {
         const def = db.hardpoint(name);
         if (!def) continue;
@@ -1444,7 +1528,7 @@ export class Unit {
         ? !this.hardpoints.some(hardpoint => hardpoint.isWeapon && (!this.isFighter || isGun(hardpoint.proj)))
         : t.behaviors().has('WEAPON') || !this.hardpoints.some(hardpoint => hardpoint.isWeapon);
     if (db.type(projectileTypes[0]) && ownGuns) {
-      const muzzles = this.model ? this.stillModel(() => this.modelMuzzles()) : [],
+      const muzzles = this.model ? this.withModelHeld(() => this.modelMuzzles()) : [],
         scatter = o => new Map(o.tuples('Targeting_Fire_Inaccuracy').map(([c, v]) => [c.toUpperCase(), parseFloat(v)])),
         own = scatter(t),
         swap = swapMode(t);
@@ -1486,7 +1570,7 @@ export class Unit {
     this.engageRange = this.type.num('Targeting_Max_Attack_Distance', 0) || this.maxRange;
     this.hasWeapons = !!this.weapon || this.hardpoints.some(h => h.isWeapon);
 
-    if (this.model) this.stillModel(() => this.collectProxies());
+    if (this.model) this.withModelHeld(() => this.collectProxies());
 
     const inc = t.sub('Abilities').flatMap(a => a.all('Income_Stream_Ability'))[0];
     if (inc)
@@ -1557,9 +1641,13 @@ export class Unit {
       w = this.world;
     this.model = buildModel(data, {
       teamColor: this.player && this.player.id >= 0 ? unitTeamColor(w.colorize !== false, this.type, this.player.factionName, this.player.color) : null,
-      ...w.modelOpts
+      ...w.modelOpts,
+      ...(w.ground && !this.isFighter ? { alts: true } : {})
     });
+    placeAddedBones(this.model, t);
     this.obj.add(this.model.root);
+    if (w.trueSizes) this.scale = scaleIn(w, t);
+    const growth = w.trueSizes && !this.isFighter ? w.trueSizes.growthOf(t) : 1;
     const fit = !w.starfighterMode || this.isPad ? 0 : this.isFighter ? sfCraftScale(t, this.model.box) : sfShipScale(w, t, this.model.box);
     if (fit) {
       this.scale = fit;
@@ -1569,10 +1657,14 @@ export class Unit {
     this.fxReach = Math.max(this.fxReach, this.model.drawRadius * this.scale);
     this.revealSize = r;
     this.height = (this.model.box.max.z - this.model.box.min.z) * this.scale;
-    this.radius = t.num('Custom_Soft_Footprint_Radius', 0) || t.num('Custom_Footprint_Radius', 0) || Math.max(8, r * 0.7);
+    const footprint = t.num('Custom_Soft_Footprint_Radius', 0) || t.num('Custom_Footprint_Radius', 0);
+    // (a footprint of its own is meant for the usual size, the model has its true one already)
+    this.radius = footprint && growth === 1 ? footprint : Math.max(8, footprint * growth, r * 0.7);
     // Space Battlefront (and the starfighter modes) give fighters a fuller hit sphere for cockpit gunnery; the RTS keeps
     // the game's own.
-    this.hitRadius = this.isFighter && w.fotgAI ? Math.max(16, r * 1.05) : Math.max(10, r * 0.55);
+    const hits = this.isFighter ? w.battleRules?.craftHits : null;
+    this.hitRadius =
+      this.isFighter && w.fotgAI ? Math.max(16, r * 1.05) : hits ? Math.max(hits.least, r * hits.share) : Math.max(10, r * 0.55);
     if (!this.isFighter) {
       const b = this.model.box,
         s = this.scale;
@@ -1602,6 +1694,7 @@ export class Unit {
       const m = t.num('Collision_Box_Modifier', 1),
         b = this.model.box;
       this.collBall = m > 1 ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) * 0.5 * this.scale * m : 0;
+      if (this.isFighter && w.trueSizes) this.collBall = w.trueSizes.craftBall(b, this.scale) || this.collBall;
       if (this.isFighter && w.starfighterMode) {
         // (a mod's craft takes the sphere of the base craft of its role, but always one that takes in its whole hull)
         const role = sfRoleBall(t);
@@ -1768,8 +1861,9 @@ export class Unit {
     this.sizeRings();
     this.selectScale = this.type.num('Select_Box_Scale', this.visualRadius * 2);
     this.sortModelMeshes();
+    this.obj.scale.setScalar(this.scale);
     this.obj.updateMatrix();
-    this.stillModel(() => {
+    this.withModelHeld(() => {
       for (const hp of this.hardpoints) {
         hp.fireLocal = [];
         this.attachHardpoint(hp);
@@ -1784,7 +1878,7 @@ export class Unit {
         weapon.fixed = fixedMuzzle(i, this.weapons.length, muzzles.length);
       });
     }
-    this.stillModel(() => this.collectProxies());
+    this.withModelHeld(() => this.collectProxies());
     this.setupAnimation();
     this.showModel();
     this.syncObj();
@@ -1908,22 +2002,23 @@ export class Unit {
     return !!s && s.active;
   }
 
-  stillModel(fit) {
-    fitting = true;
-    fitRoot = null;
+  // Runs `fit` while the model does not move: its matrices are brought up to date once, not for every bone asked about.
+  withModelHeld(fit) {
+    isFitting = true;
+    heldRoot = null;
     try {
       return fit();
     } finally {
-      fitting = false;
-      fitRoot = null;
+      isFitting = false;
+      heldRoot = null;
     }
   }
 
   modelMatrix(node, out) {
     const root = this.model.root;
-    if (root !== fitRoot) {
+    if (root !== heldRoot) {
       root.updateWorldMatrix(true, true);
-      if (fitting) fitRoot = root;
+      if (isFitting) heldRoot = root;
     }
     return out.copy(root.matrixWorld).invert().multiply(node.matrixWorld);
   }
@@ -1939,54 +2034,9 @@ export class Unit {
   }
 
   proxyPoints(proxy) {
-    if (proxy.points !== undefined) return proxy.points;
-    proxy.points = null;
-    let mesh = null,
-      group = null;
-    for (const b of [proxy.bone, proxy.bone.parent]) {
-      if (!b) continue;
-      for (const g of this.model.meshByName.values()) {
-        if ((g.userData.bone || g.parent) === b && g.children.some(m => m.isMesh)) {
-          group = g;
-          mesh = g.children.find(m => m.isMesh);
-          break;
-        }
-      }
-      if (mesh) break;
-    }
-    if (!mesh) return null;
-    const pos = mesh.geometry.attributes.position;
-    const mw = (group.userData.bone ? group.matrix : this.modelMatrix(mesh, _m1)).elements,
-      pw = this.modelMatrix(proxy.bone, _m2).elements;
-    // Corners in the same whole unit are one point. A mod's starfighters are modelled so small that this takes a whole
-    // engine card for one point, off to one side, so in a Starfighter mode only a fighter's corners that all but
-    // coincide are one.
-    const near = this.isFighter && this.world?.starfighterMode && pos.count <= 96 ? this.model.radius * 0.02 : 0;
-    // (in a Starfighter mode every unit of a type works out the same points from the same mesh: they are kept per mesh
-    // geometry, by what else they depend on, and shared; nothing changes them)
-    const share = !!this.world?.starfighterMode;
-    let byGeo = share ? proxyPointsKept.get(pos) : null;
-    if (share && !byGeo) proxyPointsKept.set(pos, (byGeo = new Map()));
-    const key = share ? `${pos.version}|${this.scale}|${near}|${mw.join(',')}|${pw[12]},${pw[13]},${pw[14]}` : '';
-    const kept = share ? byGeo.get(key) : undefined;
-    if (kept !== undefined) return (proxy.points = kept);
-    const seen = new Set(),
-      pts = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i),
-        y = pos.getY(i),
-        z = pos.getZ(i);
-      const wx = mw[0] * x + mw[4] * y + mw[8] * z + mw[12] - pw[12],
-        wy = mw[1] * x + mw[5] * y + mw[9] * z + mw[13] - pw[13],
-        wz = mw[2] * x + mw[6] * y + mw[10] * z + mw[14] - pw[14];
-      const key = Math.round(wx) + ',' + Math.round(wy) + ',' + Math.round(wz);
-      if (near ? pts.some(q => Math.hypot(q[0] / this.scale - wx, q[1] / this.scale - wy, q[2] / this.scale - wz) <= near) : seen.has(key)) continue;
-      seen.add(key);
-      pts.push([wx * this.scale, wy * this.scale, wz * this.scale]);
-    }
-    const step = Math.max(1, Math.ceil(pts.length / 40));
-    proxy.points = pts.filter((_, i) => i % step === 0);
-    if (share) byGeo.set(key, proxy.points);
+    // (in a Starfighter battle every unit of a type shares its points, and a craft's are told apart however small it is)
+    if (proxy.points === undefined)
+      proxy.points = emitterPoints(this.model, proxy.bone, this.scale, this.world?.starfighterMode ? { craft: this.isFighter } : null);
     return proxy.points;
   }
 
@@ -2123,6 +2173,7 @@ export class Unit {
           hp.onTurret = true;
           this.turretAim ??= {
             yaw: 0,
+            pitch: 0,
             rate: (this.type.num('Turret_Rotate_Speed', 3) || 3) * LOGIC_FPS * DEG,
             limit: (Math.min(360, this.type.num('Turret_Rotate_Extent_Degrees', 360)) * DEG) / 2,
             // the player's turret in a fighter: it is drawn where it is held
@@ -2235,7 +2286,7 @@ export class Unit {
       energy: f(MOD.ENERGY),
       range: f(MOD.RANGE),
       hm: 1,
-      fireRate: f(MOD.FIRE_RATE),
+      fireRate: f(MOD.FIRE_RATE) * this.rankFireRate,
       sight: f(MOD.SIGHT)
     };
     const adj = p && p.adjust,
@@ -2256,8 +2307,10 @@ export class Unit {
     // (in a starfighter mode a craft's or ship's full shields are the mode's own, not its file's (sfstats.js, sfdeepstrike.js):
     // a bonus raises or lowers those)
     if ((this.world.starfighterMode || this.world.sfModeAside) && old.shield > 0) this.maxShield *= b.shield / old.shield;
-    else this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
-    if (this.maxShield > oldMax) this.shield += this.maxShield - oldMax;
+    else this.maxShield = (this.numbers?.Shield ?? this.type.num('Shield_Points', 0)) * b.shield * (adj ? adj.shield : 1);
+    const sides = this.maxShield > 0 && this.world.battleRules ? sharesOf(this, this.world.battleRules.shieldSides) : null;
+    if (sides) strengthen(this, sides, this.maxShield);
+    else if (this.maxShield > oldMax) this.shield += this.maxShield - oldMax;
     else if (this.shield > this.maxShield) this.shield = this.maxShield;
     if (this.energy && b.energy !== (old.energy ?? 1)) {
       const e = this.energy,
@@ -2413,7 +2466,6 @@ const _qz = new THREE.Quaternion(),
   _qr = new THREE.Quaternion();
 const NO_EULER = () => {};
 // Unit.proxyPoints' points, by mesh position attribute, then by everything else they depend on.
-const proxyPointsKept = new WeakMap();
 const _m1 = new THREE.Matrix4(),
   _m2 = new THREE.Matrix4(),
   _m3 = new THREE.Matrix4();
@@ -2494,6 +2546,9 @@ function hardExtentsOf(t) {
   if (data || !t.str('Space_Model_Name')) t._hardExt = out;
   return out;
 }
+// Whether a gun fires missiles, torpedoes, rockets or bombs.
+export const isMissileGun = weapon => (weapon.firesMissiles ??= /MISSILE|TORPEDO|ROCKET|BOMB/i.test(weapon.proj?.str('Projectile_Category') || ''));
+
 function obstacleCircleOf(t) {
   if (t._obstacleCircle) return t._obstacleCircle;
   let r = t.num('Custom_Soft_Footprint_Radius', 0);
@@ -2706,7 +2761,7 @@ export class Squad {
     this.sfPairKey = undefined;
     this.sfSeek = undefined;
     this.sfSeekUntil = undefined;
-    let members = empty ? [] : type.has('Squadron_Units') ? type.list('Squadron_Units') : [type.name];
+    let members = empty ? [] : !type.has('Squadron_Units') ? [type.name] : world.controlRules?.craft?.membersOf(type) || type.list('Squadron_Units');
     // A Starfighter battle flies a mod's big squadrons at our own sizes (sfdefs.js squadSizeFor).
     if (world.starfighterMode && members.length > 1) {
       const fit = squadSizeFor(type, db.type(members[0]));
@@ -2754,7 +2809,12 @@ export class Squad {
         yawRate: 0,
         spin: 0,
         skill: 0,
-        tg: undefined
+        tg: undefined,
+        mind: null,
+        fireDelay: 1,
+        missileDelay: 1,
+        missileReach: 0, // from how far off it fires missiles, when farther than its launcher reaches
+        leaving: null // the place beside a pilot it flew in at (wingarrival.js)
       };
       this.fighters.push(u);
       world.units.push(u);
@@ -2860,13 +2920,42 @@ export const SF_SHIELD_RECHARGE = 0.4;
 const SF_BURST_RETRY = 0.2;
 
 export class World {
-  constructor({ scene, fx, audio, map, battleEra: era, carrierFighters = true }) {
+  constructor({ scene, fx, audio, map, battleEra: era, carrierFighters = true, battleRules = null }) {
     this.scene = scene;
     this.fx = fx;
     this.audio = audio;
     this.map = map;
     this.battleEra = battleEra(era);
     this.carrierFighters = carrierFighters !== false;
+    // how large ships and craft are in a mode with sizes of its own (truesizes.js)
+    this.trueSizes = null;
+    // how guns and jumps sound in a mode with rules of its own for it (battlesounds.js)
+    this.sounds = null;
+    // what mods change about how battles work (battlerules.js)
+    this.battleRules = battleRules;
+    // the commanders who fly a craft of theirs, where a mod lets them (squadronpilots.js)
+    this.squadronPilots = null;
+    // the computer pilots of all its craft, where a mod gives them levels (battlepilots.js)
+    this.battlePilots = null;
+    // the id of the ship a player picked, while their reinforcement comes in
+    this.pickedShip = null;
+    // the hulls that destroyed ships left, or null when they leave none (wrecks.js)
+    this.wrecks = battleRules?.wrecks ? [] : null;
+    this.wreckSeq = 0;
+    this.wreckKey = '';
+    this.wreckCircles = null;
+    this.wrecksChanged = false;
+    // the abilities a mode gives its craft (pilotabilities.js), or null
+    this.pilotAbilities = null;
+    // the land the battle is fought over (flightground.js), or null in space
+    this.ground = map.ground || null;
+    if (this.ground?.traffic) this.ground.traffic.world = this;
+    // the share of a craft's way a pilot aims ahead of it (combatpilots.js), where a mode says how good pilots are
+    this.leadShare = null;
+    // and how far one misjudges where a craft will be
+    this.aimError = null;
+    // how craft without a person fly over it (groundflight.js), from the first that does
+    this.groundFlight = null;
     this.time = 0;
     // (a Starfighter battle thread's helpers for its shots: sfshotjobs.js)
     this.shotJobs = null;
@@ -2946,6 +3035,7 @@ export class World {
     while (s.fighters.length > 1) {
       const f = s.fighters.pop(),
         q = new Squad(this, s.type, s.player, f.x, f.y, f.heading, true);
+      q.isBomber = s.isBomber;
       q.fighters.push(f);
       f.squad = q;
       if (!this.conquestFleet) f.member = 0;
@@ -2984,9 +3074,13 @@ export class World {
       return last;
     }
     let e;
-    type = createdTeam(type) || type;
-    if (isSquadronType(type) || (type.behaviors().has('FIGHTER_LOCOMOTOR') && !sfShipOnFighterLocomotor(this, type.categories()))) {
-      // Only launches from object scripts are automatic. Fleet and sandbox placement stay available.
+    const asShip = !!opts.asShip && !isSquadronType(type) && type.behaviors().has('FIGHTER_LOCOMOTOR');
+    if (!asShip) type = createdTeam(type) || type;
+    if (
+      isSquadronType(type) ||
+      (type.behaviors().has('FIGHTER_LOCOMOTOR') && !asShip && !sfShipOnFighterLocomotor(this, type.categories()))
+    ) {
+      // Only launches from object scripts are automatic. Fleet and editor placement stay available.
       if (!this.carrierFighters && this.scripts?.current?.e) return null;
       const limit = Math.min(opts.flightSize ?? Infinity, this.conquestFleet?.room(player.team) ?? Infinity);
       if (limit <= 0) return null;
@@ -2996,7 +3090,9 @@ export class World {
       this.squads.push(e);
       if (isSquadronType(type) && bonusSourceDefs(type, SPACE).length) this.bonusSource(type, player, e);
     } else {
-      e = new Unit(this, type, player, x, y, heading, opts.unitEra);
+      e = new Unit(this, type, player, x, y, heading, opts.unitEra, asShip);
+      e.scriptOrders = !!opts.scriptOrders;
+      e.building = opts.building || null;
       this.units.push(e);
       if (bonusSourceDefs(type, SPACE).length) this.bonusSource(type, player, e);
       this.takeBonuses(e);
@@ -3011,6 +3107,7 @@ export class World {
     // deployed like a unit) is set down where it was placed at once, as the original does.
     if (opts.hyperspace && (e.isSquad || e.isMobile) && !this.tacticalSuperweapons?.record(e)) this.startHyperspace(e);
     this.recountPop();
+    this.pilotAbilities?.equip(e);
     return e;
   }
 
@@ -3231,7 +3328,8 @@ export class World {
         d = Math.hypot(dx, dy),
         step = Math.min(s.speed * dt, Math.max(0, d - prey.hitRadius * 0.5));
       if (d > 0) {
-        u.heading = Math.atan2(dy, dx);
+        const turn = wrapAngle(Math.atan2(dy, dx) - u.heading), most = u.turnRate * dt;
+        u.heading = wrapAngle(u.heading + (most > 0 ? clamp(turn, -most, most) : turn));
         u.x += (dx / d) * step;
         u.y += (dy / d) * step;
       }
@@ -3261,6 +3359,11 @@ export class World {
   }
 
   startHyperspace(e, delayFrames = null) {
+    if (this.ground) {
+      flyIn(this, e);
+      this.elevateVulnerability(e);
+      return;
+    }
     const cinematic = delayFrames !== null;
     const startFrame = cinematic ? 25 - Math.max(0, Math.round(delayFrames)) : 0;
     for (const u of e.isSquad ? e.fighters : [e]) {
@@ -3334,6 +3437,14 @@ export class World {
         return;
       }
     }
+  }
+
+  // A side is only beaten when the last of its star bases is gone: a map can give it several (a station and a
+  // drydock). While another one stands, that one becomes the main one.
+  nextStation(team, lost) {
+    const left = s =>
+      s !== lost && s.isStation && !s.dead && s.player.team === team && s.type.behaviors().has('DUMMY_STAR_BASE') && spaceVictoryRelevant(s.type);
+    return this.units.find(left) || null;
   }
 
   recountPop() {
@@ -3857,6 +3968,7 @@ export class World {
       padOwner = pad && pad.padOwner,
       padShown = pad && pad.obj.visible;
     this.removeUnit(old);
+    if (old.mapIndex !== undefined) this.mapGone.add(old.mapIndex);
     const st = this.spawn(next, old.player, old.x, old.y, old.heading);
     if (pad) {
       st.padOf = pad;
@@ -3894,6 +4006,8 @@ export class World {
     if ((target.spawnProtectUntil || 0) > this.time) return;
     // (the Starfighter modes' own rules for what a hit does: sfmode.js damageScale)
     if (this.starfighterMode) amount *= this.starfighterMode.damageScale(target, amount, opts);
+    if (this.pilotAbilities?.blocks(target, opts)) return;
+    if (this.battleRules?.ranks && opts?.from) noteHit(this, target, amount, opts.from);
     const hook = this.onUnitHit,
       from = opts && opts.from;
     if (target.dead || unshown(target) || target.invulnerable || target.limbo) return this.applyDamage(target, amount, opts);
@@ -4008,8 +4122,8 @@ export class World {
       const k = (this.starfighterMode && pilotArmor(target, from, proj, damageType, true)) ?? db.damageMod(damageType, target.shieldArmor),
         d = amount * k,
         hit = proj && this.starfighterMode && hardcoreOn(this) ? hardcoreShield(target, from, categoryOf(proj) === CAT.LASER && !isIonShot(proj), d) : d,
-        took = Math.min(hit, target.shield);
-      target.shield -= took;
+        took = target.shieldSides ? absorb(target, d, x, y, from || attacker) : Math.min(hit, target.shield);
+      if (!target.shieldSides) target.shield -= took;
       if (target.shield <= 0) {
         target.shield = 0;
         target.shieldDownTimer = db.constants.num('Depleted_Shield_Disable_Time', 5);
@@ -4047,7 +4161,7 @@ export class World {
         drained = Math.min(target.energy.value, d);
       target.energy.value -= drained;
       if (drained > 0 && proj.bool('Projectile_Disables_Engines_When_Power_Drained')) {
-        let secs = proj.num('Projectile_Disable_Engines_Duration', 0);
+        let secs = this.engineCut(target, proj.num('Projectile_Disable_Engines_Duration', 0));
         // A starfighter battle's fighters are slowed for seconds, not the RTS's long engine cut.
         if (this.sfFighter(target)) secs = this.ionImmune(target) ? 0 : Math.min(secs, SF_ION_MAX);
         if (secs > 0 && this.sfFighter(target)) this.noteIon(target, this.time + secs);
@@ -4173,7 +4287,7 @@ export class World {
       bd = Infinity,
       bk = Infinity;
     for (const h of target.hardpoints) {
-      if (!h.alive || !h.destroyable) continue;
+      if (!canAimAt(h) || !h.destroyable) continue;
       const kind = h.kind.replace(/^HARD_POINT_/, '');
       if (set && set.noHardPoints && set.noHardPoints.has(kind)) continue;
       const i = order ? order.indexOf(kind) : -1,
@@ -4315,6 +4429,7 @@ export class World {
       u.health = Math.max(1, u.health);
       return;
     }
+    if (u.hurtByShips) credit(this, u);
     if (this.isPossessed(u)) {
       const flownBy = [...this.possessedByPlayer].find(([, eid]) => eid === u.id)?.[0];
       this.clearPossessedEntity(u.id);
@@ -4354,7 +4469,8 @@ export class World {
     const big = u.visualRadius,
       size = clamp(big * 1.1, 14, 600),
       ct = this.cloneType(u.type),
-      spin = ct.bool('Spin_Away_On_Death') && simRandom() <= ct.num('Spin_Away_On_Death_Chance', 0),
+      spins = ct.bool('Spin_Away_On_Death') && simRandom() <= ct.num('Spin_Away_On_Death_Chance', 0),
+      spin = spins && !(this.ground?.numbers.craftFall && isOnGround(this.ground, u)),
       boom = particleFile((this.starfighterMode && u.isFighter && u.type._sfBoom) || u.type.list('Death_Explosions')[0]);
     // (a starfighter of a Starfighter battle has a death of its own: sfcraftdeath.js)
     const craft = !!this.starfighterMode && u.isFighter && this.viewerSees(u),
@@ -4382,7 +4498,7 @@ export class World {
     const wrecks = !this.netCopy && !!this.starfighterMode?.leavesWreck?.(u);
     if (wrecks) u.sfNoRemains = true;
     // A wreck tumbling away in the fog stays hidden like the ship it was.
-    if (this.viewerSees(u) && !u.sfNoRemains && (spin || !own))
+    if (!(this.wrecks && leaveWreck(this, u, ct)) && this.viewerSees(u) && !u.sfNoRemains && (spin || !own))
       this.fx.deathClone(
       u,
       ct.name,
@@ -4436,7 +4552,11 @@ export class World {
       } else pad.obj.visible = true;
     }
     if (this.starfighterMode) this.starfighterMode.onUnitKilled(u, attacker);
-    else if (u.isStation && u.player.team.station === u && !this.campaign) this.checkVictory(u.player.team);
+    else if (u.isStation && u.player.team.station === u && !this.campaign) {
+      const next = this.nextStation(u.player.team, u);
+      if (next) u.player.team.station = next;
+      else this.checkVictory(u.player.team);
+    }
     this.recountPop();
   }
 
@@ -4468,7 +4588,7 @@ export class World {
     if (this.starfighterMode) this.starfighterMode.update(dt);
     const units = this.units;
     this.interdictors.length = 0;
-    this.obstacles = units.filter(o => !o.dead && (!o.hyper || slipSolid(o)) && inLookTree(o.type));
+    this.obstacles = units.filter(o => !o.dead && (!o.hyper || slipSolid(o) || isPartlyThrough(o)) && inLookTree(o.type));
     const grid = this.obstacleGrid || (this.obstacleGrid = new Map());
     if (this.starfighterMode) {
       // Starfighter mode: skip clearing/rebuilding obstacleGrid when the obstacle list and every obstacle's
@@ -4630,6 +4750,7 @@ export class World {
         for (const t of due) t.fn();
       }
     }
+    this.pilotAbilities?.step(dt);
     if (this.beams.length) this.beams = this.beams.filter(b => b.until > this.time && !b.a.dead);
     if (this.reveals.length)
       this.reveals = this.reveals.filter(r => r.until > this.time && !(r.by && (r.by.state === 'over' || r.by.env !== r.env)));
@@ -4698,6 +4819,7 @@ export class World {
     if (this.forces.length) recheckForces(this);
     for (const s of this.squads) if (!s.dead) this.updateSquad(s, dt);
     times.squads += performance.now() - at;
+    if (this.scriptedShips?.length) stepScriptedShips(this, dt);
     at = performance.now();
     if (this.bonusHolders.length) this.tickBonuses();
     this.projectileMods.tick(this.time, (u, pm) => {
@@ -4709,6 +4831,8 @@ export class World {
       this.bonusTimer += 0.5;
       this.losingTeamBonus(0.5);
     }
+    if (this.wrecks?.length) stepWrecks(this);
+    this.ground?.site?.step(dt);
     this.updateProjectiles(dt);
     times.shots += performance.now() - at;
     at = performance.now();
@@ -4771,17 +4895,28 @@ export class World {
       this.scan(u);
     }
     this.updateWeapons(u, dt);
-    if (u.weapon && !slipHides(u, u.x, u.y)) this.updateTurret(u, dt);
+    if (u.weapon && !slipHides(u, u.x, u.y) && !isBehindPortal(u, u.x, u.y)) this.updateTurret(u, dt);
   }
 
   updateHyper(u, dt) {
     if (this.starfighterMode) slipLevel(u, dt);
     const h = u.hyper;
+    if (this.ground) {
+      flyStep(this, u, dt);
+      return;
+    }
     // A mission can bring one ship in while the arriving fleet waits for Resume_Hyperspace_In.
     if (h.slot && !h.fly) return rideStep(this, u, dt); // (beside a Starfighter pilot: sfwingin.js)
     if ((this.holdHyperspace && !h.resumes) || (h.holdUntil && this.time < h.holdUntil)) return;
+    if (this.portals) {
+      levelOut(u, dt);
+      if (h.out) {
+        if (leaveStep(u, dt)) takeAway(this, u);
+        return;
+      }
+    }
     // (over a land map a starfighter flies in and away: sflandraid.js)
-    if (h.fly) return flyStep(this, u, dt);
+    if (h.fly) return flyOverLand(this, u, dt);
     if (h.out) {
       // A jump out (startHyperOut): the arrival played backwards, the ship gathering speed along its heading until it
       // streaks away, then gone from the battle without being destroyed.
@@ -4800,7 +4935,7 @@ export class World {
       h.dark = 1 - (h.f - HYPER.show) / (HYPER.frames - HYPER.show);
       return;
     }
-    h.f += dt * LOGIC_FPS * slipRate(u);
+    h.f += dt * LOGIC_FPS * slipRate(u) * portalRate(u);
     if (h.f < 0) return;
     if (h.f >= HYPER.frames) {
       u.x = h.tx;
@@ -4815,7 +4950,7 @@ export class World {
     }
     const i = Math.floor(h.f),
       gone = HYPER.gone[i] + (HYPER.gone[i + 1] - HYPER.gone[i]) * (h.f - i),
-      left = slipLeft(u, h.f, HYPER.far - gone);
+      left = portalLeft(u, h.f, slipLeft(u, h.f, HYPER.far - gone));
     u.x = h.tx - Math.cos(h.h) * left;
     u.y = h.ty - Math.sin(h.h) * left;
     u.syncObj();
@@ -4833,7 +4968,7 @@ export class World {
           u.x,
           u.y,
           null,
-          u.z
+          this.sounds?.jumpOf(u) ?? u.z
         );
     }
     h.dark = h.shown ? 1 - (h.f - HYPER.show) / (HYPER.frames - HYPER.show) : 1;
@@ -4862,16 +4997,20 @@ export class World {
       const base = (this.shieldInterval ??= Math.max(0.05, db.constants.num('ShieldRechargeIntervalInSecs', 3)));
       const every = Math.max(0.05, base * u.mods.shieldInterval);
       if (this.starfighterMode && u.isFighter && this.time - u.lastHitTime < SF_SHIELD_PAUSE) u.shieldTick = 0;
-      if (u.shieldTick + dt >= every) u.ionStormAt = this.ionFieldAt(u) ? this.time : -1;
+      if (u.shieldTick + dt >= every) {
+        if (this.ionFieldAt(u)) u.ionStormAt = this.time;
+        else if (this.starfighterMode || !this.fields[0]?.h) u.ionStormAt = -1;
+      }
       u.shieldBarDown = u.shieldDownTimer > 0 || this.inIonStorm(u);
       if (this.starfighterMode && u.isFighter && this.inIonStorm(u) !== !!u.sfStormed) u.sfStormed = !u.sfStormed; // (sent: sfmarks.js)
+      if (u.isFighter && this.time - u.lastHitTime < (this.controlRules?.values.Shield_Pause || 0)) u.shieldTick = 0;
       if ((u.shieldTick += dt) >= every && u.ionUntil > this.time) u.shieldTick -= every;
       else if (u.shieldTick >= every) {
         u.shieldTick -= every;
         let playerRegenBoost = 1.0;
         if (this.isPossessed(u) && !u.lastHitByPilot && this.time - (u.lastHitTime || -99) > 4.0) playerRegenBoost = DIFFICULTY[opponentDifficulty(this)].playerRegen;
         const pace = this.starfighterMode && u.isFighter ? SF_SHIELD_RECHARGE : 1;
-        let next = Math.max(0, Math.min(u.maxShield, u.shield + u.shieldRate * pace * base * u.mods.shieldRegen * u.shieldGenerators() * playerRegenBoost));
+        let next = Math.max(0, Math.min(u.maxShield, u.shield + u.shieldRate * pace * base * u.mods.shieldRegen * u.rankShieldRegen * u.shieldGenerators() * playerRegenBoost));
         if (u.shieldDownTimer > 0) next = Math.min(next, (this.depletedCap ??= db.constants.num('Depleted_Shield_Regen_Cap', 0.25)));
         const gain = next - u.shield;
         if (gain > 0 && u.energy) {
@@ -4879,7 +5018,7 @@ export class World {
           if (cost > u.energy.value) next = u.shield;
           else u.energy.value -= cost;
         }
-        u.shield = next;
+        u.shield = u.shieldSides ? recharge(u, next) : next;
       }
     }
     if (u.hpDriven && !u.sfNoHp) this.pullPools(u);
@@ -4904,7 +5043,7 @@ export class World {
     if (u.heals && u.player.id >= 0 && !u.construction)
       for (const h of u.heals)
         if (this.sfSelfHeal(u, h)) !this.netCopy && this.updateSelfHeal(u, dt, h);
-        else if (!this.sfNoRepair(h, u)) this.updateHeal(u, dt, h);
+        else if (!this.sfNoRepair(h, u) && this.mayRepair(u, h)) this.updateHeal(u, dt, h);
     if (u.income && u.player.id >= 0 && !(u.income.skirmish && this.campaign)) {
       const inc = u.income;
       let v = inc.value,
@@ -4997,7 +5136,8 @@ export class World {
     // (a craft diving out of an Orbital Battlefront's space battle for the surface is flown by its dive: see
     // orbitdive.js)
     if (u.isFighter) {
-      if (!u.suspended && !u.diving) this.fighterDecisions.add(u);
+      if (u.scriptCourse) flyCourse(this, u, dt);
+      else if (!u.suspended && !u.diving) this.fighterDecisions.add(u);
     } else {
       if (u.isMobile && !u.suspended && !u.diving) this.updateShip(u, dt);
       this.updateWeapons(u, dt);
@@ -5114,17 +5254,25 @@ export class World {
         this.ionStun(o, d);
   }
 
+  // A mode's rules can shorten what an ion hit does to a craft.
+  engineCut(unit, seconds) {
+    const most = unit.isFighter ? this.controlRules?.values.Longest_Engine_Cut : undefined;
+    return most === undefined ? seconds : Math.min(seconds, most);
+  }
+
   ionStun(u, d) {
     if (u.dead || u.hyper || !u.type.behaviors().has('ION_STUN_EFFECT')) return;
     const dur = d.num('Projectile_Ion_Stun_Duration', 0);
     if (!(dur > 0)) return;
     const fighter = this.sfFighter(u);
     if (fighter && this.ionImmune(u)) return;
-    let until = d.bool('Projectile_Ion_Stun_Stack_Duration', false) && u.ionUntil > this.time ? u.ionUntil + dur : this.time + dur;
+    const stacked = d.bool('Projectile_Ion_Stun_Stack_Duration', false) && u.ionUntil > this.time ? u.ionUntil + dur : this.time + dur;
+    let until = this.starfighterMode ? stacked : this.time + this.engineCut(u, stacked - this.time);
     if (fighter) {
       until = Math.min(until, this.time + SF_ION_MAX);
       this.noteIon(u, until);
     }
+    if (!(until > this.time)) return;
     const cut = k => 1 - Math.min(0.99, Math.max(0, d.num(k, 0)));
     addStatus(this, u, {
       kind: 'ION',
@@ -5320,10 +5468,18 @@ export class World {
       nebula = type.bool('Is_Nebula'),
       ion = type.bool('Is_Ion_Storm');
     const r = type.num('Space_Obstacle_Radius', 0) * scale;
-    if (!(asteroid || nebula || ion) || r <= 0) return null;
-    const f = { x, y, r, asteroid, nebula, ion, radar: !type.has('Is_Visible_On_Radar') || type.bool('Is_Visible_On_Radar'), z: 0, h: 0 };
+    if (!(asteroid || nebula || ion) || r <= 0) return;
+    const f = { x, y, r, asteroid, nebula, ion, radar: !type.has('Is_Visible_On_Radar') || type.bool('Is_Visible_On_Radar') };
     this.fields.push(f);
     return f;
+  }
+
+  // Whether a unit is in a field: in its circle at any height, or with a height `h` (spacefields.js) in the body drawn for it.
+  inField(f, u) {
+    const dx = u.x - f.x,
+      dy = u.y - f.y,
+      up = f.h ? ((u.z || 0) - f.z) / f.h : 0;
+    return dx * dx + dy * dy <= f.r * f.r * (1 - up * up);
   }
 
   jammed(u) {
@@ -5372,6 +5528,8 @@ export class World {
       if (f.asteroid) ast++;
       if (f.nebula) neb = true;
       if (f.ion) ion = true;
+      // a craft is through a storm with a height sooner than its shields recharge once, so the storm finds it here
+      if (f.ion && f.h) u.ionStormAt = this.time;
     }
     const c = db.constants,
       t = u.type;
@@ -5948,7 +6106,7 @@ export class World {
     }
   }
 
-  // A sandbox team told not to engage on its own lists no enemies and fires only at what it was ordered to attack.
+  // A team told not to engage on its own lists no enemies and fires only at what it was ordered to attack.
   holdScan(u) {
     u.enemies.length = 0;
     if (u.squad) return;
@@ -6086,6 +6244,7 @@ export class World {
 
   updateShip(u, dt) {
     if (u.pilot) return u.pilot.shipStep(u, dt);
+    if (u.scriptCourse) return flyCourse(this, u, dt);
     if (this.altitude) this.altitude(u, dt);
     if (u.direct) return this.steerShip(u, dt);
     // A Fleet Battle ship flies its own course in three dimensions (sffleetbattle.js flyShip).
@@ -6111,7 +6270,7 @@ export class World {
         u.setOrder({ kind: 'idle' });
       } else {
         const sys =
-          u.targetHp && u.targetHp.alive && u.targetHp.unit === t ? u.targetHp.worldPos((u.sysAt ||= { x: 0, y: 0, z: 0 })) : null;
+          u.targetHp && canAimAt(u.targetHp) && u.targetHp.unit === t ? u.targetHp.worldPos((u.sysAt ||= { x: 0, y: 0, z: 0 })) : null;
         const ext = t.hitRadius || 0,
           want = ord.reach
             ? ord.reach + (sys ? 0 : ext)
@@ -6207,6 +6366,7 @@ export class World {
     bankIntoTurn(unit, wrapAngle(unit.heading - heading), unit.turnRate, dt);
     unit.x = clamp(unit.x, this.min.x, this.max.x);
     unit.y = clamp(unit.y, this.min.y, this.max.y);
+    noteCourse(flight, this.time, unit);
     unit.syncObj();
     if (route.pts) {
       const elapsed = this.time - flight.start / 30;
@@ -6238,6 +6398,13 @@ export class World {
       const moving = ord.kind === 'move' || ord.kind === 'attackmove';
       const face = moving && goal === ord ? ord.face : undefined;
       if (moving || dist2(u, goal) > stopAt * stopAt) {
+        const left = u.route && !u.route.paused && leftCourseAt(u.route.flight, this.time, u);
+        if (left) {
+          // Something else held or moved it meanwhile: it goes on from where it is, not from where it would have been by now.
+          u.route.paused = true;
+          u.route.heldAt = { x: left.x, y: left.y, heading: left.heading };
+          this.paths.forget?.(u.id);
+        }
         const route = this.paths.next(u, goal, stopAt < 60 && moving, face, chaseDistance);
         if (route && route.pts?.length !== 0) return this.advanceRoute(u, route, moving, dt);
         hold ||= !route && !!this.paths.waiting?.(u);
@@ -6248,8 +6415,12 @@ export class World {
     } else {
       // Attack-move holds its course during combat. Recheck the remaining
       // legs when the fight ends, without playing through the paused time.
-      if (ord.kind === 'attackmove' && u.route?.order === ord && maxSpeed > 0) u.route.paused = true;
-      else u.route = null;
+      if (ord.kind === 'attackmove' && u.route?.order === ord && maxSpeed > 0) {
+        u.route.paused = true;
+        // (where its course left it, also when something else moved it since)
+        const { x, y, heading } = u.route.flight?.last || u;
+        u.route.heldAt ||= { x, y, heading };
+      } else u.route = null;
       this.paths.forget?.(u.id);
     }
     if (!goal && faceOnly && u.sizeClass !== 'STRUCTURE') {
@@ -6310,7 +6481,7 @@ export class World {
   }
 
   attackFacing(u, t) {
-    const h = u.targetHp && u.targetHp.alive && u.targetHp.unit === t ? u.targetHp.worldPos(_ph) : t;
+    const h = u.targetHp && canAimAt(u.targetHp) && u.targetHp.unit === t ? u.targetHp.worldPos(_ph) : t;
     const want = Math.atan2(h.y - u.y, h.x - u.x);
     if (!(u.unitAI ??= u.type.behaviors().has('UNIT_AI'))) return want;
     return want + this.facingOffset(u, wrapAngle(want - u.heading));
@@ -6495,6 +6666,12 @@ export class World {
     }
   }
 
+  // Whether a heal works under the rule Ship_Repairs: without it ships are not mended, by themselves or by others.
+  mayRepair(unit, heal) {
+    if (this.controlRules?.values.Ship_Repairs !== 0) return true;
+    return heal.range > 0 ? heal.cats.some(kind => kind === 'FIGHTER' || kind === 'BOMBER') : !!unit.isFighter;
+  }
+
   updateHeal(u, dt, h = u.heal) {
     if (!runsAutomatically(h.style, 'space', HEAL_DEFAULT_STYLE)) return;
     if ((h.timer -= dt) > 0) return;
@@ -6573,7 +6750,7 @@ export class World {
     if (u.hasTurretHardpoints) u.turnTurretHardpoints(dt);
     if (u.cloaked || u.holdFire || (u.isFighter && this.isPossessed(u))) return;
     for (const hp of u.hardpoints) {
-      if (!hp.isWeapon || !hp.alive || !modeAllows(hp.modes, u.abilities) || (u.hyper && slipHidesPart(hp))) continue;
+      if (!hp.isWeapon || !hp.alive || !modeAllows(hp.modes, u.abilities) || (u.hyper && (slipHidesPart(hp) || isPartBehind(hp)))) continue;
       if (hp.pulsesLeft > 0) {
         if (hp.pulseTimer > 0 && (hp.pulseTimer -= dt) > 0) continue;
       } else {
@@ -6637,7 +6814,7 @@ export class World {
   aimHardpoint(u, hp, t) {
     hp.target = t;
     const ord = u.order.kind === 'attack' && t.hpDriven && this.resolveTarget(u.order.target) === t;
-    hp.targetHp = u.targetHp && u.targetHp.unit === t && u.targetHp.alive ? u.targetHp : ord ? this.orderHp(u, t) : null;
+    hp.targetHp = u.targetHp && u.targetHp.unit === t && canAimAt(u.targetHp) ? u.targetHp : ord ? this.orderHp(u, t) : null;
     if (hp.targetHp) {
       // A chosen hardpoint is in reach while it lies within the weapon's range plus the target ship's radius, as in
       // the original game, so a weapon that reaches the hull also reaches a hardpoint deep inside it.
@@ -6665,6 +6842,7 @@ export class World {
         }
       }
     }
+    if (target && this.ground && isBehindGround(this.ground, target, rangedTargetHeight(target) || 0, unit.x, unit.y, unit.z || 0)) target = null;
     if (target) unit.aim = Math.atan2(target.y - unit.y, target.x - unit.x);
     if (weapon.pulsesLeft > 0) {
       weapon.pulseTimer -= elapsed;
@@ -6700,10 +6878,7 @@ export class World {
     }
     const { x, y, z } = _firePoint;
     if (this.launch(projectile, unit, target, null, x, y, z, weapon.damageType, weapon.inaccuracy, options)) this.spendShot(unit, weapon);
-    const sound = this.starfighterMode ? sfGunSound(fireSound(unit.type, projectile), projectile) : fireSound(unit.type, projectile);
-    // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
-    if (sound && weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit))
-      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound), kind: 'shot' } : unit.z);
+    if (weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit)) this.hearWeapon(unit, weapon, x, y, z);
   }
 
   canShoot(u, w) {
@@ -6718,23 +6893,24 @@ export class World {
 
   restricted(hardpoint, target) {
     if (!hardpoint.restrict.size || target.free) return false;
+    if (this.controlRules?.values.Free_Missiles && hardpoint.unit?.isFighter && isMissileGun(hardpoint)) return false;
     if (hardpoint.restrict.has(target.sizeClass)) return true;
     for (const category of target.type.categories()) if (hardpoint.restrict.has(category)) return true;
     return false;
   }
 
-  canBear(u, hp, t) {
+  canBear(u, hp, t, range = hp.range) {
     hp.worldPos(_ph);
-    return this.bearsFrom(hp, t, _ph.x, _ph.y, this.arcOf(u, hp));
+    return this.bearsFrom(hp, t, _ph.x, _ph.y, this.arcOf(u, hp), range);
   }
 
   // canBear with the hardpoint's place and firing arc already worked out: a hardpoint looking for a target asks this
   // of every enemy in reach, thousands of times a step in a big battle, and neither changes from one enemy to the next.
-  bearsFrom(hp, t, hardpointX, hardpointY, arc) {
+  bearsFrom(hp, t, hardpointX, hardpointY, arc, range = hp.range) {
     if (this.restricted(hp, t)) return false;
     const dx = t.x - hardpointX,
       dy = t.y - hardpointY;
-    const reach = hp.range + t.hitRadius;
+    const reach = range + t.hitRadius;
     if (!t.free && dx * dx + dy * dy > reach * reach) return false;
     if (hp.minRange > 0 && dx * dx + dy * dy < hp.minRange * hp.minRange) return false;
     // A Fleet Battle is nearly as tall as it is wide: a target far above or below a lane ship is out of its reach,
@@ -6883,7 +7059,7 @@ export class World {
 
   orderHp(u, t) {
     const h = u.orderHp;
-    if (h && h.alive && h.unit === t) return h;
+    if (h && h.unit === t && canAimAt(h)) return h;
     return (u.orderHp = this.pickHardpoint(t, u.x, u.y, u));
   }
 
@@ -6928,13 +7104,16 @@ export class World {
       return null;
     const set = setOf(u),
       rank = o => (set ? priorityOf(set, o.type) : 1);
-    const had = hp.target && !hp.target.dead && hp.target !== ord && !(this.starfighterMode && this.sfHidden(hp.target)) && this.canBear(u, hp, hp.target) ? hp.target : null;
+    const walls = this.wrecks?.length > 0;
+    let had = hp.target && !hp.target.dead && hp.target !== ord && !(this.starfighterMode && this.sfHidden(hp.target)) && this.canBear(u, hp, hp.target) ? hp.target : null;
+    if (had && walls && wreckBlocks(this, hp, had)) had = null;
     if (had && (rank(had) === 1 || this.time < (hp.lookAt || 0))) return had;
     if (this.time < (hp.lookAt || 0)) return null;
     hp.lookAt = this.time + 0.5;
     let best = had,
       br = had ? rank(had) : Infinity,
-      bd = Infinity;
+      bd = Infinity,
+      behindWreck = null;
     hp.worldPos(_p);
     const px = _p.x,
       py = _p.y,
@@ -6975,11 +7154,15 @@ export class World {
       // The held target stays unless something ranks above it; among fresh picks the nearest (or least-focused in Fleet Battle) wins.
       if (r < 0 || (best && (r > br || (r === br && ((best === had && !spreadFire) || d >= bd))))) continue;
       if (!this.bearsFrom(hp, o, px, py, arc)) continue;
+      if (walls && wreckBlocks(this, hp, o)) {
+        behindWreck ||= o;
+        continue;
+      }
       best = o;
       br = r;
       bd = d;
     }
-    return best;
+    return best || behindWreck;
   }
 
   // Where a hardpoint's shot starts: its fire bones where the drawn model holds them (turret turned, hull banked).
@@ -7007,6 +7190,7 @@ export class World {
     if (unit.sfDoom) return false; // breaking up (sffleetbattle.js bf2Doom)
     const { x, y, z } = this.firePoint(unit, hardpoint, _firePoint);
     const target = hardpoint.target;
+    if (this.ground && !unit.isFighter && isBehindGround(this.ground, target, rangedTargetHeight(target) || 0, x, y, z)) return false;
     // In a starfighter battle a fleet ship's gun holds fire while another ship's hull is between it and its target.
     if (this.starfighterMode && this.sfSightBlocked(unit, target, x, y, z)) {
       // (in Deep Strike it then looks for another target, rather than wait on that one)
@@ -7019,16 +7203,34 @@ export class World {
       return false;
     }
     const targetPart = hardpoint.targetHp || (cone && target.hpDriven ? this.hardpointInArc(target, unit, hardpoint) : null);
-    const options = { range: hardpoint.range, damage: hardpoint.projDamage, gun: unit.isFighter ? null : hardpoint };
+    const options = { range: this.flightRange(unit, hardpoint, target), damage: hardpoint.projDamage, gun: unit.isFighter ? null : hardpoint };
     if (hardpoint.forward) options.forward = unit.heading + hardpoint.facing;
     else if (cone) options.hp = hardpoint;
     if (hardpoint.appearanceDelay) options.delayedHardpoint = hardpoint;
     if (!this.launch(hardpoint.proj, unit, target, targetPart, x, y, z, hardpoint.damageType, hardpoint.inaccuracy, options)) return false;
-    if (!hardpoint.appearanceDelay && this.audible(x, y, unit.player)) {
-      const sound = (this.starfighterMode ? sfShipSound : weaponFireSound)(unit.type, hardpoint);
-      this.audio.playFrom(unit, sound, x, y, this.starfighterMode ? { z: unit.z, pitch: sfGunPitch(unit, sound) } : unit.z);
-    }
+    if (!hardpoint.appearanceDelay) this.hearHardpoint(unit, hardpoint, x, y, z);
     return true;
+  }
+
+  // The shot of a gun is heard: as the data has it, or by the rules of a mode's own (battlesounds.js).
+  hearWeapon(unit, weapon, x, y, z) {
+    if (this.sounds) return this.sounds.play(unit, weapon, x, y, z);
+    const plain = fireSound(unit.type, weapon.proj),
+      sound = this.starfighterMode ? sfGunSound(plain, weapon.proj) : plain;
+    if (!sound) return;
+    // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
+    if (this.starfighterMode)
+      this.audio.play(sound, x, y, undefined, { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound), kind: 'shot' });
+    else this.audio.play(sound, x, y);
+  }
+
+  hearHardpoint(unit, hardpoint, x, y, z) {
+    if (!this.audible(x, y, unit.player)) return;
+    if (this.starfighterMode) {
+      const sound = sfShipSound(unit.type, hardpoint);
+      this.audio.playFrom(unit, sound, x, y, { z: unit.z, pitch: sfGunPitch(unit, sound) });
+    } else if (this.sounds) this.sounds.playFrom(unit, hardpoint, x, y, z);
+    else this.audio.playFrom(unit, weaponFireSound(unit.type, hardpoint), x, y, this.trueSizes?.hearing(unit));
   }
 
   fixedScatter(u) {
@@ -7039,8 +7241,54 @@ export class World {
     return (u.type?.num('Targeting_Fire_Inaccuracy_Fixed_Radius', 0) || 0) * 2;
   }
 
+  // How fast a shot of that kind flies, in units a second: a Starfighter battle has rules of its own for it.
+  boltPace(shooter, proj) {
+    return this.starfighterMode ? gunSpeed(shooter, proj) * LOGIC_FPS : boltSpeed(this.controlRules?.values, shooter, proj);
+  }
+
+  // Where a shot fired from there meets the target, for one that hits it at tp.
+  leadPoint(proj, shooter, target, tp, x, y, z, speed) {
+    let lead = leadOf(_p3, x, y, z, target, tp.x, tp.y, tp.z, speed);
+    // Lower difficulties lead a human pilot's motion only partly, so changing course spoils their aim.
+    if (lead && shooter.isFighter && this.fotgAI !== false && this.isPossessed(target) && !this.isPossessed(shooter)) {
+      const k = skillOf(this, shooter).leadFrac;
+      if (k < 1) {
+        lead.x = tp.x + (lead.x - tp.x) * k;
+        lead.y = tp.y + (lead.y - tp.y) * k;
+        lead.z = tp.z + (lead.z - tp.z) * k;
+      }
+    }
+    // (pilots of a low level aim short of where a person will be)
+    const share = lead && this.leadShare && shooter.isFighter && target.isFighter ? this.leadShare(shooter, target) : 1;
+    if (share < 1) for (const axis of ['x', 'y', 'z']) lead[axis] = tp[axis] + (lead[axis] - tp[axis]) * share;
+    if (
+      lead &&
+      !(Math.hypot(lead.x - tp.x, lead.y - tp.y, lead.z - tp.z) <= proj.num('Projectile_Max_Flight_Distance', 2000) + (target.hitRadius || 0))
+    )
+      lead = null;
+    if (!lead) {
+      lead = _p3;
+      lead.x = tp.x;
+      lead.y = tp.y;
+      lead.z = tp.z;
+    }
+    return lead;
+  }
+
+  // The same for a bolt fired by its own rules at a target, or at a hardpoint of it.
+  boltMeets(proj, shooter, target, targetHp, x, y, z, out) {
+    const at = targetHp ? targetHp.worldPos(_p2) : { x: target.x, y: target.y, z: rangedTargetHeight(target) },
+      point = this.leadPoint(proj, shooter, target, at, x, y, z, this.boltPace(shooter, proj));
+    out.x = point.x;
+    out.y = point.y;
+    out.z = point.z;
+    return out;
+  }
+
   launch(proj, shooter, target, targetHp, x, y, z, damageType, inaccuracy, opts = null) {
-    let speed = gunSpeed(shooter, proj) * LOGIC_FPS;
+    const sight = isMissileGun((proj.asGun ??= { proj })) ? sightOf(this.controlRules?.values, shooter, proj, target) : null,
+      flies = sight || torpedoAtShip(this.controlRules?.values, shooter, proj, target);
+    let speed = (flies?.speed || this.boltPace(shooter, proj)) * (opts?.pace || 1);
     if (!(speed > 0)) return;
     // (a player's shots fly faster; in the Starfighter modes so do every fighter's gun shots, as players' do; the shot
     // is led at the speed it truly flies)
@@ -7079,27 +7327,7 @@ export class World {
       }
       target._lastAiMissileAt = this.time;
     }
-    let lead = leadOf(_p3, x, y, z, target, tp.x, tp.y, tp.z, speed);
-    // Lower difficulties lead a human pilot's motion only partly, so changing course spoils their aim.
-    if (lead && shooter.isFighter && this.fotgAI !== false && this.isPossessed(target) && !this.isPossessed(shooter)) {
-      const k = skillOf(this, shooter).leadFrac;
-      if (k < 1) {
-        lead.x = tp.x + (lead.x - tp.x) * k;
-        lead.y = tp.y + (lead.y - tp.y) * k;
-        lead.z = tp.z + (lead.z - tp.z) * k;
-      }
-    }
-    if (
-      lead &&
-      !(Math.hypot(lead.x - tp.x, lead.y - tp.y, lead.z - tp.z) <= proj.num('Projectile_Max_Flight_Distance', 2000) + (target.hitRadius || 0))
-    )
-      lead = null;
-    if (!lead) {
-      lead = _p3;
-      lead.x = tp.x;
-      lead.y = tp.y;
-      lead.z = tp.z;
-    }
+    const lead = this.leadPoint(proj, shooter, target, tp, x, y, z, speed);
     if (opts && opts.hp && !this.hpInCone(shooter, opts.hp, lead.x, lead.y, lead.z)) return false;
     const dist = Math.hypot(lead.x - x, lead.y - y, lead.z - z);
     const own = Array.isArray(inaccuracy),
@@ -7202,6 +7430,8 @@ export class World {
       if (!aim.x && !aim.y && !aim.z) return false;
       if (!this.inConeFrom(shooter, x, y, z, aim.x, aim.y, aim.z, opts.cone.yaw, opts.cone.pitch, Infinity, this.starfighterMode ? 0 : undefined)) return false;
     }
+    const error = this.aimError && shooter.isFighter && target.isFighter ? this.aimError(shooter, target, proj) : 0;
+    if (error) for (const axis of ['x', 'y', 'z']) aim[axis] += (lead[axis] - tp[axis]) * error;
     let dx = aim.x - x,
       dy = aim.y - y,
       dz = aim.z - z;
@@ -7217,6 +7447,8 @@ export class World {
       dx = direction.x;
       dy = direction.y;
       dz = direction.z;
+    } else if (opts?.aimed) {
+      ({ x: dx, y: dy, z: dz } = opts.aimed);
     } else if (opts && opts.forward !== undefined) {
       if (opts.aimDir) {
         dx = opts.aimDir.x;
@@ -7234,12 +7466,13 @@ export class World {
     const col = proj.vec('Projectile_Laser_Color', [255, 255, 255, 255]);
     const customRender = (proj._cr ??= proj.num('Projectile_Custom_Render', 0));
     const homing = cat === CAT.MISSILE && !(opts && opts.dumbfire);
+    const drawnSize = (opts?.size || 1) * (this.trueSizes ? this.trueSizes.shotSize(shooter, proj) : 1) * boltSize(this.controlRules?.values, shooter, proj);
     const reach = ((opts && opts.range) || proj.num('Projectile_Max_Flight_Distance', 2000)) + (target.hitRadius || 0) + Math.abs(tp.z - z);
     const mult = shooter.bonus.damage * shooter.mods.damageDealt * (opts && opts.mult ? opts.mult : 1);
     // A fleet ship's shots are drawn to its size and its gun's class in a starfighter battle (sfshipscale.js); in Fleet
     // Battle a capital ship's laser bolts are drawn 15% smaller, so dense crossfire stays readable.
     const alt = (opts && opts.alt) || null;
-    const vfx = this.starfighterMode ? sfWeaponVfx(shooter, proj) * boltSize(shooter, proj) * (alt ? 1 + (ALT_FIRE[alt].size - 1) * (opts.altShare ?? 1) : 1) * (opts?.vfx ?? 1) : 1,
+    const vfx = this.starfighterMode ? sfWeaponVfx(shooter, proj) * sfBoltSize(shooter, proj) * (alt ? 1 + (ALT_FIRE[alt].size - 1) * (opts.altShare ?? 1) : 1) * (opts?.vfx ?? 1) : 1,
       trim = this.starfighterMode && !shooter.isFighter && cat === CAT.LASER ? this.starfighterMode.rules.shipLaserSize : 1;
     const projectile = {
       id: 0,
@@ -7260,9 +7493,11 @@ export class World {
       sx: x,
       sy: y,
       sz: z,
+      shownFrom: opts?.shownFrom || null,
       aim,
       flown: 0,
       reach,
+      ahead: opts?.ahead || 0,
       fall: 0,
       team: shooter.player.team,
       path:
@@ -7284,11 +7519,12 @@ export class World {
       shields: proj.bool('Projectile_Does_Shield_Damage', true),
       hull: proj.bool('Projectile_Does_Hitpoint_Damage', true),
       homing,
-      turn: proj.num('Max_Rate_Of_Turn', 0) * LOGIC_FPS * DEG,
-      scan: proj.num('Projectile_Max_Scan_Range', 0),
+      sight,
+      turn: flies?.turn || proj.num('Max_Rate_Of_Turn', 0) * LOGIC_FPS * DEG,
+      scan: missileReach(this, proj.num('Projectile_Max_Scan_Range', 0)),
       vfx: vfx * trim,
-      width: proj.num('Projectile_Width', customRender ? 1 : 3) * vfx * trim,
-      length: proj.num('Projectile_Length', customRender ? 4 : 10) * (this.starfighterMode ? 0.8 * vfx + 0.2 : 1) * trim,
+      width: proj.num('Projectile_Width', customRender ? 1 : 3) * drawnSize * vfx * trim,
+      length: proj.num('Projectile_Length', customRender ? 4 : 10) * drawnSize * (this.starfighterMode ? 0.8 * vfx + 0.2 : 1) * trim,
       fx: projectileEffects(proj),
       r: col[0] / 255,
       g: col[1] / 255,
@@ -7307,6 +7543,7 @@ export class World {
     if (hardpoint) this.pendingShots.push({ projectile, hardpoint, due: this.time + hardpoint.appearanceDelay });
     else this.showProjectile(projectile);
     if (shooter.revealsFiring && !shooter.isSpecialWeapon) this.firedOn(shooter, target);
+    this.pilotAbilities?.fired(shooter);
     return true;
   }
 
@@ -7315,7 +7552,8 @@ export class World {
     projectile.id = ++shotIds;
     const shot = this.addShot(projectile);
     shot.hidden = this.shotHidden(shot);
-    const { def, x, y, z } = projectile;
+    const { def } = projectile,
+      { x, y, z } = projectile.shownFrom || projectile;
     const effect = (def._made ??= particleFile(def.str('Projectile_Object_Creation_Particle')));
     if (effect && this.fx.made && !this.viewFogged(x, y)) this.fx.made(effect, x, y, z);
   }
@@ -7328,10 +7566,8 @@ export class World {
         continue;
       }
       const { projectile, hardpoint } = pending;
-      const { x, y } = projectile;
-      const unit = hardpoint.unit;
       this.showProjectile(projectile);
-      if (this.audible(x, y, unit.player)) this.audio.playFrom(unit, (this.starfighterMode ? sfShipSound : weaponFireSound)(unit.type, hardpoint), x, y);
+      this.hearHardpoint(hardpoint.unit, hardpoint, projectile.x, projectile.y, projectile.z);
     }
     this.pendingShots.length = remaining;
   }
@@ -7448,7 +7684,7 @@ export class World {
       late = proj ? (proj._aeDelay ??= proj.num('Max_Secs_For_AE_Delayed_Damage', 0)) : 0;
     let victims = 0;
     for (const o of this.units.slice()) {
-      if (o.dead || unshown(o) || !o.targetableUnit || slipHides(o, x, y)) continue;
+      if (o.dead || unshown(o) || !o.targetableUnit || slipHides(o, x, y) || isBehindPortal(o, x, y)) continue;
       if (immune) {
         if (String(o.player.factionName || '').toUpperCase() === immune) continue;
       } else if (o.player.id < 0 || (owner && o.player.team === owner.team)) continue;
@@ -7468,13 +7704,13 @@ export class World {
       else {
         let n = 0;
         for (const h of o.hardpoints) {
-          if (!h.destroyable || (o === exclude && h === hitHp) || (o.hyper && slipHidesPart(h))) continue;
+          if (!h.destroyable || (o === exclude && h === hitHp) || (o.hyper && (slipHidesPart(h) || isPartBehind(h)))) continue;
           h.worldPos(_p);
           if ((x - _p.x) ** 2 + (y - _p.y) ** 2 + (z - _p.z) ** 2 < radius * radius) n++;
         }
         if (n > 0)
           for (const h of o.hardpoints) {
-            if (!h.destroyable || (o === exclude && h === hitHp) || (o.hyper && slipHidesPart(h))) continue;
+            if (!h.destroyable || (o === exclude && h === hitHp) || (o.hyper && (slipHidesPart(h) || isPartBehind(h)))) continue;
             h.worldPos(_p);
             const d3 = Math.hypot(x - _p.x, y - _p.y, z - _p.z);
             if (!(d3 < radius) || !h.alive) continue;
@@ -7497,7 +7733,7 @@ export class World {
     if (damageDelay > 0) delay = damageDelay;
     if (delay > 0) {
       const options = damageDelay > 0
-        ? { damageType, hp, attacker: owner, from, shields, hull, proj }
+        ? { damageType, hp, attacker: owner, from, shields, hull, proj, blast: true }
         : { damageType: proj.str('Internal_Damage_Type').trim() || 'Damage_Normal' };
       this.delayed(delay, o.x, o.y, o.z, () => {
         if (!o.dead) this.damage(o, amount, { ...options, x: o.x, y: o.y, z: o.z });
@@ -7676,14 +7912,16 @@ export class World {
       }
       if (store.kind[row] === SHOT_PLAIN) {
         // a plain bolt flies straight from its row of numbers; the shot itself is only needed when it may hit or ends
-        const step = store.speed[row] * dt,
-          age = (store.age[row] += dt),
+        // (the first step of one that was fired a moment ago is longer: remoteLaunch in remotepilot.js)
+        const time = dt + store.ahead[row],
+          step = store.speed[row] * time,
+          age = (store.age[row] += time),
           x0 = store.x[row],
           y0 = store.y[row],
           z0 = store.z[row],
-          x1 = (store.x[row] = x0 + store.vx[row] * dt),
-          y1 = (store.y[row] = y0 + store.vy[row] * dt),
-          z1 = (store.z[row] = z0 + store.vz[row] * dt),
+          x1 = (store.x[row] = x0 + store.vx[row] * time),
+          y1 = (store.y[row] = y0 + store.vy[row] * time),
+          z1 = (store.z[row] = z0 + store.vz[row] * time),
           flown = (store.flown[row] += step),
           reach = store.reach[row];
         const team = store.team[row];
@@ -7707,14 +7945,17 @@ export class World {
           store.release(row);
           continue;
         }
-        if (struck < 0 && !(reach > 0 ? flown >= reach : store.life[row] > 0 && age >= store.life[row])) {
+        store.ahead[row] = 0;
+        const stopped = this.ground || this.wrecks?.length ? this.stoppedAt(struck, x0, y0, z0, x1, y1, z1) : -1;
+        if (struck < 0 && stopped < 0 && !(reach > 0 ? flown >= reach : store.life[row] > 0 && age >= store.life[row])) {
           this.shotRows[n] = row;
           ps[n++] = ps[i];
           continue;
         }
         const p = ps[i];
-        if (struck >= 0) this.shotStruck(p, struck, x0, y0, z0);
-        if (this.shotFliesOn(p, struck < 0)) {
+        if (stopped >= 0) stopShot(this, p, x0, y0, z0, stopped);
+        else if (struck >= 0) this.shotStruck(p, struck, x0, y0, z0);
+        if (this.shotFliesOn(p, struck < 0 && stopped < 0)) {
           this.shotRows[n] = row;
           ps[n++] = p;
         } else {
@@ -7740,6 +7981,7 @@ export class World {
       let keep = true;
       const step = p.speed * dt;
       p.age += dt;
+      if (p.sight) keepInSight(this, p);
       const t = p.target;
       if (p.point) {
         const dx = p.point.x - p.x,
@@ -7771,7 +8013,7 @@ export class World {
         } else store.release(row);
         continue;
       }
-      if (p.homing && (!t || t.dead || inJump(t) || (this.starfighterMode && t.cloaked && t.player !== p.owner))) { // (a Hero's stealth shakes off what is already flying at it)
+      if (p.homing && !p.sight && (!t || t.dead || inJump(t) || (this.starfighterMode && t.cloaked && t.player !== p.owner))) { // (a Hero's stealth shakes off what is already flying at it)
         p.target = p.targetHp = null;
         if (p.scan > 0) {
           p.target = this.seekTarget(p);
@@ -7792,7 +8034,7 @@ export class World {
         p.vz = _p.dz * p.speed;
         if (p.flown >= p.path.total) keep = false;
       } else {
-        if (p.track) this.trackStep(p, dt);
+        if (p.tracking) this.trackStep(p, dt);
         if (p.homing && (p.target || deflect.length)) {
           const tt = p.target && !this.jammed(p.target) ? p.target : null;
           let wx = p.vx,
@@ -7807,9 +8049,10 @@ export class World {
           } else if (tt) {
             if (p.guide === 2 && p.targetHp && !p.targetHp.alive) p.targetHp = this.pickHardpoint(tt, p.x, p.y, p.from) || null;
             const tp =
-              p.targetHp && p.targetHp.alive && p.targetHp.unit === tt
+              p.sight?.seen ||
+              (p.targetHp && p.targetHp.alive && p.targetHp.unit === tt
                 ? p.targetHp.worldPos(_p)
-                : ((_p.x = tt.x), (_p.y = tt.y), (_p.z = rangedTargetHeight(tt)), _p);
+                : ((_p.x = tt.x), (_p.y = tt.y), (_p.z = rangedTargetHeight(tt)), _p));
             let gx = tp.x,
               gy = tp.y,
               gz = tp.z;
@@ -7864,6 +8107,7 @@ export class World {
           along = 1;
           part = p.targetHp;
         }
+        const stopped = this.ground || this.wrecks?.length ? this.stoppedAt(struck, x0, y0, z0, p.x, p.y, p.z) : -1;
         const rock = p.cover || this.starfighterMode ? coverHit(this, x0, y0, z0, p.x, p.y, p.z) : -1;
         if (rock >= 0 && (struck < 0 || rock <= along)) {
           p.x = x0 + (p.x - x0) * rock;
@@ -7871,6 +8115,9 @@ export class World {
           p.z = z0 + (p.z - z0) * rock;
           if (!this.viewFogged(p.x, p.y)) this.fx.hit(p.x, p.y, p.z, 24, p.fx && p.fx.hit);
           p.hitDone = true;
+          keep = false;
+        } else if (stopped >= 0) {
+          stopShot(this, p, x0, y0, z0, stopped);
           keep = false;
         } else if (struck >= 0) {
           this.strikeAlong = along;
@@ -7977,7 +8224,7 @@ export class World {
             const ball = fuse && hitters[index].isFighter ? Math.max(SEEK_FUSE_MIN, H.ball[index] * SEEK_FUSE) : H.ball[index];
             tt = sweep(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], 0, ball, ball, ball);
           }
-          if (!(tt >= 0 && tt < ht) || slipHides(hitters[index], x0 + (x1 - x0) * tt, y0 + (y1 - y0) * tt)) continue;
+          if (!(tt >= 0 && tt < ht) || slipHides(hitters[index], x0 + (x1 - x0) * tt, y0 + (y1 - y0) * tt) || isBehindPortal(hitters[index], x0 + (x1 - x0) * tt, y0 + (y1 - y0) * tt)) continue;
           if (shape !== HIT_MESH) {
             const o = hitters[index];
             if (o.dead || o.player.team === team) continue;
@@ -8070,20 +8317,34 @@ export class World {
     return hit;
   }
 
+  // Where along its step a wreck or the ground stops a shot before it reaches the unit it would strike, or -1.
+  stoppedAt(struck, x0, y0, z0, x1, y1, z1) {
+    const wreck = this.wrecks?.length ? this.wreckInFront(struck, x0, y0, z0, x1, y1, z1) : -1;
+    if (!this.ground) return wreck;
+    const met = groundInFront(this.ground, struck >= 0 ? this.strikeAlong : -1, x0, y0, z0, x1, y1, z1);
+    return wreck >= 0 && (met < 0 || wreck < met) ? wreck : met;
+  }
+
+  wreckInFront(struck, x0, y0, z0, x1, y1, z1) {
+    const along = wreckStrike(this, x0, y0, z0, x1, y1, z1);
+    return struck >= 0 && this.strikeAlong <= along ? -1 : along;
+  }
+
   // Only the direct impact chooses particles and sound. Splash damage can reach many additional parts.
   projectileImpact(shot, target, armor, x, y, z) {
     const absorbed = armor === null;
     const reduced = !absorbed && armor <= ARMOR_REDUCED_HIT;
-    const effects = shot.fx;
+    const effects = shot.fx,
     // (impacts from a fleet ship's guns in a starfighter battle are as much larger as its shots are: sfshipscale.js)
-    const size = this.starfighterMode && shot.from && !shot.from.isFighter ? sfWeaponVfx(shot.from, shot.def) : 1;
+      size = this.starfighterMode && shot.from && !shot.from.isFighter ? sfWeaponVfx(shot.from, shot.def) : 1,
+      growth = this.starfighterMode ? size : shot.from?.isFighter ? 0 : this.trueSizes && shot.from ? this.trueSizes.hearing(shot.from) : 1;
     if (this.viewerSees(target)) {
       if (absorbed) {
-        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail, size);
+        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail, shot.def.name, growth);
       } else {
         const armored = reduced && effects.armored;
         const file = armored || effects.hit;
-        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail, size);
+        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail, shot.def.name, growth);
       }
       const extra = absorbed
         ? (target.type._shieldHits ??= target.type.list('Shield_Hit_Particles').map(particleFile))
@@ -8107,7 +8368,7 @@ export class World {
     if (hit.player.team === p.team) {
       if (this.viewerSees(hit)) {
         const k = p.from && !p.from.isFighter && p.def ? sfWeaponVfx(p.from, p.def) : 1;
-        this.fx.hit(hx, hy, hz, Math.min(40 * k, (6 + (p.damage || 0) * 0.5) * k), p.fx && p.fx.hit, undefined, k);
+        this.fx.hit(hx, hy, hz, Math.min(40 * k, (6 + (p.damage || 0) * 0.5) * k), p.fx && p.fx.hit, undefined, '', k);
       }
       p.hitDone = true;
       return;
@@ -8115,7 +8376,7 @@ export class World {
     // (a missile flies straight, and damages the system its pilot had locked: `lockHp`)
     const locked = p.lockHp && p.lockHp.unit === hit && p.lockHp.alive && !hit.sfNoHp ? p.lockHp : null;
     let hp = p.target === hit && p.targetHp ? p.targetHp : locked || hitPart;
-    if (hit.hyper && hp && slipHidesPart(hp)) hp = null;
+    if (hp && hit.hyper && (slipHidesPart(hp) || isPartBehind(hp))) hp = null;
     if (!hp && hit.sfSystems && !hit.sfNoHp && p.from?.isFighter) hp = this.starfighterMode?.systemNear(hit, hx, hy, hz) || null;
     const B = p.byHit,
       damage = B ? (hit.isFighter ? B.craft : hit.hardpoints?.length ? B.ship : B.turret) * (p.mult ?? 1) : p.damage;
@@ -8139,7 +8400,7 @@ export class World {
       this.pilotNote(p.from, 'sbfHit', {
         kill: !!hit.dead,
         shield: shdBefore > 0 && (hit.shield || 0) < shdBefore,
-        torpedo: !!(p.homing || p.track) || /TORPEDO|MISSILE|ROCKET|BOMB/i.test(p.def?.name || ''),
+        torpedo: !!(p.homing || p.tracking) || /TORPEDO|MISSILE|ROCKET|BOMB/i.test(p.def?.name || ''),
         name: hit.type?.name || ''
       });
     // Audible impact, directional damage alert, & low-health warning when the possessed player takes damage.
@@ -8188,12 +8449,12 @@ export class World {
       const explosion = particleFile(p.def.list('Death_Explosions')[0]);
       if (explosion) this.fx.explosion(p.x, p.y, p.z, p.blastRange, false, explosion);
       const sound = p.def.str('Death_SFXEvent_Start_Die');
-      if (sound && this.audible(p.x, p.y, p.owner)) this.audio.play(sound, p.x, p.y);
+      if (sound && this.audible(p.x, p.y, p.owner)) this.audio.play(sound, p.x, p.y, undefined, p.z);
     }
     if (!keep && p.reach !== undefined && !p.hitDone) {
       if (p.end && !p.hidden) {
         this.fx.hit(p.x, p.y, p.z, 8, p.end, p.fx.endDetail);
-        if (p.fx.sound && this.audible(p.x, p.y, p.owner)) this.audio.play(p.fx.sound, p.x, p.y);
+        if (p.fx.sound && this.audible(p.x, p.y, p.owner)) this.audio.play(p.fx.sound, p.x, p.y, undefined, p.z);
       }
       if (p.blastRange > 0 && p.blastDamage > 0)
         this.areaDamage(p.x, p.y, p.blastRange, p.blastDamage * p.mult, p.damageType, p.owner, {
@@ -8369,10 +8630,11 @@ export class World {
     return c;
   }
 
-  meshStep(o, x0, y0, z0, x1, y1, z1, bare = false, whole = false) {
-    if (o.hyper && !whole && slipOf(o)) {
+  meshStep(o, x0, y0, z0, x1, y1, z1, bare = false, isWhole = false) {
+    if (o.hyper && !isWhole && (slipOf(o) || portalOf(o))) {
       this.hitPart = null;
-      return throughSlip(o, x0, y0, z0, x1, y1, z1, (...step) => this.meshStep(o, ...step, bare, true));
+      const through = slipOf(o) ? throughSlip : strikeThrough;
+      return through(o, x0, y0, z0, x1, y1, z1, (...step) => this.meshStep(o, ...step, bare, true));
     }
     const k = 1 / (o.scale || 1),
       a = -((o.heading || 0) + Math.PI / 2),
@@ -8916,7 +9178,7 @@ export class World {
       s.scanTimer = 0;
       s.homeOf = null;
     }
-    // A sandbox team held from engaging on its own keeps only a target it was ordered to attack.
+    // A team held from engaging on its own keeps only a target it was ordered to attack.
     if (ord.kind !== 'attack' && this.calmTeams?.has(s.player.team)) {
       tgt = s.target = s.fireTarget = null;
     }
@@ -8981,9 +9243,9 @@ export class World {
         aim.y = T.y;
         aim.z = T.z;
       } else {
-        hp = ord.kind === 'attack' && ord.target === tgt && ord.hp && ord.hp.alive ? ord.hp : null;
+        hp = ord.kind === 'attack' && ord.target === tgt && ord.hp && canAimAt(ord.hp) ? ord.hp : null;
         if (!hp && tgt.hpDriven) {
-          if (s.pickOf !== tgt || !s.pickHp || !s.pickHp.alive) {
+          if (s.pickOf !== tgt || !s.pickHp || !canAimAt(s.pickHp)) {
             s.pickHp = this.pickHardpoint(tgt, lead.x, lead.y, lead);
             s.pickOf = tgt;
           }
@@ -9620,7 +9882,12 @@ export class World {
       gx = px + ch * ahead;
       gy = py + sh * ahead;
       if (oz) gz = clamp((lead.z || 0) + oz, Z_LEASH_MIN, Z_LEASH_MAX);
-    } else if (s && lead === u) s.travel = want;
+    } else if (s && lead === u) {
+      // Its wing flies up to half faster than this to keep up. A leader on the tail of an enemy takes over that craft's
+      // speed, so without the limit two squadrons on each other's tails drove one another to many times their speed.
+      // (Starfighter battles have rules of their own for it, which count on the leader's speed as it is)
+      s.travel = this.starfighterMode ? want : Math.min(want, top);
+    }
     if (D && D.battlefront) {
       ({ k, gx, gy, gz, want, fireAt, loopAllowed, modeTag } = stepBattlefrontFlight(this, u, dt, {
         D,
@@ -9693,6 +9960,8 @@ export class World {
       const o = s && s.order;
       wantIfHit = o && o.kind === 'guard' && o.target ? Math.min(low, top * 0.5) : low;
     }
+    let lowRoom = 0, // how near the ground its pilot wants to fly, in a battle over land
+      isOnWay = false; // and whether it follows a way of that land
     // Battlefront mode hooks: a detour around a hangar wins over the evade jink; the obstacle probe in the move
     // step still overrides both.
     const around = this.detour ? this.detour(u, gx, gy, gz !== gz ? gzDefault : gz) : null;
@@ -9707,10 +9976,26 @@ export class World {
         gy = E.y;
         gz = E.z;
         want = E.v;
+        if (E.k) k = E.k;
+        if (E.fire) fireAt = E.fire;
+        lowRoom = E.low || 0;
+        isOnWay = !!E.isOnWay;
       }
     }
     st.fireAt = fireAt;
-    this.fighterMoves.request(u, gx, gy, gz, gzDefault, want, wantIfHit, k, loopAllowed, lead === u);
+    let loops = loopAllowed,
+      leastZ = NaN;
+    if (this.ground) {
+      const way = (this.groundFlight ||= new GroundFlight(this)).guide(u, gx, gy, gz !== gz ? gzDefault : gz, lowRoom, isOnWay, want, k);
+      gx = way.x;
+      gy = way.y;
+      gz = way.z;
+      leastZ = way.least;
+      want = way.speed;
+      k = way.turn;
+      loops &&= way.canLoop && !st.leaving;
+    }
+    this.fighterMoves.request(u, gx, gy, gz, gzDefault, want, wantIfHit, k, loops, lead === u, leastZ);
   }
 
   // Every fighter that decided where to go this step moves together (on the job threads when there are any),
@@ -9800,8 +10085,12 @@ export class World {
     if (fighter.cloaked || fighter.holdFire) return;
     // A fighter can carry a separate launcher or ion guns alongside its own weapon.
     if (fighter.hardpoints.length) this.updateFighterHardpoints(fighter, elapsed, target);
-    const weapon = fighter.weapon;
-    if (!weapon) return;
+    if (fighter.launcher) this.fireFighterWeapon(fighter, fighter.launcher, elapsed, target);
+    if (fighter.weapon) this.fireFighterWeapon(fighter, fighter.weapon, elapsed, target);
+  }
+
+  fireFighterWeapon(fighter, weapon, elapsed, target) {
+    const state = fighter.fstate;
     if (weapon.pulsesLeft > 0) {
       weapon.pulseTimer -= elapsed;
       if (weapon.pulseTimer > 0) return;
@@ -9816,18 +10105,46 @@ export class World {
     if (weapon.cooldown > 0 || !target || target.dead || state.mode === 'break') return;
     const nearest = target.isSquad ? this.nearestOf(target, fighter) : target;
     if (!nearest) return;
-    const reach = weapon.range + nearest.hitRadius;
+    const reach = this.reachOf(fighter, weapon, nearest) + nearest.hitRadius;
     if (!nearest.free && dist2(fighter, nearest) > reach * reach) return;
-    if (!this.canShoot(fighter, weapon)) return;
+    if (!this.canShoot(fighter, weapon) || this.isHiddenFrom(fighter, nearest) || this.holdShot?.(fighter, weapon, nearest)) return;
     weapon.pulsesLeft = weapon.pulses;
-    if (this.fireFighter(fighter, weapon, target, true)) this.pulseDone(fighter, weapon);
-    else weapon.pulsesLeft = 0;
+    if (this.fireFighter(fighter, weapon, target, true)) {
+      if (weapon !== fighter.launcher) for (let bolt = 1; bolt < fighter.linked && !nearest.dead; bolt++) this.fireFighter(fighter, weapon, target, false);
+      this.pulseDone(fighter, weapon);
+    } else weapon.pulsesLeft = 0;
+  }
+
+  // Whether the land below a battle is between a craft and its target, so that a shot would only hit that.
+  isHiddenFrom(fighter, target) {
+    return !!this.ground && isBehindGround(this.ground, target, rangedTargetHeight(target) || 0, fighter.x, fighter.y, fighter.z || 0);
   }
 
   pulseDone(u, w) {
     w.pulsesLeft--;
     if (w.pulsesLeft > 0) w.pulseTimer = w.pulseDelay;
-    else w.cooldown = ((w.recharge + Math.floor(simRandom() * 11) / LOGIC_FPS) * u.mods.weaponDelay) / u.bonus.fireRate;
+    else w.cooldown = ((w.recharge + Math.floor(simRandom() * (w.isSteady ? 2 : 11)) / LOGIC_FPS) * u.mods.weaponDelay * this.paceOf(u, w)) / u.bonus.fireRate;
+  }
+
+  // From how far off the hull of a target a craft fires a gun or launcher, and how far the shot flies: computer pilots may
+  // fire missiles from farther than their launcher reaches. At a big ship that counts from the part they go for.
+  reachOf(fighter, weapon, target) {
+    const farther = fighter.fstate?.missileReach;
+    if (!(farther > weapon.range) || !isMissileGun(weapon)) return weapon.range;
+    const { squad } = fighter,
+      part = target && !target.isFighter && squad?.target === target ? squad.aim : null;
+    return part ? Math.max(farther, farther + Math.sqrt(dist2(target, fighter)) - Math.sqrt(dist2(part, fighter)) - target.hitRadius) : farther;
+  }
+
+  flightRange(fighter, weapon, target) {
+    const reach = this.reachOf(fighter, weapon, target);
+    return reach > weapon.range ? reach * MISSILE_FLIES_ON : weapon.range;
+  }
+
+  // How much longer a computer pilot waits between two shots than its craft has to.
+  paceOf(fighter, weapon) {
+    const state = fighter.fstate;
+    return state ? (isMissileGun(weapon) ? state.missileDelay : state.fireDelay) : 1;
   }
 
   fireConeOf(u) {
@@ -9841,7 +10158,7 @@ export class World {
     const weapon = fighter.weapon;
     if (target.cloaked && target.player !== fighter.player) return false;
     if ((weapon.forward ??= fighter.type.bool('Fires_Forward'))) return true;
-    const speed = gunSpeed(fighter, weapon.proj) * LOGIC_FPS;
+    const speed = this.boltPace(fighter, weapon.proj);
     if (!(speed > 0)) return false;
     const lead = leadOf(_p3, fighter.x, fighter.y, fighter.z, target, target.x, target.y, rangedTargetHeight(target) || 0, speed);
     if (!lead || (!lead.x && !lead.y && !lead.z)) return false;
@@ -9861,7 +10178,8 @@ export class World {
         if (hardpoint.cooldown > 0 || fighter.fstate.mode === 'break') continue;
       }
       if (target?.isSquad) target = this.nearestOf(target, fighter);
-      if (!target || target.dead || !this.canBear(fighter, hardpoint, target)) continue;
+      if (!target || target.dead || !this.canBear(fighter, hardpoint, target, this.reachOf(fighter, hardpoint, target))) continue;
+      if (!hardpoint.pulsesLeft && (this.isHiddenFrom(fighter, target) || this.holdShot?.(fighter, hardpoint, target))) continue;
       hardpoint.target = target;
       hardpoint.targetHp = fighter.squad?.target === target && fighter.squad.aimHp?.alive ? fighter.squad.aimHp : null;
       // Check the predicted impact point against the firing bone on every pulse.
@@ -9870,7 +10188,7 @@ export class World {
       if (--hardpoint.pulsesLeft > 0) hardpoint.pulseTimer = hardpoint.pulseDelay * modeDelay(hardpoint, abilities);
       else {
         const recharge = rand(hardpoint.rechargeMin, hardpoint.rechargeMax);
-        hardpoint.cooldown = (recharge * fighter.mods.weaponDelay * rechargeDelay(hardpoint, abilities)) / fighter.bonus.fireRate;
+        hardpoint.cooldown = (recharge * fighter.mods.weaponDelay * rechargeDelay(hardpoint, abilities) * this.paceOf(fighter, hardpoint)) / fighter.bonus.fireRate;
       }
     }
   }
@@ -9886,12 +10204,12 @@ export class World {
     const squadron = fighter.squad;
     const hardpoint = squadron?.target === target && squadron.aimHp?.alive ? squadron.aimHp : null;
     const options = weaponShotOptions(weapon, muzzle);
+    if (fighter.fstate?.missileReach > weapon.range) options.range = Math.max(options.range, this.flightRange(fighter, weapon, target));
     if ((weapon.forward ??= fighter.type.bool('Fires_Forward'))) options.forward = fighter.heading;
     else options.cone = this.fireConeOf(fighter);
     if (!this.launch(projectile, fighter, target, hardpoint, x, y, z, weapon.damageType, weapon.inaccuracy, options)) return false;
     this.spendShot(fighter, weapon);
-    const sound = fireSound(fighter.type, projectile);
-    if (sound && first && this.viewerSees(fighter)) this.audio.play(sound, x, y);
+    if (first && this.viewerSees(fighter)) this.hearWeapon(fighter, weapon, x, y, z);
     return true;
   }
 }

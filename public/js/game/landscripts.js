@@ -542,6 +542,18 @@ export class LandScripts {
         ];
       },
       cmd: s.cmd(),
+      modeHud: elements => game.modeHud(elements),
+      modeScreen: (...screen) => game.modeScreen(...screen),
+      get editor() {
+        return game.editor;
+      },
+      get fronts() {
+        return game.fronts;
+      },
+      get shooter() {
+        return game.shooter;
+      },
+      modeMessage: (...line) => game.modeMessage(...line),
       perceive: (p, name, e) => s.perceive(p, name, e),
       spawnNow: (t, p, at, all) => s.spawnNow(t, p, at, all),
       reinforceAt: (type, player, at, obeyZones) => s.reinforceAt(type, player, at, obeyZones),
@@ -603,8 +615,12 @@ export class LandScripts {
         const l = squads(us);
         if (attack && l.length > 1) {
           for (const [q, p] of w.places(l, x, y)) march(w, q, p.x, p.y, true);
-          w.marchTogether(l);
-        } else for (const q of l) march(w, q, x, y, !!attack);
+          w.startMarch(l);
+        } else
+          for (const q of l) {
+            march(w, q, x, y, !!attack);
+            if (attack) w.startMarch([q]);
+          }
       },
       attack: (us, t) => {
         // A target a script has just spawned is still loading; the original has it whole at once, so the attack

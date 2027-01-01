@@ -874,7 +874,7 @@ export async function layLandView(renderer, world) {
     const [thick, high, tint] = looks.low;
     lighting.lowFog.value.set(thick * Math.exp((own.foot ?? own.floor) / high), high);
     lighting.lowTint.value.setRGB(...tint);
-    setDepths(lighting, looks.depths);
+    setDepths(lighting, looks.depths, true);
     setMist(lighting, looks.mist);
   }
   // (their pictures are made off this thread while the rest is laid)

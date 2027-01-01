@@ -210,7 +210,7 @@ export const academyMethods = {
         target.health = target.maxHealth;
         // (its guns can always be shot off here, so the lesson on hardpoints has something to destroy)
         const guns = (target.hardpoints || []).filter(h => h.isWeapon);
-        if (!guns.some(h => h.destroyable && h.targetable)) for (const hp of guns) hp.destroyable = hp.targetable = true;
+        if (!guns.some(h => h.destroyable && h.targetable)) for (const hp of guns) hp.destroyable = hp.canBeAimedAt = true;
         for (const hp of target.hardpoints || []) {
           hp.maxHealth *= TARGET_HEALTH;
           hp.health = Math.min(hp.health, hp.maxHealth);

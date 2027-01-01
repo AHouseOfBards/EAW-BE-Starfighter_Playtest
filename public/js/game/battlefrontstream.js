@@ -15,21 +15,25 @@ export class BattlefrontStream {
     this.corrections = new Map();
     this.gone = new Set();
     this.stream = new TacticalStream(this, view);
-    if (!this.host && typeof document !== 'undefined') this.connection = monitorConnection(this);
+    if (!this.host && !network.isNear && typeof document !== 'undefined') this.connection = monitorConnection(this);
     this.unsubscribe = [
       this.session.on('closed', () => this.close()),
-      this.session.on('leave', peer => {
-        this.stream.publisher?.connections.delete(peer);
-        this.corrections.delete(peer);
-      })
+      this.session.on('leave', peer => this.forget(peer))
     ];
   }
 
-  get peers() {
-    return [...this.network.peers];
+  forget(peer) {
+    this.stream.publisher?.connections.delete(peer);
+    this.corrections.delete(peer);
   }
 
+  get peers() {
+    return [...this.network.peers].filter(peer => peer !== this.network.starter);
+  }
+
+  // starter: the number of a page that hears of the battle in another way (pilotbattle.js)
   connect(peer) {
+    if (peer === this.network.starter) return;
     const publisher = this.stream.publisher;
     publisher.connect(peer);
     // The initial roster replaces any effects predating the join.
@@ -72,6 +76,15 @@ export class BattlefrontStream {
     }
     this.stream.receive(peer, message);
     return true;
+  }
+
+  // The host held the battle or let it go on (tacticalstream.js). A menu open here keeps this page's own hold until it closes.
+  applyPause(isPaused) {
+    const { game, network } = this;
+    game.userPaused = isPaused;
+    if (game.menus?.pauseHeld) game.menus.wasPaused = isPaused;
+    else game.paused = isPaused;
+    network.paceChanged?.();
   }
 
   // A correction refers to one predicted pose. Preserve movement made since

@@ -1,6 +1,6 @@
 import { diag } from './diag.js';
 import * as THREE from '../vendor/three/build/three.module.js';
-import { loadALO, dropALO } from './alo.js';
+import { dropALO, forgetOldModels, loadALO } from './alo.js';
 import { loadTexture, whiteTexture, blackTexture, capCopy, capClone } from './dds.js';
 import { gfx } from './gfx.js';
 import { planetVertex, planetFragment } from './planetshader.js';
@@ -12,7 +12,7 @@ import { skyAtlas } from './skyreflect.js';
 import { CITY_FAR, CITY_GLSL, CITY_SHADER } from './citysurface.js';
 import { cityGrain } from './citygrain.js';
 import { DEPTHS_GLSL, MIST_GLSL } from './game/grounddepths.js';
-import { loadModEffect, modEffectNow, effectUniforms } from './d3d9/material.js';
+import { CHANGING_VALUES, loadModEffect, modEffectNow, effectUniforms } from './d3d9/material.js';
 
 const noShadow = new THREE.DepthTexture(1, 1);
 noShadow.compareFunction = THREE.LessEqualCompare;
@@ -36,11 +36,14 @@ export const lighting = {
   shadowTint: { value: new THREE.Color(-1, -1, -1) },
   fogTint: { value: new THREE.Color(0.8, 0.8, 0.8) },
   fogRange: { value: new THREE.Vector2(0, 0) },
+  // where cloud round the eye takes from sight what the map's own fog leaves, such as particles, bolts and shields
+  // (from, to): 0, 0 without any
+  cloudRange: { value: new THREE.Vector2(0, 0) },
   // a haze that lies low over the map: how thick at height 0 (a unit), and how many units up it is thinner by 1/e; its colour
   lowFog: { value: new THREE.Vector2(0, 1) },
   // a second haze and shade further down (game/grounddepths.js): where it begins and one over how far below that it is
   // full, then its colours with 1 for one that is used
-  depths: { value: new THREE.Vector2(0, 0) },
+  depths: { value: new THREE.Vector3(0, 0, 0) }, // (the third: 1 for the haze of setDepths throughAir)
   deepHaze: { value: new THREE.Vector4(0, 0, 0, 0) },
   deepShade: { value: new THREE.Vector4(0, 0, 0, 0) },
   // what the haze far off has more of toward the sun, on a map with a low haze
@@ -50,8 +53,8 @@ export const lighting = {
   mistWide: { value: new THREE.Vector4(1, 1, 1, 1) },
   mistThick: { value: new THREE.Vector4(0, 0, 0, 0) },
   mistTint: { value: new THREE.Matrix4().multiplyScalar(0) },
-  // the lamps of a city (citysurface.js): how many of its windows are lit, and how strongly
-  lamps: { value: new THREE.Vector4(0.36, 1, 0, 0) },
+  // the lamps of a city of ours (citysurface.js): how many of its windows are lit, and how strongly
+  cityLit: { value: new THREE.Vector4(0.36, 1, 0, 0) },
   lowTint: { value: new THREE.Color(1, 1, 1) },
   fowMap: {
     value: (() => {
@@ -64,9 +67,18 @@ export const lighting = {
   // the land map's cloud shadow texture and where it lies: (drift x, drift y, tile size), tile 0 for none
   cloudMap: { value: null },
   cloudAt: { value: new THREE.Vector3(0, 0, 0) },
+  // the map's wind: the way it blows, as long as it is strong
+  wind: { value: new THREE.Vector2() },
   // the map's own lights as the original game hands them to its effects, when the colours above are our own look
   // rather than the map's (land): { lights: [{ direction, color, specular }] (sun, fill, fill), ambient }, or null
-  mapLights: { value: null }
+  mapLights: { value: null },
+  // how bright each group of lamps on a land map is, for effects that ask for them (MAP_LAMPS), or null
+  lamps: { value: null },
+  // the wind of the weather of a battle over land, for effects that ask for it (WIND_BEND_VECTOR): { x, y, strength,
+  // blown } (battleweather.js), or null
+  weatherWind: { value: null },
+  // how wet the land is in the weather of a battle over it, 0 to 1, for effects that ask for it (MAP_WETNESS), or null
+  wetness: { value: null }
 };
 export const boltLights = {
   boltAt: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
@@ -74,9 +86,21 @@ export const boltLights = {
   boltN: { value: 0 }
 };
 gpuEnv.bolts = boltLights;
+
+export function setWind({ heading, speed } = { heading: 0, speed: 0 }) {
+  const angle = THREE.MathUtils.degToRad(heading);
+  lighting.wind.value.set(Math.cos(angle) * speed, Math.sin(angle) * speed);
+}
 const lightingAtStart = Object.fromEntries(
   Object.entries(lighting).map(([k, u]) => [k, u.value === null || u.value?.isTexture || typeof u.value !== 'object' ? u.value : u.value.clone()])
 );
+// The share of a place's look that comes through that cloud: in shaders, and for what is worked out here.
+export const CLOUD_GLSL = `uniform vec2 cloudRange;
+float throughCloud(vec3 at) { return cloudRange.y > 0.0 ? clamp((cloudRange.y - distance(cameraPosition, at)) / max(1.0, cloudRange.y - cloudRange.x), 0.0, 1.0) : 1.0; }`;
+export function throughCloud(distance) {
+  const { x: from, y: to } = lighting.cloudRange.value;
+  return to > 0 ? Math.min(1, Math.max(0, (to - distance) / Math.max(1, to - from))) : 1;
+}
 export function resetLighting() {
   for (const [k, v] of Object.entries(lightingAtStart)) {
     const u = lighting[k];
@@ -101,6 +125,7 @@ export function setPlanetEnvironment(env) {
   for (const [key, value] of Object.entries(planetEnvironment(env))) planetLighting[key].value.fromArray(value);
 }
 
+const BENDS_IN_WIND = { 'tree.fx': 'WIND_TREE', 'grass.fx': 'WIND_GRASS' };
 const SKIP = /collision|shadowvolume|lightvisualize|meshheat/;
 const ADDITIVE = /additive|nebula|meshshield/;
 const SPEC_GLOW = /^(mesh|rskin)bumpspecglow(colorize|city|cityroad)\.fx$/;
@@ -123,6 +148,38 @@ vec3 skydomeColour(vec3 base, vec4 cloud, vec4 vertexColor, vec3 normal) {
   vec3 light = clamp(skyIrradiance(-normal) * vertexColor.rgb + emissive, 0.0, 1.0);
   return clamp(mix(base, cloud.rgb, cloud.a * vertexColor.a) * light * 2.0, 0.0, 1.0);
 }`;
+
+// Trees and grass in the wind, as in the original game. A tree leans and rights itself every three seconds, each one at
+// its own moment by where it stands. Over grass a slower wave runs along the blades. windBend is how far a vertex gives
+// way (addWindBend).
+const WIND_GLSL = `
+attribute float windBend;
+uniform vec2 wind;
+uniform float bendScale;
+vec2 windPush(vec3 local, vec2 root) {
+#ifdef WIND_TREE
+  vec2 place = sin(root * 0.0062831853);
+  return wind * windBend * bendScale * 0.5 * (sin(time * 2.0943951 + place.x * 6.2831853 * place.y) + 1.0);
+#else
+  float speed = length(wind), bend = speed * bendScale;
+  if (speed <= 0.0) return vec2(0.0);
+  float wave = 0.5 + 0.5 * sin(6.2831853 * fract(0.05 * (local.x + local.y) + (0.125 + 0.0875 * bend) * time));
+  return wind / speed * windBend * (bend + (10.0 + 1.05 * bend) * wave);
+#endif
+}
+#ifdef WIND_GRASS
+// A blade turns about its middle until it faces the camera. (a geometry whose blades stay as they are has no bladeRoot,
+// which then reads as 0, 0, 0, 1)
+attribute vec4 bladeRoot;
+vec3 turnBlade(vec3 local, mat3 toWorld) {
+  vec2 facing = (vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z) * toWorld).xy;
+  float size = length(facing);
+  if (bladeRoot.w > 0.0 || size < 1e-5) return local;
+  facing /= size;
+  vec2 arm = local.xy - bladeRoot.xy;
+  return vec3(bladeRoot.x - arm.x * facing.y - arm.y * facing.x, bladeRoot.y - arm.y * facing.y + arm.x * facing.x, local.z);
+}
+#endif`;
 
 const VERT = `
 attribute vec3 tangent;
@@ -147,8 +204,11 @@ uniform vec2 uvScroll;
 #ifdef UV_SCROLL_RATE
 uniform vec2 uvScrollRate;
 #endif
-#if defined(UV_SCROLL_RATE) || defined(SKYDOME)
+#if defined(UV_SCROLL_RATE) || defined(SKYDOME) || defined(WIND_TREE) || defined(WIND_GRASS)
 uniform float time;
+#endif
+#if defined(WIND_TREE) || defined(WIND_GRASS)
+${WIND_GLSL}
 #endif
 #ifdef SKYDOME
 // x: the material's CloudScrollRate, y: its CloudScale
@@ -209,15 +269,25 @@ void main() {
   #else
   vShade = vec3(clamp(2.0 * facing + 0.1, 0.0, 1.0));
   #endif
+#elif defined(WIND_GRASS)
+  vec4 wp = mm * vec4(turnBlade(position, mat3(mm)), 1.0);
 #else
   vec4 wp = mm * vec4(position, 1.0);
+#endif
+#if defined(WIND_TREE) || defined(WIND_GRASS)
+  wp.xy += windPush(position, mm[3].xy);
 #endif
   vWorldPos = wp.xyz;
 #ifdef DETAIL
   vObjPos = position;
 #endif
   mat3 nm = mat3(mm);
+#ifdef WIND_GRASS
+  // grass is lit as the ground it stands on
+  vNormal = nm[2];
+#else
   vNormal = nm * normal;
+#endif
   vTangent = nm * tangent;
   vBinormal = nm * binormal;
 #ifdef USE_VCOLOR
@@ -269,6 +339,7 @@ float sunlit(vec3 wp, vec3 n) {
 }
 #endif
 uniform vec3 fogTint, lowTint; uniform vec2 fogRange, lowFog;
+${CLOUD_GLSL}
 ${DEPTHS_GLSL}
 #ifdef FOW_DIM
 uniform sampler2D fowMap; uniform float fowSide;
@@ -297,7 +368,7 @@ uniform vec3 hazeWarm;
 // (far off all of it is one haze, that of the sky's foot, also down in a street; what lies deep under the streets keeps
 // the haze it has down there, or its openings would show the sky)
 float underAll(vec3 at) { return smoothstep(0.35, 0.75, deepAir(at)); }
-vec3 hazeOff(vec3 at) { return mix(fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
+vec3 hazeOff(vec3 at) { return depths.z < 0.5 ? hazeAt(at) : mix(fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
 ${MIST_GLSL}
 vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
@@ -306,7 +377,7 @@ vec3 lowHaze(vec3 c, vec3 at) {
   // (as the sky's foot has it, sflandsky.js: what is far off is never lighter than the sky behind it)
   vec2 way = at.xy - cameraPosition.xy;
   float side = clamp(dot(way, sunDir.xy) / max(length(way) * length(sunDir.xy), 0.0001), 0.0, 1.0);
-  return mix(c, mix(hazeOff(at), mix(lowTint, deepHaze.rgb, deepHaze.a * smoothstep(0.0, 0.75, deepAir(at))), haze(at)), 1.0 - exp(-t)) + hazeWarm * (1.0 - haze(at)) * (1.0 - underAll(at)) * side * side * side;
+  return mix(c, mix(hazeOff(at), mix(lowTint, deepHaze.rgb, hazeShare(at)), haze(at)), 1.0 - exp(-t)) + hazeWarm * (1.0 - haze(at)) * (1.0 - underAll(at)) * side * side * side;
 }
 #ifdef CITY
 ${CITY_GLSL}
@@ -327,7 +398,7 @@ vec3 hullLight(vec3 c, float own) { float p = max(max(c.r, c.g), max(c.b, 0.001)
 vec4 placeShade(vec4 t, vec4 s) { return t.a < -2.5 && t.a > -3.5 ? vec4(t.rgb, 1.0) : s.a < -2.5 && s.a > -3.5 ? vec4(s.rgb, 1.0) : vec4(1.0, 1.0, 1.0, 0.0); }
 varying vec2 vUv;
 varying vec3 vNormal, vTangent, vBinormal, vWorldPos;
-// (a hull coming through a slipspace portal: a tint below -4 is the plane that cuts it, sfslipspace.js)
+// (a tint below -4 is the plane a ship is cut at as it comes through a portal: game/portalview.js, sfslipspace.js)
 bool cutAway(vec4 t) { return t.a < -4.0 && dot(vWorldPos.xy, t.xy) < t.z; }
 #ifdef USE_VCOLOR
 varying vec4 vColor;
@@ -358,7 +429,7 @@ float rock(vec3 p) {
 void main() {
   #ifndef CITY
   // (a city is never cut, faded or cloaked; without a discard the card leaves out a wall that stands behind another)
-  if (cutAway(tint) || cutAway(vTint)) discard;
+  if (cutAway(tint)) discard;
   #endif
   vec4 base = texture2D(map, vUv);
   vec3 albedo = base.rgb;
@@ -522,7 +593,7 @@ void main() {
   else
   #endif
   col = lowHaze(mix(hazeOff(vWorldPos), inMist(col, vWorldPos, cameraPosition, sunDir.xy, hazeWarm), haze(vWorldPos)), vWorldPos);
-  if (mapShadow && own.w < 0.5) col *= mix(shadowTint, vec3(1.0), shadowLit);
+  if (mapShadow && own.w < 0.5) col *= mix(vec3(1.0), mix(shadowTint, vec3(1.0), shadowLit), throughCloud(vWorldPos));
   #ifdef ALPHA
   if (base.a * opacity <= alphaRef) discard;
   gl_FragColor = vec4(col, base.a * opacity * ls.a);
@@ -547,10 +618,13 @@ function planetEffectInfo() {
 }
 
 // The largest planet texture, in texels, that planet materials made from now on keep (0 = the whole file). The galaxy
-// map loads its planets with a cap and lifts it per planet on zoom (capTexture).
+// map loads its planets with PLANET_TEXTURE_CAP and lifts it per planet on zoom (capTexture).
+export const PLANET_TEXTURE_CAP = 1024;
 let planetCap = 0;
 export function setPlanetTextureCap(cap) {
+  const before = planetCap;
   planetCap = cap | 0;
+  return before;
 }
 
 function makePlanetMaterial(p) {
@@ -572,7 +646,7 @@ function makePlanetMaterial(p) {
   });
   const tex = (name, sampler, stage) => {
     const source = name ? loadTexture(name) : whiteTexture(),
-      texture = name && cap ? capClone(source, cap) : source.clone();
+      texture = name ? capClone(source, cap) : source.clone();
     texture.userData = { ...source.userData, cap };
     const ready = Promise.all([source.userData.ready, selected]).then(([, { effect, technique, lod }]) => {
       texture.copy(source);
@@ -648,6 +722,8 @@ function makePlanetMaterial(p) {
 }
 
 const SHIELD_VERT = `
+${CLOUD_GLSL}
+varying float vThrough;
 #ifdef USE_VCOLOR
 attribute vec4 color;
 varying vec4 vColor;
@@ -660,9 +736,12 @@ void main() {
 #ifdef USE_VCOLOR
   vColor = color;
 #endif
-  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  vec4 place = modelMatrix * vec4(position, 1.0);
+  vThrough = throughCloud(place.xyz);
+  gl_Position = projectionMatrix * viewMatrix * place;
 }`;
 const SHIELD_FRAG = `
+varying float vThrough;
 uniform sampler2D map, waveMap, distortMap;
 uniform vec3 shieldColor;
 uniform float edgeBrightness, baseScale, waveScale, distortScale, baseScroll, waveScroll, distortScroll, time, opacity;
@@ -679,11 +758,16 @@ void main() {
 #ifdef USE_VCOLOR
   c *= vColor.rgb;
 #endif
-  gl_FragColor = vec4(c * opacity, 1.0);
+  gl_FragColor = vec4(c * opacity * vThrough, 1.0);
 }`;
 
+// The picture of an additive material that names none: black, so it adds nothing, as in the original game, where a
+// shader reads black from a texture that is not set. (At the lowest shader detail the material's colour is drawn.) Mods
+// put meshshield.fx without any picture round their planets as an atmosphere, which would be a white disc otherwise.
+export const unsetAdditiveTexture = detail => (detail > 0 ? blackTexture() : whiteTexture());
+
 function makeShieldMaterial(p, format) {
-  const tex = name => (name ? loadTexture(name) : whiteTexture());
+  const tex = name => (name ? loadTexture(name) : unsetAdditiveTexture(gfx.shader | 0));
   const defines = {};
   if (format.endsWith('C')) defines.USE_VCOLOR = 1;
   const c = p.Color || [1, 1, 1];
@@ -704,6 +788,7 @@ function makeShieldMaterial(p, format) {
       waveScroll: { value: p.WaveUVScrollRate ?? 1 },
       distortScroll: { value: p.DistortUVScrollRate ?? 1 },
       time: planetClock,
+      cloudRange: lighting.cloudRange,
       opacity: { value: 1 }
     },
     side: THREE.DoubleSide,
@@ -905,6 +990,8 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   const rocky = !unlit && /asteroid/i.test(p.BaseTexture || '');
   if (rocky) defines.DETAIL = 1;
   if (skinned) defines.SKINNED = 1;
+  const bends = !skinned && BENDS_IN_WIND[shader];
+  if (bends) defines[bends] = 1;
   if (selfShadow && !unlit) defines.SELF_SHADOW = 1;
   const c3 = (v, d) => (Array.isArray(v) ? new THREE.Color(v[0], v[1], v[2]) : new THREE.Color(d, d, d));
   const diffuse = emissiveAdditive
@@ -918,7 +1005,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
     uniforms: {
       ...lighting,
       ...boltLights,
-      map: { value: p.BaseTexture ? loadTexture(p.BaseTexture) : whiteTexture() },
+      map: { value: p.BaseTexture ? loadTexture(p.BaseTexture) : additive ? unsetAdditiveTexture(detail) : whiteTexture() },
       normalMap: {
         value:
           (defines.BUMP || defines.SPECGLOW || defines.REFLECT) && p.NormalTexture
@@ -932,7 +1019,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
       colorization: { value: new THREE.Vector4(teamColor?.r ?? 1, teamColor?.g ?? 1, teamColor?.b ?? 1, 1) },
       emissive: { value: specGlow && !defines.SPECGLOW ? new THREE.Color(0, 0, 0) : c3(p.Emissive, 0) },
       diffuse: { value: diffuse },
-      specular: { value: c3(p.Specular, 1) },
+      specular: { value: c3(p.Specular, bends === 'WIND_GRASS' ? 0 : 1) },
       shininess: { value: p.Shininess ?? 32 },
       opacity: { value: 1 },
       tint: { value: new THREE.Vector4(1, 1, 1, 0) },
@@ -947,6 +1034,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
       ...(nebula ? { nebulaWave: { value: new THREE.Vector3(p.DistortionScale ?? 0, p.SFreq ?? 0, p.TFreq ?? 0) } } : {}),
       ...(rocky ? { detailScale: { value: 0.09 } } : {}),
       ...(skydome ? skydomeUniforms(p) : {}),
+      ...(bends ? { bendScale: { value: p.BendScale ?? 1 }, time: planetClock } : {}),
       ...(defines.REFLECT ? { skyAtlas } : {}),
       ...(defines.CITY ? { cityGrain } : {}),
       ...(skinned ? { boneMatrices: { value: IDENTITY_BONES } } : {})
@@ -1075,12 +1163,27 @@ const DEPTH_FUNCTIONS = [null, THREE.NeverDepth, THREE.LessDepth, THREE.EqualDep
 const STENCIL_FUNCTIONS = [null, THREE.NeverStencilFunc, THREE.LessStencilFunc, THREE.EqualStencilFunc, THREE.LessEqualStencilFunc, THREE.GreaterStencilFunc, THREE.NotEqualStencilFunc, THREE.GreaterEqualStencilFunc, THREE.AlwaysStencilFunc];
 const STENCIL_OPERATIONS = [null, THREE.KeepStencilOp, THREE.ZeroStencilOp, THREE.ReplaceStencilOp, THREE.IncrementStencilOp, THREE.DecrementStencilOp, THREE.InvertStencilOp, THREE.IncrementWrapStencilOp, THREE.DecrementWrapStencilOp];
 // D3DRENDERSTATETYPE
-const RS = { zEnable: 7, zFunc: 23, stencilEnable: 52, stencilFail: 53, stencilZFail: 54, stencilPass: 55, stencilFunc: 56, stencilRef: 57, stencilMask: 58, stencilWriteMask: 59, colorWriteEnable: 168 };
+const RS = {
+  zEnable: 7,
+  cullMode: 22,
+  zFunc: 23,
+  stencilEnable: 52,
+  stencilFail: 53,
+  stencilZFail: 54,
+  stencilPass: 55,
+  stencilFunc: 56,
+  stencilRef: 57,
+  stencilMask: 58,
+  stencilWriteMask: 59,
+  colorWriteEnable: 168
+};
 
 // The depth, colour write and stencil states a pass sets as plain values.
-function applyEffectStates(m, compiled) {
+export function applyEffectStates(m, compiled) {
   const states = compiled.renderStates;
   const has = number => states.has(number);
+  // (3 culls the back, which is what a pass that sets nothing gets)
+  if (has(RS.cullMode)) m.userData.bothSides = states.get(RS.cullMode) !== 3;
   if (has(RS.zEnable)) m.depthTest = !!states.get(RS.zEnable);
   if (has(RS.zFunc)) m.depthFunc = DEPTH_FUNCTIONS[states.get(RS.zFunc)] ?? m.depthFunc;
   if (has(RS.colorWriteEnable)) m.colorWrite = (states.get(RS.colorWriteEnable) & 7) !== 0;
@@ -1180,6 +1283,10 @@ function applyModEffect(m, compiled, params, format, teamColor, planet = false) 
     ...(ours.map ? { map: ours.map } : {}),
     fogTint: lighting.fogTint,
     fogRange: lighting.fogRange,
+    depths: lighting.depths,
+    deepHaze: lighting.deepHaze,
+    deepShade: lighting.deepShade,
+    ambient: lighting.ambient,
     sunDir: lights.sunDir,
     fillDir: lights.fillDir,
     fillDir2: lights.fillDir2
@@ -1190,6 +1297,7 @@ function applyModEffect(m, compiled, params, format, teamColor, planet = false) 
   m.defines = {
     D3D9_EFFECT: compiled.id * 2 + (vertexColor ? 1 : 0),
     ...(vertexColor ? { USE_VCOLOR: 1 } : {}),
+    ...(compiled.particles ? { D3D9_PARTICLES: 1 } : {}),
     ...(m.defines.SKINNED ? { SKINNED: 1 } : {}),
     ...(m.defines.INSTSKIN ? { INSTSKIN: 1 } : {})
   };
@@ -1211,6 +1319,19 @@ export function gameEffectMaterial(compiled, params, format = 'NU2') {
   const m = new THREE.ShaderMaterial({ vertexShader: '', fragmentShader: '', uniforms: effectDefaults(), defines: {} });
   applyModEffect(m, compiled, params, format, null);
   return m;
+}
+
+// What draws one surface of a model that stands by itself (a cockpit's): a material for each pass, and the values its
+// shader reads. These can change while it is drawn when the shader is a mod's own. Load its effect first (loadEffectsOf).
+export function surfaceMaterials({ shader, params }, format) {
+  const compiled = modEffectNow(shader, gfx.shader | 0),
+    all = material => [material, ...(extraPassMaterials.get(material) || [])];
+  if (!compiled || compiled.skinned) return { materials: all(makeMaterial({ shader, params }, format, null)), values: null };
+  const values = { ...params, [CHANGING_VALUES]: true },
+    materials = all(gameEffectMaterial(compiled, values, format));
+  for (const material of materials)
+    material.side = (compiled.renderStates.get(RS.cullMode) ?? 1) === 1 ? THREE.DoubleSide : THREE.FrontSide;
+  return { materials, values };
 }
 
 const shaderFound = new Map();
@@ -1268,7 +1389,12 @@ const geometryCache = new WeakMap();
 const geometryByContent = new Map();
 const VERTEX_PARTS = ['pos', 'nrm', 'uv', 'tan', 'bin', 'col', 'skinIndex', 'skinWeight'];
 const bytesOf = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-const sameVertices = (a, b) => VERTEX_PARTS.every(k => (!a[k] || !b[k] ? a[k] === b[k] : sameBytes(bytesOf(a[k]), bytesOf(b[k]))));
+// vertices whose tangents came as zeros and were worked out here: another copy of them still has the zeros
+const madeTangents = new WeakSet();
+const noTangents = v => !!v.tan && !v.tan.some(t => t !== 0);
+const samePart = (a, b, k) => (!a[k] || !b[k] ? a[k] === b[k] : sameBytes(bytesOf(a[k]), bytesOf(b[k])));
+const sameVertices = (a, b) =>
+  VERTEX_PARTS.every(k => (madeTangents.has(a) && (k === 'tan' || k === 'bin') ? noTangents(b) : samePart(a, b, k)));
 const sameBytes = (a, b) => {
   if (a.byteLength !== b.byteLength) return false;
   let i = 0;
@@ -1395,7 +1521,13 @@ function buildGeometry(model, g) {
     pos = pos.slice();
     for (let i = 0; i < n; i++) if (bad[i]) for (let k = 0; k < 3; k++) pos[i * 3 + k] = at >= 0 ? pos[at + k] : 0;
   }
-  if (tan && bin && nrm && uv && !tan.some(v => v !== 0)) ({ tan, bin } = deriveTangents(pos, nrm, uv, indices, n));
+  if (bin && nrm && uv && noTangents(g.vertices)) {
+    // written over the zeros, which nothing else reads: a second pair of arrays would stay as long as the model
+    const made = deriveTangents(pos, nrm, uv, indices, n);
+    tan.set(made.tan);
+    bin.set(made.bin);
+    madeTangents.add(g.vertices);
+  }
   geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   // a positions-only parse (battle worker) has no other streams
@@ -1412,6 +1544,21 @@ function buildGeometry(model, g) {
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   }
   return geo;
+}
+
+// How far each vertex gives way to the wind: a tree more the higher it is, next to its size, and grass at the top of its
+// picture, with its foot held.
+function addWindBend(geometry, shader, roots) {
+  if (!BENDS_IN_WIND[shader] || geometry.attributes.windBend || !geometry.attributes.uv) return;
+  const { position, uv } = geometry.attributes,
+    radius = geometry.boundingSphere.radius || 1,
+    bend = new Float32Array(position.count);
+  for (let i = 0; i < bend.length; i++) bend[i] = shader === 'tree.fx' ? (position.getZ(i) / radius) ** 2 : 1 - uv.getY(i);
+  geometry.setAttribute('windBend', new THREE.BufferAttribute(bend, 1));
+  if (!roots) return;
+  const bladeRoot = new Float32Array(position.count * 4);
+  for (let i = 0; i < position.count; i++) bladeRoot.set([roots[i * 3], roots[i * 3 + 1], roots[i * 3 + 2], -1], i * 4);
+  geometry.setAttribute('bladeRoot', new THREE.BufferAttribute(bladeRoot, 4));
 }
 
 const RIG_PARTS = {
@@ -1725,6 +1872,19 @@ export function dropPrebuilt() {
 const HEADLESS = new THREE.MeshBasicMaterial();
 const seeThrough = shader => shader === 'meshshield.fx' || (shader !== 'planet.fx' && (ADDITIVE.test(shader) || ALPHA.test(shader)));
 
+// The detail level a mesh is made for, from the digit after _LOD in its name (more is finer); null for a mesh without one.
+export function detailLevelOf(meshName) {
+  const level = /_LOD(\d?)/i.exec(meshName);
+  return level ? Number(level[1]) : null;
+}
+
+// A model is shown at one level as a whole, as in the original game: every mesh of that level, whatever it is called, and
+// the meshes without a level. We always show the finest one there is; null when no mesh has a level.
+export function highestDetailLevel(meshes) {
+  const levels = meshes.map(mesh => detailLevelOf(mesh.name)).filter(level => level !== null);
+  return levels.length ? Math.max(...levels) : null;
+}
+
 export function buildModel(model, { teamColor = null, showHidden = false, alt = 0, alts = false, fresh = false, headless = false } = {}) {
   if (!fresh && !headless && !showHidden && !alt && !alts) {
     const list = prebuilt.get(model),
@@ -1744,20 +1904,16 @@ export function buildModel(model, { teamColor = null, showHidden = false, alt = 
     o.userData.rest = sharedRest ? sharedRest[i].rest : { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() };
     o.visible = b.visible;
     inst.bones.push(o);
-    inst.boneByName.set(b.name.toUpperCase(), o);
+    // of bones with the same name the first counts, as in the original game
+    const key = b.name.toUpperCase();
+    if (!inst.boneByName.has(key)) inst.boneByName.set(key, o);
     if (b.billboard) inst.billboards.push({ bone: o, mode: b.billboard });
   });
   model.bones.forEach((b, i) => (b.parent >= 0 ? inst.bones[b.parent] : inst.root).add(inst.bones[i]));
   inst.root.updateMatrixWorld(true);
   shareRestPose(model, inst.bones, sharedRest);
 
-  const chainOf = name => (/_LOD\d$/i.test(name) ? name.replace(/_LOD\d?/gi, '').toUpperCase() : null);
-  const tris = mesh => mesh.subs.reduce((n, sub) => n + (sub.geometry.indexCount ?? sub.geometry.indices?.length ?? 0), 0);
-  const lodBest = new Map();
-  for (const mesh of model.meshes) {
-    const chain = chainOf(mesh.name);
-    if (chain !== null && (!lodBest.has(chain) || tris(mesh) > tris(lodBest.get(chain)))) lodBest.set(chain, mesh);
-  }
+  const drawnLevel = highestDetailLevel(model.meshes);
   const tmpBox = new THREE.Box3();
   const selfShadow = model.meshes.some(mesh => mesh.subs.some(sub => /shadowvolume/i.test(sub.material?.shader || '')));
   const hasAlt = new Set(
@@ -1773,8 +1929,8 @@ export function buildModel(model, { teamColor = null, showHidden = false, alt = 
       : []
   );
   for (const mesh of model.meshes) {
-    const chain = chainOf(mesh.name);
-    if (chain !== null && lodBest.get(chain) !== mesh) continue;
+    const level = detailLevelOf(mesh.name);
+    if (level !== null && level !== drawnLevel) continue;
     const altOf = /_ALT(\d+)/i.exec(mesh.name);
     if (altOf && Array.isArray(alts) && !alts.includes(+altOf[1])) continue;
     if (alt) {
@@ -1805,6 +1961,7 @@ export function buildModel(model, { teamColor = null, showHidden = false, alt = 
         }
         continue;
       }
+      addWindBend(geo, sub.material.shader, sub.geometry.vertices?.bladeRoot);
       const obj = new PartMesh(geo, makeMaterial(sub.material, sub.geometry.format, teamColor, selfShadow));
       if (obj.material.defines.SKINNED && sub.geometry.boneMap) {
         const skin = { mesh: obj, boneMap: sub.geometry.boneMap, mats: null };
@@ -1833,7 +1990,10 @@ export function buildModel(model, { teamColor = null, showHidden = false, alt = 
     let key = mesh.name.toUpperCase();
     for (let n = 2; inst.meshByName.has(key); n++) key = mesh.name.toUpperCase() + '#' + n;
     inst.meshByName.set(key, group);
-    if (chain !== null && !inst.meshByName.has(chain)) inst.meshByName.set(chain, group);
+    if (level !== null) {
+      const nameWithoutLevel = mesh.name.replace(/_LOD\d?/gi, '').toUpperCase();
+      if (!inst.meshByName.has(nameWithoutLevel)) inst.meshByName.set(nameWithoutLevel, group);
+    }
     if (any) parent.add(group);
   }
   for (const px of model.proxies) {
@@ -1858,8 +2018,26 @@ export async function loadModel(name, opts) {
 
 const ready = new Map();
 
+// Parsed models stay between scenes, so the next battle has the ships and map objects of the last ones at once. Without
+// a limit every new faction and map added to them for the whole session. This holds about five battles of a large mod.
+const MODEL_BUDGET = 160 << 20;
+export function releaseOldModels(budget = MODEL_BUDGET) {
+  dropPrebuilt();
+  const rest = forgetOldModels(budget),
+    used = new Set();
+  for (const model of rest) for (const geometry of geometryCache.get(model)?.values() || []) used.add(geometry);
+  for (const [name, model] of ready) if (model && !rest.has(model)) ready.delete(name);
+  for (const [shape, alike] of geometryByContent) {
+    const left = alike.filter(c => used.has(c.geo));
+    if (left.length) geometryByContent.set(shape, left);
+    else geometryByContent.delete(shape);
+  }
+}
+
 export async function preloadModels(names, onProgress = () => {}) {
-  const list = [...new Set([...names].filter(Boolean).map(n => n.toUpperCase()))].filter(n => !ready.has(n));
+  const all = [...new Set([...names].filter(Boolean).map(n => n.toUpperCase()))],
+    list = all.filter(n => !ready.has(n));
+  for (const n of all) if (ready.get(n)) loadALO(n); // in use again
   let done = 0;
   await Promise.all(
     list.map(async n => {
@@ -1872,7 +2050,7 @@ export async function preloadModels(names, onProgress = () => {}) {
 }
 
 // A mod's changed shaders a model draws with, loaded before its materials are made.
-function loadEffectsOf(model) {
+export function loadEffectsOf(model) {
   // (the battle thread builds its models without materials)
   if (typeof document === 'undefined') return null;
   const shaders = new Set();

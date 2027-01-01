@@ -4,9 +4,10 @@ import { loadALO } from '../alo.js';
 import { loadALA, animName, AnimState } from '../ala.js';
 import { buildModel } from '../model.js';
 import { loadTextureCanvas } from '../dds.js';
-import { iconCanvasRect, iconUrl } from '../icons.js';
+import { iconCanvasRect, iconUrl, tintedPieceUrl } from '../icons.js';
 import { uiMeshes, drawMesh, uiMeshDepthAt, uiMeshClipPath } from './hud.js';
 import { tintShell, animateScan } from './nativepanel.js';
+import { releaseCanvas } from '../canvasrelease.js';
 import {
   radarPlanets,
   radarPoint,
@@ -18,6 +19,7 @@ import {
   recenterRadar,
   advanceRadarFlash
 } from './galacticradardata.js';
+import { ownText } from '../ownlabels.js';
 
 const token = (c, key) => c?.val(key).trim().split(/\s+/)[0] || '';
 const label = p => db.t(p.type.str('Text_ID')) || p.name;
@@ -37,7 +39,7 @@ export async function loadGalacticRadarAssets(hud) {
   const scan = hud.shell.get('RADAR_GALACTIC'),
     scanMaterials = new Map();
   for (const mesh of hud.model.meshes) for (const sub of mesh.subs) scanMaterials.set(mesh.name.toUpperCase(), sub.material);
-  const scanTexture = scan?.texture ? await loadTextureCanvas(scan.texture).catch(() => null) : null;
+  const scanTexture = scan?.texture ? await loadTextureCanvas(hud.bar?.radarScan || scan.texture).catch(() => null) : null;
   return {
     comps: hud.comps,
     indicator: { model, shell, materials, textures, move, attack },
@@ -56,7 +58,7 @@ export class GalacticRadar {
     this.root = document.createElement('div');
     this.root.className = 'galactic-radar';
     this.root.setAttribute('role', 'group');
-    this.root.setAttribute('aria-label', 'Galactic radar');
+    this.root.setAttribute('aria-label', ownText('Galactic radar'));
     this.root.style.pointerEvents = 'none';
     this.backgroundHit = document.createElement('div');
     this.backgroundHit.setAttribute('aria-hidden', 'true');
@@ -280,8 +282,8 @@ export class GalacticRadar {
       if (row.key !== state) {
         row.key = state;
         if (!this.urls.has(key)) {
-          const image = this.game.tinted(name, color.floats);
-          this.urls.set(key, image ? `url("${image.toDataURL()}")` : 'none');
+          const url = tintedPieceUrl(iconCanvasRect(name), appearance.color.slice(0, 3));
+          this.urls.set(key, url ? `url("${url}")` : 'none');
         }
         el.style.backgroundImage = this.urls.get(key);
         el.style.width = row.width + 'px';
@@ -471,5 +473,19 @@ export class GalacticRadar {
       const image = this.indicator.images.get(n);
       if (image && !mesh.hidden) drawMesh(ctx, image, mesh, (x, y) => [(x - b.x) * k, (b.y - y) * k]);
     }
+  }
+
+  dispose() {
+    releaseCanvas(this.canvas);
+    this.canvas = null;
+    releaseCanvas(this.outline);
+    this.outline = null;
+    for (const cv of this.scan?.querySelectorAll?.('canvas') || []) releaseCanvas(cv);
+    this.scan?.remove?.();
+    for (const cv of this.indicator?.images?.values?.() || []) releaseCanvas(cv);
+    this.indicator?.images?.clear?.();
+    for (const cv of this.indicator?.textures?.values?.() || []) releaseCanvas(cv);
+    this.indicator?.textures?.clear?.();
+    this.root?.remove?.();
   }
 }

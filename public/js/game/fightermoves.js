@@ -36,8 +36,8 @@ export class FighterMoves {
   }
 
   // Called from a fighter's step once it knows where it wants to go.
-  request(unit, goalX, goalY, goalZ, goalZDefault, want, wantIfHit, turnFactor, loopAllowed, leader) {
-    const r = (unit.fstate.move ||= { goalX: 0, goalY: 0, goalZ: 0, goalZDefault: 0, want: 0, wantIfHit: 0, turnFactor: 1, loopAllowed: 1, leader: 0 });
+  request(unit, goalX, goalY, goalZ, goalZDefault, want, wantIfHit, turnFactor, loopAllowed, leader, leastZ = NaN) {
+    const r = (unit.fstate.move ||= { goalX: 0, goalY: 0, goalZ: 0, goalZDefault: 0, want: 0, wantIfHit: 0, turnFactor: 1, loopAllowed: 1, leader: 0, leastZ: NaN });
     r.goalX = goalX;
     r.goalY = goalY;
     r.goalZ = goalZ;
@@ -47,6 +47,7 @@ export class FighterMoves {
     r.turnFactor = turnFactor;
     r.loopAllowed = loopAllowed ? 1 : 0;
     r.leader = leader ? 1 : 0;
+    r.leastZ = leastZ;
     this.fighters.push(unit);
   }
 
@@ -67,9 +68,18 @@ export class FighterMoves {
     this.unpack(store, [unit]);
   }
 
-  // Fighter `unit` as it is now, put in `row` as the step's flight has it (sfforesee.js, which flies it ahead).
-  packOne(unit, row) {
-    unit.fstate.move ||= { goalX: 0, goalY: 0, goalZ: 0, goalZDefault: 0, want: 0, wantIfHit: 0, turnFactor: 1, loopAllowed: 1, leader: 0 };
+  // One fighter as it is now, on its way to a place, in a row of its own (groundforesight.js). What it asked for stays.
+  packOne(unit, { x, y, z, speed, turn }, row) {
+    const asked = unit.fstate.move && { ...unit.fstate.move };
+    this.request(unit, x, y, z, z, speed, NaN, turn, false, false);
+    this.fighters.pop();
+    this.packFighters({ fighters: row }, [unit]);
+    if (asked) Object.assign(unit.fstate.move, asked);
+  }
+
+  // The same with what it asked for last, as the step's flight has it (sfforesee.js, which flies it ahead).
+  packAsked(unit, row) {
+    unit.fstate.move ||= { goalX: 0, goalY: 0, goalZ: 0, goalZDefault: 0, want: 0, wantIfHit: 0, turnFactor: 1, loopAllowed: 1, leader: 0, leastZ: NaN };
     this.one ||= [];
     this.one[0] = unit;
     this.oneStore ||= { fighters: null };
@@ -245,7 +255,7 @@ export class FighterMoves {
         ease = sf && u.hyperEnd !== undefined ? arriveEase(w.time - u.hyperEnd) : 1;
       // (and, dealing with a human pilot, at its difficulty's humanTurn share, climbing and diving too, and gaining speed
       // at its humanAccel share: sfdifficulty.js)
-      fi[row + F.TURN_RATE] = sf ? sf.yawRate * sfTurnAtSpeed((u.speed || 0) / Math.max(1, u.maxSpeed * sf.pace), sf.floor) * (u.fstate?.fotg?.turnScale ?? 1) * u.mods.turn * ease : u.turnRate;
+      fi[row + F.TURN_RATE] = sf ? sf.yawRate * sfTurnAtSpeed((u.speed || 0) / Math.max(1, u.maxSpeed * sf.pace), sf.floor) * (u.fstate?.fotg?.turnScale ?? 1) * u.mods.turn * ease : w.starfighterMode ? u.turnRate : u.turnRate * u.mods.turn;
       fi[row + F.ACCEL] = u.accel === undefined ? NaN : u.accel;
       fi[row + F.LIFT] = fly.lift * (w.liftScale || 1) * ease * (sf ? u.fstate?.fotg?.turnScale ?? 1 : 1);
       fi[row + F.ROLL_RATE] = fly.roll * (w.rollScale || 1);
@@ -260,6 +270,7 @@ export class FighterMoves {
       fi[row + F.GOAL_Z_DEFAULT] = r.goalZDefault;
       fi[row + F.WANT] = r.want;
       fi[row + F.WANT_IF_HIT] = r.wantIfHit;
+      fi[row + F.LEAST_Z] = r.leastZ;
       fi[row + F.TURN_FACTOR] = r.turnFactor;
       fi[row + F.LOOP_ALLOWED] = w.noLoops ? 0 : r.loopAllowed;
       fi[row + F.LEADER] = r.leader;

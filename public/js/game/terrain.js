@@ -1,7 +1,13 @@
 import * as THREE from 'three';
+import { skyAtlas } from '../skyreflect.js';
+import { ScenePicture } from '../scenepicture.js';
 import { lighting, gameEffectMaterial } from '../model.js';
-import { loadDDS, loadTexture } from '../dds.js';
+import { loadDDS, loadTexture, textureFound, whiteTexture } from '../dds.js';
+import { buildMips, dxt3To5, encodeDXT, halved, mipsFit } from '../ddsmips.js';
 import { gfx } from '../gfx.js';
+import { DEPTHS_GLSL } from './grounddepths.js';
+import { DETAILED_LAYER_GLSL } from './grounddetail.js';
+import { FINISH_GLSL } from './groundfinish.js';
 import { loadModEffect, loadGameEffect, alphaBlendedEffect, CHANGING_VALUES } from '../d3d9/material.js';
 
 export const CELL = 20;
@@ -17,28 +23,8 @@ const VERT = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 
-const FRAG = `
-  precision highp sampler2DArray;
-  uniform sampler2DArray map, bump;
-  uniform vec4 texU[${SLOTS}], texV[${SLOTS}];
-  uniform vec3 matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
-  uniform sampler2D fog, clouds; uniform float side, detail; uniform vec3 cloudAt;
-  uniform vec4 glowAt[8], glowTint[8], occAt[16];
-  uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
-  uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
-  float sunlit(vec3 wp) {
-    if (shadowOn < 0.5) return 1.0;
-    vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 1.5), 1.0)).xyz;
-    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
-    float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
-    s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
-    vec2 e = min(p.xy, 1.0 - p.xy);
-    return mix(1.0, mix(0.5 * shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
-  }
-  in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in float vShade; flat in vec4 vLayers;
-  out vec4 outColor;
-  vec3 n, toEye, dPx, dPy, soft;
-  float nearK;
+// How one of its pictures is laid and lit. A battle flown over the land can have another one (grounddetail.js).
+const LAYER = `
   vec3 layer(float slot) {
     int i = int(slot + 0.5);
     vec3 U = texU[i].xyz, V = texV[i].xyz;
@@ -59,12 +45,40 @@ const FRAG = `
     vec3 h = normalize(toEye + sunDir), H = normalize(vec3(dot(h, T), dot(h, B), dot(h, n)));
     float shine = clamp(dot(b, H), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     return t.rgb * (sunColor * clamp(dot(b, L), 0.0, 1.0) + soft) * matDiffuse[i] + t.a * shine * 0.5 * sunColor * matSpecular[i];
+  }`;
+
+// finish: what a battle flown over the land has laid over it (groundfinish.js), or null
+const fragmentWith = (layer, finish = null) => `
+  precision highp sampler2DArray;
+  uniform sampler2DArray map, bump;
+  uniform vec4 texU[${SLOTS}], texV[${SLOTS}];
+  uniform vec3 matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
+  uniform sampler2D fog, clouds; uniform float side, detail; uniform vec3 cloudAt;
+  uniform vec4 glowAt[8], glowTint[8], occAt[16];
+  uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
+  ${DEPTHS_GLSL}
+  uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel; uniform vec3 shadowTint;${finish ? `\n  ${finish.declared}` : ''}
+  // (what is in shadow is multiplied by the map's shadow colour, as in the original game)
+  float sunlit(vec3 wp) {
+    if (shadowOn < 0.5) return 1.0;
+    vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 1.5), 1.0)).xyz;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
+    s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
+    vec2 e = min(p.xy, 1.0 - p.xy);
+    return mix(1.0, s / 5.0, smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
+  in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in float vShade; flat in vec4 vLayers;
+  out vec4 outColor;
+  vec3 n, toEye, dPx, dPy, soft;
+  float nearK;
+${layer}
   void main() {
     n = normalize(vNormal); toEye = normalize(cameraPosition - vWorld);
     dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     nearK = detail * (1.0 - smoothstep(25.0, 260.0, distance(cameraPosition, vWorld)));
-    soft = ambient + fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0);
+    float deepShare = shadeShare(vWorld);
+    soft = mix(ambient, deepShade.rgb, deepShare) + (fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0)) * (1.0 - deepShare);${finish?.read || ''}
     vec3 c;
     if (vLayers.x == vLayers.y && vLayers.x == vLayers.z && vLayers.x == vLayers.w) c = layer(vLayers.x);
     else {
@@ -78,7 +92,7 @@ const FRAG = `
       if (w.z > 0.004) c += layer(vLayers.z) * w.z;
       if (w.w > 0.004) c += layer(vLayers.w) * w.w;
     }
-    c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb * sunlit(vWorld);
+    c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb * mix(max(shadowTint, vec3(0.0)), vec3(1.0), sunlit(vWorld));${finish?.applied || ''}
     vec3 glow = vec3(0.0);
     for (int i = 0; i < 8; i++) {
       vec4 G = glowAt[i];
@@ -96,7 +110,7 @@ const FRAG = `
     c = c * occ + glow * (vec3(0.35) + c);
     float seen = texture(fog, vWorld.xy / side).r;
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, vWorld)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    outColor = vec4(mix(fogTint, c * vShade * mix(0.3, 1.0, seen), clear), 1.0);
+    outColor = vec4(mix(hazeAt(vWorld), c * vShade * mix(0.3, 1.0, seen), clear), 1.0);
   }`;
 
 function texturePlanes(L) {
@@ -178,40 +192,97 @@ function doubled(src, w) {
     }
   return out;
 }
-function layerChain(dds, flat) {
+// The compressed formats ground textures come in: the kind of DXT, and how its blocks become the DXT5 all layers share.
+const GROUND_FORMATS = new Map([
+  [THREE.RGBA_S3TC_DXT1_Format, { kind: 1, toDXT5: dxt1To5 }],
+  [THREE.RGBA_S3TC_DXT3_Format, { kind: 3, toDXT5: dxt3To5 }],
+  [THREE.RGBA_S3TC_DXT5_Format, { kind: 5, toDXT5: blocks => blocks }]
+]);
+// A compressed picture with all its smaller sizes.
+function withSizes(dds) {
+  const kind = GROUND_FORMATS.get(dds.format)?.kind;
+  if (!kind || !mipsFit(dds.width, dds.height)) return dds;
+  return { ...dds, mipmaps: [dds.mipmaps[0], ...buildMips(dds.mipmaps[0].data, dds.width, dds.height, kind)] };
+}
+const isSquarePowerOfTwo = ({ width, height }) => width === height && (width & (width - 1)) === 0;
+// The sizes of a compressed picture from TILE down as DXT5 blocks, or null when its format cannot be converted.
+function compressedSizes(dds) {
+  // (one without smaller sizes gets them, or the ground would be plain grey a little way off)
+  if (dds.mipmaps.length === 1 && dds.width > 4) dds = withSizes(dds);
+  const format = GROUND_FORMATS.get(dds.format);
+  if (!format) return null;
+  // (sizes above TILE go before their blocks are converted)
+  const larger = Math.max(0, Math.log2(dds.width / TILE)),
+    sizes = dds.mipmaps.slice(Math.min(larger, dds.mipmaps.length - 1));
+  return sizes.map(({ data, width }) => ({ data: format.toDXT5(data), width }));
+}
+// A square picture at twice its size, every pixel four times.
+function enlarged({ data, width }) {
+  const size = width * 2,
+    out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const from = ((y >> 1) * width + (x >> 1)) * 4,
+        to = (y * size + x) * 4;
+      for (let i = 0; i < 4; i++) out[to + i] = data[from + i];
+    }
+  return { data: out, width: size, height: size };
+}
+// The same for an uncompressed picture: the sizes in its file, and halved ones where it has none.
+function uncompressedSizes({ mipmaps }) {
+  let size = mipmaps.find(({ width }) => width <= TILE) ?? mipmaps[mipmaps.length - 1];
+  while (size.width > TILE) size = halved(size);
+  const sizes = [size];
+  // (a small one is enlarged before it is compressed: fewer colours to a block, so its bumps lose half as much)
+  while (sizes[0].width < TILE) sizes.unshift(enlarged(sizes[0]));
+  while (size.width > 1) {
+    const next = size.width >> 1;
+    size = mipmaps.find(({ width }) => width === next) ?? halved(size);
+    sizes.push(size);
+  }
+  return sizes.map(({ data, width, height }) => ({ data: encodeDXT(data, width, height, 5), width }));
+}
+// One layer of the ground's texture array, every size from TILE down: the picture `dds`, or plain `flat` without one.
+export function layerChain(dds, flat) {
   const levels = Math.log2(TILE) + 1;
-  let chain = null,
-    w = 0;
-  const dxt1 = dds && dds.format === THREE.RGBA_S3TC_DXT1_Format,
-    dxt5 = dds && dds.format === THREE.RGBA_S3TC_DXT5_Format;
-  if (dds && dds.compressed && dds.width === dds.height && (dds.width & (dds.width - 1)) === 0 && (dxt1 || dxt5)) {
-    chain = dds.mipmaps.map(m => (dxt1 ? dxt1To5(m.data) : m.data));
-    w = dds.width;
-    while (w > TILE && chain.length > 1) {
-      chain.shift();
-      w >>= 1;
+  let chain = null;
+  const usable = dds && dds.mipmaps.length > 0 && isSquarePowerOfTwo(dds),
+    sizes = usable ? (dds.compressed ? compressedSizes(dds) : uncompressedSizes(dds)) : null;
+  if (sizes) {
+    chain = sizes.map(({ data }) => data);
+    let width = sizes[0].width;
+    while (width < TILE) {
+      chain.unshift(doubled(chain[0], width));
+      width *= 2;
     }
-    while (w < TILE) {
-      chain.unshift(doubled(chain[0], w));
-      w *= 2;
-    }
-    if (w !== TILE) chain = null;
+    if (width !== TILE) chain = null;
   }
   if (!chain) return Array.from({ length: levels }, (_, k) => flatBlocks(TILE >> k, flat));
   for (let k = chain.length; k < levels; k++) chain.push(flatBlocks(TILE >> k, flat));
   return chain.slice(0, levels).map((d, k) => (d.length === blocksOf(TILE >> k) * BLOCK ? d : flatBlocks(TILE >> k, flat)));
 }
-function arrayTexture(chains) {
+export const PLAIN_TEXTURE = [128, 128, 128, 0],
+  PLAIN_BUMP = [128, 128, 255, 255],
+  MISSING_FILE = [255, 255, 255, 255];
+// The picture file `name` as a layer of the ground's texture array, `plain` without a name. A file that does not exist
+// is white, for bumps too: the original game puts a white picture with a logo there, of which only the white is ours.
+async function layerPicture(name, plain) {
+  if (!name) return layerChain(null, plain);
+  const dds = await loadDDS(name);
+  return layerChain(dds, dds || (await textureFound(name)) ? plain : MISSING_FILE);
+}
+// The layers one over the other. chains: of each its sizes from `side` down
+export function arrayTexture(chains, side = TILE) {
   const depth = Math.max(1, chains.length),
     mips = [];
-  for (let k = 0; k <= Math.log2(TILE); k++) {
-    const w = Math.max(1, TILE >> k),
+  for (let k = 0; k <= Math.log2(side); k++) {
+    const w = Math.max(1, side >> k),
       each = blocksOf(w) * BLOCK,
       data = new Uint8Array(each * depth);
     chains.forEach((c, i) => data.set(c[k], i * each));
     mips.push({ data, width: w, height: w });
   }
-  const tex = new THREE.CompressedArrayTexture(mips, TILE, TILE, depth, THREE.RGBA_S3TC_DXT5_Format);
+  const tex = new THREE.CompressedArrayTexture(mips, side, side, depth, THREE.RGBA_S3TC_DXT5_Format);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -365,31 +436,7 @@ export function apronGrid(t) {
   const n = t.size,
     N = n - 1,
     H = t.heights,
-    // Clean 1-2 cell border rims left above water level so mirroring past the edge doesn't create a dike across lakes
-    edgeH = Float32Array.from(H),
-    remap = new Int32Array(n * n).fill(-1),
-    W = t.water?.mode ? t.water.level : null;
-  if (n >= 8) {
-    const fix = (e0, e1, e2, in3) => {
-      if (W !== null && (edgeH[e2] < W || edgeH[in3] < W)) {
-        const ref = edgeH[e2] < W ? e2 : in3;
-        if (edgeH[e2] >= W - 1) (edgeH[e2] = edgeH[ref]), (remap[e2] = ref);
-        if (edgeH[e1] >= W - 1) (edgeH[e1] = edgeH[ref]), (remap[e1] = ref);
-        if (edgeH[e0] >= W - 1) (edgeH[e0] = edgeH[ref]), (remap[e0] = ref);
-      } else {
-        const jump = Math.abs(edgeH[e0] - edgeH[e1]),
-          inner = Math.abs(edgeH[e1] - edgeH[e2]);
-        if (jump > 25 && inner < jump * 0.5) (edgeH[e0] = edgeH[e1]), (remap[e0] = e1);
-      }
-    };
-    for (let i = 0; i < n; i++) {
-      fix(i, n + i, 2 * n + i, 3 * n + i);
-      fix(N * n + i, (N - 1) * n + i, (N - 2) * n + i, (N - 3) * n + i);
-      fix(i * n, i * n + 1, i * n + 2, i * n + 3);
-      fix(i * n + N, i * n + N - 1, i * n + N - 2, i * n + N - 3);
-    }
-  }
-  const L = apronLines(),
+    L = apronLines(),
     axis = [...L.slice().reverse().map(d => -d), ...Array.from({ length: n }, (_, i) => i), ...L.map(d => N + d)],
     m = axis.length,
     P = 2 * N,
@@ -399,8 +446,8 @@ export function apronGrid(t) {
     },
     gap = k => Math.max(k > 0 ? axis[k] - axis[k - 1] : 1, k < m - 1 ? axis[k + 1] - axis[k] : 1);
   let mean = 0;
-  for (let i = 0; i < edgeH.length; i++) mean += edgeH[i];
-  mean /= edgeH.length;
+  for (let i = 0; i < H.length; i++) mean += H[i];
+  mean /= H.length;
   const h = new Float32Array(m * m),
     shade = new Float32Array(m * m),
     cell = new Int32Array(m * m);
@@ -410,12 +457,11 @@ export function apronGrid(t) {
         y = axis[j],
         out = Math.max(0, -x, x - N, -y, y - N),
         k = j * m + i,
-        rawC = mir(y) * n + mir(x),
-        c = out && remap[rawC] >= 0 ? remap[rawC] : rawC;
+        c = mir(y) * n + mir(x);
       cell[k] = c;
       shade[k] = t.shade ? Math.min(1, t.shade[c] / 254) : 1;
       if (!out) {
-        h[k] = H[rawC];
+        h[k] = H[c];
         continue;
       }
       // averaged over the spacing round it (a few samples a side)
@@ -428,7 +474,7 @@ export function apronGrid(t) {
         for (let a = 0; a < sx; a++) {
           const px = x + (sx > 1 ? (a / (sx - 1) - 0.5) * wx : 0),
             py = y + (sy > 1 ? (b / (sy - 1) - 0.5) * wy : 0);
-          sum += edgeH[mir(py) * n + mir(px)];
+          sum += H[mir(py) * n + mir(px)];
         }
       const z = sum / (sx * sy),
         f = Math.min(1, Math.max(0, (out - APRON.flat * APRON.reach) / ((1 - APRON.flat) * APRON.reach))),
@@ -508,6 +554,9 @@ function quadLayers(t, slot, quad) {
   return quad.map(i => slot.get(t.layerIndex[slot.has(t.layerIndex[i]) ? i : any]) ?? 0);
 }
 
+// The picture files a mod's terrain effect draws a layer with; one without bumps gets the game's flat bump map.
+export const effectPictures = ({ texture, bump }) => ({ diffuseTexture: texture, normalTexture: bump || 'Generic_Flat_B.tga' });
+
 // The ground drawn with a mod's own terrain effect, as the original game draws it: a pass per layer in layer order,
 // each over the cells that layer touches, blended by the layer's blend texture (opaque at the vertices of that layer,
 // and at the cells whose lowest layer it is, so the first layer drawn covers the cell), then the fog of war pass.
@@ -549,8 +598,7 @@ function effectGround(t, normals, effect, fogEffect, used) {
     const L = t.layers[layer],
       [U, V] = texturePlanes(L);
     const material = gameEffectMaterial(alphaBlendedEffect(effect), {
-      diffuseTexture: L.texture,
-      normalTexture: L.bump || '',
+      ...effectPictures(L),
       blendTexture: blend,
       diffuseTexU: U,
       diffuseTexV: V,
@@ -630,6 +678,76 @@ function effectGround(t, normals, effect, fogEffect, used) {
   return group;
 }
 
+// The material a map's ground is drawn with, for the layers `used` (their places in t.layers; a corner's `layers` count
+// from 0 along that list). fog: the fog of war over ground `side` wide.
+// detail: a <Ground_Detail>, or null; finish: the values of groundfinish.js, or null; sharper: the pictures of
+// groundpictures.js in place of the usual ones, or null
+export async function groundMaterial(t, used, fog, side, detail = null, finish = null, sharper = null) {
+  const texU = [],
+    texV = [],
+    matDiffuse = [],
+    matSpecular = [];
+  for (let k = 0; k < SLOTS; k++) {
+    const L = t.layers[used[k]] || {},
+      [U, V] = texturePlanes(L);
+    texU.push(new THREE.Vector4(...U));
+    texV.push(new THREE.Vector4(...V));
+    matDiffuse.push(new THREE.Vector3(...(L.diffuse || [1, 1, 1])));
+    matSpecular.push(new THREE.Vector3(...(L.specular || [1, 1, 1])));
+  }
+  const [textures, bumps] = sharper
+    ? []
+    : await Promise.all([
+        Promise.all(used.map(i => layerPicture(t.layers[i].texture, PLAIN_TEXTURE))),
+        Promise.all(used.map(i => layerPicture(t.layers[i].bump, PLAIN_BUMP)))
+      ]);
+  const tex = sharper?.map || arrayTexture(textures),
+    bump = sharper?.bump || arrayTexture(bumps);
+  const C = t.clouds || {},
+    cloudAt = new THREE.Vector3(0, 0, C.tile > 0 ? C.tile : 500);
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: VERT,
+    fragmentShader: fragmentWith(detail ? DETAILED_LAYER_GLSL : LAYER, finish && FINISH_GLSL),
+    uniforms: {
+      ...finish,
+      ...(detail && { detailed: { value: new THREE.Vector2(detail.close, detail.contrast) } }),
+      map: { value: tex },
+      bump: { value: bump },
+      texU: { value: texU },
+      texV: { value: texV },
+      matDiffuse: { value: matDiffuse },
+      matSpecular: { value: matSpecular },
+      clouds: { value: loadTexture(C.texture || '') },
+      cloudAt: { value: cloudAt },
+      fog: { value: fog },
+      side: { value: side },
+      detail: { value: 0 },
+      // (w is a glow's radius, 0 for none: a new Vector4 has w = 1, which made every pixel work out eight glows)
+      glowAt: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+      glowTint: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+      occAt: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
+      sunDir: lighting.sunDir,
+      sunColor: lighting.sunColor,
+      fillDir: lighting.fillDir,
+      fillColor: lighting.fillColor,
+      fillDir2: lighting.fillDir2,
+      fillColor2: lighting.fillColor2,
+      ambient: lighting.ambient,
+      fogTint: lighting.fogTint,
+      fogRange: lighting.fogRange,
+      depths: lighting.depths,
+      deepHaze: lighting.deepHaze,
+      deepShade: lighting.deepShade,
+      shadowMap: lighting.shadowMap,
+      shadowMatrix: lighting.shadowMatrix,
+      shadowOn: lighting.shadowOn,
+      shadowTint: lighting.shadowTint,
+      shadowTexel: lighting.shadowTexel
+    }
+  });
+}
+
 export async function buildTerrain(t) {
   const n = t.size,
     h = t.heights;
@@ -704,59 +822,9 @@ export async function buildTerrain(t) {
   geo.setAttribute('shade', new THREE.BufferAttribute(sh, 1));
   geo.computeBoundingSphere();
 
-  const texU = [],
-    texV = [],
-    matDiffuse = [],
-    matSpecular = [];
-  for (let k = 0; k < SLOTS; k++) {
-    const L = t.layers[used[k]] || {},
-      [U, V] = texturePlanes(L);
-    texU.push(new THREE.Vector4(...U));
-    texV.push(new THREE.Vector4(...V));
-    matDiffuse.push(new THREE.Vector3(...(L.diffuse || [1, 1, 1])));
-    matSpecular.push(new THREE.Vector3(...(L.specular || [1, 1, 1])));
-  }
-  const files = await Promise.all(
-    used.map(i => Promise.all([loadDDS(t.layers[i].texture), t.layers[i].bump ? loadDDS(t.layers[i].bump) : null]))
-  );
-  const tex = arrayTexture(files.map(f => layerChain(f[0], [128, 128, 128, 0])));
-  const bump = arrayTexture(files.map(f => layerChain(f[1], [128, 128, 255, 255])));
-  const C = t.clouds || {},
-    cloudAt = new THREE.Vector3(0, 0, C.tile > 0 ? C.tile : 500);
-  const mat = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    uniforms: {
-      map: { value: tex },
-      bump: { value: bump },
-      texU: { value: texU },
-      texV: { value: texV },
-      matDiffuse: { value: matDiffuse },
-      matSpecular: { value: matSpecular },
-      clouds: { value: loadTexture(C.texture || '') },
-      cloudAt: { value: cloudAt },
-      fog: { value: fogTexture(t) },
-      side: { value: (n - 1) * CELL },
-      detail: { value: 0 },
-      glowAt: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
-      glowTint: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
-      occAt: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
-      sunDir: lighting.sunDir,
-      sunColor: lighting.sunColor,
-      fillDir: lighting.fillDir,
-      fillColor: lighting.fillColor,
-      fillDir2: lighting.fillDir2,
-      fillColor2: lighting.fillColor2,
-      ambient: lighting.ambient,
-      fogTint: lighting.fogTint,
-      fogRange: lighting.fogRange,
-      shadowMap: lighting.shadowMap,
-      shadowMatrix: lighting.shadowMatrix,
-      shadowOn: lighting.shadowOn,
-      shadowTexel: lighting.shadowTexel
-    }
-  });
+  const mat = await groundMaterial(t, used, fogTexture(t), (n - 1) * CELL),
+    cloudAt = mat.uniforms.cloudAt.value,
+    C = t.clouds || {};
   lighting.cloudMap.value = mat.uniforms.clouds.value;
   lighting.cloudAt.value.copy(cloudAt);
   // (a mod's own terrain effect draws the ground; the apron round the map stays ours)
@@ -816,24 +884,35 @@ const HAZE = `
 const SHORE = `
   uniform vec2 shore;
   float shoreAlpha(float depth) { return clamp(shore.y + (1.0 - shore.y) * clamp(depth * shore.x, 0.0, 1.0), 0.0, 1.0); }`;
+// Water is drawn over the marks and shadows on the ground (0.8) and before leaves and grass (1), as in the original game:
+// it shows what is under it, so a crown drawn before it would be lost where water lies behind it.
+export const WATER_ORDER = 0.9;
 const SLIDE = `
   uniform float time;
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }`;
 
-const WATER_UNDER = `
-  uniform vec3 under;
-  varying float vDepth; varying vec3 vWorld;
-  ${SHORE} ${HAZE}
-  void main() { float a = shoreAlpha(vDepth) * haze(vWorld); gl_FragColor = vec4(vec3(1.0 - a) + a * under, 1.0); }`;
-const WATER_OVER = `
-  uniform sampler2D bump, reflection, fog; uniform vec3 over; uniform vec4 ripple; uniform float bend, side;
+// What it mirrors and what lies under it, both bent by the ripples and coloured by the sky, as in the original game.
+const WATER_FRAG = `
+  uniform sampler2D bump, reflection, refraction, fog, skyMap; uniform vec3 over, under; uniform vec4 ripple; uniform float bend, bendUnder, side;
   varying vec3 vWorld; varying vec4 vMirror; varying float vDepth;
   ${SHORE} ${SLIDE} ${HAZE}
+  vec3 skyToward(vec3 way) {
+    vec3 a = abs(way), forward, up = vec3(0.0, 0.0, 1.0);
+    float face;
+    if (a.x >= a.y && a.x >= a.z) { face = way.x > 0.0 ? 0.0 : 1.0; forward = vec3(sign(way.x), 0.0, 0.0); }
+    else if (a.y >= a.z) { face = way.y > 0.0 ? 2.0 : 3.0; forward = vec3(0.0, sign(way.y), 0.0); }
+    else { face = way.z > 0.0 ? 4.0 : 5.0; forward = vec3(0.0, 0.0, sign(way.z)); up = vec3(0.0, 1.0, 0.0); }
+    vec2 at = clamp(vec2(dot(way, cross(forward, up)), dot(way, up)) / max(dot(way, forward), 1e-4) * 0.5 + 0.5, 0.004, 0.996);
+    return texture2D(skyMap, vec2((face + at.x) / 6.0, at.y)).rgb;
+  }
   void main() {
-    vec2 d = (texture2D(bump, slide(ripple, -0.7853982)).xy - 0.5) * 2.0 + (texture2D(bump, slide(ripple, 0.7853982)).xy - 0.5) * 2.0;
-    vec3 r = texture2D(reflection, clamp((vMirror.xy + d * bend * 200.0) / vMirror.w, 0.002, 0.998)).rgb;
+    vec3 d = (texture2D(bump, slide(ripple, -0.7853982)).xyz - 0.5) * 2.0 + (texture2D(bump, slide(ripple, 0.7853982)).xyz - 0.5) * 2.0;
+    vec2 push = d.xy * 200.0 / vMirror.w;
+    vec3 mirrored = texture2D(reflection, clamp(vMirror.xy / vMirror.w + push * bend, 0.002, 0.998)).rgb;
+    vec3 below = texture2D(refraction, clamp(gl_FragCoord.xy / vec2(textureSize(refraction, 0)) + push * bendUnder, 0.002, 0.998)).rgb;
+    vec3 sky = skyToward(reflect(normalize(vWorld - cameraPosition), normalize(d * vec3(1.0, 1.0, 15.0))));
     float seen = mix(0.3, 1.0, texture2D(fog, vWorld.xy / side).r);
-    gl_FragColor = vec4(r * over * shoreAlpha(vDepth) * seen * haze(vWorld), 1.0);
+    gl_FragColor = vec4((mirrored * over * seen + below * under) * sky, shoreAlpha(vDepth) * haze(vWorld));
   }`;
 const LAVA_FRAG = `
   uniform sampler2D base, crust, bump, fog; uniform vec4 flow, lie; uniform vec3 sunDir, sunColor, ambient, glint; uniform float side;
@@ -939,8 +1018,8 @@ function mirrorOf(level) {
 }
 
 // The scene under the water as the camera sees it (what a mod water effect bends by its refraction).
-function underOf() {
-  const target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+function underOf(target = new THREE.WebGLRenderTarget(4, 4)) {
+  target.depthBuffer = true;
   target.texture.minFilter = target.texture.magFilter = THREE.LinearFilter;
   target.texture.colorSpace = THREE.NoColorSpace;
   const size = new THREE.Vector2();
@@ -1042,7 +1121,7 @@ function effectWater(w, geo, effect, ripple, time, images) {
   };
   slideAll();
   const mesh = new THREE.Mesh(geo, gameEffectMaterial(effect, params, 'NU2C'));
-  mesh.renderOrder = 1;
+  mesh.renderOrder = WATER_ORDER;
   mesh.userData.slide = slideAll;
   mesh.userData.values = params;
   return mesh;
@@ -1050,13 +1129,11 @@ function effectWater(w, geo, effect, ripple, time, images) {
 
 const WATER_EFFECTS = { 1: 'Terrain/TerrainWater.fx', 2: 'Terrain/TerrainLava.fx', 3: 'Terrain/TerrainIce.fx' };
 
-export async function buildWater(t) {
-  const w = t.water;
-  if (!w || !w.mode) return null;
+// The surface of a map's water: the ground's own triangles wherever a corner lies under it, with how deep it is there.
+function waterSurface(t) {
   const n = t.size,
     h = t.heights,
-    level = w.level,
-    side = (n - 1) * CELL;
+    level = t.water.level;
   const pos = [],
     depth = [];
   for (let y = 0; y < n - 1; y++)
@@ -1090,6 +1167,17 @@ export async function buildWater(t) {
   geo.setAttribute('depth', new THREE.Float32BufferAttribute(depth, 1));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
+  return geo;
+}
+
+// surface: other triangles for it than those over the map's own ground (positions, and `depth` at each corner)
+export async function buildWater(t, surface = null) {
+  const w = t.water;
+  if (!w || !w.mode) return null;
+  const geo = surface || waterSurface(t);
+  if (!geo) return null;
+  const level = w.level,
+    side = (t.size - 1) * CELL;
   const file = name => (name ? (/\.\w+$/.test(name) ? name : name + '.tga') : '');
   const layer = i => {
     const r = w.ripples[i] || { tile: 150, turn: 0, speed: 0.05, heading: 0 };
@@ -1105,6 +1193,8 @@ export async function buildWater(t) {
   const group = new THREE.Group();
   let glass = null,
     under = null,
+    picture = null,
+    skyMap = null,
     sliding = null;
   const effect = await loadModEffect(WATER_EFFECTS[w.mode] || WATER_EFFECTS[3], gfx.shader | 0);
   if (effect) {
@@ -1129,7 +1219,7 @@ export async function buildWater(t) {
         ...more
       })
     );
-    m.renderOrder = 1 + group.children.length * 0.1;
+    m.renderOrder = WATER_ORDER + group.children.length * 0.01;
     group.add(m);
     return m;
   };
@@ -1138,23 +1228,25 @@ export async function buildWater(t) {
   } else if (w.mode === 1) {
     const k = Math.min(1, Math.max(0, w.reflect));
     glass = mirrorOf(level);
-    add(
-      WATER_UNDER,
-      { under: { value: new THREE.Vector3(...w.tint).multiplyScalar(1 - k) } },
-      { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }
-    );
-    add(
-      WATER_OVER,
+    picture = new ScenePicture();
+    skyMap = { value: whiteTexture() };
+    const sheet = add(
+      WATER_FRAG,
       {
         over: { value: new THREE.Vector3(...w.tint).multiplyScalar(k) },
+        under: { value: new THREE.Vector3(...w.tint).multiplyScalar(1 - k) },
+        bendUnder: { value: w.bendUnder * 0.02 },
+        refraction: { value: picture.texture },
+        skyMap,
         bump: { value: loadTexture(file(w.textures[0])) },
         ripple: { value: layer(0) },
         bend: { value: w.bend * 0.02 },
         reflection: { value: glass.target.texture },
         mirror: { value: glass.matrix }
       },
-      { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }
+      { transparent: true, depthWrite: false }
     );
+    sheet.onBeforeRender = renderer => picture.take(renderer);
   } else if (w.mode === 2) {
     add(LAVA_FRAG, {
       ...light,
@@ -1182,19 +1274,28 @@ export async function buildWater(t) {
   }
   const frustum = new THREE.Frustum(),
     pv = new THREE.Matrix4();
-  let turn = 0;
+  let skipped = 0,
+    drawnOnce = false;
   group.userData.tick = dt => {
     time.value += dt;
     if (sliding) sliding();
   };
-  group.userData.mirror = (renderer, camera, draw) => {
+  group.userData.mirror = (renderer, camera, draw, defer = false) => {
     if (!glass && !under) return;
+    if (skyMap) skyMap.value = skyAtlas.value.isRenderTargetTexture ? skyAtlas.value : whiteTexture();
+    if (picture && !under && !ScenePicture.isTakenBy(renderer)) under = underOf(picture.target);
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!frustum.intersectsBox(geo.boundingBox)) {
-      turn = 0;
+      skipped = 0;
+      drawnOnce = false;
       return;
     }
-    if (turn++ & 1) return;
+    if (drawnOnce && !(skipped >= 2 || (skipped >= 1 && !defer))) {
+      skipped++;
+      return;
+    }
+    drawnOnce = true;
+    skipped = 0;
     group.visible = false;
     if (glass) glass.render(renderer, camera, draw);
     if (under) under.render(renderer, camera, draw);
@@ -1204,29 +1305,58 @@ export async function buildWater(t) {
 }
 
 const SKY_VERT = `
-  varying vec2 vUv; varying vec3 vDir;
-  void main() { vUv = uv; vDir = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+  attribute vec4 color;
+  varying vec2 vUv; varying vec3 vDir, vNormal; varying vec4 vColor;
+  void main() { vUv = uv; vColor = color; vNormal = mat3(modelMatrix) * normal; vDir = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // With the map's fog on, the sky goes to the fog's colour toward the horizon (below SKY_HAZE of up, all of it at
 // the horizon): the ground far off is all fog, and met the sky in a hard line (ours).
 const SKY_HAZE = 0.2;
+// The light on it is the map's own, not our land look (see lightSky).
 const SKY_FRAG = `
-  uniform sampler2D map, clouds; uniform float cloudScale, cloudRate, time; uniform vec3 fogTint, sunDir; uniform vec2 fogRange, lowFog;
-  varying vec2 vUv; varying vec3 vDir;
+  uniform sampler2D map, clouds; uniform float cloudScale, cloudRate, time; uniform vec4 cover; uniform vec3 fogTint, emissive; uniform vec2 fogRange;
+  uniform mat4 skyLights; uniform vec3 skyLightsY, skyLightsZ;
+  varying vec2 vUv; varying vec3 vDir, vNormal; varying vec4 vColor;
   void main() {
-    vec3 base = texture2D(map, vUv).rgb;
-    vec4 c = texture2D(clouds, vUv * cloudScale + vec2(time * cloudRate, 0.0));
-    vec3 col = base + c.rgb * c.a * 0.35;
-    if (fogRange.y > 0.0) {
-      vec3 d = normalize(vDir);
-      float k = 1.0 - smoothstep(-0.02, ${SKY_HAZE}, d.z);
-      col = mix(col, fogTint, k);
-      if (lowFog.x > 0.0) col += vec3(0.34, 0.2, 0.05) * k * pow(max(dot(d, normalize(sunDir)), 0.0), 6.0);
+    vec3 base = texture2D(map, vUv).rgb, inward = -normalize(vNormal), light = skyLights[3].rgb;
+    vec4 c = texture2D(clouds, vec2(vUv.x + time * cloudRate, vUv.y) * cloudScale);
+    for (int i = 0; i < 3; i++) {
+      float x = dot(inward, vec3(skyLights[i].w, skyLightsY[i], skyLightsZ[i]));
+      light += skyLights[i].rgb * (0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5));
     }
+    light = clamp(light * vColor.rgb + emissive, 0.0, 1.0);
+    vec3 col = clamp(mix(base, c.rgb, c.a * vColor.a) * light * 2.0, 0.0, 1.0);
+    // a closed cloud over all of it, dark and light where the map's clouds are
+    col = mix(col, cover.rgb * (0.78 + 0.34 * dot(c.rgb, vec3(0.333)) * c.a), cover.a);
+    if (fogRange.y > 0.0) col = mix(col, fogTint, 1.0 - smoothstep(-0.02, ${SKY_HAZE}, normalize(vDir).z));
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-export function skyMaterial(params) {
-  const time = { value: 0 };
+// The three lights of the map and its ambient light, a column each: the colour, then the x of the way toward the light.
+// The y and z of the three ways are in the other two (all of it has to fit in one small block for WebGPU).
+const skyLights = { value: new THREE.Matrix4() },
+  skyLightsY = { value: new THREE.Vector3() },
+  skyLightsZ = { value: new THREE.Vector3() };
+
+// map: { lights: [{ direction, color }], ambient } as in `lighting.mapLights`; flash: the lightning now, in place of
+// the last light
+export function lightSky(map, flash = null) {
+  const colors = new Float32Array(16).fill(0.5, 12, 15);
+  map?.lights.forEach(({ direction, color }, i) => {
+    const isFlash = flash && i === 2,
+      [x, y, z] = isFlash ? flash.dir : direction;
+    colors.set(isFlash ? [flash.strength, flash.strength, flash.strength, x] : [...color, x], i * 4);
+    skyLightsY.value.setComponent(i, y);
+    skyLightsZ.value.setComponent(i, z);
+  });
+  if (map) colors.set(map.ambient, 12);
+  skyLights.value.fromArray(colors);
+}
+lightSky(null);
+
+export function skyMaterial(params, geometry) {
+  const time = { value: 0 },
+    [red = 0, green = 0, blue = 0] = params.Emissive || [];
+  if (!geometry.attributes.color) geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 4).fill(1), 4));
   const m = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -1236,12 +1366,15 @@ export function skyMaterial(params) {
     uniforms: {
       map: { value: loadTexture(params.BaseTexture || '') },
       clouds: { value: loadTexture(params.CloudTexture || params.BaseTexture || '') },
-      cloudScale: { value: params.CloudScale ?? 1 },
-      cloudRate: { value: params.CloudScrollRate ?? 0 },
+      cloudScale: { value: params.CloudScale ?? 0.0025 },
+      cloudRate: { value: params.CloudScrollRate ?? 0.0025 },
+      emissive: { value: new THREE.Vector3(red, green, blue) },
+      skyLights,
+      skyLightsY,
+      skyLightsZ,
+      cover: { value: new THREE.Vector4(0, 0, 0, 0) }, // (the last number is how much of it; three.js begins with 1)
       fogTint: lighting.fogTint,
       fogRange: lighting.fogRange,
-      lowFog: lighting.lowFog,
-      sunDir: lighting.sunDir,
       time
     }
   });
