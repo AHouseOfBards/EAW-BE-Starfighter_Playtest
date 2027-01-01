@@ -1863,7 +1863,7 @@ export class Unit {
     this.sortModelMeshes();
     this.obj.scale.setScalar(this.scale);
     this.obj.updateMatrix();
-    this.stillModel(() => {
+    this.withModelHeld(() => {
       for (const hp of this.hardpoints) {
         hp.fireLocal = [];
         this.attachHardpoint(hp);
@@ -1878,7 +1878,7 @@ export class Unit {
         weapon.fixed = fixedMuzzle(i, this.weapons.length, muzzles.length);
       });
     }
-    this.stillModel(() => this.collectProxies());
+    this.withModelHeld(() => this.collectProxies());
     this.setupAnimation();
     this.showModel();
     this.syncObj();
