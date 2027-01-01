@@ -348,6 +348,13 @@ function probe(scene, row) {
   return null;
 }
 
+// How far roll, turn and climb come toward what is wanted in one step. (Steps are as long as the one before: worked out once.)
+const eased = { dt: NaN, roll: 0, turn: 0 };
+function easeFor(dt) {
+  if (eased.dt !== dt) Object.assign(eased, { dt, roll: 1 - Math.exp(-7.5 * dt), turn: 1 - Math.exp(-8.5 * dt) });
+  return eased;
+}
+
 export function flyRow(scene, row, tx, ty, tz, want) {
   const fi = scene.fighters,
     dt = scene.dt,
@@ -407,11 +414,11 @@ export function flyRow(scene, row, tx, ty, tz, want) {
     const maxBank = Math.max(Math.min(fi[row + F.BANK], Math.PI / 2), 1.24 + diveFactor * 0.58);
     const bank = clamp(err * 1.9 + (diveFactor > 0.25 && Math.abs(err) > 0.12 ? Math.sign(err) * diveFactor * 0.45 : 0), -maxBank, maxBank);
     const effRollRate = Math.max(rollRate, 2.55);
-    const rollEase = 1 - Math.exp(-7.5 * dt);
+    const rollEase = easeFor(dt).roll;
     roll += clamp((bank - roll) * rollEase, -effRollRate * dt, effRollRate * dt);
     // Smooth bank-scaled yaw authority (eliminates reversal yaw-freeze while keeping banked turns weighty & cinematic)
     const bankAlign = 0.3 + 0.7 * clamp(1 - Math.abs(bank - roll) / 1.45, 0, 1);
-    const yawEase = 1 - Math.exp(-8.5 * dt);
+    const yawEase = easeFor(dt).turn;
     const maxYaw = turnRate * dt * k * bankAlign;
     heading = wrapAngle(heading + clamp(err * yawEase, -maxYaw, maxYaw));
     }
@@ -446,7 +453,7 @@ export function flyRow(scene, row, tx, ty, tz, want) {
       p = Number.isFinite(pitch) ? pitch : 0;
     const level = (Math.abs(p) / lift) * speed;
     const dz = (tz - z) * (h < level ? h / level : 1);
-    const pitchEase = 1 - Math.exp(-7.5 * dt);
+    const pitchEase = easeFor(dt).roll;
     pitch = clamp(p + clamp((Math.atan2(dz, h) - p) * pitchEase, -lift * dt * k, lift * dt * k), -1.25, 1.25);
   }
   const flat = Math.cos(pitch || 0);

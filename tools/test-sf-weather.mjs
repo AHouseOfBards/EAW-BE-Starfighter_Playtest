@@ -196,6 +196,22 @@ for (const kind of Object.keys(WEATHER)) {
       }
   }
 
+  // every weather falls on the water as itself, as hard as it comes down, and snow leaves it stiller than rain or sand
+  const { weatherOnWater } = await import('../public/js/game/sfweatherview.js');
+  const { Vector2 } = await import('three');
+  const rough = {};
+  Object.keys(WEATHER).forEach(kind => {
+    rough[kind] = 0;
+    for (let time = 0; time < 60; time += 0.5) {
+      const at = new Vector2(9, 9);
+      weatherOnWater({ weather: { kind } }, time, at);
+      assert(at.y >= 0 && at.y <= 1, `${kind}: water as rough as ${at.y}`);
+      assert(Math.floor(at.x) === ['rain', 'snow', 'sand'].indexOf(kind) && at.x % 1 > 0.5, `${kind}: ${at.x} falls on the water`);
+      rough[kind] = Math.max(rough[kind], at.y);
+    }
+  });
+  assert(rough.snow < rough.rain && rough.snow < rough.sand, 'snow does not still the water');
+
   // each cabin has the glass of its own name, and one without a line of its own that of the cockpit it is flown from
   const { GLASS, glassOf } = await import('../public/js/game/sfweatherview.js');
   const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
