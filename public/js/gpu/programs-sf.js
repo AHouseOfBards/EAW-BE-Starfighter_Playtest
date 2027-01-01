@@ -200,7 +200,7 @@ fn cover(at: vec3f, depth: f32) -> f32 {
   let haze = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return smoothstep(0.0, 1.0, depth * 0.2) * haze;
 }
-fn mirrored(c: f32) -> f32 { return 0.02 + 0.98 * pow(1.0 - c, 5.0 - 11.0 * D.rough) / (1.0 + 22.7 * pow(D.rough, 1.5)); }
+fn mirrored(c: f32, rough: f32) -> f32 { return 0.02 + 0.98 * pow(1.0 - c, 5.0 - 11.0 * rough) / (1.0 + 22.7 * pow(rough, 1.5)); }
 fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore * 1.3); }
 `;
 const sfWaterVS = at => `
@@ -226,7 +226,7 @@ const sfWaterBed = simple({
   code: () => `${SF_WATER}${sfWaterVS('vec4f(0.0)')}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let a = cover(v.vWorld, v.vDepth); let c = clamp(normalize(P.cameraPosition - v.vWorld).z, 0.0, 1.0);
-  return vec4f(mix(vec3f(1.0), mix(vec3f(1.0), D.tint, 0.4 + 0.6 * deep(v.vDepth)) * (1.0 - 0.93 * deep(v.vDepth)) * (1.0 - mirrored(c)), a), 1.0);
+  return vec4f(mix(vec3f(1.0), mix(vec3f(1.0), D.tint, 0.4 + 0.6 * deep(v.vDepth)) * (1.0 - 0.93 * deep(v.vDepth)) * (1.0 - mirrored(c, D.rough)), a), 1.0);
 }`
 });
 const sfWaterTop = simple({
@@ -242,10 +242,23 @@ const sfWaterTop = simple({
     ['shore', 'f'],
     ['wave', 'v4'],
     ['seen', 'v2'],
-    ['rough', 'f'],
-    ['laps', 'f']
+    ['weather', 'v2']
   ],
   code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
+var<private> storm: vec4f; var<private> dull: f32; var<private> laps: f32;
+fn some(p: vec2f) -> f32 { return fract(sin(dot(p - 289.0 * floor(p / 289.0), vec2f(12.9898, 78.233))) * 43758.5453); }
+fn falls(p: vec2f, toward: vec2f) -> vec3f {
+  var all = vec3f(0.0);
+  for (var i = 0.0; i < 3.0; i += 1.0) {
+    let q = p / (mix(1.8, 2.6, step(0.001, storm.y)) + 1.2 * i) + i * 17.3; let cell = floor(q);
+    let clock = D.time * mix(1.5, 0.6, step(0.001, storm.y)) + some(cell + i * 31.0) * 40.0; let life = fract(clock); let whole = floor(clock); let turn = whole - 97.0 * floor(whole / 97.0);
+    let to = q - cell - 0.32 - 0.36 * vec2f(some(cell + turn), some(cell.yx + turn + 53.0));
+    let r = length(to); let k = (r - life * 0.29) / 0.03;
+    let slope = to / max(r, 0.001) * k * exp(-k * k) * 2.3 * (1.0 - life) * storm.x;
+    all += vec3f(-slope, storm.x * ((1.0 - smoothstep(0.0, 0.2, life)) * (1.0 - smoothstep(0.015, 0.06, r)) + 0.8 * (1.0 - life) * (1.0 - life) * exp(-k * k) * (0.6 - 0.4 * dot(to, toward) / max(r, 0.001))) + storm.y * (1.0 - life) * (1.0 - smoothstep(0.02, 0.05, r)));
+  }
+  return all;
+}
 fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   return vec2f((at.x * cos(r.y) + at.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * D.time, at.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * D.time);
 }
@@ -257,26 +270,33 @@ fn mirrorAt(m: vec4f, eye: vec3f, lean: vec2f, reach: f32) -> vec3f {
   return textureSampleLevel(glassT, glassS, high - abs(high - low - abs(p.xy / max(p.w, 0.01) - low)), 0.0).rgb;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
+  laps = step(D.weather.y, 1.5);
+  storm = vec4f(select(vec3f(0.0), vec3f(1.0), abs(floor(D.weather.x) - vec3f(0.0, 1.0, 2.0)) < vec3f(0.5)) * fract(D.weather.x), D.weather.y - 2.0 * (1.0 - laps));
+  dull = dot(storm.xyz, vec3f(0.38, 0.55, 0.55));
   let to = P.cameraPosition - v.vWorld; let far = length(to); let eye = to / far;
   let w = D.wave; let fine = vec4f(w.x * 0.21, w.y + 0.9, w.z * 2.3, w.w + 0.5);
   let d = (textureSample(bumpT, bumpS, slide(v.vWorld, w, -0.7853982)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, w, 0.7853982)).xy - 0.5) * 2.0;
   var f = (textureSample(bumpT, bumpS, slide(v.vWorld, fine, -1.1)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, fine, 0.8)).xy - 0.5) * 2.0;
-  let small = 1.0 / (1.0 + far * far / 810000.0);
-  f *= small;
-  let n = normalize(vec3f(d * 0.09 + f * 0.13, 1.0));
-  let F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
-  let lean = (d * 0.35 + f * 0.65) * D.rough; let along = eye.xy / max(length(eye.xy), 0.001) * D.rough * (1.4 - small);
+  let small = 1.0 / (1.0 + far * far / 810000.0); let close = 1.0 - smoothstep(70.0, 230.0, far); let rough = 0.05 + 0.07 * storm.w;
+  f *= (1.0 + 1.3 * storm.w) * small;
+  var hit = vec3f(0.0); if (close > 0.0 && storm.x + storm.y > 0.0) { hit = falls(v.vWorld.xy, eye.xy / max(length(eye.xy), 0.001)) * close; }
+  let n = normalize(vec3f(d * (0.09 + 0.05 * storm.w) + f * 0.13 + hit.xy * 0.3, 1.0));
+  let F = mirrored(clamp(dot(n, eye), 0.0, 1.0), rough);
+  let lean = (d * 0.35 + f * 0.65) * rough + hit.xy * 0.2; let along = eye.xy / max(length(eye.xy), 0.001) * rough * (1.4 - small);
   let reach = 60.0 + 0.6 * far; let m = v.vMirror;
-  let r = mirrorAt(m, eye, lean, reach) * 0.3 + (mirrorAt(m, eye, lean + along * 0.5, reach) + mirrorAt(m, eye, lean - along * 0.5, reach)) * 0.22 + (mirrorAt(m, eye, lean + along, reach) + mirrorAt(m, eye, lean - along, reach)) * 0.13;
+  var r = mirrorAt(m, eye, lean, reach) * 0.3 + (mirrorAt(m, eye, lean + along * 0.5, reach) + mirrorAt(m, eye, lean - along * 0.5, reach)) * 0.22 + (mirrorAt(m, eye, lean + along, reach) + mirrorAt(m, eye, lean - along, reach)) * 0.13;
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
-  let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
+  let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open * (1.0 - 0.8 * dull);
+  r = mix(r, P.fogTint * 0.8, dull) * (1.0 - 0.3 * storm.y);
   let slope = length(vec2f(dpdx(v.vDepth), dpdy(v.vDepth))) / max(length(vec2f(length(dpdx(v.vWorld)), length(dpdy(v.vWorld)))), 0.0001);
   let side = v.vDepth / clamp(slope, 0.1, 0.8); let lump = textureSample(bumpT, bumpS, v.vWorld.xy / 130.0).x;
   let froth = textureSample(bumpT, bumpS, v.vWorld.xy / 23.0 + vec2f(D.time * 0.011, -D.time * 0.008)).x + 0.5 * textureSample(bumpT, bumpS, v.vWorld.yx / 9.0 - vec2f(D.time * 0.017, D.time * 0.012)).y;
   let lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(D.time * 0.55 + lump * 14.0);
-  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * D.laps;
-  return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * 0.4 * white + r * D.sheen * F + D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
+  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * laps;
+  let deepest = mix(D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * (1.0 - 0.35 * storm.y), P.fogTint * 0.4, 0.6 * storm.z) * deep(v.vDepth);
+  let lies = P.fogTint * 0.1 * storm.z * smoothstep(0.15, 0.95, lump);
+  return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * (0.4 * white + 0.55 * hit.z) + r * D.sheen * F + deepest * (1.0 - F) + lies + glare) * cover(v.vWorld, v.vDepth), 1.0);
 }`
 });
 
