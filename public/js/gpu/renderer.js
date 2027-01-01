@@ -1461,11 +1461,12 @@ export class GPURenderer {
   softSplit(T, ctx, dropDepth = false) {
     const d = this.device;
     this.pass.end();
-    // the depth of what is solid, at half the size, one for each target: a frame can draw soft particles into more than one
-    // (the picture a lake mirrors, then the screen)
+    // the depth of what is solid, at half the size (with reversed depth at the full size: our haze over land is laid by it dot
+    // for dot), one for each target: a frame can draw soft particles into more than one (the picture a lake mirrors, then the
+    // screen)
     if (!T.solid) {
-      const sw = Math.max(1, T.w >> 1),
-        sh = Math.max(1, T.h >> 1);
+      const sw = this.rev ? T.w : Math.max(1, T.w >> 1),
+        sh = this.rev ? T.h : Math.max(1, T.h >> 1);
       const tex = d.createTexture({
         size: [sw, sh],
         format: 'r32float',
@@ -1476,7 +1477,16 @@ export class GPURenderer {
     this.depthViews.set(env.softDepth, T.solid);
     this.softGen = T.solid.gen;
     const ms = T.samples > 1,
-      nearest = this.rev ? 'max' : 'min',
+      // (at half the size the nearest of four dots)
+      read = this.rev
+        ? 'return vec4f(textureLoad(dT, vec2i(p.xy), 0), 0.0, 0.0, 1.0);'
+        : `let lim = vec2i(textureDimensions(dT)) - 1;
+  let c = vec2i(p.xy) * 2;
+  let d00 = textureLoad(dT, min(c, lim), 0);
+  let d10 = textureLoad(dT, min(c + vec2i(1, 0), lim), 0);
+  let d01 = textureLoad(dT, min(c + vec2i(0, 1), lim), 0);
+  let d11 = textureLoad(dT, min(c + vec2i(1, 1), lim), 0);
+  return vec4f(min(min(d00, d10), min(d01, d11)), 0.0, 0.0, 1.0);`,
       kind = (ms ? 'ms' : 'ss') + (this.rev ? 'rev' : '');
     let R = (this.softPipes ||= {})[kind];
     if (!R) {
@@ -1490,13 +1500,7 @@ export class GPURenderer {
   return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  let lim = vec2i(textureDimensions(dT)) - 1;
-  let c = vec2i(p.xy) * 2;
-  let d00 = textureLoad(dT, min(c, lim), 0);
-  let d10 = textureLoad(dT, min(c + vec2i(1, 0), lim), 0);
-  let d01 = textureLoad(dT, min(c + vec2i(0, 1), lim), 0);
-  let d11 = textureLoad(dT, min(c + vec2i(1, 1), lim), 0);
-  return vec4f(${nearest}(${nearest}(d00, d10), ${nearest}(d01, d11)), 0.0, 0.0, 1.0);
+  ${read}
 }`
       });
       R = this.softPipes[kind] = {

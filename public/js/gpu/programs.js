@@ -50,7 +50,7 @@ export const PARAMS = 32;
 export const SOFT_WGSL = `
 fn softFade(pos: vec4f, view: vec2f) -> f32 {
   if (P.soft < 0.5) { return 1.0; }
-  let d = textureLoad(sceneD, min(vec2i(pos.xy * 0.5), vec2i(textureDimensions(sceneD)) - 1), 0).r;
+  let d = textureLoad(sceneD, min(vec2i(pos.xy * select(0.5, 1.0, P.revNear > 0.0)), vec2i(textureDimensions(sceneD)) - 1), 0).r;
   if (d <= 0.0 || d >= 1.0) { return 1.0; }
   let n = d * 2.0 - 1.0;
   let a = P.proj[2][2]; let b = P.proj[3][2];

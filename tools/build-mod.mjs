@@ -16,7 +16,7 @@ const PAGES = ['play.html', 'index.html', 'sw.js'];
 // Named by a file that goes in, and left out all the same: the movie decoder comes from the address the site's own build
 // (build.mjs) gives it. sw.js keeps a copy of it in the browser.
 const ELSEWHERE = 'vendor/ffmpeg/';
-const decoder = () => /const FFMPEG = '([^']+)'/.exec(readFileSync(path.join(root, 'tools', 'build.mjs'), 'utf8'))[1];
+const decoder = () => /FFMPEG = '([^']+)'/.exec(readFileSync(path.join(root, 'tools', 'buildstamp.mjs'), 'utf8'))[1];
 
 const slashed = file => file.split(path.sep).join('/');
 export const listFiles = dir =>
