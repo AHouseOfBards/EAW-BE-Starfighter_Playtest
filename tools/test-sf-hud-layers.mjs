@@ -123,6 +123,12 @@ console.log('sf hud layers: ok');
   assert.deepEqual(clearOf(at(245), [near], 1), { y: 245, side: 0 }, 'then it is back');
   assert.deepEqual(clearOf(at(190), [near], 0, 180), { y: 234, side: 1 }, 'under it where over it is off the top');
   assert.equal(clearOf(at(190), [near, { x: 100, y: 150, w: 90, h: 32 }]).y, 120, 'past all that are in the way');
+  // (the nearer mark's own brackets are under its words)
+  const mark = { ...near, box: { x: 120, y: 240, w: 50, h: 50 } };
+  assert.deepEqual(clearOf(at(225), [mark]), { y: 170, side: -1 }, 'not onto the nearer mark: over its words');
+  assert.equal(clearOf(at(225), [mark], 1).side, -1, 'even from the side it had');
+  assert.deepEqual(clearOf(at(225), [mark], 0, 180), { y: null, side: 0 }, 'neither side free: left out');
+  assert.equal(clearOf(at(225), [near], 0, 0, y => y < 230).y, 170, 'not under the screen or onto a panel');
 }
 console.log('marks ok');
 

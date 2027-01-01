@@ -152,22 +152,21 @@ const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && 
 // The middle of words `wide` across that should be at `x`, moved in so that all of them are on a screen `width` wide.
 export const keptOn = (x, wide, width) => Math.max(wide / 2 + 4, Math.min(width - wide / 2 - 4, x));
 
-// Where the words at `r` go to be clear of the `others` (a nearer mark's): { y, side }, over them (side -1) or under them
-// (1), or where they were (0), and never higher than `least`. `was`: their side last frame, which they keep until they are
-// well clear, so that they do not jump to and fro.
-export function clearOf(r, others, was = 0, least = 0) {
+// Where the words at `r` go to be clear of the `others` (a nearer mark's words, each with that mark's own `box`): { y, side },
+// over them (side -1) or under them (1), or where they were (0). A side is taken only where it is on none of those boxes,
+// no higher than `least` and `open(y)`; where neither is, y is null and the words are left out. `was`: their side last
+// frame, which they keep until they are well clear, so that they do not jump to and fro.
+export function clearOf(r, others, was = 0, least = 0, open = () => true) {
   const room = was ? 8 : 0,
     first = others.find(o => meet(o, { x: r.x, y: r.y - room, w: r.w, h: r.h + 2 * room }));
   if (!first) return { y: r.y, side: 0 };
-  let side = was || (r.y + r.h / 2 <= first.y + first.h / 2 ? -1 : 1);
-  const past = () => {
+  const near = was || (r.y + r.h / 2 <= first.y + first.h / 2 ? -1 : 1);
+  for (const side of [near, -near]) {
     let y = side < 0 ? first.y - r.h - 2 : first.y + first.h + 2;
     for (let i = 0, o; i < others.length && (o = others.find(o => meet(o, { x: r.x, y, w: r.w, h: r.h }))); i++) y = side < 0 ? o.y - r.h - 2 : o.y + o.h + 2;
-    return y;
-  };
-  let y = past();
-  if (y < least) (side = 1), (y = past());
-  return { y, side };
+    if (y >= least && open(y) && !others.some(o => o.box && meet(o.box, { x: r.x, y, w: r.w, h: r.h }))) return { y, side };
+  }
+  return { y: null, side: 0 };
 }
 
 function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0, under = null, clear = null) {
@@ -194,7 +193,7 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
   if (under?.(wide, top, p.y + r)) top = p.y + r + 35 * u;
   const x = width ? keptOn(p.x, wide, width) : p.x,
     y = clear ? clear({ x: x - wide / 2, y: top - 32 * u, w: wide, h: 28 * u }) : top - 32 * u;
-  if (free && !free(x - wide / 2, y, wide, 28 * u)) return ctx.restore();
+  if (y === null || (free && !free(x - wide / 2, y, wide, 28 * u, { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }))) return ctx.restore();
   // (its text is on a dark plate: over bright ground, sky or a hull too, it reads)
   darkPlate(ctx, x - wide / 2, y, wide, 28 * u);
   ctx.fillText(obj.label, x, y + 11 * u);
@@ -368,12 +367,16 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     rim = half + 9 * u,
     tx = Math.max(rim, Math.min(w - rim, across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away));
   const plate = { x: tx - half - 5 * u, y: ty - 19 * u, w: half * 2 + 10 * u, h: 32 * u };
+  plate.box = { x: x - s, y: y - s, w: 2 * s, h: 2 * s }; // (the arrow)
   if (clear) plate.y = clear(plate);
-  darkPlate(ctx, plate.x, plate.y, plate.w, plate.h);
-  ctx.fillText(obj.label, tx, plate.y + 12 * u);
-  ctx.fillText(`${d}m`, tx, plate.y + 27 * u);
+  const left = plate.y === null; // (no room for its words: the arrow alone)
+  if (!left) {
+    darkPlate(ctx, plate.x, plate.y, plate.w, plate.h);
+    ctx.fillText(obj.label, tx, plate.y + 12 * u);
+    ctx.fillText(`${d}m`, tx, plate.y + 27 * u);
+  }
   ctx.restore();
-  return plate;
+  return left ? { x: 0, y: 0, w: 0, h: 0 } : plate;
 }
 
 function chamferPath(ctx, x, y, w, h, cut) {
@@ -1571,7 +1574,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
           const onWords = [], // (the words of the marks on the screen, and of the arrows: nearer ones move farther ones)
             offWords = [];
-          const free = (x, y, w, h) => !words.some(o => meet(o, { x, y, w, h })) && !!words.push({ x, y, w, h }) && !!onWords.push({ x, y, w, h });
+          const free = (x, y, w, h, box) => !words.some(o => meet(o, { x, y, w, h })) && !!words.push({ x, y, w, h }) && !!onWords.push({ x, y, w, h, box });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
           // (the small marks' boxes, which no other mark's words may lie on, and the groups that have their one label)
           for (const o of near) o.p = projectPoint(camera, o.obj.x, o.obj.y, o.obj.z || 0, width, height);
@@ -1583,7 +1586,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               key = sf.objectives.indexOf(obj),
               // (`others`: the nearer words these must be clear of)
               clearing = others => r => {
-                const c = clearOf(r, others, this.cleared.get(key), top);
+                // (nor under the screen's foot, nor on a cockpit's screens)
+                const c = clearOf(r, others, this.cleared.get(key), top, y => y + r.h <= height - 4 && !(overPanel && [r.x, r.x + r.w / 2, r.x + r.w].some(x => overPanel(x, y) || overPanel(x, y + r.h))));
                 this.cleared[c.side ? 'set' : 'delete'](key, c.side);
                 return c.y;
               };
@@ -1649,7 +1653,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               x = keptOn(p.x, r.w, width);
             r.x = x - r.w / 2;
             r.y = clearing(offWords)(r);
-            if (free(r.x, r.y, r.w, r.h)) {
+            if (r.y !== null && free(r.x, r.y, r.w, r.h, box)) {
               wordPlate(x, r.y + 9 * uiScale, wide);
               ctx.fillText(said, x, r.y + 9 * uiScale);
             }
