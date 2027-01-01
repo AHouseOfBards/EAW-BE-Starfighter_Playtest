@@ -13,7 +13,31 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Charged linked/ion shots for craft without torpedoes or missiles (hold to charge, release to fire), and a violet missile lead marker for craft with missiles.
 - Windows desktop app (see [Desktop app](#desktop-app)).
 
-## What's new in 0.5.2
+## What's new in 0.5.4
+
+- **New minimap over land.** It turns with your craft. Solid ground is as high as you are or higher; black is free to fly through. In Coruscant's lowest levels it shows only the ways you can fly.
+- **Coruscant (Beta):** drawn much faster, with ribbed tunnels, a rebuilt lowest level, avenues and large landmark buildings, and clouds that hang above the roofs.
+- **Endor (Beta):** the forest is closed when seen from above and from outside, the stream and lake are one water, and trees change more smoothly with distance. It also asks less of the graphics card.
+- Clouds differ from battle to battle. You can turn them off in Flight Settings, under Comfort.
+- Ground Base: raiders start with 28 tickets (42 in *Humanity's Retaliation*). Running out of time in a phase costs them 9.
+- *Remake*, all versions: AI craft no longer fly into a corner of the map when they have to turn around.
+- Craft take the shade of trees and buildings, water reflects more truly, engines light up what is near them, and targets carry their side's color.
+- *Remake* 3.5: the Starfighter Command button was missing from the main menu. It's there now, under Single Player.
+- A map that can't load takes you back to the set-up screen and tells you why.
+
+### Earlier in 0.5.3
+
+- **Coruscant (Beta):** our remade Coruscant is playable in Free Flight under Ground (day, dusk, and night), with faster city rendering and sky-high starts.
+- Beta maps (Endor and Coruscant) load across all supported mods, including *Humanity's Retaliation*, and in WebGL. Each map is downloaded once and kept locally.
+- Shorter wait in the clouds before a land battle, varied starting positions, and other pilots arriving out of a small cloud.
+- Bombers fly about 30% faster (cruise included).
+- Land maps: higher ceiling (1,320), 15% more room past the edge, cleaner water/cliff border expansion without edge dikes, better texture slot budgeting on dense maps, fewer floating props, and larger play area on small maps like Hoth.
+- Endor: trees keep their detail further out, and the lake no longer smears and shows ripples again.
+- Choosing a beta map opens the set-up screen instead of launching immediately, with plainer loading texts.
+- No pop-in when switching to cockpit view.
+- Free Flight shows your craft's crash before returning to the Hangar. Less memory is kept after leaving a battle. Softer cloud edges.
+
+### Earlier in 0.5.2
 
 - Fixed the desktop app failing to load bundled binary map files such as Beta Endor (`MAP.TED`), which Tauri's asset resolver labeled as `text/html` and filtered out.
 
@@ -31,7 +55,7 @@ Fly starfighters in the battles of *Star Wars: Empire at War*, solo or online, i
 - Every craft has its own 3D cockpit with working instruments. In-world signs use Aurebesh and other Star Wars scripts; combat labels stay in English.
 - Weather and cloud layers over Ground Base maps. Rain, snow, and sandstorms hit your canopy, hide AI pilots from each other, and shorten torpedo locks and AA range. You start Ground Base raids by diving through the clouds.
 - Engine flames track your throttle, flare on afterburner, and light the hull. Low-flying craft kick up water wakes, dust, and snow. Destroyed craft burn, break apart, scorch the ground, or throw up steam in water.
-- Ground Base attackers get 45 tickets (65 in *Humanity's Retaliation*), refilled after each phase win. Nine AA guns guard the base-game generators and command center.
+- Ground Base attackers have a pool of tickets, refilled after each phase win. Nine AA guns guard the base-game generators and command center.
 - AI pilots fly lower through canyons and valleys, spread into pairs on approach, and handle terrain better on Hard.
 - Hero Abilities have new effects and sounds, hit harder, and give targets a way to counter them.
 - Flash Action ends with both Flagships arriving at 12 minutes alongside bomber waves.

@@ -6,7 +6,7 @@
 //
 // Drawn in one batch, one entry a nozzle. The mod's own engine sprites are not drawn on what this lights (render.js).
 import * as THREE from 'three';
-import { craftEngines, glowPaint, paintedBar, nozzlesFor, onHull, shipNozzles } from './sfengines.js';
+import { craftEngines, glowPaint, glowsIn, paintedBar, nozzlesFor, onHull, shipNozzles } from './sfengines.js';
 import { engineNozzlesForUnit } from './sfdefs.js';
 import { craftLook } from './sfcraftlook.js';
 import { loadParticles } from '../particles.js';
@@ -192,6 +192,8 @@ async function makeKit(u, k) {
     e = craftEngines(data),
     craft = !!u.isFighter,
     scale = u.scale || 1;
+  // (its model may still be on its way: asked again the next frame)
+  if (!data) kits.delete(type);
   if (!e || type._sfNoFlames) return;
   const names = [...new Set((e.sets || []).flatMap(s => s.open.map(p => p.effect)).filter(Boolean))],
     colors = new Map(),
@@ -233,6 +235,7 @@ function lay(u, k, { data, e, craft, scale, family, model, has, color }) {
     craft,
     moving,
     rest,
+    glows: glowsIn(data, N),
     // (one long strip of glow round the hull, as the Falcon's: the model's own is lit, see `strip`)
     strip: craft && N.every(n => n.piece && n.from === 'glow'),
     // (and one that is only painted on the hull: lit by a bar of our own over it)
@@ -360,6 +363,10 @@ export class EngineLight {
   // Whether this draws the engines of `u`, so nothing else is to. (A craft of the Vong's has none.)
   static lights(u) {
     return !!u.isMobile && !!u.world?.starfighterMode && !u.type?._sfNoFlames;
+  }
+  // The parts of the model of `u` that its nozzles' light is drawn in place of, by where they are; render.js knows others by name.
+  static glowsOf(u) {
+    return kitOf(u).glows || [];
   }
   begin(time, dt, cam, height) {
     this.count = 0;

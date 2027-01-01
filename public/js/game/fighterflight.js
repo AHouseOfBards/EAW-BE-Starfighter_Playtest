@@ -400,7 +400,9 @@ export function flyRow(scene, row, tx, ty, tz, want) {
     } else {
     // Dynamic Star Wars roll-coupled banking with dive over-bank (rolls into dives instead of pushing negative-G.)
     const diveFactor = clamp(-(pitch || 0) / 0.75, 0, 1);
-    const maxBank = Math.max(fi[row + F.BANK], 1.24 + diveFactor * 0.58);
+    // (never past its side: some mods let a craft bank 360 degrees, and one on its back flew on straight ahead instead of
+    // turning about)
+    const maxBank = Math.max(Math.min(fi[row + F.BANK], Math.PI / 2), 1.24 + diveFactor * 0.58);
     const bank = clamp(err * 1.9 + (diveFactor > 0.25 && Math.abs(err) > 0.12 ? Math.sign(err) * diveFactor * 0.45 : 0), -maxBank, maxBank);
     const effRollRate = Math.max(rollRate, 2.55);
     const rollEase = 1 - Math.exp(-7.5 * dt);

@@ -142,7 +142,7 @@ function slabMesh(s, rnd, uv, plates = false, rim = null) {
   return g;
 }
 
-function pictureFrom(data, w, h) {
+export function pictureFrom(data, w, h) {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -154,7 +154,7 @@ function pictureFrom(data, w, h) {
 }
 
 // The land game's own way to light a model, with pictures made here.
-function lit(map, normalMap) {
+export function lit(map, normalMap) {
   const v = value => ({ value }),
     m = new THREE.ShaderMaterial({
       vertexShader: programSources.VERT,
@@ -243,6 +243,7 @@ function sheetOf(parts, name) {
   g.setIndex(idx);
   g.computeBoundingSphere();
   const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.material.userData.shade = true;
   m.matrixAutoUpdate = false;
   m.renderOrder = 1;
   root.add(m);
@@ -662,6 +663,10 @@ export async function layFloors(land, ground = null) {
       earth = soils.map((v, k) => v * tint[k]),
       open = land.city ? 0 : [0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a + bareAt(o.x + 0.8 * r * Math.cos(k * 0.785), o.y + 0.8 * r * Math.sin(k * 0.785)) / 8, 0),
       made = open < 0.5;
+    // (the building on it has the same on its walls: sflanddress.js)
+    // (and for all that stands about the base: land.soil)
+    o.earth = made ? stone.map((v, k) => (v + dirt[k]) * 0.36) : soils.map((v, k) => (v + earth[k]) / 2);
+    (land.soil ||= { value: new THREE.Color() }).value.setRGB(...o.earth);
     if (o.slab) {
       const { f, S } = o.slab,
         seed = 1000 + n * 7919,

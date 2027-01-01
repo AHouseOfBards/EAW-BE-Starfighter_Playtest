@@ -27,7 +27,7 @@ const TABLE = new Float32Array(65536);
   const r = randoms(77);
   for (let i = 0; i < 65536; i++) TABLE[i] = r() * 2 - 1;
 }
-function rough(x, y) {
+export function rough(x, y) {
   const ix = Math.floor(x),
     iy = Math.floor(y),
     fx = x - ix,

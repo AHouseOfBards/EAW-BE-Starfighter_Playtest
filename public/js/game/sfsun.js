@@ -11,10 +11,11 @@ import { coverIn } from './sfordnance.js';
 // of the sky overhead is open, 0 under a roof.
 export const sunNow = { dir: new THREE.Vector3(0, 0, 1), seen: 1, storm: false, day: 0, sky: 1 };
 
+// Straight up, and four ways well up: a bridge or a wall takes some of the sky, a roof all of it.
+export const UP = [[0, 0, 1], [0.6, 0, 0.8], [0, 0.6, 0.8], [-0.6, 0, 0.8], [0, -0.6, 0.8]].map(d => new THREE.Vector3(...d));
+
 // The disc is asked at five points, one a frame: it goes behind an edge bit by bit.
 const DISC = [[0, 0], [0.009, 0.004], [-0.004, 0.009], [-0.009, -0.004], [0.004, -0.009]],
-  // (straight up, and four ways well up: a bridge or a wall takes some of the sky, a roof all of it)
-  UP = [[0, 0, 1], [0.6, 0, 0.8], [0, 0.6, 0.8], [-0.6, 0, 0.8], [0, -0.6, 0.8]],
   FAR = 14000, // how far off a hill still hides the sun (units)
   JUMP = 400; // the eye moved so far in one frame: another view, asked at all five at once
 const open = [1, 1, 1, 1, 1],
@@ -40,7 +41,8 @@ function meets(world, u, r, o, d) {
   return world.meshStepNormal(u, o.x, o.y, o.z, o.x + d.x * e, o.y + d.y * e, o.z + d.z * e, null) >= 0;
 }
 
-function shut(world, o, d) {
+// Whether anything stands between `o` and the open sky that way, `d`.
+export function shut(world, o, d) {
   const land = world.sfLand;
   if (land) {
     // (up to where nothing stands any higher)
@@ -69,7 +71,7 @@ export function watchSun(world, eye, sun) {
   // (one of these a frame too, in storms as well)
   if (world.sfLand) for (let i = 0; i < (all ? UP.length : 1); i++) {
     const k = all ? i : (turn + 1) % UP.length;
-    above[k] = shut(world, _eye, _d.set(...UP[k])) ? 0 : 1;
+    above[k] = shut(world, _eye, UP[k]) ? 0 : 1;
   }
   sunNow.sky = world.sfLand ? above.reduce((n, o) => n + o, 0) / UP.length : 1;
   if (sunNow.storm) {

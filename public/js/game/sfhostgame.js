@@ -6,6 +6,7 @@ import { shareDynamicMap } from './dynamicmap.js';
 import { contentNow } from '../content.js';
 import { listingContent, listLocalPref } from './lobbycontent.js';
 import { helloRefusal } from './mathcheck.js';
+import { hostBefore } from './sfloadguard.js';
 import { dataFingerprint, inviteLink, storeName, storedName } from './multiplayer.js';
 
 // The host's own row and the battle's, as a joining page needs them, from the set-up as it is played alone.
@@ -24,8 +25,8 @@ export class HostGame {
   constructor({ version, launch, kind = 'internet' }) {
     Object.assign(this, { version, launch, kind, id: newGameId(), data: dataFingerprint(), say: () => {} });
     this.name = storedName() || 'Player' + (1000 + Math.floor(Math.random() * 9000));
-    this.title = '';
-    this.password = '';
+    // (a battle that did not load has its name and password again)
+    ({ title: this.title = '', password: this.password = '' } = hostBefore());
     this.link = inviteLink(this.id, kind) + '&sf';
   }
 
@@ -110,7 +111,7 @@ export class HostGame {
             content: listingContent(contentNow(), { listLocal: listLocalPref() }),
             ai: battle.players.find(p => !p.human)?.difficulty || 'medium'
           };
-    this.launch({ ...battle, sfNet: { role: 'host', session: net, me: net.id, name: this.name, version: this.version, data: this.data, relaunch: this.launch, listing } });
+    this.launch({ ...battle, sfNet: { role: 'host', session: net, me: net.id, name: this.name, version: this.version, data: this.data, relaunch: this.launch, listing, title: this.title, password: this.password } });
     return true;
   }
 }

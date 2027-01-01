@@ -14,6 +14,7 @@ import { layLandView } from './sflandview.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
 import { watchSun } from './sfsun.js';
+import { MARK } from './sfcraftshade.js';
 
 const sfLook = new THREE.Vector3(),
   sfView = new THREE.Frustum(),
@@ -54,6 +55,22 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       return;
     }
     drawHyper(u, sp, bolts, lit, this.camera.position);
+  },
+
+  // Lights the craft `u` by where it is over a land map (sfcraftshade.js).
+  shadeCraft(u) {
+    const S = this.craftShade,
+      now = S.of(u);
+    if (!now && !u.haze) return;
+    const h = this.hazeOf(u);
+    if (now) {
+      if (S.isNew(u)) this.hookHaze(u.obj, h);
+      h.color.copy(now);
+    } else h.color.w = 0;
+  },
+  // The light `u` was in last, for what is left of it.
+  litAs(u) {
+    return u.haze?.color.w === MARK ? { color: u.haze.color.clone() } : null;
   },
 
   // Map props' idle animations in a Starfighter battle (they are neutral scenery, and cast no shadow): a prop out of

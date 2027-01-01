@@ -53,6 +53,7 @@ faction are in `starfighter-factions.md`. What is written in the cockpits, and i
 | anti-aircraft guns, small guns | Ground Base | The four large guns of phase 1, and those by the other buildings, which are never a target | `sfGround` 1 and 4, `SMALL_GUN` |
 | bomber strike | all | A wave of AI bombers that the battle sends itself. "Strike" alone means this | `bomber_raid`, `sfEventBomber` |
 | background battle | Fleet Battle | The ships far outside the map, only to be seen | `sfbackdrop*.js` |
+| minimap | all | The battle's map, lower left. Over land it is the round **scope**, which takes the round radar's place too; in space the square map | `sfnavscope.js`, `sfmapland.js`, `sfmapwork.js`; in space `radar.js` |
 | cutscene | all | The opening and ending scenes | `sfscene.js`, `sfshots.js` |
 | corvette push | Fleet Battle | The scene where a corvette rams a capital ship into another | `sfpush.js` |
 

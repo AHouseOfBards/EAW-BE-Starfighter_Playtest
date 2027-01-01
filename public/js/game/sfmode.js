@@ -11,6 +11,7 @@ import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { craftShotAtShip, gunsVsFighter, strikeHitLimit, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
+import { sideOf } from './sflandmade.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { squadSizeFor, starfighterProfileForType } from './sfdefs.js';
@@ -495,10 +496,10 @@ export class StarfighterMode {
 
     for (let i = 0; i < this.teams.length; i++) {
       const team = this.teams[i];
-      const sign = i === 0 ? -1 : 1;
-      const anchor = { x: cx + sign * spanX, y: cy, heading: i === 0 ? 0 : Math.PI };
-      const midAnchor = { x: cx + sign * spanX * 0.68, y: cy, heading: i === 0 ? 0 : Math.PI };
-      const stageAnchor = { x: cx + sign * hangarSpanX, y: cy, heading: i === 0 ? 0 : Math.PI };
+      const sign = sideOf(w, i);
+      const anchor = { x: cx + sign * spanX, y: cy, heading: sign < 0 ? 0 : Math.PI };
+      const midAnchor = { x: cx + sign * spanX * 0.68, y: cy, heading: sign < 0 ? 0 : Math.PI };
+      const stageAnchor = { x: cx + sign * hangarSpanX, y: cy, heading: sign < 0 ? 0 : Math.PI };
       const facName = team.factionName || team.faction || w.players.find(p => p.team === team)?.factionName || 'Rebel';
       const PlayerCtor = w.players[0]?.constructor;
       const baseP = w.players.find(p => p.team === team);
@@ -587,7 +588,8 @@ export class StarfighterMode {
 
     this.rules.setup(this);
     // (the land's low ways are looked for now, while the battle loads: a good part of a second, sflowways.js)
-    if (w.sfLand) lowWaysOf(w.sfLand);
+    // (Free Flight has nobody who hides)
+    if (w.sfLand && this.kind !== 'free_flight') lowWaysOf(w.sfLand);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet
@@ -662,6 +664,7 @@ export class StarfighterMode {
       return { ok: true, queued: true };
     }
 
+    if (free) this.freeClear(ps);
     // Pilots jump in clear of enemies and of their own fleet's hulls (sffleet.js).
     const at = this.launchPoint(st, player);
     const sq = this.world.spawn(t, player, at.x, at.y, at.heading);

@@ -25,6 +25,8 @@ const MOST_GATHERED = 8;
 const ENGINE_NAME = /engine|thrust|exhaust/i;
 // Engine effects whose names do not say so in full: IG-2000's, the only effect its model has, and "P_Eng_XG1" and the like.
 const OTHER_ENGINE_EFFECTS = /^p_ig2000(\.alo)?$|(^|_)eng(_|\d|$)/i;
+// Whether a model's effect of this name is the glow of an engine.
+export const engineEffect = name => ENGINE_NAME.test(name) || /^pe_/i.test(name) || OTHER_ENGINE_EFFECTS.test(name);
 // Engine effects that fill a bar along the x of their bone, not one place (Slave I's): [half its length, y, z].
 const BAR_EFFECTS = { p_slaveenginebar: [4.25, 0.25, 0.25] };
 const BAR_POINTS = 5;
@@ -59,7 +61,11 @@ const toCraft = (m, x, y, z) => ({
   z: m[8] * x + m[9] * y + m[10] * z + m[11]
 });
 
-// Every vertex of `mesh` in the craft's frame, with its normal, and its triangles. A skinned vertex follows its bone.
+// Which bones each vertex of geometry `g` follows as they move, or null. Such vertices lie in the model's own frame at rest, not in
+// their bone's (model.js draws them so).
+const skinOf = g => (g.boneMap && /RSkin|B4I4/.test(g.format || '') && g.vertices.skinIndex) || null;
+
+// Every vertex of `mesh` in the craft's frame, with its normal, and its triangles.
 function meshVerts(mesh, W) {
   const out = [];
   for (const sub of mesh.subs) {
@@ -67,11 +73,11 @@ function meshVerts(mesh, W) {
     if (!g?.vertices?.pos || !g.nVerts) continue;
     const P = g.vertices.pos,
       N = g.vertices.nrm,
-      S = g.vertices.skinIndex && g.boneMap ? g.vertices.skinIndex : null,
+      S = skinOf(g),
       base = out.length;
     for (let i = 0; i < g.nVerts; i++) {
       const bone = S ? g.boneMap[S[i * 4]] : mesh.bone,
-        m = W[bone] || IDENTITY;
+        m = S ? IDENTITY : W[bone] || IDENTITY;
       const p = toCraft(m, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       p.bone = W[bone] ? bone : -1;
       if (N) {
@@ -331,7 +337,7 @@ function enginesOf(data) {
   const open = [],
     closed = [];
   for (const px of data.proxies) {
-    if (px.hidden || !(ENGINE_NAME.test(px.name) || /^pe_/i.test(px.name) || OTHER_ENGINE_EFFECTS.test(px.name)) || !data.bones[px.bone]) continue;
+    if (px.hidden || !engineEffect(px.name) || !data.bones[px.bone]) continue;
     const bone = data.bones[px.bone],
       emitter = data.meshes.find(
         m =>
@@ -730,9 +736,9 @@ export function glowPaint(data, n) {
       if (!tex || !g?.vertices?.uv || !g.indices || !g.nVerts) continue;
       const P = g.vertices.pos,
         T = g.vertices.uv,
-        S = g.vertices.skinIndex && g.boneMap ? g.vertices.skinIndex : null,
+        m = skinOf(g) ? IDENTITY : W[mesh.bone] || IDENTITY,
         inside = i => {
-          const p = toCraft(W[S ? g.boneMap[S[i * 4]] : mesh.bone] || IDENTITY, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+          const p = toCraft(m, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
           return Math.abs(p.y - n.y) < n.wide / 2 + tol && Math.abs(p.z - n.z) < n.tall / 2 + tol && Math.abs(p.x - n.x) < size * 0.12;
         },
         uv = [];
@@ -748,6 +754,22 @@ export function glowPaint(data, n) {
     }
   }
   return best;
+}
+
+// The parts of a model that are its engines' own light by their picture, whatever they are called: such a picture is on them,
+// and nearly all of each lies in a mouth of `nozzles`. (The same pictures are used for hangars and for a droid's eyes.)
+const ENGINE_PICTURE = /engine|thrust|exhaust/i;
+export function glowsIn(data, nozzles) {
+  const W = boneMatrices(data),
+    reach = (craftEngines(data)?.hull?.size || 1) * 0.06,
+    found = [];
+  for (const mesh of data.meshes) {
+    if (mesh.hidden || unseen(data, mesh) || !mesh.subs.length || !mesh.subs.every(s => /additive/i.test(s.material?.shader || '') && ENGINE_PICTURE.test(s.material.params?.BaseTexture || ''))) continue;
+    const verts = meshVerts(mesh, W),
+      inMouth = verts.filter(p => nozzles.some(n => Math.abs(p.y - n.y) < n.wide * 0.65 && Math.abs(p.z - n.z) < n.tall * 0.65 && Math.abs(p.x - n.x) < reach));
+    if (verts.length && inMouth.length > verts.length * 0.9) found.push(mesh.name);
+  }
+  return found;
 }
 
 // The nozzles of a ship's model, as nozzlesFor gives them.
