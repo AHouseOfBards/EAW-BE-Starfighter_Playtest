@@ -813,6 +813,8 @@ export function makeLand(map, opts = {}) {
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || !!land.traffic?.near(x, y, z, room) || nearDome(x, y, z, room),
+    // whether a craft that reaches `room` and goes from a to b in one step is sure to meet nothing (slower, but closer than `near`)
+    open: (ax, ay, az, bx, by, bz, room) => !nearGround(bx, by, bz, room) && !nearDome(bx, by, bz, room) && !land.traffic?.near(bx, by, bz, room) && !land.things?.mayMeet(ax, ay, az, bx, by, bz, room),
     surfaceAt,
     again,
     beyond,
