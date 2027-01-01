@@ -121,7 +121,7 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     label = f => sfSideLabel(f, factions, own(f)),
     ground = () => st.mode === 'deep_strike' && st.dsVariant === 'ground';
   // (kept from a game that has ground bases to attack, in one that has none)
-  if (st.dsVariant === 'ground' && !raidMapsKnown()?.length) st.dsVariant = '';
+  if (st.dsVariant === 'ground' && raidMapsKnown()?.length === 0) st.dsVariant = '';
   lastMap[isRaidMap(st.mapFile) ? 'ground' : 'space'] = st.mapFile;
   let pick = null,
     changing = -1,

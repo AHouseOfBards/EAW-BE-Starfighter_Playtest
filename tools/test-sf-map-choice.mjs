@@ -151,7 +151,7 @@ const open = async saved => {
 answer = () => null;
 let el = await open({ over: 'ground', groundMap: 'beta ENDOR' });
 assert(betaUnknown() && !el.querySelectorAll('.card').length);
-assert(!el.querySelector('.late').hidden && /No answer/.test(el.querySelector('.late').textContent));
+assert(!el.querySelector('.late').hidden && /^Beta maps are still loading\.$/.test(el.querySelector('.late').textContent));
 el.querySelector('[data-do="start"]').click();
 stays(el, 'nothing to fly');
 answer = () => 503;
@@ -229,7 +229,7 @@ for (const [saved, name] of [[{ over: 'ground', groundMap: 'beta GONE' }, 'That 
   body.replaceChildren();
   el = await open(saved);
   const about = el.querySelector('.about');
-  assert(!about.hidden && /is not available here\. Another map is chosen\./.test(about.textContent) && about.textContent.toLowerCase().startsWith(name.toLowerCase()), about.textContent);
+  assert(!about.hidden && /is not available here\. Another map was chosen\./.test(about.textContent) && about.textContent.toLowerCase().startsWith(name.toLowerCase()), about.textContent);
   stays(el, 'nothing starts for it');
   el.querySelector('[data-do="back"]').click();
   assert.deepEqual([kept().groundMap, kept().spaceMap], [saved.groundMap, saved.spaceMap]);

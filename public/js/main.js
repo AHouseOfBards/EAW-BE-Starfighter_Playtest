@@ -3315,6 +3315,7 @@ async function boot() {
       startGalaxyFrame(setup);
       return Promise.resolve();
     }
+    setBeta(setup);
     if (!setup.attract) stopQuietly(betaOf(setup)?.at);
     autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
     const game =

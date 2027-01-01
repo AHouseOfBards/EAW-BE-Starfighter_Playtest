@@ -111,7 +111,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
     screen.$('.name').textContent = m.name;
     const about = screen.$('.about');
     const was = at[placeOf(m)] || '',
-      instead = !moveFocus && pick.missing && !(betaUnknown() && was.startsWith('beta ')) ? `${nameOf(was)} is not available here. Another map is chosen.` : '';
+      instead = !moveFocus && pick.missing && !(betaUnknown() && was.startsWith('beta ')) ? `${nameOf(was)} is not available here. Another map was chosen.` : '';
     about.hidden = !m.beta && !instead;
     const say = () => pick.chosen === m && (about.textContent = m.beta ? `${instead}\n${m.beta.about}\n${downloadLine(m.beta)}`.trim() : instead);
     say();
@@ -144,7 +144,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
   let tries = 0;
   const late = () => {
     screen.$('.late').hidden = at.over !== GROUND || !betaUnknown();
-    screen.$('.late').textContent = tries < TRIES ? 'No answer about beta maps yet.' : 'No answer about beta maps. Open this screen again to ask once more.';
+    screen.$('.late').textContent = tries < TRIES ? 'Beta maps are still loading.' : 'Beta maps could not be loaded. Open this screen again to retry.';
   };
   async function wait() {
     for (; betaUnknown() && tries < TRIES; tries++) {
