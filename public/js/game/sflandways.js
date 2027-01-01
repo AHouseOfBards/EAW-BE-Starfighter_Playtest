@@ -580,6 +580,16 @@ export function followWays(world, u, foe, mate, top, order) {
   order.loopAllowed = false;
   return true;
 }
+// Whether craft `u` is inside a tunnel on its way after another: under the cover, past the mouth, or in the well where one
+// tunnel goes on into the next. Not on a level under a street, nor where it leaves one. It only looks, and changes nothing.
+const PAST = Math.ceil(40 / STEP); // so many points of the line in from the mouth
+export function insideWay(world, u) {
+  const F = u.fstate?.inWay;
+  if (!F?.in || !F.of || F.leaves || !world.sfLand?.opts.ways) return false;
+  const a = inside(world.sfLand, u.x, u.y, u.z || 0),
+    W = a?.way;
+  return !!W && !W.wide && (W.wellStart || a.i >= W.from + PAST) && (W.wellEnd || a.i <= W.to - PAST);
+}
 // Whether craft u, which has been in a tunnel, is still beside its line, and not over the roof of it.
 function atMouth(F, u) {
   const q = F.in && F.way && !F.way.wide && F.way.line[F.i];

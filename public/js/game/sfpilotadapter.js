@@ -18,7 +18,7 @@ import { Ways, alongWay } from './sfways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
-import { followWays, trackWays } from './sflandways.js';
+import { followWays, insideWay, trackWays } from './sflandways.js';
 import { weatherHides } from './sfweather.js';
 import * as AI from './pilotai/index.js';
 
@@ -572,6 +572,10 @@ class Bridge {
     if (!followWays(this.world, c.ref, foe && !foe.dead ? foe.ref : null, mate?.ref || null, T.top, o)) return 0;
     const on = c.ref.fstate.inWay;
     return !on ? 1 : on.tight ? 3 : 2;
+  }
+
+  insideWay(c) {
+    return insideWay(this.world, c.ref);
   }
 
   // Over a land map, a craft's way flown ahead of time (sfforesee.js, pilotai/foresight.js).

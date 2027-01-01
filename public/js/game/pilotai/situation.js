@@ -212,6 +212,7 @@ export class Shot {
 //   followsIn(u, o, T)        turns course o after the craft u follows, into a tunnel (none of this: there are none). 0: not
 //                             so, 1: it waits for that one outside, 2: on the way there, 3: at the mouth or in it, where its
 //                             line is known to be clear
+//   insideWay(u)              whether u is inside a tunnel on such a way, past its mouth (none of this: never)
 //   hasMadeWays()             whether the ground comes with ways of its own, for alongWay: then none of the next four is asked
 //   hasWays()                 whether the ground has low ways (lowflight.js; none of this and the next three: it has not)
 //   lowWay(u, x, y, want)     a way for u below the ground round it, toward (x, y): with `room` to each side, from `near` to

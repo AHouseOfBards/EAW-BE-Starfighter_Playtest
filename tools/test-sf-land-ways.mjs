@@ -2,7 +2,7 @@
 // one tunnel and one street, with no installed game: they go in after it, and not back into a street that both have left. (That
 // a pilot looks ahead along that way, and keeps to its pace: test-sf-pilotai-core.mjs.)
 import assert from 'node:assert/strict';
-import { followWays, waysOf } from '../public/js/game/sflandways.js';
+import { followWays, insideWay, waysOf } from '../public/js/game/sflandways.js';
 
 // --- a tunnel along x from 0 to 600, 100 wide and high, and a street beside it
 const land = {
@@ -92,6 +92,27 @@ const u = craft(2, -420, 0, -50);
   v.fstate.inWay = null;
   followWays(world, v, foe, null, 200, order());
   assert.equal(v.fstate.inWay.aim, own, 'a way taken anew starts at its own height');
+}
+
+{
+  // (inside the tunnel it follows another into: not before or just in the mouth, not in the street, not without one to follow)
+  const at = (x, y, z, way = W, more = {}) => {
+    const v = craft(7, x, y, z);
+    v.fstate.inWay = { at: 0, way, dir: 1, i: 0, out: 0, join: null, of: foe, since: world.time, saw: 0, in: true, ...more };
+    const was = JSON.stringify(v.fstate.inWay, (k, q) => (k === 'of' || k === 'way' ? undefined : q)),
+      is = insideWay(world, v);
+    assert.equal(JSON.stringify(v.fstate.inWay, (k, q) => (k === 'of' || k === 'way' ? undefined : q)), was, 'asking changes nothing');
+    return is;
+  };
+  assert.equal(at(300, 0, -50), true, 'in the middle of it');
+  for (const x of [-60, 0, 20, 580, 600, 660]) assert.equal(at(x, 0, -50), false, `at a mouth or outside: ${x}`);
+  assert.equal(at(300, 0, 60), false, 'over its roof');
+  assert.equal(at(300, 400, -140, waysOf(land)[1]), false, 'in a street');
+  assert.equal(at(300, 0, -50, W, { leaves: true }), false, 'on its way up and out');
+  assert.equal(at(300, 0, -50, W, { of: null }), false, 'after nobody');
+  const v = craft(8, 300, 0, -50);
+  assert.equal(insideWay(world, v), false, 'on no way');
+  assert.equal(v.fstate.inWay, undefined, 'and it is put on none');
 }
 
 console.log('land ways: all good');
