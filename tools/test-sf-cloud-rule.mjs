@@ -11,7 +11,7 @@ const GAME_DIR = [process.env.SWR_GAME, 'G:\\Program Files (x86)\\Steam\\steamap
 assert(GAME_DIR, 'EaW game install found (set SWR_GAME)');
 installMegFetch(openGame(GAME_DIR, []));
 
-const { HIDDEN, KINDS, WORD, cloudHides, cloudLabel, cloudLine, cloudWord, lockTimes, lookOf, narrowed, readyClouds } = await import('../public/js/game/sfcloudrule.js');
+const { HIDDEN, KINDS, WORD, cloudHides, cloudLabel, cloudLine, cloudWord, cloudiness, lockTimes, lookOf, narrowed, readyClouds } = await import('../public/js/game/sfcloudrule.js');
 const { SEEK, seekPoint } = await import('../public/js/game/sfordnance.js');
 const { sfOptionGroups, sfOptionsIn, sfSetupOptions } = await import('../public/js/game/sfoptions.js');
 const { buildNextSetup } = await import('../public/js/game/sfscoreboard.js');
@@ -38,6 +38,31 @@ for (const kind of Object.keys(lands)) {
   assert.deepEqual(ends.map(([a, b]) => cloudHides(joined, a, b)), all, `${name}: a joined page has the same`);
   ends.forEach(([a, b], i) => assert.ok(Math.abs(cloudHides(W, b, a) - all[i]) < 1e-9, `${name}: as much from either side`));
   console.log(`ok: ${name}: some of a craft 700 off is hidden for ${all.filter(v => v > 0.1).length} of ${all.length} places, nearly all for ${all.filter(v => v > 0.9).length}`);
+}
+
+// ---- the city's row asks for its clouds to hang higher: they do on most days, sink on the cloudiest, and hang as ever over other land
+{
+  const { MADE } = await import('../public/js/game/sflandmade.js'),
+    row = MADE['SF_CO_CORUSCANT.TED'],
+    full = row.clouds.fair,
+    liftOf = (seed, opts = row) => lookOf({ ...lands[''], weather: null, seed, opts }).floor - lookOf({ ...lands[''], weather: null, seed }).floor,
+    // (battles by how cloudy they are: 0.02 and 0.33 clear, 0.56 a normal one, 0.87 and 0.99 very cloudy)
+    days = [34, 7, 9, 37, 55].map(seed => ({ seed, cloudy: cloudiness(seed), lift: liftOf(seed) }));
+  assert.ok(full > 0);
+  for (const { seed, cloudy, lift } of days.slice(0, 3)) assert.equal(lift, full, `all of it in battle ${seed}, cloudy ${cloudy.toFixed(2)}`);
+  assert.ok(Math.abs(days[3].cloudy - 0.87) < 0.01 && days[3].lift > 0.35 * full && days[3].lift < 0.75 * full, `a part of it on a very cloudy day: ${days[3].lift}`);
+  assert.ok(days[4].cloudy > 0.99 && days[4].lift >= 0 && days[4].lift < 0.02 * full, `next to none on the cloudiest: ${days[4].lift}`);
+  // never more of it on a cloudier day, and no step on the way
+  const all = Array.from({ length: 2000 }, (_, seed) => [cloudiness(seed), liftOf(seed)]).sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < all.length; i++) assert.ok(all[i][1] <= all[i - 1][1] && all[i - 1][1] - all[i][1] < 0.01 * full, `smooth at ${all[i][0]}`);
+  // a cloud's span goes with its floor
+  for (const { seed, lift } of days) assert.ok(Math.abs(lookOf({ ...lands[''], seed, opts: row }).own[0] - lookOf({ ...lands[''], seed }).own[0] - lift) < 1e-9);
+  for (const [file, M] of Object.entries(MADE)) {
+    if (M === row) continue;
+    assert.ok(!M.clouds, `${file} asks for none`);
+    for (const { seed } of days) assert.equal(liftOf(seed, M), 0, `${file} has none`);
+  }
+  console.log(`ok: fair clouds over the city hang ${days.map(d => `${Math.round(d.lift)} higher at ${d.cloudy.toFixed(2)}`).join(', ')}, and no higher over other land`);
 }
 
 // ---- what it does

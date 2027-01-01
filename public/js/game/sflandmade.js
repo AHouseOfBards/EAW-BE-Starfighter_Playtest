@@ -24,7 +24,7 @@ export const MADE = {
     // (height 0: the plates the low city stands on; the deepest place lies this far under them)
     deepest: -1122,
     ceiling: 1900,
-    // (how much higher its clouds hang than over open land, by the weather)
+    // (how much higher its clouds hang than over open land, by the weather; fair ones less on the cloudiest days, sfcloudrule.js liftShare)
     clouds: { fair: 700, rain: 450, snow: 450 },
     haze: [1500, 12000],
     low: [0.00016, 1000, [0.31, 0.26, 0.24]],
