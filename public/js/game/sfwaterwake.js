@@ -1,7 +1,7 @@
 // What a craft low over water throws up and leaves behind it: sheets of water off both sides that are flung up, out and back,
 // curve over and come down as drops, denser behind the engines; a low, thin mist that hangs a while; and on the water itself
 // a pale line on each side and a churned patch between them. Each is one
-// strip along the way it flew, so there are no gaps in it. One batch for all craft; its WebGPU twin is waterWake. (sflandkick.js follows the craft.)
+// strip along the way it flew, so there are no gaps in it. One batch for all craft; its WebGPU twin is sfWaterWake. (sflandkick.js follows the craft.)
 import * as THREE from 'three';
 
 const MOST = { craft: 10, pieces: 7000 };
@@ -194,7 +194,7 @@ export class WaterWake {
     this.own = new THREE.Vector4(0, 0, 0, 0);
     this.sun = new THREE.Vector4(0, 0, 1, 0);
     const uniforms = { tint: { value: this.tint }, own: { value: this.own }, sun: { value: this.sun } };
-    this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ name: 'waterWake', uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ name: 'sfWaterWake', uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
     scene.add(this.mesh);

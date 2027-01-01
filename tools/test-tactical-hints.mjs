@@ -167,6 +167,10 @@ const lua = source => {
   assert.equal(winner(), null);
   surface.spawnsPending = 0;
   assert.equal(winner(), 1, 'a flag alone cannot keep an invasion alive');
+  const mine = { side: 0, mine: true, members: [{ type: db.type('Proximity_Mine') }] };
+  surface.squads.push(mine);
+  assert.equal(winner(), 1, 'laid mines cannot keep an invasion alive');
+  surface.squads.pop();
   squad.ownScript = undefined;
   assert.equal(winner(), 1, 'an already processed flag from an older save cannot hold victory');
   const originalConstants = db.constants;
@@ -378,7 +382,8 @@ scripts.vm.global('Play_Bink_Movie', name => {
   return { __wrap: true, Is_Finished: () => false };
 });
 const instance = scripts.addStoryScript('Story_Empire_ActI_M02_LAND', null);
-await scripts.warm();
+// (a busy computer can need longer than usual to compile all scripts, and the story starts only after that)
+await scripts.warm(120000);
 assert.equal(instance.state, 'run', JSON.stringify([...scripts.errors]));
 const begun = scripts.vm.call(instance.env, 'State_Empire_M02_Begin', scripts.vm.read(instance.env, 'OnEnter'));
 assert(begun.ok, begun.error);

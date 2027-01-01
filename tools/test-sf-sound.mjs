@@ -9,7 +9,7 @@ db.faction = () => null;
 const { SfMusic } = await import('../public/js/game/sfmusic.js');
 
 const lists = [];
-const audio = { music: null, setPlaylist: (files, fade, once, at, fadeIn) => { lists.push({ files, fadeIn }); audio.music = {}; } };
+const audio = { music: null, setPlaylist: (files, fade, once, at, first, fadeIn) => { lists.push({ files, fadeIn }); audio.music = {}; } };
 const mode = { matchLive: false };
 const world = { time: 0, teams: [{ id: 0, factionName: 'Rebel' }, { id: 1, factionName: 'Empire' }], starfighterMode: mode, lastViewerCombat: -1 };
 const music = new SfMusic({ world, human: { factionName: 'Rebel' } }, audio);

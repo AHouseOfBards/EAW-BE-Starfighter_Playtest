@@ -8,6 +8,7 @@ import { isFlightView } from './sfcinecams.js';
 import { chaseMethods, chaseView } from './sfchase.js';
 import { mixin } from './sfmixin.js';
 import { SF_PREFS } from './sfprefs.js';
+import { ownText } from '../ownlabels.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -595,7 +596,7 @@ export class ChaseView {
       document.body.append(r, n);
     }
     const key = keyName(keysOf('DIRECT_VIEW')[0] || null);
-    this.note.textContent = `Mouse to look, wheel to zoom, left button fires at the reticle, ${key} for the battle view`;
+    this.note.textContent = ownText('Mouse to look, wheel to zoom, left button fires at the reticle, {key} for the battle view', { key });
     this.note.style.display = on && this.mode === 'orbit' ? 'block' : 'none';
     this.reticle.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('chase-view', on);

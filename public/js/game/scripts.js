@@ -5,16 +5,19 @@ import { loadFengari, LuaVM, LuaRef, Multi, engineLacksMethod } from '../lua.js'
 import { db, typeHasProperty } from '../gamedata.js';
 import { tacticalCost } from './tacticalrules.js';
 import { fetchText, simulationFiles } from '../vfs.js';
+import { requiredBy, scriptIndex } from './scriptfiles.js';
 import { useAbility, recharge } from './abilities.js';
 import { orderMove, orderAttack, orderGuard, orderStop } from './orders.js';
 import { loadSpaceBrain, SpaceMind, target as mindTarget } from './spacebrain.js';
 import { Plans } from './aiplans.js';
-import { simRandom } from './simrandom.js';
+import { seedSim, simRandom } from './simrandom.js';
 import { namedSet } from './priorities.js';
 import { aidebug as D, who, group, targetOf, nameOf } from '../aidebug.js';
 import { installBattlePersistence } from './tacticalsave.js';
 import { tacticalPower } from './galacticforces.js';
 import { SpecialWeapon } from './superweapon.js';
+import { ModeHost } from './modehost.js';
+import { SIDES, sideShare } from './shieldsides.js';
 
 const settable = (o, k) => {
   for (let p = o; p; p = Object.getPrototypeOf(p)) {
@@ -70,26 +73,16 @@ export class ScriptHost {
     const fengari = await loadFengari().catch(() => null);
     if (!fengari) return null;
     const host = new ScriptHost(game, fengari, files);
-    const mixed = game.setup?.sandbox || game.setup?.instant || game.setup?.restore?.battle?.entities?.some(unit => unit.unitEra != null);
+    const mixed = game.setup?.emptyBattle || game.setup?.instant || game.setup?.restore?.battle?.entities?.some(unit => unit.unitEra != null);
     host.eraGovernments = await applyEraGlobals(host.values, game.setup?.battleEra, files, mixed);
+    host.modes = await ModeHost.create(host, game.setup);
     return host;
   }
 
   constructor(game, fengari, files) {
     this.game = game;
     this.world = game.world;
-    this.index = new Map();
-    const lib = k => (/\\LIBRARY\\/.test(k) ? 0 : 1);
-    for (const k of files.slice().sort((a, b) => lib(a) - lib(b))) {
-      const parts = k
-        .replace(/^.*?\\SCRIPTS\\/, '')
-        .replace(/\.LUA$/, '')
-        .split('\\');
-      for (let i = 0; i < parts.length; i++) {
-        const key = parts.slice(i).join('/');
-        if (!this.index.has(key)) this.index.set(key, k);
-      }
-    }
+    this.index = scriptIndex(files);
     this.sources = new Map();
     this.fetching = 0;
     this.missing = new Map();
@@ -299,6 +292,11 @@ export class ScriptHost {
     this.fetch(key, file);
     return undefined;
   }
+  // Reads a script and every module it requires, so it can start without waiting for a file.
+  async readWithModules(key) {
+    this.source(key);
+    while (this.fetching) await new Promise(resolve => setTimeout(resolve, 5));
+  }
   fetch(key, file) {
     if (this.sources.has(key) || this.pending?.has(key)) return;
     (this.pending ||= new Set()).add(key);
@@ -309,13 +307,7 @@ export class ScriptHost {
         this.sources.set(key, text ?? null);
         this.pending.delete(key);
         this.fetching--;
-        for (const m of (text || '').matchAll(/require\s*\(?\s*["']([^"']+)["']/g)) {
-          const k = m[1]
-            .replace(/\.lua$/i, '')
-            .replace(/[\\.]/g, '/')
-            .toUpperCase();
-          if (this.index.has(k)) this.fetch(k, this.index.get(k));
-        }
+        for (const k of requiredBy(text)) if (this.index.has(k)) this.fetch(k, this.index.get(k));
       });
   }
 
@@ -799,6 +791,7 @@ export class ScriptHost {
         u.y += dy;
         if (z !== undefined && u.type) u.z = z + u.type.num('Layer_Z_Adjust', 0);
         if (heading !== undefined) u.heading = heading;
+        u.isPlaced = true;
         // The engine's Teleport sets the locomotor down at the new spot, so an idle unit holds there
         // instead of flying back to where it idled before.
         u.homeOf = null;
@@ -882,6 +875,14 @@ export class ScriptHost {
         const u = lead(e);
         return u && u.maxShield > 0 ? u.shield / u.maxShield : 0;
       },
+      // one side of a shield with sides, or the whole shield of a ship without them
+      Get_Shield_Side: name => {
+        const u = lead(e),
+          side = SIDES.findIndex(known => known.toLowerCase() === String(name || '').toLowerCase());
+        if (side < 0) throw new Error('Get_Shield_Side: there is no side ' + name + ', only ' + SIDES.join(', '));
+        if (!u || !(u.maxShield > 0)) return 0;
+        return u.shieldSides ? sideShare(u, side) : u.shield / u.maxShield;
+      },
       Get_Rate_Of_Damage_Taken: () => {
         const u = lead(e);
         if (!u) return 0;
@@ -922,6 +923,7 @@ export class ScriptHost {
         if (self.cmd.face) return self.cmd.face(e, p);
         for (const u of members()) {
           u.heading = Math.atan2(p.y - u.y, p.x - u.x);
+          u.isPlaced = true;
           if (u.syncObj) u.syncObj();
         }
       },
@@ -1729,7 +1731,9 @@ export class ScriptHost {
       __name: 'GameRandom',
       __call: (a, b) => Math.floor(a + simRandom() * (b - a + 1)),
       Free_Random: (a, b) => Math.floor(a + simRandom() * (b - a + 1)),
-      Get_Float: (a = 0, b = 1) => a + simRandom() * (b - a)
+      Get_Float: (a = 0, b = 1) => a + simRandom() * (b - a),
+      // the battle's chance starts again from this number, so that the same things happen every time
+      Set_Seed: seed => seedSim(Number(seed) >>> 0)
     });
     vm.global('GlobalValue', {
       __wrap: true,
@@ -1933,7 +1937,7 @@ export class ScriptHost {
     };
     fromPool.__raw = true;
     vm.global('Spawn_From_Reinforcement_Pool', fromPool);
-    if (!this.land && this.game.setup?.sandbox) {
+    if (!this.land && this.game.setup?.emptyBattle) {
       // Wait inside the launching script so a paused flight keeps its reserve and
       // the caller still receives a real squadron when launches resume.
       vm.global('__flightPaused', name => {
@@ -1952,7 +1956,7 @@ export class ScriptHost {
         Create_Generic_Object = gateLaunch(Create_Generic_Object)
         Reinforce_Unit = gateLaunch(Reinforce_Unit)
         Spawn_From_Reinforcement_Pool = gateLaunch(Spawn_From_Reinforcement_Pool)`,
-        'sandbox launches'
+        'paused launches'
       );
     }
     vm.global('Do_End_Cinematic_Cleanup', () => {
@@ -2236,8 +2240,11 @@ export class ScriptHost {
           .map(n => n.trim())
           .filter(Boolean),
         p = playerOf(name ? b : a),
-        mine = (name ? c : b) !== false;
+        mine = (name ? c : b) !== false,
+        type = name && names.length === 1 ? typeOf(name) : null;
       const kindOf = x => {
+        // a squadron or company answers to its own type's name as well, not only to that of its members
+        if (type && ofType(x, type)) return true;
         const u = lead(x),
           t = u && (u.scriptType || u.type);
         if (!t) return false;
@@ -2637,6 +2644,7 @@ export class ScriptHost {
         Params: () => inst.params
       }
     };
+    if (inst.mode) Object.assign(values, this.modes.values(inst));
     inst.env = vm.environment(values);
     this.persistence?.owned(inst, values);
     return inst.env;
@@ -2927,6 +2935,7 @@ export class ScriptHost {
   update(dt) {
     const w = this.world;
     this.attach();
+    this.modes?.update();
     this.stepDiversions();
     if (!w.aiSuspended) this.plans.update();
     let started = 0;
@@ -2938,7 +2947,7 @@ export class ScriptHost {
     for (let i = 0; i < n; i++) {
       const inst = list[(first + i) % n];
       if (budget < Infinity && performance.now() - t0 > budget) break;
-      if (inst.story || ((w.aiSuspended || this.commanderIdle?.(inst.player || inst.ai?.player)) && (inst.plan || inst.fs))) continue;
+      if (inst.story || inst.mode || ((w.aiSuspended || this.commanderIdle?.(inst.player || inst.ai?.player)) && (inst.plan || inst.fs))) continue;
       if (inst.state === 'new') {
         if (started < 2 && !this.fetching && this.start(inst)) {
           started++;
@@ -2965,7 +2974,7 @@ export class ScriptHost {
       this.attach();
       let left = 0;
       for (const inst of this.instances) {
-        if (inst.story || inst.plan) continue;
+        if (inst.story || inst.plan || inst.mode) continue;
         if (inst.state === 'new') {
           if (!this.fetching && this.start(inst)) {
             if (inst === this.scoring) for (const [name, args] of this.told.splice(0)) this.tell(name, ...args);

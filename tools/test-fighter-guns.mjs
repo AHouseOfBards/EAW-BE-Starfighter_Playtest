@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 const { SelfAimedGuns, gunKind, isIonCannon, launcherKind, nextKind, selfAimedHardpoints } = await import('../public/js/game/fighterguns.js');
 const { OrbitSelfAimedGuns, selfAimedGuns } = await import('../public/js/game/orbitguns.js');
-const { Quaternion, Vector3 } = await import('three');
+const { Group, Object3D, Quaternion, Vector3 } = await import('three');
 
 const DEG = Math.PI / 180,
   STEP = 1 / 30;
@@ -56,6 +56,17 @@ assert.equal(nextKind(kinds, null), 'Lasers');
 assert.equal(nextKind(kinds, 'Lasers'), 'Ion cannons');
 assert.equal(nextKind(kinds, 'Ion cannons'), null, 'and round to every kind again');
 
+// The turret stands on the craft's back, its barrel five units long.
+const root = new Group(),
+  bones = { Turret: new Object3D(), Muzzle: new Object3D() };
+bones.Turret.position.set(0, 0, 1);
+bones.Turret.rotation.z = -Math.PI / 2;
+bones.Turret.userData.rest = { p: bones.Turret.position.clone(), q: bones.Turret.quaternion.clone(), s: bones.Turret.scale.clone() };
+bones.Muzzle.position.set(5, 0, 0);
+root.add(bones.Turret);
+bones.Turret.add(bones.Muzzle);
+const words = tags => ({ str: name => tags[name] || '', num: (name, standard) => tags[name] ?? standard });
+turret.def = words({ Fire_Bone_A: 'Muzzle' });
 const unit = {
   x: 0,
   y: 0,
@@ -67,14 +78,15 @@ const unit = {
   mods: { weaponDelay: 1 },
   bonus: { fireRate: 1 },
   turretAim: { yaw: 0, rate: 90 * DEG, limit: Math.PI, held: false, ref: turret },
-  type: { str: () => 'Turret' },
-  model: { bone: () => ({}) },
-  localOf: () => ({ x: 0, y: 0, z: 1 })
+  type: words({ Turret_Bone_Name: 'Turret' }),
+  model: { root, bone: name => bones[name] },
+  hardpoints: [turret]
 };
 const shots = [];
 const world = {
   restricted: () => false,
   canBear: () => false,
+  boltMeets: (projectile, shooter, target) => ({ x: target.x, y: target.y, z: target.z }),
   launch: (projectile, shooter, target, part, x, y, z) => shots.push({ target, x, y, z })
 };
 const enemyAt = (x, y, extra) => ({ x, y, z: 0, dead: false, hitRadius: 5, type: { tag: 'SpaceUnit' }, ...extra });
@@ -163,3 +175,28 @@ assert.equal(unit.turretAim.held, false);
   assert(!own.engaged);
 }
 console.log('fighter guns ok');
+
+// The HUD of the cockpit over land is drawn by the code of the space battle, from what the land cockpit has.
+{
+  Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } });
+  globalThis.window ||= globalThis;
+  const { OrbitCockpit } = await import('../public/js/game/orbitcockpit.js');
+  const { ControlRules } = await import('../public/js/game/controlrules.js');
+  const { ControlScreens } = await import('../public/js/game/controlscreens.js');
+  const texts = [];
+  const brush = new Proxy({}, {
+    get: (known, name) => known[name] ?? (name === 'measureText' ? () => ({ width: 10 }) : name === 'fillText' ? text => texts.push(String(text)) : () => ({ addColorStop() {} })),
+    set: (known, name, value) => ((known[name] = value), true)
+  });
+  const controlRules = new ControlRules();
+  const pit = new OrbitCockpit({ shooter: { world: { controlRules }, screens: new ControlScreens() }, game: { audio: {} } });
+  pit.flight = { q: new Quaternion(), throttle: 0.5, meter: 1, vel: new Vector3(), av: { p: 0, y: 0, r: 0 }, stick: { x: 0, y: 0 }, orbitalLight: 0 };
+  pit.me = { x: 0, y: 0, z: 100, type: { name: 'Craft', str: () => '', num: (tag, value) => value, bool: () => false }, health: 10, maxHealth: 10, healthFrac: 1, shield: 0, maxShield: 0, speed: 1, maxSpeed: 1, player: { id: 0, team: 0 }, abilities: [], bonus: { speed: 1, fireRate: 1 }, mods: { speed: 1, weaponDelay: 1 }, hardpoints: [], fighters: [], ionUntil: 0 };
+  Object.assign(pit, { drawMarkers() {}, drawRadar() {}, drawDust() {}, drawBounds() {}, tickets: () => null, energy: 1, shotCost: 0.1, pow: [2, 2, 2], cm: 0, ammo: 0, ammoMax: 0 });
+  pit.r.project = (x, y, z, out) => Object.assign(out, { x: 640, y: 360, behind: false });
+  pit.guns = [{ proj: { name: 'Proj_Ion' }, ion: true, ownRate: true, range: 500, wait: 0, cd: 0 }];
+  controlRules.set('Gun_Heat', 4);
+  assert.equal(pit.overlay(brush), true);
+  assert(texts.some(text => /ion cannons/i.test(text)), 'its guns are named: ' + texts.join(' | '));
+}
+console.log('land cockpit HUD ok');

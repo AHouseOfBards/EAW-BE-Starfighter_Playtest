@@ -7,10 +7,28 @@ import { sfBriefing } from './sfbriefing.js';
 import { loadFacts } from './sfloadfacts.js';
 import { loadLogo, nameTab } from './sfloadlogo.js';
 import { ownSpaceName } from './sfmapnames.js';
+import { briefingFor } from './briefings.js';
+import { ownText } from '../ownlabels.js';
+import { releaseCanvas } from '../canvasrelease.js';
 
 let active = null;
 
 export const activeLoadScreen = () => active;
+
+export function closeLoadScreen() {
+  const screen = active;
+  if (!screen) return true;
+  active = null;
+  screen.cancelled = true;
+  screen.cancel?.();
+  screen.wait?.line.remove();
+  screen.wait?.button?.remove();
+  screen.wait = null;
+  screen.rows?.close?.();
+  try {
+    screen.dlg?.close?.();
+  } catch {}
+}
 
 const pictures = new Map();
 function textureUrl(name) {
@@ -22,12 +40,19 @@ function textureUrl(name) {
       key,
       loadTextureCanvas(name)
         .catch(() => null)
-        .then(cv => (cv ? canvasUrl(cv) : null))
+        .then(async cv => {
+          if (!cv) return null;
+          try {
+            return await canvasUrl(cv);
+          } finally {
+            releaseCanvas(cv);
+          }
+        })
     );
   return pictures.get(key);
 }
 
-export async function showLoadScreen({ setup, map, land, staged = false }) {
+export async function showLoadScreen({ setup, map, land, staged = false, briefings = [] }) {
   // The parent runs the shared loading screen and owns the multiplayer session.
   // The embedded space simulation only receives player identity and spectators.
   if (setup.orbitalSpace && setup.orbitalRTS) return null;
@@ -94,8 +119,9 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   // A Starfighter battle's title and text are its mode's (a map with no planet of its own names none).
   const ownPlanet = db.type(setup.campaign?.planetType || map.planet);
   const brief = !land && setup.starfighterMode ? sfBriefing(setup, ownPlanet && !elsewhere ? name : '', db.t(map.textId) || '') : null;
-  const briefing = setup.campaign?.orbital ? 'Planetary Battle' : db.t(land ? 'TEXT_PREPARE_FOR_LAND_BATTLE' : 'TEXT_PREPARE_FOR_SPACE_BATTLE');
-  dlg.setText('IDC_STATIC_PLANET_NAME', brief ? brief.title : `${briefing} ${name}`, colour);
+  const briefing = setup.campaign?.orbital ? ownText('Planetary Battle') : db.t(land ? 'TEXT_PREPARE_FOR_LAND_BATTLE' : 'TEXT_PREPARE_FOR_SPACE_BATTLE');
+  const told = brief || briefingFor(setup, briefings, { planet: db.type(map.planet) ? name : '', map: db.t(map.textId) || name });
+  dlg.setText('IDC_STATIC_PLANET_NAME', told?.title || `${briefing} ${name}`, colour);
   if (owner) dlg.setText('IDC_STATIC_FACTION', db.t(owner.str('Text_ID')) || owner.name, colour);
   if (!skirmish) dlg.setText('IDC_STATIC_CREDIT', planet ? String(Math.round(planet.num('Planet_Credit_Value', 0))).padStart(4) : '0', white);
   dlg.setText('IDC_STATIC_NATIVE', text('Describe_Population'), white);
@@ -109,7 +135,7 @@ export async function showLoadScreen({ setup, map, land, staged = false }) {
   }
   // (the list's heading, "Historical Reference", is the skirmish screen's first control with no name of its own)
   if (brief && skirmish) dlg.setText('IDC_STATIC', 'Briefing:');
-  dlg.textList('IDC_LIST_REFERENCE', brief ? brief.text : text('Describe_History'));
+  dlg.textList('IDC_LIST_REFERENCE', told?.text || text('Describe_History'));
 
   if (brief) loadLogo(dlg);
 
@@ -163,7 +189,7 @@ export function battleProgress(dlg, setup) {
     if (up) {
       up.classList.toggle('off', off <= 0);
       down.classList.toggle('off', off >= max());
-      label.textContent = `Players ${off + 1}-${off + rows} of ${players.length}`;
+      label.textContent = ownText('Players {off}-{off2} of {count}', { off: off + 1, off2: off + rows, count: players.length });
     }
   };
   const go = n => {
@@ -266,15 +292,6 @@ export function battleProgress(dlg, setup) {
   };
 }
 
-// Takes the screen away when the battle could not be started, so the message saying why can be seen.
-export function dropLoadScreen() {
-  const screen = active;
-  if (!screen) return;
-  active = null;
-  screen.rows?.close?.(); // (a single player's bar has nothing to close)
-  screen.dlg.close();
-}
-
 // A line under the loading bars about who the battle is waiting for, and the host's button to go on without them.
 // Without the dialog it goes in the plain loading text.
 export function showLoadWait(text, skip = null) {
@@ -286,7 +303,7 @@ export function showLoadWait(text, skip = null) {
     if (skip && t && !b) {
       b = document.createElement('button');
       b.id = 'loadSkip';
-      b.textContent = 'Continue without them';
+      b.textContent = ownText('Continue without them');
       t.after(b);
     }
     if (b) {
@@ -312,7 +329,7 @@ export function showLoadWait(text, skip = null) {
       button = dlg.clone('IDC_BEGIN_BUTTON', 'IDC_LOAD_SKIP', left + width - wide);
       if (button) {
         button.style.width = wide + 'px';
-        dlg.setText('IDC_LOAD_SKIP', 'Continue without them');
+        dlg.setText('IDC_LOAD_SKIP', () => ownText('Continue without them'));
         dlg.on('IDC_LOAD_SKIP', () => w.skip?.());
       }
     }
@@ -332,7 +349,7 @@ export function showLoadWait(text, skip = null) {
 
 export async function endLoadScreen({ direct = false, hold = () => {}, unlock = () => {} } = {}) {
   const screen = active;
-  if (!screen) return;
+  if (!screen) return true;
   const { dlg } = screen;
   screen.wait?.line.remove();
   screen.wait?.button?.remove();
@@ -352,16 +369,21 @@ export async function endLoadScreen({ direct = false, hold = () => {}, unlock = 
       };
       const finish = () => {
         removeEventListener('keydown', key, true);
+        screen.cancel = null;
         done();
       };
+      screen.cancel = finish;
       dlg.on('IDC_BEGIN_BUTTON', finish);
       addEventListener('keydown', key, true);
     });
+    if (screen.cancelled) return false;
     unlock();
     hold(false);
   }
   // Keep the loading art over the linked battle until its first full-size paint.
   if (window.game?.setup?.linkedTactical) await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (screen.cancelled) return false;
   if (active === screen) active = null;
   dlg.close();
+  return true;
 }

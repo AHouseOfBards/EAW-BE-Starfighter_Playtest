@@ -56,7 +56,9 @@ export const F = {
   // turn), YAW_RATE the turn rate carried from step to step.
   SPIN: 28,
   YAW_RATE: 29,
-  STRIDE: 30
+  // over land: the height below which nothing makes it steer (groundflight.js)
+  LEAST_Z: 30,
+  STRIDE: 31
 };
 
 // One row per obstacle in the probe grid, with its pose at the start of the move.
@@ -491,6 +493,7 @@ export function moveFighter(scene, index) {
     gz = away.z;
     const ifHit = fi[row + F.WANT_IF_HIT];
     if (away.hit && ifHit === ifHit) want = ifHit;
+    if (gz < fi[row + F.LEAST_Z]) gz = fi[row + F.LEAST_Z];
   }
   flyRow(scene, row, gx, gy, gz, want);
   return true;

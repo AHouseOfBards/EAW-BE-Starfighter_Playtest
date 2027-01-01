@@ -86,7 +86,7 @@ const FRAG = `
 const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
 // The picture in file `name` as { px, w, h }, 0 to 255, no larger than it need be to be measured; null if it cannot be read.
 export async function dotsOf(name) {
-  const dds = name ? await loadDDS(name).catch(() => null) : null,
+  const dds = name ? await loadDDS(name, true).catch(() => null) : null,
     mips = (dds?.mipmaps || []).filter(m => m.data?.length);
   if (!mips.length) return null;
   const m = mips.find(q => q.width <= 256) || mips[mips.length - 1],

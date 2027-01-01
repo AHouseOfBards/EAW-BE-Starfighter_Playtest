@@ -26,7 +26,7 @@ export class Foresight {
   from(u, at) {
     const w = this.world,
       s = this.scene;
-    w.fighterMoves.packOne(u, this.start);
+    w.fighterMoves.packAsked(u, this.start);
     s.minX = w.min.x;
     s.minY = w.min.y;
     s.maxX = w.max.x;

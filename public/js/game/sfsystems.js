@@ -82,7 +82,7 @@ export function fitEngines(u) {
   const def = db.hardpoint(SF_SOURCES[sfSource()]?.raidEngines?.[u.type?.name]);
   if (!def || !u.model || !u.hardpoints?.length || u.hardpoints.some(h => /ENGINE/i.test(kindOf(h)))) return;
   const h = new u.hardpoints[0].constructor(u, def);
-  u.stillModel(() => u.attachHardpoint(h));
+  u.withModelHeld(() => u.attachHardpoint(h));
   u.hardpoints.push(h);
 }
 
@@ -118,7 +118,7 @@ export function pickSystems(u) {
 export function openSystems(u, list) {
   for (const h of list) {
     if (!h || h.destroyable) continue;
-    h.destroyable = h.targetable = true;
+    h.destroyable = h.canBeAimedAt = true;
     h.route = h; // (two of a mod's hangars can share one name, and hits on both would go to the first)
     h.maxHealth = h.health = HEALTH[u.isStation || u.sfRole === 'station' ? 'station' : 'capital'];
     if (h.isWeapon) batteries.set(h, u.hardpoints.filter(o => o !== h && o.isWeapon && gap(o, h) < BATTERY));
