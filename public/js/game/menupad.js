@@ -110,9 +110,12 @@ export function padMenuOpen() {
   return i >= 0 && !readsItself(dialogs[i]) && dialogs[i].veil.style.display !== 'none' && padScopeOf(dialogs, i, game()) !== false;
 }
 
-// Whether a screen of our own (`page` or `own`) has the controller. It is then worked from here alone: padinput.js, which
-// moves a pointer of its own and clicks under it, would press a second button with the same A.
+// Whether a screen of our own has the controller: one that is worked from here (`page` or `own`), or else the Hangar or
+// the scoreboard, which read it themselves. padinput.js then leaves it alone: it moves a pointer of its own and clicks
+// under it, and would press a second button with the same A.
 export function padOnScreen() {
+  // (a menu over them has it, and so has the chat box, which is typed in by the pointer's keyboard)
+  if (!padMenuOpen() && !game()?.chatDlg && (document.getElementById('sbf-post-scoreboard') || game()?.ui?.hangarPicker?.visible)) return true;
   const i = top(),
     d = dialogs[i];
   return !!(d?.page || d?.own) && d.veil.style.display !== 'none' && padScopeOf(dialogs, i, game()) !== false;
