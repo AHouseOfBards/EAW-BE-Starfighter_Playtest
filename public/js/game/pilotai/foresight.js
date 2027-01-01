@@ -57,7 +57,7 @@ function look(B, u, fg, o, T, way, follows) {
         ? ON_WAY
         : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
     // (after another craft only what is solid counts: a tunnel's mouth is tighter than the room it likes)
-    room = follows && (globalThis.process?.env.WB ?? 'x').includes('x') ? -1 : way ? 0 : skill.lowClear * ROOM,
+    room = follows ? -1 : way ? 0 : skill.lowClear * ROOM,
     at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
     was = fg.veers;
   if (!Number.isFinite(o.gx) || !Number.isFinite(o.gy) || !Number.isFinite(o.gz)) return false;

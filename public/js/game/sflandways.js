@@ -20,7 +20,6 @@ const STEP = 10, // units between two points of a line
   SLOWS = 700, // how far ahead it slows down for a bend
   EARLY = 30; // points before the middle of an opening overhead where the climb through it begins
 
-const WB = globalThis.process?.env.WB ?? 'rs';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   turnOf = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -441,7 +440,7 @@ export function followWays(world, u, foe, mate, top, order) {
     return false;
   }
   // (up or aside out of a street or a level under one: not back down to the middle of it)
-  if (WB.includes('s') && !a && F.way?.wide && !F.leaves) {
+  if (!a && F.way?.wide && !F.leaves) {
     const q = F.way.line[F.i];
     if (Math.hypot(q[0] - u.x, q[1] - u.y) > F.way.w * 0.6 || Math.abs(q[2] - (u.z || 0)) > F.way.h * 0.6) F.way = null;
   }
@@ -546,13 +545,8 @@ export function followWays(world, u, foe, mate, top, order) {
   // (only close to a tunnel's mouth, and not down onto something that the other flew over)
   const ahead = line && line !== t ? ((toward > 0 ? F.way.from : F.way.to) - from) * toward * STEP : 0,
     near = !!line && (line === t ? t.slice(from, from + 24).some(p => p[3] && !p[3].wide) : ahead < 24 * LANE);
-  // (what it follows went over a rim or round a corner, and the way straight there leads through that: its own pilot has it
-  // back. Not in a tunnel or at its mouth: that line is known to be clear, with less room than `open` asks for)
+  // (in a tunnel or at its mouth its line is known to be clear, with less room than a look ahead asks for)
   F.tight = a ? !a.way.sky : near || mouth || atMouth(F, u);
-  if (WB.includes('r') && !F.tight && !open(land, u, g, g[2])) {
-    st.inWay = null;
-    return false;
-  }
   // each pilot's own unsteady hand
   const s = Math.sin(world.time * 1.7 + u.id * 2.4) * skill.waySway,
     z = Math.sin(world.time * 2.3 + u.id) * skill.waySway * 0.45,

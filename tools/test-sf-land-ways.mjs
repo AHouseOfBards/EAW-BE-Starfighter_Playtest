@@ -1,19 +1,19 @@
 // Computer pilots who follow another craft into a tunnel of a map of our own (sflandways.js), on a made-up piece of land with
-// one tunnel and a wall, with no installed game: they go in after it, and do not fly at its track through a wall. (That
+// one tunnel and one street, with no installed game: they go in after it, and not back into a street that both have left. (That
 // a pilot looks ahead along that way, and keeps to its pace: test-sf-pilotai-core.mjs.)
 import assert from 'node:assert/strict';
 import { followWays, waysOf } from '../public/js/game/sflandways.js';
 
-// --- a tunnel along x from 0 to 600, 100 wide and high, and a wall across the way to it that can be put up
-let wall = null;
+// --- a tunnel along x from 0 to 600, 100 wide and high, and a street beside it
 const land = {
-  opts: { ways: [{ name: 'T', p: [[0, 0], [600, 0]], r: 0, z: [-100, -100], w: 100, h: 100 }] },
-  floorAt: () => 0,
-  hit: (ax, ay, az, bx, by, bz) => {
-    if (wall === null || ax === bx) return -1;
-    const t = (wall - ax) / (bx - ax);
-    return t >= 0 && t <= 1 ? t : -1;
+  opts: {
+    ways: [
+      { name: 'T', p: [[0, 0], [600, 0]], r: 0, z: [-100, -100], w: 100, h: 100 },
+      { name: 'S', p: [[0, 400], [600, 400]], r: 0, z: [-200, -200], w: 140, h: 120, wide: true }
+    ]
   },
+  floorAt: () => 0,
+  hit: () => -1,
   trails: new Map()
 };
 const W = waysOf(land)[0],
@@ -23,10 +23,11 @@ const W = waysOf(land)[0],
   foe = craft(1, 120, 0, -50),
   order = () => ({ gx: 1, gy: 2, gz: 3, want: 200, turnFactor: 0.5, loopAllowed: true });
 
-// The way of a foe that flew level along the middle of it, from far outside.
-function track() {
+// The way of a foe: level along the middle of the tunnel from far outside, or straight from one place to another over it all.
+function track(over) {
   const t = Object.assign([], { gone: 0, held: false });
-  for (let x = -560; x <= 120; x += 14) t.push([x, 0, -50, x > -60 ? W : null, x < 0]);
+  if (over) for (let k = 0; k <= 40; k++) t.push([...[0, 1].map(i => over[0][i] + ((over[1][i] - over[0][i]) * k) / 40), 60, null, false]);
+  else for (let x = -560; x <= 120; x += 14) t.push([x, 0, -50, x > -60 ? W : null, x < 0]);
   land.trails.set(foe, t);
 }
 
@@ -39,14 +40,22 @@ const u = craft(2, -420, 0, -50);
   assert(u.fstate.inWay, 'and keeps to it');
 }
 {
-  // (the wall is between it and every place of that track it could fly to)
-  wall = -415;
-  const o = order();
-  u.fstate.inWay.join = null;
-  assert(!followWays(world, u, foe, null, 200, o), 'not through a wall');
-  assert(!u.fstate.inWay, 'it lets go of that way');
-  assert.deepEqual(o, order(), 'and its own pilot has the order back as it was');
-  wall = null;
+  // (it was in the street with the foe, which went up and aside out of it, and so did it)
+  const S = waysOf(land)[1],
+    v = craft(3, 300, 620, -20),
+    o = order();
+  track([[200, 560], [700, 900]]);
+  v.fstate.inWay = { at: 0, way: S, dir: 1, i: 30, out: 0, join: null, of: foe, since: world.time, saw: 0, in: true };
+  assert(followWays(world, v, foe, null, 200, o), 'it is still after its foe');
+  assert(o.gy > v.y, 'on along the way that one took, not back down to the middle of the street');
+}
+{
+  // (damage can make a craft slower than the least speed it flies through a bend with)
+  const v = Object.assign(craft(4, -420, 0, -50), { speed: 50 }),
+    o = order();
+  track();
+  assert(followWays(world, v, foe, null, 45, o));
+  assert(o.want <= 45, 'no faster than the craft can');
 }
 
 console.log('land ways: all good');
