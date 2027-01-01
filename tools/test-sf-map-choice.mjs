@@ -256,6 +256,7 @@ for (const saved of [null, { mode: 'deep_strike', dsVariant: 'ground', mapFile: 
   el.querySelectorAll('.card')[1].click();
   await hold();
   stays(el, 'a map chosen in it starts nothing');
+  assert(el.querySelector('.opts').contains(document.activeElement), 'and the focus is on what it has to choose');
   el.querySelector('[data-do="start"]').click();
   assert(SPACE.includes(started[0].mapFile) && started.length === 1, 'a map of the list: ' + started[0]?.mapFile);
   started.length = 0;

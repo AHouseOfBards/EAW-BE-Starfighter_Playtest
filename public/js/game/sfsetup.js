@@ -295,7 +295,11 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
     Object.assign(m, await mapFacts(m), { read: true });
-    if (pick.chosen === m) options();
+    if (pick.chosen !== m) return;
+    // (drawn anew, the options keep the focus)
+    const was = screen.$('.opts').contains(document.activeElement);
+    options();
+    if (was) screen.$('.opts button')?.focus({ focusVisible: true });
   }
   // Everything that follows from the mode and its target; the maps only when they are other ones.
   function fill() {
