@@ -6,16 +6,20 @@
 // and hardpoints, Squad (mode, order, target, sfLeash, sfPairAt...), and the tables of sfdifficulty.js and sfdefs.js.
 // What it writes: a craft's fstate.fotg (its pilot's state), partner, boostBlend and aimHp, and through sfcruise.js cruise;
 // a squadron's sfPairs; and a guided shot that is shaken off loses its target.
+import { flyLowWay, lowWaysOf } from './sflowways.js';
 import { sbfThrottle } from './sflog.js';
 import { humanRow, skillOf } from './sfdifficulty.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { safeFloorAt } from './sffloor.js';
+import { Foresight } from './sfforesee.js';
 import { floorAhead } from './sfland.js';
+import { Ways, alongWay } from './sfways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
 import { steerClear, followWays, trackWays } from './sflandways.js';
+import { weatherHides } from './sfweather.js';
 import * as AI from './pilotai/index.js';
 
 const { SHIP_ROLE, ROLE_PROFILES } = AI;
@@ -47,6 +51,11 @@ export function shipRoleProfile(u) {
   if (t) t._sbfRoleProfile = p;
   return p;
 }
+
+// The share of its full turn AI craft `u` turns at in a Starfighter mode, for an order's `factor`: never more of it than the
+// pilot's skill gives.
+export const turnShare = (world, u, factor) =>
+  Math.min(skillOf(world, u).turnSkill ?? 1, factor / Math.max(0.1, Math.min(0.74, shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5))));
 
 // Bomber hardpoint priority: a Deep Strike target's key systems (its objective) first, in their own order
 // (sfdeepstrike.js markSystems), then Shield Generators -> Hangars -> Heavy Weapons -> the rest.
@@ -86,6 +95,7 @@ class Bridge {
     this.inPass = false; // between beginDecisions and endDecisions the records are up to date
     this.partnersMoved = false; // the game has changed who fights whom since they were read
     this.looked = false;
+    this.ahead = null;
     this.player = undefined; // whose difficulty was read last, and what it was
     this.row = null;
     this.shots = { map: new Map(), at: NaN, of: null, n: 0, last: null };
@@ -346,7 +356,7 @@ class Bridge {
   sees(u, e) {
     const w = this.world,
       p = u.ref.player;
-    return !w.canSee || !p || w.canSee(p, e.ref);
+    return (!w.canSee || !p || w.canSee(p, e.ref)) && !weatherHides(w, u.ref, e.ref);
   }
 
   look(c, T) {
@@ -429,6 +439,36 @@ class Bridge {
       F.last = list[n - 1];
     }
     return F.map.get(u) || NO_SHOTS;
+  }
+
+  // The low ways of a land map (sflowways.js), for the pilots that take one (pilotai/lowflight.js).
+  hasWays() {
+    return !!this.world.sfLand;
+  }
+
+  // (a map that was made for this comes with its own: sfways.js)
+  hasMadeWays() {
+    return !!this.world.sfLand?.made?.ways;
+  }
+
+  lowWay(c, x, y, want) {
+    const ways = lowWaysOf(this.world.sfLand);
+    let guns = 0;
+    // (the guns that stand, and shoot at its side)
+    if (want.hide)
+      ways.guns.forEach((g, i) => {
+        if (this.world.sfLand.raid?.some(b => !b.dead && b.player?.team !== c.team && Math.abs(b.x - g.x) + Math.abs(b.y - g.y) < 80)) guns |= 1 << i;
+      });
+    return ways.toward(c, x, y, { ...want, turn: c.yaw * (c.skill.turnSkill ?? 1) * (c.fg.turnScale ?? 1), high: (want.room - 26) * 0.4, guns, taste: c.id });
+  }
+
+  flyWay(c, R, o, rising) {
+    const most = flyLowWay(this.world.sfLand, R.line, R.at, c, o, c.yaw * (c.skill.turnSkill ?? 1) * (c.fg.turnScale ?? 1), rising);
+    return most && Math.min(most, Math.max(60, c.ref.maxSpeed * c.pace * (rising ? 1 : c.skill.wayPace)));
+  }
+
+  clearTo(c, e) {
+    return this.world.sfLand.hit(c.x, c.y, c.z, e.x, e.y, e.z) < 0;
   }
 
   newPilot(c) {
@@ -531,6 +571,20 @@ class Bridge {
     return best;
   }
 
+  // Over a land map, a craft's way flown ahead of time (sfforesee.js, pilotai/foresight.js).
+  foresees() {
+    return !!this.world.sfLand;
+  }
+
+  startPath(c, at) {
+    if (this.ahead?.world !== this.world) this.ahead = new Foresight(this.world);
+    this.ahead.from(c.ref, at ? at.ref : null);
+  }
+
+  clearFor(c, x, y, z, want, turn, loops, secs, room, then = null) {
+    return this.ahead.clearFor(x, y, z, want, turnShare(this.world, c.ref, turn), loops, secs, room, then);
+  }
+
   floorAt(x, y) {
     return safeFloorAt(this.world, x, y);
   }
@@ -556,43 +610,7 @@ class Bridge {
       const a = k === 2 ? -1 : k,
         fx = at.x + sx * a,
         fy = at.y + sy * a;
-      if (this.inWay(land, fx, fy, at.z, fx + x * far, fy + y * far, at.z - (a ? 0 : room) + z * far)) return false;
-    }
-    return true;
-  }
-
-  // Whether anything solid is on the way from a to b: the ground, what stands on it, a base's shield or its buildings.
-  inWay(land, ax, ay, az, bx, by, bz) {
-    if (land.hit(ax, ay, az, bx, by, bz) >= 0 || land.domeHit(ax, ay, az, bx, by, bz) >= 0 || land.traffic?.lane(ax, ay, az, bx, by, bz) >= 0) return true;
-    for (const b of land.raid || NO_PARTS) {
-      const reach = Math.hypot(bx - ax, by - ay) + Math.max(b.hitRadius || 0, b.hitA || 0, b.hitB || 0);
-      if (!b.dead && Math.hypot(b.x - ax, b.y - ay) < reach && this.world.meshStepNormal(b, ax, ay, az, bx, by, bz, _landN) >= 0) return true;
-    }
-    return false;
-  }
-
-  // Whether c can turn from the way it flies to the way (x, y, z), a unit way: what is beside both is what it swings into.
-  openTurn(c, x, y, z, v, room) {
-    const to = Math.atan2(y, x),
-      up = Math.max(-0.9, Math.min(0.9, Math.asin(z))),
-      left = h => Math.atan2(Math.sin(to - h), Math.cos(to - h)),
-      T = 0.45;
-    let h = c.heading,
-      p = c.ref.pitch || 0;
-    if (Math.abs(left(h)) < 0.35) return true;
-    const at = { x: c.x, y: c.y, z: c.z };
-    for (let k = 0; k < 4; k++) {
-      const turn = 0.36 * c.yaw * T;
-      h += Math.max(-turn, Math.min(turn, left(h)));
-      p += Math.max(-T, Math.min(T, up - p));
-      const cp = Math.cos(p),
-        dx = Math.cos(h) * cp,
-        dy = Math.sin(h) * cp,
-        dz = Math.sin(p);
-      if (!this.open(at, dx, dy, dz, v * T, room)) return false;
-      at.x += dx * v * T;
-      at.y += dy * v * T;
-      at.z += dz * v * T;
+      if (land.hit(fx, fy, at.z, fx + x * far, fy + y * far, at.z - (a ? 0 : room) + z * far) >= 0) return false;
     }
     return true;
   }
@@ -608,7 +626,7 @@ class Bridge {
       d = Math.hypot(dx, dy, dz) || 1,
       p = c.ref.pitch || 0,
       cp = Math.cos(p);
-    return this.open(c, dx / d, dy / d, dz / d, Math.min(d, v * 1.8), room) && this.open(c, Math.cos(c.heading) * cp, Math.sin(c.heading) * cp, Math.sin(p), v * 1.1, room) && this.openTurn(c, dx / d, dy / d, dz / d, v, room);
+    return this.open(c, dx / d, dy / d, dz / d, Math.min(d, v * 1.8), room) && this.open(c, Math.cos(c.heading) * cp, Math.sin(c.heading) * cp, Math.sin(p), v * 1.1, room);
   }
 
   // Turns `o` toward cover from `by`, if any is near: a way on, then a turn behind something that hides c from whoever
@@ -634,7 +652,7 @@ class Bridge {
         A.x = c.x + Math.cos(h) * leg;
         A.y = c.y + Math.sin(h) * leg;
         A.z = low(A.x, A.y, c.z, leg);
-        if (Math.abs(A.x) > land.halfX || Math.abs(A.y) > land.halfY) continue;
+        if (Math.abs(A.x) > land.outX || Math.abs(A.y) > land.outY) continue;
         const d = Math.hypot(leg, A.z - c.z);
         if (!this.open(c, (A.x - c.x) / d, (A.y - c.y) / d, (A.z - c.z) / d, d, room)) continue;
         for (let t = -2; t <= 2; t++) {
@@ -643,7 +661,7 @@ class Bridge {
             x = A.x + Math.cos(q) * leg,
             y = A.y + Math.sin(q) * leg,
             z = low(x, y, A.z, leg);
-          if (Math.abs(x) > land.halfX || Math.abs(y) > land.halfY) continue;
+          if (Math.abs(x) > land.outX || Math.abs(y) > land.outY) continue;
           // (hidden from where the pursuer will be, about here, and better from where it is too)
           if (land.hit(c.x, c.y, c.z, x, y, z) < 0) continue;
           const mark = 1 + (land.hit(by.x, by.y, by.z, x, y, z) >= 0 ? 0.4 : 0) + Math.min(1, (land.floorAt(x, y) - z) / 400) * 0.4 + (Math.abs(t) - 1) * 0.2;
@@ -662,6 +680,14 @@ class Bridge {
     o.gz = at.z;
     o.turnFactor = Math.max(o.turnFactor || 0, (c.skill.evadeTurnCap ?? 0.72) * (0.6 + 0.4 * sharp));
     return true;
+  }
+
+  // Along a way under the trees, on a map that has any (sfways.js): the fastest c may go there, or 0 when it is in none.
+  alongWay(c, fg, o, foe, chased) {
+    const land = this.world.sfLand;
+    if (!land?.made?.ways) return 0;
+    land.ways ||= new Ways(land, land.made.ways);
+    return alongWay(land.ways, c, (fg.inWay ||= { way: null, foe: null, until: 0 }), o, foe, chased, fg.pair, this.world.time);
   }
 
   cruiseSpeed(c, top) {
@@ -748,6 +774,22 @@ export function craftFlown(world, u) {
   if (!b.inPass) return;
   b.fill(b.body(u));
   if (u.squad) b.fillSquad(b.squad(u.squad));
+}
+
+// A pilot's wingman `u`, `slot` places behind `lead`, along the way under the trees that `lead` is in: its course is put in `g`
+// (x, y, z). The fastest it may go there, or 0 when neither is in one.
+const _wing = { gx: 0, gy: 0, gz: 0, want: 0 };
+export function wingInWay(world, u, lead, slot, g) {
+  const land = world.sfLand;
+  if (!land?.made?.ways) return 0;
+  const b = bridgeOf(world),
+    c = b.body(u),
+    l = b.body(lead);
+  if (!b.inPass) b.fill(c), b.fill(l);
+  land.ways ||= new Ways(land, land.made.ways);
+  const most = alongWay(land.ways, c, (u.fstate.inWay ||= { way: null, foe: null, until: 0 }), _wing, l, false, null, world.time, slot);
+  if (most) (g.x = _wing.gx), (g.y = _wing.gy), (g.z = _wing.gz);
+  return most;
 }
 
 // An enemy craft threatening `protectedUnit`, or null.

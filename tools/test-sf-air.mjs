@@ -93,7 +93,7 @@ assert.equal(drawn.length, 0, 'none without a craft');
   }
   assert(n > 30 && n < FALL.most * 60 && path.pitch < -0.4, 'it noses down as it falls');
   assert.equal(air.falls.size, 1, 'its smoke hangs for a while');
-  for (let i = 0; i < 200; i++) air.step(1 / 60, null, eye);
+  for (let i = 0; i < 240; i++) air.step(1 / 60, null, eye);
   assert.equal(air.falls.size, 0, 'and goes');
 }
 

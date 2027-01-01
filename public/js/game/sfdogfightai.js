@@ -18,8 +18,10 @@ export {
   localOdds,
   pairBusy,
   runsFrom,
+  wingInWay,
   setZLeash,
-  shipRoleProfile
+  shipRoleProfile,
+  turnShare
 } from './sfpilotadapter.js';
 
 // Computes a 3D velocity-lead point for projectile speed `projSpeed`, looking at most `most` seconds ahead.

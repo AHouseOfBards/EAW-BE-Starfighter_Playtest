@@ -140,6 +140,8 @@ export class SfNet {
   // scoreboard says so instead and stays up for Leave Match.
   hostGone(why) {
     clearInterval(this.readyTimer);
+    // (still loading: sfloadguard.js)
+    if (this.game.loadGuard) return this.game.loadGuard.fail('lost', why);
     if (this.game.over || this.goneTimer) return;
     this.game.message?.(why, 'bad');
     this.goneTimer = setTimeout(() => {
@@ -230,7 +232,7 @@ export function sfNetLink(game) {
       return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode, setup.sfOptions), sfPilotsPerSide(setup.starfighterMode, setup.sfOptions)) };
     },
     next(setup) {
-      game.sfNet?.stop();
+      (game.sfThread || game.sfNet)?.stop();
       cfg.relaunch({ ...setup, sfNet: { ...base, role: 'host', me: 0 } });
     },
     follow(swap, setup) {

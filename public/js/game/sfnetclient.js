@@ -18,7 +18,7 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
-import { openSystems } from './sfsystems.js';
+import { fitEngines, openSystems } from './sfsystems.js';
 import { holdBeside, placeBeside } from './sflandhand.js';
 import { flyAsTold } from './sflandraid.js';
 import { rideAsTold } from './sfwingin.js';
@@ -234,6 +234,7 @@ export const clientMethods = {
     // (kept for the scoreboard, which may not be up yet when the host moves on)
     if (m.k === 'sfNextMatch') this.nextMatch = m;
     else if (m.k === 'kicked') this.hostGone('The host removed you from the game.');
+    else if (m.k === 'sf-end') this.hostGone('The host has left the game.');
     else if (m.k === 'sf-all') {
       // (the whole of an earlier battle on this room, come late)
       if (m.ep >>> 0 !== this.battleId) return;
@@ -400,6 +401,13 @@ export const clientMethods = {
     this.session.send(0, { k: 'sf-resync' });
   },
 
+  // Squadron `q` is `owner`'s from now on.
+  handOver(q, owner) {
+    if (q.player === owner) return;
+    q.player = owner;
+    for (const f of q.fighters) f.player = owner;
+  },
+
   // The whole battle again, after this page missed some of the host's news: what it lacks is made, what the host no
   // longer has goes, and the rest is set as the host has it.
   resync(m) {
@@ -420,10 +428,7 @@ export const clientMethods = {
         if (q?.fighters) for (const [fid, name, member] of r[7] || []) if (!this.byId.has(fid)) this.create(['f', r[1], fid, name, member, r[4], r[5], r[6]]);
         // (and whose it is now: a seat taken or left in the news this page missed hands it over)
         const owner = q?.fighters && this.world.players.find(x => x.id === r[3]);
-        if (owner && q.player !== owner) {
-          q.player = owner;
-          for (const f of q.fighters) f.player = owner;
-        }
+        if (owner) this.handOver(q, owner);
       }
       for (const [id, e] of [...this.byId]) {
         if (has.has(id)) continue;
@@ -667,6 +672,8 @@ export const clientMethods = {
         if (data?.winner && !w.winner) w.winner = data.winner;
         return void (this.overDue ??= data || {});
       }
+      // (a squadron of the AI pilot whose seat a player took)
+      if (ev[1] === 'sfHandedOver') return void (data?.squad?.fighters && data.player && this.handOver(data.squad, data.player));
       if (ev[1] === 'sfSeismic') return void (data && showSeismic(w, data));
       if (ev[1] === 'sfFlak') return void (data && showFlak(w, data));
       // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
@@ -716,6 +723,7 @@ export const clientMethods = {
     for (const [id, f] of list) {
       const u = this.byId.get(id);
       if (!u) continue;
+      if (f.sfSystems) fitEngines(u);
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
       if (f.sfSystems) openSystems(u, u.sfSystems || []);
     }
@@ -969,7 +977,7 @@ export const clientMethods = {
           def
         );
         if (sfx) {
-          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx) });
+          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx), kind: 'shot' });
         }
       }
     }
@@ -1138,6 +1146,7 @@ export const clientMethods = {
         u.roll = lerpA(a.r, b.r, k);
       }
       u.speed = a.v + (b.v - a.v) * k;
+      if (u.isFighter) u.sfBoosting = b.fl & 16 ? 1 : 0;
       if (T.beside && !keepBeside(T.beside, u, flown, w.time)) T.beside = null;
       T.posed = same && !needShift && !T.beside ? b : null;
     }

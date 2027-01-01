@@ -37,7 +37,15 @@ import { Renderer, loadBlobMaterials, BACKDROP_LAYER } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
 import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType, isSquadronType, placeMapShip } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
-import { fleetTypes, sfOwnPaint, sfPicks } from './game/sffactions.js';
+import { fleetTypes, rosterForFaction, sfFactionsOf, sfOwnPaint, sfPicks } from './game/sffactions.js';
+import { beat, checkFiles } from './game/sfalive.js';
+import { isWatched, watchLoad } from './game/sfloadguard.js';
+import { betaMap, betaOf, setBeta } from './game/sfbetamaps.js';
+import { stopQuietly } from './game/sfpacks.js';
+import { remakeOf } from './game/sfremake.js';
+import { freeSides } from './game/sffreeflight.js';
+import { openFreeMenu } from './game/sffreemenu.js';
+import { openSetup } from './game/sfsetup.js';
 import { academyPlan } from './game/sfacademy.js';
 import { showAcademyEnd } from './game/sfacademyend.js';
 import { showStarfighterScoreboard } from './game/sfscoreboard.js';
@@ -100,6 +108,7 @@ import { loadDialogs, openDialog } from './game/dialogs.js';
 import { Menus } from './game/menus.js';
 import { openLobby, skirmishCreditRange } from './game/lobby.js';
 import { openMultiplayer, storedName } from './game/multiplayer.js';
+import { HostGame } from './game/sfhostgame.js';
 import { BUILD } from './build.js';
 import {
   snapshot,
@@ -192,6 +201,18 @@ function academySetup(part) {
     spaceBattlefront: true,
     starfighterMode: 'flight_academy',
     sfOptions: { academy: part || 'basic' }
+  };
+}
+// Free Flight's (sffreeflight.js): the pilot alone; the other side has a seat and nothing that flies. `pick`: the map, and
+// over land its time of day and weather and whether it is a beta map (its key), from sffreemenu.js.
+function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '', beta = '' }) {
+  const sides = sfFactionsOf(FACTIONS);
+  return {
+    ...academySetup(),
+    mapFile,
+    teamFactions: [sides[0], sides[1] || sides[0]],
+    starfighterMode: 'free_flight',
+    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather, ...(beta ? { beta } : {}) } : {}) }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -313,6 +334,7 @@ function watchBoot(done) {
 }
 
 function progress(text, frac) {
+  beat();
   mark(String(text).replace(/\s*\(\d+\/\d+\)$/, ''));
   $('loadText').textContent = text;
   if (frac !== undefined) $('loadBar').style.width = Math.round(frac * 100) + '%';
@@ -378,13 +400,16 @@ class Game {
     // (a battle on its own thread starts it now: it loads the game data and the fleets' art while this page loads)
     if (wantsThread(this.setup)) (this.sfThread = new SfBattleLink(this)).prepare();
     else if (!this.setup.attract) dropSpareBattleThread();
-    const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap });
+    const map =
+      (betaMap(mapFile) && (await remakeOf(mapFile, loadMap))) ||
+      (await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap }));
     ensureMissionPlayers(this.setup, map);
     startEnvironment(map, this.setup);
     audio.useAudioMode('Space');
     this.map = map;
     Game.loading = this;
     if (this.setup.starfighterMode) await chooseVariant(this.setup, map);
+    if (this.loadGuard) checkFiles();
     await this.showLoading(map);
     const spaceShooter = spaceShooterWanted(this.setup);
     const networkBattle = !!this.setup.net && !this.setup.orbitalSpace && !spaceShooter;
@@ -467,8 +492,12 @@ class Game {
       if (b) names.add(b);
     }
     if (this.setup.starfighterMode) {
-      const sfSeen = new Set();
-      for (const fac of this.setup.teamFactions || []) {
+      const sfSeen = new Set(),
+        free = sfModeKey(this.setup.starfighterMode) === 'free_flight';
+      // (Free Flight: every craft the Hangar has, and no fleets)
+      for (const f of free ? freeSides(this.setup.sfOptions?.factions) : [])
+        for (const r of rosterForFaction(f)) modelsForType(db.type(r.key), null, names, sfSeen);
+      for (const fac of (!free && this.setup.teamFactions) || []) {
         const fl = fleetForFaction(fac);
         for (const k of fleetTypes(fl, { command: sfModeKey(this.setup.starfighterMode) === 'bf2_fleet_battle' })) {
           const t = db.type(k);
@@ -477,6 +506,7 @@ class Game {
       }
     }
     await preloadModels(names, (d, n) => progress(`Loading models (${d}/${n})`, d / n));
+    if (this.loadGuard) checkFiles();
     await Promise.all(
       [...superweaponAssets].filter(n => n && !getModelData(n)).map(n => Promise.resolve(loadParticles(n)).catch(() => null))
     );
@@ -911,11 +941,14 @@ class Game {
         await cfg.session.connect(cfg.room, { host: true, name: cfg.name || 'Host', gated: true });
         cfg.me = 0;
       }
-      this.sfNet = new SfNet(this, cfg);
-      if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
-      this.sfNet.start();
+      // (one on its own thread has its SfNet there, and goes on by itself: sfbattlelink.js)
+      if (!this.sfThread) {
+        this.sfNet = new SfNet(this, cfg);
+        if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
+        this.sfNet.start();
+      }
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
-      if (cfg.role === 'host') {
+      if (cfg.role === 'host' && !this.sfThread) {
         this.hostRings = new HostRings(() => this.missedFrame());
         this.missTicker = ticker(TICK * 1000, () => this.hostRings.ring());
       }
@@ -932,12 +965,16 @@ class Game {
         dropLoadScreen();
         Game.loading = null;
         window.game = this;
-        stageStart({ ...this.setup, sfThread: false });
+        // (a hosted one in its room, which the others are in: it cannot be set aside for a new page)
+        this.sfThread.stop();
+        if (this.setup.sfNet) this.setup.sfNet.relaunch({ ...this.setup, sfThread: false });
+        else stageStart({ ...this.setup, sfThread: false });
         return;
       }
     }
     if (world.starfighterMode) await this.renderer.readySfBackdrop(world).catch(e => console.warn('background battle', e));
     if (this.over) return;
+    if (this.loadGuard) checkFiles();
     if (!this.setup.attract) hideSplash();
     // (the main menu is up: a battle thread gets the game data ready for the next battle fought alone)
     else setTimeout(() => !this.over && spareBattleThread(), 2000);
@@ -984,6 +1021,7 @@ class Game {
       time: +this.world.time.toFixed(0)
     }));
     Game.loading = null;
+    this.loadGuard?.done();
     await this.endLoading();
   }
 
@@ -1750,6 +1788,7 @@ class Game {
     if (
       kind === 'sfPlayerSpawned' ||
       kind === 'sfSquadWiped' ||
+      kind === 'sfRecalled' ||
       kind === 'sfCutscene' ||
       kind === 'sfOpening' ||
       kind === 'sfEndCutscene' ||
@@ -3000,6 +3039,8 @@ async function boot() {
       startGalaxyFrame(setup);
       return Promise.resolve();
     }
+    setBeta(setup);
+    if (!setup.attract) stopQuietly(betaOf(setup)?.at);
     autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
     const game =
       setup.mode === 'land'
@@ -3013,6 +3054,8 @@ async function boot() {
       if (setup.campaign?.galaxy?.storyBonus) await provideBonus(setup.campaign.galaxy.storyBonus);
       return game.start();
     };
+    // (one of the Starfighter modes that does not load goes back to the screen it was set up on, with a message)
+    if (isWatched(setup)) return watchLoad(game, start, () => leaveTo(location.pathname));
     return start().catch(e => {
       // a game left while it was still loading has let go of its parts (see endGame): its loading stops on them
       if (game.ended) return;
@@ -3443,6 +3486,10 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : params.has('sfmode') && params.has('sfhost') && p.human ? { peer: 0 } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
+      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time=, &weather= and &beta= (its key)
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'free_flight'
+        ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '', beta: params.get('beta') || '' })
+        : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
       ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', me: 0, room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
@@ -3901,6 +3948,30 @@ async function boot() {
     leaveFor('space');
     launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup(part) });
   };
+  const sfSetup = (cancel, host = null) =>
+    openSetup({
+      host,
+      maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
+      factions: FACTIONS,
+      init: { teamFactions: [getTeam1(), getTeam2()], players, credits: getCredits(), popCap: getPop() },
+      cancel,
+      start: setup => {
+        audio.unlock();
+        leaveFor(setup.mode);
+        launch(setup);
+      }
+    });
+  const hostSf = (cancel, kind) => sfSetup(cancel, new HostGame({ version: BUILD, launch: relaunch, kind }));
+  const freeFlight = cancel =>
+    openFreeMenu({
+      maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
+      onClose: cancel,
+      start: pick => {
+        audio.unlock();
+        leaveFor('space');
+        launch({ mode: 'space', credits: getCredits(), popCap: getPop(), ...freeSetup(pick) });
+      }
+    });
   const instant = cancel =>
     openInstantBattle({
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
@@ -3940,7 +4011,8 @@ async function boot() {
           }
         }
       : {};
-    const ok = await openMultiplayer({
+    const back = over.back || (() => leaveTo(location.pathname));
+    const ok = await (host ? hostSf(back, kind) : openMultiplayer({
       maps,
       landMaps,
       customMaps,
@@ -3952,10 +4024,10 @@ async function boot() {
       quit: () => leaveFor('multiplayer'),
       kind,
       sf,
-      host,
-      back: () => leaveTo(location.pathname),
+      back,
+      ...(sf ? { hostSf } : {}),
       ...over
-    }).catch(e => {
+    })).catch(e => {
       console.warn('multiplayer', e);
       return false;
     });
@@ -3967,6 +4039,8 @@ async function boot() {
     sandbox,
     multiplayer,
     academy,
+    freeFlight,
+    sfSetup,
     load: loadSave,
     start: setup => {
       leaveFor(setup.mode);
@@ -4172,6 +4246,7 @@ async function boot() {
       join: params.get('join'),
       kind: params.get('multiplayer') === 'lan' ? 'lan' : 'internet',
       sf: params.has('sf'),
+      ...(params.has('sf') ? { hostSf } : {}),
       back: () => leaveTo(location.pathname)
     }).catch(e => {
       console.warn('multiplayer', e);
@@ -4222,7 +4297,7 @@ async function startMenuBattle(mapFile) {
   }
 }
 
-async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, academy, load, start }) {
+async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, academy, freeFlight, sfSetup, load, start }) {
   // The menu dialogs work without a running battle, even when graphics initialization fails.
   let graphicsFailure = false;
   let game = mapFile && await startMenuBattle(mapFile).catch(error => {
@@ -4246,7 +4321,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, ac
   addEventListener('pointerdown', unlock, true);
   const front = (game.front = new FrontEnd(game, {
     skirmish: cancel => lobby(cancel),
-    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host), academy },
+    starfighter: { setup: sfSetup, multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host), academy, free: freeFlight },
     instant: cancel => instant(cancel),
     sandbox: cancel => sandbox(cancel),
     multiplayer,

@@ -1,10 +1,11 @@
 // A map of our own as one packed list (tools/coruscant/pack.mjs, public/js/game/madelist.js): a model written from it is the
 // model it was made of, corner for corner on the list's steps. Needs no game files.
 import assert from 'node:assert/strict';
-import { inflateRawSync } from 'node:zlib';
+import { inflateSync } from 'node:zlib';
 import { Shape, aloOf } from './coruscant/shape.mjs';
 import { figure } from './coruscant/folk.mjs';
-import { listOf } from './coruscant/pack.mjs';
+import { dds } from './coruscant/dds.mjs';
+import { listOf, packed } from './coruscant/pack.mjs';
 import { modelOf, tableOf, writeFile } from '../public/js/game/madelist.js';
 import { parseALO } from '../public/js/alo.js';
 
@@ -27,7 +28,7 @@ const models = { 'A.ALO': aloOf(figure()), 'B.ALO': aloOf(block), 'C.ALO': aloOf
 assert.deepEqual([...table.keys()], Object.keys(models));
 for (const [name, file] of Object.entries(models)) {
   const [at, long] = table.get(name),
-    made = Buffer.from(modelOf(inflateRawSync(list.subarray(at, at + long))));
+    made = Buffer.from(modelOf(inflateSync(list.subarray(at, at + long))));
   assert.equal(made.length, file.length, name + ': another length');
   assert.ok(
     made.equals(Buffer.from(await writeFile(new Uint8Array(list), table, name))),
@@ -56,4 +57,30 @@ assert.equal(await writeFile(new Uint8Array(list), table, 'NONE.ALO'), null);
 const words = Buffer.from('{"any":"file"}'),
   mixed = new Uint8Array(listOf({ ...models, 'WORDS.JSON': words }));
 assert.ok(words.equals(await writeFile(mixed, tableOf(mixed), 'WORDS.JSON')), 'a file that is no model stays as it is');
+// Colours over 1 (lamps) come back as they were; so does a picture, to its last byte.
+const lamp = new Shape('lamp');
+lamp.parts.bsign.v.push(
+  ...[
+    [0, 0],
+    [0, 4],
+    [4, 4],
+    [4, 0]
+  ].map(([x, z]) => [
+    [x, 0, z],
+    [0, -1, 0],
+    [x / 8, z / 8],
+    [1, 0, 0],
+    [0, 0, -1],
+    [2.3, 0.45, 0, 2]
+  ])
+);
+lamp.parts.bsign.idx.push(0, 1, 2, 0, 2, 3);
+const tones = parseALO(new Uint8Array(modelOf(packed(aloOf(lamp)))).buffer).meshes[0].subs[0].geometry.vertices.col;
+[2.3, 0.45, 0, 2].forEach((x, k) => assert.ok(Math.abs(tones[k] - x) < 1 / 256, `a lamp's colour: ${tones[k]}, was ${x}`));
+for (const deep of [false, true]) {
+  const px = Uint8Array.from({ length: 64 * 64 * 4 }, (_, i) => (i * 37 + (i >> 8) * 11) & 255),
+    picture = dds(px, 64, 64, deep),
+    back = new Uint8Array(listOf({ 'P.DDS': picture }));
+  assert.ok(picture.equals(Buffer.from(await writeFile(back, tableOf(back), 'P.DDS'))), 'a picture comes back whole');
+}
 console.log('ok, a packed map is the map');

@@ -41,6 +41,11 @@ const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
 
 const UNDER_HIGH = 0.6;
 
+// How much further back the chase camera goes on a boost: `by` of its distance, so every craft looks as much smaller,
+// large or small. `pace` is how quickly it eases there and back (a second). It sets off a touch after the boost, and a
+// boost let go and pressed again only turns it round. Not in a cruise, which has a look of its own.
+const BOOST_BACK = { by: 0.15, pace: 3.6, full: 0.45 }; // (`full`: a boost's whole strength, as ui.js gives it here)
+
 // How much further than it flies the pilot's craft is drawn banked in a turn: `per` radians for each radian a second it
 // turns, `most` at most (45 degrees more, 65 in all), so the bank goes with the turn the craft makes and not the stick.
 const MORE_BANK = { per: 0.55, most: 0.8 },
@@ -144,6 +149,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.mode = mode;
     this.speedNorm = speedNorm;
     this.boosting = +boostVisual || 0;
+    this.boostAsked = Math.min(1, this.boosting / BOOST_BACK.full) * (1 - Math.min(1, this.cruise || 0));
     this.mfdState = mfdState;
     const fp = (this.flightPose ||= { heading: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, rollRate: 0, shipType: '', speed: 0 });
     fp.heading = heading || 0;
@@ -573,6 +579,26 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       this.slideUp = (this.slideUp || 0) + (to(fp.pitchRate) - (this.slideUp || 0)) * k;
     }
     eye.addScaledVector(_right, (this.slideSide || 0) * FRAME.slide * dist).addScaledVector(_up, (this.slideUp || 0) * FRAME.dive * dist);
+    this.boostBack(fp, dt, eye);
+  },
+
+  // Takes the camera `eye` straight away from the craft on a boost (BOOST_BACK), so that the craft keeps its place in the
+  // view. It goes on a spring that never swings past, exact for a frame of any length; it stands still while paused.
+  boostBack(fp, dt, eye) {
+    if (fp) {
+      const to = this.boostAsked || 0,
+        w = BOOST_BACK.pace,
+        off = (this.boostOut || 0) - to,
+        v = this.boostPace || 0,
+        gone = Math.exp(-w * dt);
+      this.boostOut = to + (off + (v + w * off) * dt) * gone;
+      this.boostPace = (v - w * (v + w * off) * dt) * gone;
+    }
+    const p = this.pivot,
+      more = BOOST_BACK.by * (this.boostOut || 0) * (1 - (this.behindBlend || 0));
+    eye.x += (eye.x - p.x) * more;
+    eye.y += (eye.y - p.y) * more;
+    eye.z += (eye.z - p.z) * more;
   },
 
   // The pilot's own craft is drawn banked further into a turn than it flies (its guns and hull go by the battle's roll,
@@ -796,13 +822,14 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
               gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), edgeFade);
               return;
             }
-            // Dropping out: the streaks crisp on a dark blue that clears away, then shorten and go
-            vec3 bg = mix(vec3(0.55, 0.78, 0.92), vec3(0.02, 0.05, 0.14), smoothstep(0.0, 0.2, exitT));
-            float bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * (0.35 + 0.65 * hole);
+            // Dropping out: the ride's last white turns through pale blue to a dark one that clears away, the streaks
+            // crisp on it, then they shorten and go
+            vec3 bg = mix(mix(col * 0.7, vec3(0.42, 0.62, 0.8), smoothstep(0.0, 0.1, exitT)), vec3(0.02, 0.05, 0.14), smoothstep(0.04, 0.26, exitT));
+            float bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * mix(1.0, hole, smoothstep(0.0, 0.06, exitT));
             float sA = streak * (1.0 - smoothstep(0.75, 1.0, exitT));
             float alpha = sA + bgA * (1.0 - sA);
             if (alpha < 0.01) discard;
-            vec3 c = (streakCol * sA + bg * bgA * (1.0 - sA)) / alpha;
+            vec3 c = ((streakCol + 0.15 * (1.0 - smoothstep(0.0, 0.15, exitT))) * sA + bg * bgA * (1.0 - sA)) / alpha;
             gl_FragColor = vec4(c * min(1.0, uCap / max(max(c.r, max(c.g, c.b)), 0.001)), alpha * edgeFade);
           }
         `,
@@ -845,7 +872,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
             float exitT = clamp((0.64 - uHyper) / 0.64, 0.0, 1.0);
             // The bright far end of the tunnel, a little darker than the white once the streaks come, then dark blue and
             // clear as the ship drops out.
-            float a = (1.0 - smoothstep(0.92, 1.0, d)) * (1.0 - smoothstep(0.0, 0.3, exitT));
+            float a = (1.0 - smoothstep(mix(0.92, 0.3, smoothstep(0.0, 0.1, exitT)), 1.0, d)) * (1.0 - smoothstep(0.0, 0.06, exitT));
             if (a < 0.01) discard;
             vec3 core = mix(vec3(0.72, 0.9, 1.0), vec3(0.97, 0.99, 1.0), 1.0 - d);
             float s = smoothstep(0.8, 1.0, ride);

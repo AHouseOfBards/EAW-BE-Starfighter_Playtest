@@ -1,12 +1,15 @@
 // Land maps of our own, made whole: their ground, everything on it, its pictures and its sky are files that come with the
 // game (tools/coruscant makes them), which no mod can change. This is what the battle has to know of each.
 import { db, ObjType } from '../gamedata.js';
+import { betaMap } from './sfbetamaps.js';
 
 // `deepest`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
 // 1/e, its colour, and from what height that counts (`foot`). `depths`: another haze and shade further down
-// (grounddepths.js). `ceiling`: over the highest ground. `threes`: the
-// CUT pieces that come in three (_F, _G: plainer, as plain as they get), and how far off those are drawn.
+// (grounddepths.js). `mist`: layers of mist that lie level, from the top down (there too). `ceiling`: over the highest ground. `clouds`: how
+// much higher than elsewhere they hang. `threes`: the
+// CUT pieces that come in three (_F, _G: plainer, as plain as they get; all KIT pieces do), and how far off those are drawn;
+// `bits`: from where its BIT pieces, small things nothing hits, are plainer, and from where they are not drawn at all.
 // `kinds`: its pieces.
 export const MADE = {
   'SF_CO_CORUSCANT.TED': {
@@ -21,31 +24,55 @@ export const MADE = {
     // (height 0: the plates the low city stands on; the deepest place lies this far under them)
     deepest: -1122,
     ceiling: 1900,
-    haze: [1500, 9000],
-    low: [0.00026, 1000, [0.31, 0.26, 0.24]],
+    // (how much higher its clouds hang than over open land, by the weather)
+    clouds: { fair: 700, rain: 450, snow: 450 },
+    haze: [1500, 12000],
+    low: [0.00016, 1000, [0.31, 0.26, 0.24]],
+    // (at the feet of its towers, in its canyons, and over the floor of both levels below)
+    mist: [
+      { at: 95, wide: 75, thick: 0.0011, tint: [0.45, 0.385, 0.36], warm: 1 },
+      { at: -235, wide: 95, thick: 0.0008, tint: [0.25, 0.225, 0.235], warm: 0.4 },
+      { at: -690, wide: 70, thick: 0.0008, tint: [0.075, 0.13, 0.15] },
+      { at: -1075, wide: 45, thick: 0.0011, tint: [0.07, 0.115, 0.11] }
+    ],
     // (from the plates down the haze and the shade go over into a cold, dark blue-green)
     // (the haze far off and at the foot of its sky, and what more of it there is toward the sun)
     sky: { haze: [0.52, 0.475, 0.47], warm: [0.38, 0.2, 0.02] },
+    craft: 0.85,
     lamps: { windows: 0.4, strength: 1.25, signs: 0.95, glow: 1, lit: 0.3, streets: 0.95 },
     depths: { from: -40, to: -640, haze: [0.045, 0.105, 0.13], shade: [0.17, 0.27, 0.34] },
     // (the same by its other times of day, by the name of the map's light)
     times: {
       NOON: {
         sky: { haze: [0.6, 0.685, 0.77], warm: [0.09, 0.07, 0.03] },
-        low: [0.0002, 1000, [0.42, 0.49, 0.55]],
+        low: [0.00013, 1000, [0.42, 0.49, 0.55]],
+        mist: [
+          { at: 95, wide: 75, thick: 0.0009, tint: [0.6, 0.675, 0.74], warm: 1 },
+          { at: -235, wide: 95, thick: 0.0008, tint: [0.42, 0.5, 0.56], warm: 0.5 },
+          { at: -690, wide: 70, thick: 0.0008, tint: [0.11, 0.165, 0.19] },
+          { at: -1075, wide: 45, thick: 0.0011, tint: [0.075, 0.12, 0.135] }
+        ],
         lamps: { windows: 0.09, strength: 0.6, signs: 0.5, glow: 0.35, lit: 0, streets: 0.04 },
-        depths: { from: -40, to: -760, haze: [0.17, 0.26, 0.31], shade: [0.36, 0.48, 0.58] }
+        depths: { from: -40, to: -760, haze: [0.095, 0.142, 0.17], shade: [0.27, 0.33, 0.38] }
       },
       NIGHT: {
-        // (the city lights the haze that lies over it)
-        sky: { haze: [0.25, 0.19, 0.18], warm: [0.01, 0.015, 0.03] },
-        low: [0.00042, 600, [0.4, 0.27, 0.17]],
+        // (the city lights the haze that lies over it; its canyons are full of light, and over the dark roofs it is cold)
+        sky: { haze: [0.3, 0.23, 0.2], warm: [0.01, 0.015, 0.03] },
+        low: [0.00014, 600, [0.24, 0.17, 0.13]],
+        mist: [
+          { at: 95, wide: 70, thick: 0.0007, tint: [0.12, 0.125, 0.165], warm: 1 },
+          { at: -260, wide: 95, thick: 0.0009, tint: [0.46, 0.25, 0.11] },
+          { at: -690, wide: 70, thick: 0.0008, tint: [0.09, 0.13, 0.17] },
+          { at: -1075, wide: 45, thick: 0.0012, tint: [0.16, 0.07, 0.05] }
+        ],
+        // (the light from all round has a least amount, in which a pale hull shone over the dark city)
+        craft: 0.55,
         lamps: { windows: 0.7, strength: 1.2, signs: 1.15, glow: 1.6, lit: 0.45, streets: 1.15 },
-        depths: { from: -40, to: -640, haze: [0.03, 0.06, 0.08], shade: [0.15, 0.2, 0.27] }
+        depths: { from: -40, to: -640, haze: [0.085, 0.066, 0.058], shade: [0.24, 0.25, 0.28] }
       }
     },
     foot: -1120,
-    threes: { at: [1000, 2800], of: [730, 731, 212, 213, 214, 215, 216, 241, 242, 732, 243, 244, 265, 266, 733, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315] },
+    threes: { at: [1000, 2800], bits: [320, 1300], of: [730, 731, 212, 213, 214, 215, 216, 241, 242, 732, 243, 244, 265, 266, 733, 267, 268, 288, 289, 290, 291, 292, 313, 314, 315] },
     // the raid's base: the command center, two generators, four guns, and what stands about them
     sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
     around: [[2650, 150], [2650, 550], [2550, 900], [2150, 920], [2950, 350]],
@@ -89,7 +116,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 800, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 1100, KIT: 760, BIT: 60, ROOFS: 24, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).
@@ -103,18 +130,29 @@ export const MADE = {
     others: { SPEEDER: 3 },
     // (people at two of its places, sflandfolk.js: SF_CO_FOLK.JSON says where)
     folk: true,
+    // (what its works blow off, sflandvents.js: SF_CO_VENTS.JSON says where)
+    vents: true,
+    // (craft on its landing places, sflandberths.js: SF_CO_BERTHS.JSON says where)
+    berths: true,
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach
-      { p: [[-9000, -620], [-1130, -620], [-1000, -400], [-3820, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
+      { p: [[-18000, -620], [-1130, -620], [-1000, -400], [-3820, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
       // from the Senate through the Portal, out by the Long Cut (over the mouth of a way under the city on the right)
-      { p: [[-790, -7200, -120], [571, -1500, -120], [838, -380, -215], [-9000, -380, -215]], r: 260, speed: 74, gap: 90 },
+      { p: [[-790, -7200, -120], [571, -1500, -120], [838, -380, -215], [-18000, -380, -215]], r: 260, speed: 74, gap: 90 },
       // the freight on the second level of the Long Cut, and on the third
       { p: [[-5300, -635], [5300, -635]], z: -705, speed: 58, gap: 110 },
       { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
       { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 },
       // down the Long Cut high over the decks (past the mouths of the ways under the city: whoever flies in or out has them free)
-      { p: [[9000, -545, -240], [1700, -545, -240], [900, -545, -312], [-2790, -545, -312], [-3900, -545, -276], [-9000, -545, -276]], r: 200, side: 41, speed: 66, gap: 120 }
+      { p: [[18000, -545, -240], [1700, -545, -240], [900, -545, -312], [-2790, -545, -312], [-3900, -545, -276], [-18000, -545, -276]], r: 200, side: 41, speed: 66, gap: 120 },
+      // high and far out, layer over layer toward the horizon, between the outer towers; each runs on past where anyone can fly
+      { p: [[-18000, -8300], [18000, -8300]], z: 420, speed: 92, gap: 230, far: 11000 },
+      { p: [[18000, 7850], [-18000, 7850]], z: 420, speed: 92, gap: 230, far: 11000 },
+      { p: [[-7400, 18000], [-7400, -18000]], z: 560, speed: 84, gap: 260, far: 11000 },
+      { p: [[7600, -18000], [7600, 18000]], z: 560, speed: 84, gap: 260, far: 11000 },
+      { p: [[18000, -7400], [-18000, -7400]], z: 700, speed: 98, gap: 290, far: 11000 },
+      { p: [[-18000, 7150], [18000, 7150]], z: 700, speed: 98, gap: 290, far: 11000 }
     ]
   }
 };
@@ -122,7 +160,8 @@ export const MADE = {
 export const sideOf = (world, index) => ((index === 0) === !world.sfLand?.turned ? -1 : 1);
 // Whether `o` is one of the pieces of such a map.
 export const isOurs = o => /^SF_CO_/.test(o.type?.name || '');
-export const madeOf = file => MADE[String(file || '').toUpperCase()] || null;
+// (only where the player has chosen it as a map to try out: sfbetamaps.js)
+export const madeOf = file => (betaMap(file) && MADE[String(file || '').toUpperCase()]) || null;
 
 // The line through the corners `p` ([x, y] each), rounded to radius `r`.
 export function rounded(p, r) {
@@ -203,11 +242,13 @@ const kind = name => {
   const base = new ObjType('Prop', name);
   db.derive(name, base, { Land_Model_Name: name + '.ALO', Scale_Factor: 1 });
 };
-// Makes the types of the pieces of map `file`, which the map names.
+// Makes the types of the pieces of map `file`, which the map names. Says whether there were any to make: a map read before
+// that has none of its pieces.
 export function madeTypes(file) {
   const M = madeOf(file);
-  if (!M) return;
+  if (!M || db.types.has('SF_CO_SKY')) return false;
   for (const [k, n] of Object.entries(M.kinds)) for (let i = 0; i < n; i++) kind('SF_CO_' + k + i);
   for (const [k, n] of Object.entries(M.others)) for (let i = 0; i < n; i++) kind('SF_CO_' + k + i);
   for (const time of ['', 'DAY', 'NIGHT']) kind('SF_CO_SKY' + time);
+  return true;
 }

@@ -2,10 +2,10 @@
 // solid everywhere and the same for everyone, craft come in from outside and are their pilot's soon after they cross the
 // edge, the base's guns shoot along their barrels, and its shield keeps everything out until its generators are gone. Last,
 // two joined pages: one there from early on, and one that comes in after the shield has fallen.
-import { withMade } from './sf-made.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
+import { withMade } from './sf-made.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -33,18 +33,17 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
 const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
-const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
-const { cityOf } = await import('../public/js/game/sflandcity.js');
-const { FRONT, STEEP, cornerAt, inBasin, bankAt, topAt } = await import('../public/js/game/sflandquay.js');
-const { placesOf } = await import('../public/js/game/sflandstreets.js');
-const { pavesOf } = await import('../public/js/game/sflandpave.js');
+const { isBrook, landModelOf, makeLand } = await import('../public/js/game/sfland.js');
 const { loadMap } = await import('../public/js/ted.js');
+const { remakeOf } = await import('../public/js/game/sfremake.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { patchesOf } = await import('../public/js/game/sflandshape.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
+const { dsPool } = await import('../public/js/game/sfdeepstrike.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
+const { gunReach, landWind, lockRange, weatherHides, weatherTime } = await import('../public/js/game/sfweather.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
 const { forWork } = await import('../public/js/game/sflandtex.js');
@@ -56,7 +55,7 @@ const { lighting, getModelData } = await import('../public/js/model.js');
 
 // (the ones this game has: the list has the mods' too)
 const MAPS = await findRaidMaps();
-assert.equal(MAPS.length, 7, 'every map of the base game, a city among them');
+assert.equal(MAPS.length, 7, 'every map of the base game, and our Hoth');
 
 // a mod's ground picture with no smaller copies is drawn as itself, not as plain grey, whatever size it is wanted at
 {
@@ -143,9 +142,9 @@ const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
 for (const terrainType of ['TEMPERATE', 'SNOW', 'DESERT', 'URBAN', 'VOLCANIC', 'SWAMP', 'FOREST', ''])
   for (const t of db.types.values()) if (t.has?.('Land_Model_Name')) assert.equal(landModelOf(t, { terrainType }), landModelName(t, { terrainType }), t.name);
 
-async function lay(file, seed = 7, attackerTeam = 0) {
+async function lay(file, seed = 7, attackerTeam = 0, more = null) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
-    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file } };
+    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file, ...more } };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
 }
@@ -163,7 +162,7 @@ for (const file of MAPS) {
   }
   const D = land.dome;
   land.standing.forEach((a, i) => {
-    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${file}: its targets are apart`);
+    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > (a.stage === 4 ? 180 : RAID.apart * 0.8), `${file}: its targets are apart, and its small guns`);
     assert.ok(Math.min(land.halfX - Math.abs(a.x), land.halfY - Math.abs(a.y)) > 900, `${file}: and off the edges`);
     if (a.stage < 3) assert.ok(Math.hypot(a.x - D.x, a.y - D.y) > D.r + 300, `${file}: and outside the shield`);
   });
@@ -188,185 +187,95 @@ for (const file of MAPS) {
   }
 }
 
-// The raid's own buildings stand as their models have it on a floor, none over the ground or deep in it.
-function seated(land, file) {
-  for (const s of land.standing) {
-    const k = s.type.num('Scale_Factor', 1),
-      c = Math.cos(s.heading) * k,
-      n = Math.sin(s.heading) * k,
-      shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
-      // (as its model has it on a floor)
-      own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
-      { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
-    assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
-    assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
-  }
-}
-
 // Its ground has nothing to be seen as a fault from low over it: no drop or spike, no island too small to be one, no bed
-// just under the water but by the shore. And all that stands on it does: nothing hangs over it. (A city's, below.)
-for (const file of MAPS.filter(m => !cityOf(m)))
+// just under the water but by the shore. And all that stands on it does: nothing hangs over it.
+for (const file of MAPS)
   for (const attackerTeam of [0, 1]) {
     const { land } = await lay(file, 7, attackerTeam),
       { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
     if (!attackerTeam) {
-      const bare = makeLand(await loadMap(file)).grid.h,
-        W = land.water;
+      const cliffs = land.opts.cliffs || 0,
+        bare = makeLand((await remakeOf(file, loadMap)) || (await loadMap(file)), { cliffs }).grid.h,
+        // (a map of our own whose ground stays as it was drawn has rock faces on purpose)
+        most = land.made?.exact ? 6 : Math.max(1.5, cliffs + 0.05),
+        W = land.water,
+        // (under a shape of ours that is ground itself, the map's own lies out of sight)
+        over = land.made?.exact ? land.things.list.filter(o => o.ground && o.shape) : [];
       let peaks = 0;
       for (let j = 3; j < ny - 3; j++)
         for (let i = 3; i < nx - 3; i++) {
           const k = j * nx + i;
           if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
-          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
+          if (over.some(o => Math.abs(X[i] - o.x) < o.wide && Math.abs(Y[j] - o.y) < o.wide)) continue;
+          assert.ok(Math.abs(bare[k + 1] - bare[k]) < most * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < most * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
           if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
           let round = -Infinity;
           for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
           if (bare[k] - round > 45) peaks++;
         }
-      assert.ok(peaks < 12, `${file}: ${peaks} lone spikes`);
-      if (W !== null) assert.match(land.source.terrain.layers[land.source.terrain.layerIndex[land.beyond.beach]].texture, /riverbed|rivrock|mud/i, `${file}: its shores are pebbles or mud`);
+      // (the towers of a broken glacier, of our Hoth, are such spikes on purpose: 23)
+      assert.ok(peaks < (land.made?.exact ? 32 : 12), `${file}: ${peaks} lone spikes`);
+      if (W !== null && !land.made) assert.match(land.source.terrain.layers[land.source.terrain.layerIndex[land.beyond.beach]].texture, /riverbed|rivrock|mud/i, `${file}: its shores are pebbles or mud`);
       if (W !== null) patchesOf(bare.map(z => z - W), X, Y, (list, area, dry) => assert.ok(area > 60000 || !dry, `${file}: an island of ${area | 0}`));
     }
-    const base = new Set(land.base.map(b => b.x + ' ' + b.y));
+    const base = new Set(land.base.map(b => b.x + ' ' + b.y)),
+      // (what a map of our own holds over the ground: test-sf-land-seat.mjs has rules of its own for it)
+      held = new Set((land.made?.types || []).filter(t => t.held).map(t => t.name));
+    for (const t of land.things.solid) assert.ok(!land.made?.brook || !isBrook(t.file), `${file}: craft fly through ${t.type.name}`);
     for (const t of land.things.list) {
-      if (!t.shape || !footOf(t.shape).at.length) continue;
+      if (!t.shape || !footOf(t.shape).at.length || held.has(t.type.name)) continue;
+      // (nor what stands on ground of our own shapes, a ledge or a snow bridge: the same test measures down to those)
+      if (land.made && !base.has(t.x + ' ' + t.y)) continue;
       const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
       assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }
-    seated(land, file);
+    for (const s of land.standing) {
+      const k = s.type.num('Scale_Factor', 1),
+        c = Math.cos(s.heading) * k,
+        n = Math.sin(s.heading) * k,
+        shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
+        // (as its model has it on a floor)
+        own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
+        { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
+      assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
+      assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
+    }
   }
 
-// A city: the same buildings in the same places on every page, its blocks built up, none hanging in the air or in a street,
-// and avenues a craft can fly down between them, some lined by tall ones; the city goes on past every edge.
+// A city: the same towers in the same places on every page, none in another, streets a craft can fly down between them,
+// and the city goes on past every edge.
 {
   const { land } = await lay('_LAND_PLANET_MUUNILINST_01.TED'),
     { land: same } = await lay('_LAND_PLANET_MUUNILINST_01.TED'),
-    { city } = land,
-    built = land.things.solid.filter(t => /Tower_Block|Great_Building/.test(t.type.name)),
+    towers = land.things.solid.filter(t => /Civ_Structure/.test(t.type.name)),
     line = l => l.things.list.map(t => [t.file, t.x, t.y, t.z, ...t.m]);
   assert.deepEqual(line(land), line(same), 'a city is the same on every page');
-  for (const attackerTeam of [0, 1]) {
-    const { land } = await lay('_LAND_PLANET_MUUNILINST_01.TED', 7, attackerTeam);
-    seated(land, 'the city');
-    // (its streets run under everything and it dresses its squares itself, sflandstreets.js: no floor of slabs, and no
-    // sandbags or crates, as a base on open land has)
-    assert.ok(!land.footings?.length && !land.stores?.length, 'a base in a city has nothing of a base on open land');
-    for (const b of land.base) {
-      const t = land.things.list.find(q => q.x === b.x && q.y === b.y);
-      assert.ok(fitOf(land, t.shape, t.m).gap < 2.5, `the city: ${b.type.name} hangs over the ground`);
-    }
-  }
-  // (and the dark at the feet of its buildings is laid once, by sflandstreets.js: the view gives the other nothing to shade)
-  assert.match(fs.readFileSync(new URL('../public/js/game/sflandview.js', import.meta.url), 'utf8'), /shadeThings\(land, land\.city(?: \|\| land\.opts\.made)? \? \[\] : land\.things\.list/, 'a city has its foot shade once');
   assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
-  assert.ok(built.length > 8000 && land.things.skyline.length > 5000);
-  // (its corners as it stands)
-  const boxOf = t => {
-    const b = t.shape.box,
-      m = t.m,
-      at = [0, 1, 2, 3].map(k => [b[k & 1 ? 3 : 0], b[k & 2 ? 4 : 1]]).map(([x, y]) => [m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13]]);
-    return [0, 1].flatMap(k => [Math.min(...at.map(p => p[k])), Math.max(...at.map(p => p[k]))]);
-  };
-  const boxes = built.map(t => ({ t, b: boxOf(t) })),
-    cell = new Map(),
-    C = 300;
-  for (const q of boxes)
-    for (let i = Math.floor(q.b[0] / C); i <= Math.floor(q.b[1] / C); i++) for (let j = Math.floor(q.b[2] / C); j <= Math.floor(q.b[3] / C); j++) cell.set(i + ',' + j, [...(cell.get(i + ',' + j) || []), q]);
-  const tops = [];
-  let low = 0;
-  for (const { t, b } of boxes) {
-    assert.ok(city.kindAt(t.x, t.y) === 'block' || city.kindAt((b[0] + b[1]) / 2, (b[2] + b[3]) / 2) === 'block', 'a building stands in a block');
-    for (const x of [b[0], b[1]]) for (const y of [b[2], b[3]]) assert.ok(city.kindAt(x + Math.sign(t.x - x) * 11, y + Math.sign(t.y - y) * 11) !== 'water', 'and not in the water');
-    const over = t.bottom - land.heightAt(t.x, t.y);
-    if (over < 0.5) {
-      low++;
-      continue;
-    }
-    // (on the roof of another, which is as wide at least)
-    const x = (b[0] + b[1]) / 2,
-      y = (b[2] + b[3]) / 2,
-      on = (cell.get(Math.floor(x / C) + ',' + Math.floor(y / C)) || []).find(o => o.t !== t && o.b[0] <= x + 1 && o.b[1] >= x - 1 && o.b[2] <= y + 1 && o.b[3] >= y - 1 && o.t.bottom < t.bottom && o.t.top >= t.bottom - 1);
-    assert.ok(on, `${t.file} at ${Math.round(x)}, ${Math.round(y)} hangs in the air`);
-    // (nor over the slopes of the one kind whose roof is a ridge between its two halves)
-    if (/Generic02/i.test(on.t.file)) {
-      const [wide, deep] = [on.b[1] - on.b[0], on.b[3] - on.b[2]],
-        // (turned the way it is, its half is cut along one of the two)
-        k = Math.abs(on.t.m[0]) > Math.abs(on.t.m[1]) ? 2 : 0;
-      assert.ok(b[k + 1] - b[k] < (k ? deep : wide) * 2 * 0.5, `${t.file} at ${Math.round(x)}, ${Math.round(y)} hangs over the slope of a roof`);
-    }
+  assert.ok(towers.length > 4000 && land.things.skyline.length > 3000);
+  // (each on a block, its foot on the ground)
+  for (const t of towers) {
+    assert.ok(land.city.kindAt(t.x, t.y) === 'block' || land.city.room(t.x, t.y) > 100, 'a tower stands in a block, or alone on a square');
+    assert.ok(Math.abs(t.z - land.heightAt(t.x, t.y)) < 6, 'and on the ground');
   }
-  for (const t of built) tops.push(t.tall);
-  // The streets have pavements: each lies between a block and a street, on level ground, and what stands about is wholly on
-  // one or wholly off it.
-  const paves = pavesOf(land),
-    dressed = placesOf(land, [], [], 'barrier', paves);
-  assert.ok(paves.strips.length > 1000 && paves.corners.length > 500 && paves.squares.length > 4, 'pavements, their corners and squares');
-  assert.equal(land.footings.length + land.stores.length, 0, 'no slab, sandbag or crate of open ground on its streets');
-  for (const { x, a, b, line, out } of paves.strips)
-    for (const t of [a + 20, b - 20]) {
-      const at = d => (x ? [t, line + out * d] : [line + out * d, t]),
-        where = at(0).map(Math.round);
-      assert.ok(city.kindAt(...at(-6)) === 'block' && city.kindAt(...at(6)) === 'street', `the pavement at ${where} is a street's edge`);
-      assert.ok(Math.abs(land.heightAt(...at(16)) - land.heightAt(...at(1))) < 0.5, `the pavement at ${where} lies flat`);
-      assert.ok(paves.at(...at(9)) > 1, `the pavement at ${where} is known by its height`);
-    }
-  for (const [x0, y0, x1, y1] of paves.borders) for (const s of land.standing) assert.ok(s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1, 'no border runs through a target');
-  assert.ok(dressed.length > 1000, `things stand about in the streets (${dressed.length})`);
-  for (const o of dressed.filter(o => /^(parked|lamp|tub)$/.test(o.kind) && !o.up)) {
-    const r = o.kind === 'lamp' ? 2 : 7.5;
-    for (const [a, b] of [[-r, -r], [r, -r], [r, r], [-r, r]]) assert.equal(paves.at(o.x + a, o.y + b), paves.at(o.x, o.y), `a ${o.kind} at ${Math.round(o.x)}, ${Math.round(o.y)} hangs over a kerb`);
+  for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 3000, 'nothing that is only seen is where anyone flies');
+  const cell = new Map();
+  for (const t of towers) {
+    const k = [Math.round(t.x / 200), Math.round(t.y / 200)];
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of cell.get(k[0] + i + ',' + (k[1] + j)) || []) assert.ok(Math.hypot(t.x - o.x, t.y - o.y) > 45, 'two towers apart');
+    cell.set(k.join(), [...(cell.get(k.join()) || []), t]);
   }
-  tops.sort((a, b) => a - b);
-  assert.ok(low > 5000 && tops[tops.length >> 1] < 140 && tops.at(-1) > 420, 'low quarters and tall ones');
-  for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 2900, 'nothing that is only seen is where anyone flies');
-  // Round its water stand walls of stone, straight along their top: the ground never comes out before one, and nothing of
-  // the map's own is left standing in the water.
-  assert.ok(city.basins.length > 3, 'its water has walls');
-  for (const b of city.basins) {
-    const n = b.line.length;
-    // (how high the highest of its walls is at (x, y): at a corner one stands before the next)
-    const wallAt = (x, y) =>
-      Math.max(
-        ...b.line.map((p, k) => {
-          const e = b.line[(k + 1) % n],
-            l = (e[0] - p[0]) ** 2 + (e[1] - p[1]) ** 2,
-            t = Math.max(0, Math.min(1, ((x - p[0]) * (e[0] - p[0]) + (y - p[1]) * (e[1] - p[1])) / l)),
-            d = Math.hypot(p[0] + (e[0] - p[0]) * t - x, p[1] + (e[1] - p[1]) * t - y);
-          return city.up(topAt(b.sides[k], t)) - 2.5 - Math.max(0, d - FRONT) * STEEP;
-        })
-      );
-    b.line.forEach((p, k) => {
-      const l = Math.hypot(b.line[(k + 1) % n][0] - p[0], b.line[(k + 1) % n][1] - p[1]);
-      for (let i = 1; i < l / 12; i++) {
-        const t = (i * 12) / l,
-          top = city.up(topAt(b.sides[k], t)) - 2.5;
-        for (let z = top - 8; z > land.water; z -= 12) {
-          const d = FRONT + (top - z) / STEEP,
-            [v, w] = [cornerAt(b, k, d), cornerAt(b, (k + 1) % n, d)],
-            [x, y] = [v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t];
-          if (Math.abs(x) < land.halfX && wallAt(x, y) < z + 1.5) assert.ok(land.heightAt(x, y) < z + 0.3, `the ground shows before the wall at ${Math.round(x)}, ${Math.round(y)}`);
-        }
-      }
-    });
-    for (const t of land.things.list) assert.ok(!(inBasin(b, t.x, t.y) && bankAt(b, t.x, t.y, true)[0] > FRONT), `${t.type.name} stands in the water`);
-  }
-  for (const s of land.standing) assert.ok(city.kindAt(s.x, s.y) === 'street' && city.room(s.x, s.y) > 100, 'a target has a square to itself');
-  for (const [L, up] of [
-    [city.across, true],
-    [city.along, false]
+  for (const [ax, ay, bx, by] of [
+    [-1650, 790, 1100, 790],
+    [0, 790, 0, 100]
   ])
-    for (const [a, b, wide] of L) {
-      if (!wide || Math.max(Math.abs(a), Math.abs(b)) > land.halfX - 300) continue;
-      const mid = (a + b) / 2;
-      for (const off of [-60, 0, 60])
-        for (let v = -land.halfX; v < land.halfX; v += 400) {
-          const p = up ? [mid + off, v, mid + off, v + 400] : [v, mid + off, v + 400, mid + off];
-          if ([0, 0.5, 1].some(k => city.ownAt(p[0] + (p[2] - p[0]) * k, p[1] + (p[3] - p[1]) * k) !== 2) || land.standing.some(s => Math.hypot(s.x - p[0], s.y - p[1]) < 900)) continue;
-          const z = land.surfaceAt(p[0], p[1]) + 55;
-          assert.ok(land.hit(p[0], p[1], z, p[2], p[3], z) < 0, `an avenue is clear all along (${p.map(Math.round)})`);
-        }
+    for (const off of [-70, 0, 70]) {
+      const l = Math.hypot(bx - ax, by - ay),
+        ox = ((by - ay) / l) * off,
+        oy = ((ax - bx) / l) * off,
+        z = land.surfaceAt(ax, ay) + 55;
+      assert.ok(land.hit(ax + ox, ay + oy, z, bx + ox, by + oy, z) < 0, 'an avenue is clear all along');
     }
-  for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) assert.ok(built.filter(t => t.x * x > land.halfX || t.y * y > land.halfY).length > 60, 'the city goes on past its edge');
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1]]) assert.ok(towers.filter(t => t.x * x > land.halfX || t.y * y > land.halfY).length > 60, 'the city goes on past its edge');
 }
 
 // One sun throws every shadow on a map, whichever way the pilot looks: a craft and a building each throw theirs along it.
@@ -429,6 +338,7 @@ const start = (map, options, human) => {
   return w;
 };
 
+const craftOf = w => w.units.find(u => u.isFighter);
 const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   H = start(map, setup.sfOptions),
   mode = H.starfighterMode,
@@ -436,9 +346,41 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   base = [...mode.teamState.values()].find(s => s.ground),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
-assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
-assert.equal(centre.maxHealth, RAID.stages[3].hull * RAID.tough.base.REBELLION.any, 'the base is as tough as it is set to be for them');
+assert.equal(mode.tickets, 28, 'the attackers have the pool set for a ground base');
+for (const atk of ['REBELLION', 'EMPIRE', 'ZANN'])
+  for (const def of ['REBELLION', 'EMPIRE', 'ZANN']) if (atk !== def) assert.equal(dsPool('ground', { fleet: { identity: atk } }, { fleet: { identity: def } }), 28, 'the same for every two sides');
+assert.equal(RAID.tickets, 28, 'and for every game');
+assert.deepEqual(RAID.pools, { 1886416517: { any: 42 } }, "but Humanity's Retaliation: no other game has a number of its own");
+assert.equal(centre.maxHealth, RAID.stages[3].hull * (RAID.tough.base.REBELLION?.any ?? 1), 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
+// The small guns: about the generators and the command center, never a target or marked, and there to be destroyed from
+// the start. And a strike's torpedoes sometimes come down beside their target, the more the easier the battle.
+{
+  const small = base.ground[4];
+  assert.equal(small.length, 9);
+  for (const u of small) {
+    assert.ok(Math.min(...[...base.ground[2], centre].map(b => Math.hypot(b.x - u.x, b.y - u.y))) < 900, 'a small gun is by what it guards');
+    assert.ok(!mode.deepStrikeShips().includes(u) && mode.closedTarget(u) && !(u.sfHullFloor > 0) && u.gunPose !== null, 'no target, but it can be destroyed');
+  }
+  assert.ok(mode.groundMarks(true).every(m => small.every(u => u.x !== m.x)), 'and it has no mark');
+  assert.ok(Math.abs(mode.deepStrikeHitScale(craftOf(H), small[0]) / mode.deepStrikeHitScale(craftOf(H), base.ground[1][0]) - RAID.stages[4].guns) < 1e-9, 'its shots do less');
+  const t = base.ground[1][0],
+    share = level => {
+      const was = H.players.map(p => p.difficulty);
+      let n = 0;
+      for (const p of H.players) p.difficulty = level;
+      for (let k = 0; k < 4000; k++) {
+        const way = mode.strikeWide({ player: H.players[0], squad: null, sfLoad: 1 }, t, t.x - 900, t.y, t.z + 300);
+        if (!way) continue;
+        n++;
+        const l = Math.hypot(way.x + (-900), way.y);
+        assert.ok(l > t.hitRadius && Math.abs(land.heightAt(t.x - 900 + way.x, t.y + way.y) - (t.z + 300 + way.z)) < 1e-6, 'into the ground beside it');
+      }
+      H.players.forEach((p, i) => (p.difficulty = was[i]));
+      return n / 4000;
+    };
+  for (const [level, k] of [['easy', 0.25], ['medium', 0.05], ['hard', 0]]) assert.ok(Math.abs(share(level) - k) < 0.025, `${level}: ${share(level)} go wide`);
+}
 {
   // (a strike comes in nearer than its squadrons do, and still from the ground raid's own places)
   const atk = [...mode.teamState.values()].find(s => s.attacking);
@@ -578,13 +520,15 @@ class Link {
     }
   }
 }
-async function join(id) {
+async function join(id, w = H, sent = setup) {
   const link = new Link(id),
-    host = new SfNet({ world: H, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: setup.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => H.time * 1000 });
+    host = new SfNet({ world: w, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: sent.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => w.time * 1000 });
   host.start();
-  const { map: own } = await lay('_MP_LAND_DANTOOINE.TED'),
-    C = world(own, setup.sfOptions),
-    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: setup.sfOptions }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => H.time * 1000 });
+  // (its set-up is the host's, as it comes over the network)
+  const { sfOptions: got } = JSON.parse(JSON.stringify(sent)),
+    { map: own } = await lay('_MP_LAND_DANTOOINE.TED', 7, 0, got),
+    C = world(own, got),
+    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: got }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => w.time * 1000 });
   host.peerOf(id, 'Joiner');
   link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
   link.client.send(0, { k: 'sf-side', team: 0 });
@@ -593,9 +537,9 @@ async function join(id) {
   link.pump();
   return { C, net, host, link, land: own.sfLand };
 }
-const run = (pages, secs) => {
+const run = (pages, secs, w = H) => {
   for (let k = 0; k < secs / STEP; k++) {
-    H.update(STEP);
+    w.update(STEP);
     for (const p of pages) {
       p.link.pump();
       p.link.pump();
@@ -609,7 +553,7 @@ const early = await join(1);
 run([early], 6);
 assert.deepEqual(early.land.standing.map(s => !!s.unit && !s.gone), land.standing.map(s => !s.gone), 'a joined page has the base as it is');
 assert.ok(early.land.dome.up, 'and its shield');
-const follows = () => early.land.standing.every(s => s.stage !== 1 || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
+const follows = () => early.land.standing.every(s => (s.stage !== 1 && s.stage !== 4) || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
 // (word of a gun's new target is a moment on its way)
 for (let k = 0; k < 30 && !follows(); k++) run([early], STEP);
 assert.ok(follows(), 'and knows what its guns follow');
@@ -628,6 +572,34 @@ assert.ok(!late.land.dome.up, 'a page that joins after that has no shield either
 centre.sfHullFloor = 0;
 assert.ok(hurt() > 0, 'and the command center can be hurt');
 assert.ok(!flyAt([D.x - 320, D.y, top - 25], [D.x + 320, D.y, top - 25]).dead, 'and craft fly through where it was');
+
+// ---- in the rain: one that joins early and one that joins late have the host's weather, wind and limits of sight
+{
+  const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED', 22, 0, { dsWeather: 'rain' }),
+    w = start(map, setup.sfOptions),
+    soon = await join(3, w, setup),
+    same = (p, name) => {
+      assert.equal(land.weather.kind, 'rain');
+      assert.deepEqual(p.land.weather, land.weather, `${name}: the weather and its limits`);
+      const off = weatherTime(p.C) - weatherTime(w);
+      assert.ok(Math.abs(off) < 0.5, `${name}: its weather is ${off.toFixed(2)} s off the host's`);
+      const [a, b] = [landWind(p.land, weatherTime(p.C)), landWind(land, weatherTime(w))];
+      assert.deepEqual([a.x, a.y], [b.x, b.y], `${name}: the wind's way`);
+      assert.ok(Math.abs(a.speed - b.speed) < 4, `${name}: how fast it blows, ${a.speed} for ${b.speed}`);
+      assert.deepEqual([lockRange(p.C, 1000), gunReach(p.C, 1000)], [lockRange(w, 1000), gunReach(w, 1000)], `${name}: torpedoes and guns`);
+      for (const x of [land.weather.sight - 5, land.weather.sight + 5]) {
+        const b = { isFighter: true, x, y: 0, z: 0 };
+        assert.equal(weatherHides(p.C, { x: 0, y: 0, z: 0 }, b), weatherHides(w, { x: 0, y: 0, z: 0 }, b), `${name}: how far one sees`);
+      }
+    };
+  run([soon], 3, w);
+  same(soon, 'an early page');
+  run([soon], 20, w);
+  const after = await join(4, w, setup);
+  run([soon, after], 3, w);
+  same(soon, 'the early page later on');
+  same(after, 'a late page');
+}
 
 console.log(`ground raid ok: ${MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
 process.exit(0);

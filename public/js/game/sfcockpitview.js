@@ -10,6 +10,7 @@ import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
 import { drawFit, drawRow } from './hudtext.js';
+import { weatherHides } from './sfweather.js';
 import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
@@ -417,7 +418,8 @@ export class CockpitView {
 
   destroy() {
     forgetCabins();
-    this.making = null;
+    this.making = this.order = null;
+    CockpitView.card = CockpitView.draw = null;
     this.disposeGroup(this.procedural);
     if (this.mfdMesh) {
       this.mfdMesh.geometry?.dispose();
@@ -438,6 +440,10 @@ export class CockpitView {
   }
   // What a craft of this type name carries: missile, torpedo or none ('': not known). Set by sfui.js, which has the game's data.
   static loadOf = () => '';
+  // The renderer cabins are sent to, and what draws one out of sight and resolves once none of it would be missing: set by
+  // sfui.js for each battle. Without them (a test) a cabin is there as soon as it is made.
+  static card = null;
+  static draw = null;
   // The craft a pilot may well pick (type names, the likeliest first): their cabins are made ahead, away from the page.
   static expect(shipTypes) {
     const ids = shipTypes.map(s => [cabinFor(s, CockpitView.variantForShip(s)), CockpitView.loadOf(s)]);
@@ -598,7 +604,7 @@ export class CockpitView {
       for (const u of world.units) {
         if (u.dead || u === fighter || u.player?.id < 0) continue;
         const isEnemy = u.player?.team !== fighter.player?.team;
-        if (isEnemy && world.viewerSees && !world.viewerSees(u)) continue;
+        if (isEnemy && ((world.viewerSees && !world.viewerSees(u)) || weatherHides(world, fighter, u))) continue;
         const dx = u.x - fighter.x;
         const dy = u.y - fighter.y;
         const dist = Math.hypot(dx, dy);
@@ -676,7 +682,7 @@ export class CockpitView {
             : lockFrac > 0
               ? 'LOCKING...'
               : (state?.torpAmmo ?? 0) > 0
-                ? dist > 1850 + (target.hitRadius || 0)
+                ? dist > (state?.torpLockRange || 1850 + (target.hitRadius || 0))
                   ? 'OUT OF TORPEDO RANGE'
                   : 'TORPEDO STANDBY'
                 : '';
@@ -1031,17 +1037,17 @@ export class CockpitView {
   // here (`making`). What was asked for last is what is kept.
   orderCabin(variant, load) {
     this.making = variant;
+    const order = (this.order = {}); // (a craft gone away from and back to is asked for twice, and must not be built twice)
     surfaces(() =>
       cabinOf(variant + '@' + load, made => {
-        if (this.making !== variant || this.builtCabin !== variant || this.builtLoad !== load) return;
-        this.takeCabin(variant, made);
+        if (this.order === order && this.making) this.takeCabin(variant, made, order);
       }),
       CABINS[variant].look?.surfaces
     );
   }
   // Puts a cabin that is made on the card, some 2 MB of it a frame: its pictures and shapes are 30 to 45 MB, which at once
   // would hold a frame up. (WebGL takes each picture whole.) Without a renderer (`card`, sfui.js) it is taken at once.
-  takeCabin(variant, made) {
+  takeCabin(variant, made, order) {
     const { sheet } = made,
       card = CockpitView.card,
       pics = {
@@ -1053,7 +1059,7 @@ export class CockpitView {
       each = (n, per, fn) => {
         for (let i = 0; i < n; i += per) steps.push(() => fn(i, Math.min(n, i + per)));
       },
-      dropped = () => this.making !== variant || this.builtCabin !== variant;
+      dropped = () => this.order !== order || !this.making;
     if (card)
       for (const t of [pics.sheet, pics.relief, pics.mask].filter(Boolean)) {
         const { width, height } = t.image;
@@ -1071,17 +1077,17 @@ export class CockpitView {
         step();
         return card ? requestAnimationFrame(go) : go();
       }
-      this.making = null;
-      const fns = this.waiting || [];
-      this.waiting = null;
-      fns.forEach(f => f());
+      // (its shaders are made as it is first drawn, and until each is there its part is left out: so it is drawn out of sight
+      // first, screens too, and the view stays outside the craft until all of it is there)
+      this.initMfdScreens();
+      this.drawMfdScreens(null);
+      const there = () => {
+        if (!dropped()) this.making = null;
+      };
+      if (!CockpitView.draw) return there();
+      CockpitView.draw(this.root).catch(e => console.warn('cockpit, first draw:', e)).then(there);
     };
     go();
-  }
-  // `fn` once the cockpit asked for is there: at once if it is.
-  whenBuilt(fn) {
-    if (this.making) (this.waiting ||= []).push(fn);
-    else fn();
   }
 
   // What stands still, what is outside, each moving part, and the glass.
@@ -2485,6 +2491,8 @@ export class CockpitView {
       if (!this.mfdMesh) this.initMfdScreens();
       this.procedural.visible = true;
     }
+    // (what its screens show is of now, not of when it was last looked at)
+    if (active && !this.root.visible) (this.mfdTimer = 0.125), (this.scopeTimer = 0.05);
     this.root.visible = !!active;
     if (!active) return;
 

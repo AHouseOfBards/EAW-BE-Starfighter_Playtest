@@ -1,8 +1,7 @@
 // The Starfighter modes as the menus know them: their keys and names, the maps they fit, and how many squadrons a side.
-import { drawnMaps, listMap, loadMapHeader, mapPlaySize, skirmishMaps } from '../ted.js';
+import { listMap, loadMapHeader, mapPlaySize, skirmishMaps } from '../ted.js';
 import { db } from '../gamedata.js';
 import { LAND_MAPS, LAND_NAMES, MORE_MAPS, OWN_MAPS, landMapNear, landPlanet, landTextOf } from './sfland.js';
-import { cityOf } from './sflandcity.js';
 import { sfOwn } from './sffactions.js';
 import { raidReady } from './sflandbase.js';
 
@@ -44,7 +43,6 @@ async function lookForRaidMaps() {
     db.text.set(textId, name);
     // (one the strategy game lists too stays as it is there, but for its name)
     listMap(m, have.has(m) ? { ...head, textId } : { ...head, planet: landPlanet(name, head.planet), textId, players: 8 });
-    if (cityOf(m)) drawnMaps.set(m, async () => (await import('./sflandpicture.js')).cityPicture(m));
     have.add(m);
   }
   return (raidMaps = raidReady() ? pool.filter(m => have.has(m)) : []);
@@ -94,6 +92,14 @@ export const SF_MODES = {
     squads: 1,
     solo: true,
     about: 'Learn the controls one at a time, then use them against a target ship and a drone fighter.'
+  },
+  // Any craft on any map, alone (sffreeflight.js). It has a map choice of its own (sffreemenu.js).
+  free_flight: {
+    label: 'Free Flight',
+    title: 'FREE FLIGHT',
+    squads: 1,
+    solo: true,
+    about: 'Pick any map and fly any craft over it.'
   }
 };
 
@@ -109,7 +115,8 @@ const ALIASES = {
   classic: 'bf2_fleet_battle',
   deep: 'deep_strike',
   strike: 'deep_strike',
-  academy: 'flight_academy'
+  academy: 'flight_academy',
+  free: 'free_flight'
 };
 
 // The mode key for a key or alias, or null when it names no starfighter mode.
@@ -174,7 +181,7 @@ const limited = k => !!(SF_MODES[sfModeKey(k)]?.minMap || SF_MODES[sfModeKey(k)]
 // Whether a mode can be played on the named map (official, custom or dynamic). A map whose size cannot be read is
 // allowed.
 export async function sfModeFitsMapFile(k, mapFile) {
-  if (isRaidMap(mapFile)) return sfModeKey(k) === 'deep_strike';
+  if (isRaidMap(mapFile)) return ['deep_strike', 'free_flight'].includes(sfModeKey(k));
   if (isSceneMap(mapFile)) return false;
   if (!limited(k)) return true;
   const s = await mapPlaySize(mapFile).catch(() => null);

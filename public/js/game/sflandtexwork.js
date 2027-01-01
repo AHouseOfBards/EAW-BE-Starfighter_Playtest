@@ -2,6 +2,9 @@
 // ones, making the smaller copies a file lacks, and the ground's fine detail, which is made here from numbers. Nothing of
 // three.js or the page: a worker of its own runs it, or the page itself where there are none.
 import { decodeDXT } from '../ddsdecode.js';
+import { blocksOf } from './sflandblocks.js';
+import { colorsOf, nearer, sprigsOf } from './plantsprig.js';
+import { bakeTree } from './farbake.js';
 import { aboutPicture, floorPicture, footPicture } from './sflandfloorwork.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
@@ -125,128 +128,6 @@ function stretched(src, w, h, W, H) {
         fy = v - j,
         p = (a, b) => (((b + h) % h) * w + ((a + w) % w)) * 4;
       for (let c = 0; c < 4; c++) out[(y * W + x) * 4 + c] = (src[p(i, j) + c] * (1 - fx) + src[p(i + 1, j) + c] * fx) * (1 - fy) + (src[p(i, j + 1) + c] * (1 - fx) + src[p(i + 1, j + 1) + c] * fx) * fy;
-    }
-  return out;
-}
-
-// `rgba` as DXT5 blocks. The page has one for all kinds (ddsmips.js); this one is many times as quick, which counts when a
-// battle waits for a hundred pictures. Each block's colours lie on the line that runs through most of them.
-export function blocksOf(rgba, W, H) {
-  const bw = Math.max(1, (W + 3) >> 2),
-    bh = Math.max(1, (H + 3) >> 2),
-    out = new Uint8Array(bw * bh * 16),
-    R = new Float32Array(16),
-    G = new Float32Array(16),
-    Q = new Float32Array(16),
-    A = new Uint8Array(16);
-  let p = 0;
-  for (let by = 0; by < bh; by++)
-    for (let bx = 0; bx < bw; bx++, p += 16) {
-      let mr = 0,
-        mg = 0,
-        mb = 0,
-        lo = 255,
-        hi = 0;
-      for (let i = 0; i < 16; i++) {
-        const x = Math.min(W - 1, bx * 4 + (i & 3)),
-          o = (Math.min(H - 1, by * 4 + (i >> 2)) * W + x) * 4,
-          a = rgba[o + 3];
-        mr += R[i] = rgba[o];
-        mg += G[i] = rgba[o + 1];
-        mb += Q[i] = rgba[o + 2];
-        A[i] = a;
-        if (a < lo) lo = a;
-        if (a > hi) hi = a;
-      }
-      out[p] = hi;
-      out[p + 1] = lo;
-      if (hi > lo) {
-        const step = 7 / (hi - lo);
-        for (let half = 0; half < 2; half++) {
-          let bits = 0;
-          for (let i = 0; i < 8; i++) {
-            const k = ((A[half * 8 + i] - lo) * step + 0.5) | 0;
-            bits |= (k === 7 ? 0 : k === 0 ? 1 : 8 - k) << (3 * i);
-          }
-          out[p + 2 + half * 3] = bits;
-          out[p + 3 + half * 3] = bits >> 8;
-          out[p + 4 + half * 3] = bits >> 16;
-        }
-      }
-      mr /= 16;
-      mg /= 16;
-      mb /= 16;
-      let xx = 0,
-        xy = 0,
-        xz = 0,
-        yy = 0,
-        yz = 0,
-        zz = 0;
-      for (let i = 0; i < 16; i++) {
-        const r = (R[i] -= mr),
-          g = (G[i] -= mg),
-          b = (Q[i] -= mb);
-        xx += r * r;
-        xy += r * g;
-        xz += r * b;
-        yy += g * g;
-        yz += g * b;
-        zz += b * b;
-      }
-      let vr = 1,
-        vg = 1,
-        vb = 1;
-      for (let k = 0; k < 4; k++) {
-        const r = xx * vr + xy * vg + xz * vb,
-          g = xy * vr + yy * vg + yz * vb,
-          b = xz * vr + yz * vg + zz * vb,
-          m = Math.max(Math.abs(r), Math.abs(g), Math.abs(b));
-        if (m < 1e-6) break;
-        vr = r / m;
-        vg = g / m;
-        vb = b / m;
-      }
-      const l = 1 / Math.sqrt(vr * vr + vg * vg + vb * vb);
-      vr *= l;
-      vg *= l;
-      vb *= l;
-      let s0 = 1e9,
-        s1 = -1e9;
-      for (let i = 0; i < 16; i++) {
-        const t = R[i] * vr + G[i] * vg + Q[i] * vb;
-        if (t < s0) s0 = t;
-        if (t > s1) s1 = t;
-      }
-      const pack = t => (Math.round((clamp(mr + vr * t, 0, 255) * 31) / 255) << 11) | (Math.round((clamp(mg + vg * t, 0, 255) * 63) / 255) << 5) | Math.round((clamp(mb + vb * t, 0, 255) * 31) / 255);
-      let a = pack(s1),
-        b = pack(s0);
-      if (a < b) [a, b] = [b, a];
-      out[p + 8] = a;
-      out[p + 9] = a >> 8;
-      out[p + 10] = b;
-      out[p + 11] = b >> 8;
-      if (a === b) continue;
-      const r0 = ((a >> 11) * 255) / 31,
-        g0 = (((a >> 5) & 63) * 255) / 63,
-        b0 = ((a & 31) * 255) / 31;
-      let dr = ((b >> 11) * 255) / 31 - r0,
-        dg = (((b >> 5) & 63) * 255) / 63 - g0,
-        db = ((b & 31) * 255) / 31 - b0;
-      const f = 3 / (dr * dr + dg * dg + db * db);
-      dr *= f;
-      dg *= f;
-      db *= f;
-      const from = (mr - r0) * dr + (mg - g0) * dg + (mb - b0) * db + 0.5;
-      let bits = 0;
-      for (let i = 0; i < 16; i++) {
-        const t = R[i] * dr + G[i] * dg + Q[i] * db + from;
-        // (first end, second end, then the two between)
-        bits |= (t < 1 ? 0 : t < 2 ? 2 : t < 3 ? 3 : 1) << (2 * i);
-      }
-      out[p + 12] = bits;
-      out[p + 13] = bits >> 8;
-      out[p + 14] = bits >> 16;
-      out[p + 15] = bits >> 24;
     }
   return out;
 }
@@ -455,6 +336,20 @@ function noiseOf(seed) {
       all += a;
     }
     return v / all;
+  };
+  // (one layer whose cells are not as wide as high: `n` by `m` of them)
+  f.thin = (x, y, n, m) => {
+    x = (x - Math.floor(x)) * n;
+    y = (y - Math.floor(y)) * m;
+    const i = x | 0,
+      j = y | 0;
+    let u = x - i,
+      v = y - j;
+    u *= u * (3 - 2 * u);
+    v *= v * (3 - 2 * v);
+    const a = at(i, j, n, m) + (at(i + 1, j, n, m) - at(i, j, n, m)) * u,
+      b = at(i, j + 1, n, m) + (at(i + 1, j + 1, n, m) - at(i, j + 1, n, m)) * u;
+    return a + (b - a) * v;
   };
   // (a point somewhere in each of `n` by `m` cells: the way to it, and which it is)
   f.cells = (n, m = n) => {
@@ -1179,6 +1074,350 @@ export function skyOf({ n }) {
   return { data };
 }
 
+// What the clouds that stand in the air are made of (sfclouds.js). `solid`: a block of cloud, 64 dots each way and without an
+// end, cut in 64 slices that lie side by side in one picture, each with a dot more round it: heaps in the red, finer ones in
+// the green, and the same of the next slice in the blue and the alpha. `cover`: how much cloud there is over each place,
+// in the red.
+export const SOLID = { n: 64, across: 8, wide: 528 };
+export function cloudOf({ n = 1024, much = 0.4, single = false } = {}) {
+  const { n: M, across, wide } = SOLID,
+    rnd = i => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    },
+    // (how near the middle of the nearest of m x m x m balls, 1 at it)
+    balls = (m, seed) => {
+      const P = Float32Array.from({ length: m * m * m * 3 }, (_, i) => rnd(i + seed)),
+        out = new Float32Array(M * M * M);
+      for (let z = 0, o = 0; z < M; z++)
+        for (let y = 0; y < M; y++)
+          for (let x = 0; x < M; x++, o++) {
+            const u = (x / M) * m,
+              v = (y / M) * m,
+              w = (z / M) * m,
+              i = Math.floor(u),
+              j = Math.floor(v),
+              k = Math.floor(w);
+            let near = 9;
+            for (let c = -1; c <= 1; c++)
+              for (let b = -1; b <= 1; b++)
+                for (let a = -1; a <= 1; a++) {
+                  const q = ((((k + c + m) % m) * m + ((j + b + m) % m)) * m + ((i + a + m) % m)) * 3,
+                    dx = i + a + P[q] - u,
+                    dy = j + b + P[q + 1] - v,
+                    dz = k + c + P[q + 2] - w,
+                    d = dx * dx + dy * dy + dz * dz;
+                  if (d < near) near = d;
+                }
+            out[o] = 1 - Math.min(1, Math.sqrt(near));
+          }
+      return out;
+    },
+    [b4, b8, b16] = [balls(4, 1), balls(8, 977), balls(16, 5003)],
+    level = (f, lo = 0.02, hi = 0.98) => {
+      const s = f.slice().sort(),
+        a = s[Math.floor(s.length * lo)],
+        b = s[Math.floor(s.length * hi)];
+      return Uint8Array.from(f, v => 255 * Math.max(0, Math.min(1, (v - a) / (b - a))));
+    },
+    heaps = level(b4.map((v, i) => v * 0.6 + b8[i] * 0.28 + b16[i] * 0.12)),
+    fine = level(b8.map((v, i) => v * 0.6 + b16[i] * 0.4)),
+    data = new Uint8Array(wide * wide * 4),
+    cell = wide / across;
+  for (let z = 0; z < M; z++) {
+    const X = (z % across) * cell,
+      Y = Math.floor(z / across) * cell;
+    for (let y = 0; y < cell; y++)
+      for (let x = 0; x < cell; x++) {
+        const i = ((y + M - 1) % M) * M + ((x + M - 1) % M),
+          a = z * M * M + i,
+          b = ((z + 1) % M) * M * M + i,
+          o = ((Y + y) * wide + X + x) * 4;
+        data[o] = heaps[a];
+        data[o + 1] = fine[a];
+        data[o + 2] = heaps[b];
+        data[o + 3] = fine[b];
+      }
+  }
+  return { mips: [{ data }, { data: coverOf(n, much, single) }] };
+}
+// (those far above on their own: they take longest, and the others need not wait for them)
+export const cloudHighOf = ({ n = 1024 } = {}) => ({ mips: [{ data: highOf(n) }] });
+
+// Field `F` of `m` by `m`, which goes round, at a dot of one four times as large.
+const drawnOut = (F, m) => {
+  const at = (x, y) => F[((y + m) % m) * m + ((x + m) % m)];
+  return (x, y) => {
+    const u = (x + 0.5) / 4 - 0.5,
+      v = (y + 0.5) / 4 - 0.5,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      a = at(i, j) + (at(i + 1, j) - at(i, j)) * (u - i),
+      b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * (u - i);
+    return a + (b - a) * (v - j);
+  };
+};
+// It with each dot the mean of those up to `r` off, twice over.
+function blurred(F, m, r) {
+  const L = new Float32Array(m);
+  for (let k = 0; k < 4; k++)
+    for (let y = 0; y < m; y++) {
+      const [o, d] = k & 1 ? [y, m] : [y * m, 1];
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += F[o + ((i + m) % m) * d];
+      for (let x = 0; x < m; x++) {
+        L[x] = sum / (2 * r + 1);
+        sum += F[o + ((x + r + 1) % m) * d] - F[o + ((x - r + m) % m) * d];
+      }
+      for (let x = 0; x < m; x++) F[o + x * d] = Math.max(0, L[x]);
+    }
+}
+
+// Where there is cloud, as large as COVER_TILE units, so that none is seen twice in one view. Four numbers a dot:
+//   how much there is of a cloud, most in its middle; how high its foot is, and its top, each from the least to the most a
+//   kind of weather has (sfclouds.js); and wide fields of no one shape, for a ceiling and for banks of sand (`single`: how
+//   far off the nearest cloud is instead, FREE units at most)
+// The clouds come in groups with long gaps between them: a large one or two in the middle of each, which can be a heap, a
+// tower or a wide flat bank, smaller ones round it and torn scraps between. No two are of one size, or have one outline.
+export const COVER_TILE = 21000;
+export const FREE = 2000;
+// How far from the gap between a low cloud and a high one both are whole again, and how much of that its edge is bent (units).
+const GAP = { wide: 380, bent: 200 };
+// How far off the nearest dot with none is, for each dot of `C` (which holds the most it can be), `unit` from dot to dot: from
+// one to the next, there and back, twice as it goes round.
+function offFrom(C, n, unit) {
+  const W = n - 1;
+  for (let k = 0; k < 4; k++)
+    for (let q = 0; q < n * n; q++) {
+      const o = k & 1 ? n * n - 1 - q : q,
+        x = o & W,
+        y = (o / n) | 0,
+        d = k & 1 ? 1 : -1,
+        row = ((y + d + n) & W) * n;
+      C[o] = Math.min(C[o], C[y * n + ((x + d + n) & W)] + unit, C[row + x] + unit, C[row + ((x + 1) & W)] + unit * 1.4142, C[row + ((x + W) & W)] + unit * 1.4142);
+    }
+}
+function coverOf(n, share, single) {
+  const N = noiseOf(83),
+    unit = COVER_TILE / n,
+    // fields too smooth to need each dot worked out: made small, and drawn out
+    small = n >> 2,
+    field = f =>
+      drawnOut(
+        Float32Array.from({ length: small * small }, (_, i) => f(((i % small) + 0.5) / small, (Math.floor(i / small) + 0.5) / small)),
+        small
+      ),
+    // (how far a cloud's edge is out of the round, in large and in small: units)
+    bendX = field((u, v) => 420 * N.many(u, v, 24, 2, 0.5)),
+    bendY = field((u, v) => 420 * N.many(u + 0.37, v + 0.61, 24, 2, 0.5)),
+    rise = field((u, v) => N.many(u + 0.2, v + 0.8, 5, 3)),
+    much = new Float32Array(n * n),
+    // (the heights are kept smaller, and run into each other)
+    [all, foot, top] = [0, 1, 2].map(() => new Float32Array(small * small));
+  let s = 20261;
+  const rnd = () => {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+    between = (a, b) => a + (b - a) * rnd(),
+    // one lump: its middle and its half length and width (units), the way it lies, how strong, its foot and its top
+    lump = (x, y, a, b, way, strong, f, t) => {
+      const // (a scrap is bent as much for its size as a large one)
+        bend = Math.min(1.25, Math.min(a, b) / 300),
+        far = Math.ceil((Math.max(a, b) + 330 * bend) / unit),
+        X = Math.round(x / unit),
+        Y = Math.round(y / unit),
+        [c, d] = [Math.cos(way), Math.sin(way)];
+      for (let j = -far; j <= far; j++)
+        for (let i = -far; i <= far; i++) {
+          const px = (((X + i) % n) + n) % n,
+            py = (((Y + j) % n) + n) % n,
+            u = i * unit + bend * bendX(px, py),
+            v = j * unit + bend * bendY(px, py),
+            r = ((u * c + v * d) / a) ** 2 + ((v * c - u * d) / b) ** 2;
+          if (r >= 1) continue;
+          const o = py * n + px,
+            q = (py >> 2) * small + (px >> 2),
+            m = strong * (1 - r) ** 0.8,
+            w = m ** 12;
+          much[o] = Math.max(much[o], (much[o] ** 6 + m ** 6) ** (1 / 6));
+          all[q] += w;
+          foot[q] += w * f;
+          top[q] += w * t;
+        }
+    },
+    // a cloud of several lumps
+    cloud = (x, y, size, kind, high) => {
+      // (a tower's foot is no higher than there is room for it over it)
+      const f = high * (kind === 'tower' ? 0.55 : 1);
+      if (kind === 'scrap') return lump(x, y, size, size * between(0.35, 0.8), rnd() * 3.14, between(0.45, 0.7), f, between(0, 0.05));
+      if (kind === 'bank') {
+        const way = between(-0.2, 1.2),
+          t = between(0.03, 0.1);
+        for (let k = 0; k < 6; k++) {
+          const a = between(-0.7, 0.7) * size;
+          lump(x + Math.cos(way) * a + between(-0.2, 0.2) * size, y + Math.sin(way) * a + between(-0.2, 0.2) * size, size * between(0.4, 0.75), size * between(0.2, 0.42), way + between(-0.4, 0.4), between(0.6, 0.85), f, t * between(0.7, 1.4));
+        }
+        return;
+      }
+      const t = kind === 'tower' ? between(0.5, 1) : between(0.08, 0.42);
+      lump(x, y, size, size * between(0.7, 0.95), rnd() * 3.14, between(0.85, 1), f, t);
+      // (lower heaps that lean on it, more of them on one side)
+      const lean = rnd() * 6.283;
+      for (let k = Math.round(between(2, 6)); k > 0; k--) {
+        const q = lean + between(-1.5, 1.5),
+          r = size * between(0.6, 1.25),
+          b = size * between(0.3, 0.7);
+        lump(x + Math.cos(q) * r, y + Math.sin(q) * r, b, b * between(0.6, 1), rnd() * 3.14, between(0.6, 0.9), f, t * between(0.2, 0.75));
+      }
+    },
+    groups = [],
+    many = Math.round(6 + 62 * share),
+    apart = (0.68 * COVER_TILE) / Math.sqrt(many);
+  for (let tries = 0; groups.length < many && tries < 900; tries++) {
+    const g = [rnd() * COVER_TILE, rnd() * COVER_TILE],
+      off = (a, b) => Math.abs(((a - b + 1.5 * COVER_TILE) % COVER_TILE) - COVER_TILE / 2);
+    if (groups.every(q => off(q[0], g[0]) ** 2 + off(q[1], g[1]) ** 2 > apart ** 2)) groups.push(g);
+  }
+  groups.forEach(([x, y], i) => {
+    const wide = between(700, 2300),
+      kind = ['tower', 'bank', 'heap', 'heap', 'bank', 'scrap', 'heap'][i % 7],
+      // (each group has a height of its own, as many low as high, and the one after it another: left to chance most were alike)
+      f = clamp(((i * 0.618034 + 0.3) % 1) + between(-0.08, 0.08), 0, 1);
+    if (kind !== 'scrap') cloud(x, y, { tower: between(480, 820), bank: between(900, 2000), heap: between(380, 860) }[kind], kind, f);
+    for (let k = Math.round(between(5, 15)); k > 0; k--) {
+      const a = rnd() * 6.283,
+        r = wide * between(0.35, 1.1),
+        size = 90 + 460 * rnd() ** 2;
+      cloud(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r, size, size < 210 ? 'scrap' : 'heap', clamp(f + between(-0.3, 0.3), 0, 1));
+    }
+  });
+  // (and a few on their own, at any height)
+  for (let k = 0; k < 45; k++) cloud(rnd() * COVER_TILE, rnd() * COVER_TILE, between(80, 260), 'scrap', rnd());
+  for (let k = 0; k < 16; k++) cloud(rnd() * COVER_TILE, rnd() * COVER_TILE, between(350, 800), 'bank', between(0.65, 1));
+  const sizes = [
+      [14, 0.5],
+      [30, 0.3],
+      [62, 0.16]
+    ].map(([m, k]) => [N.cells(m), m, k]),
+    fields = single ? null : field((u, v) => {
+      const wx = u + 0.0125 * N.many(u + 0.4, v, 10, 2),
+        wy = v + 0.0125 * N.many(u, v + 0.7, 10, 2);
+      let c = 0.55 * N.many(u, v, 12, 4);
+      for (const [cells, m, k] of sizes) {
+        stones(cells, m, m, wx - Math.floor(wx), wy - Math.floor(wy));
+        c += k * Math.max(0, 1 - S[0]);
+      }
+      return c;
+    }),
+    C = new Float32Array(n * n),
+    data = new Uint8Array(n * n * 4);
+  let lo = 0,
+    hi = FREE;
+  if (single) {
+    for (let o = 0; o < n * n; o++) C[o] = much[o] > 0 ? 0 : FREE;
+    offFrom(C, n, unit);
+  } else {
+    lo = 9;
+    hi = -9;
+    for (let y = 0, o = 0; y < n; y++)
+      for (let x = 0; x < n; x++, o++) {
+        C[o] = fields(x, y);
+        if (C[o] < lo) lo = C[o];
+        if (C[o] > hi) hi = C[o];
+      }
+  }
+  // (between the clouds the heights of those nearest, so that none has a rim of another height)
+  for (let k = 0; k < 3; k++) for (const F of [all, foot, top]) blurred(F, small, 1);
+  const [w0, f0, t0] = [all, foot, top].map(F => F.slice());
+  for (let k = 0, wide = 4; k < 5; k++, wide *= 2) {
+    for (const F of [w0, f0, t0]) blurred(F, small, wide);
+    for (let o = 0; o < all.length; o++)
+      if (all[o] < 1e-4 && w0[o] > 1e-7) {
+        foot[o] = (f0[o] / w0[o]) * 1e-4;
+        top[o] = (t0[o] / w0[o]) * 1e-4;
+        all[o] = 1e-4;
+      }
+  }
+  for (let o = 0; o < all.length; o++) {
+    const w = all[o] || 1;
+    foot[o] = clamp(foot[o] / w, 0, 1);
+    top[o] = clamp(top[o] / w, 0, 1);
+  }
+  // (where a low cloud meets a high one its foot would be a steep slope, which hangs down like a curtain: there is a gap.
+  // Towards it both grow thin, as at any other edge, or they stood there with a straight upright side; and its edge is bent)
+  const room = foot.map((f, o) => {
+      const x = o % small,
+        y = (o / small) | 0,
+        at = (a, b) => foot[((y + b + small) % small) * small + ((x + a + small) % small)];
+      return GAP.wide * (1 - ss(0.13, 0.33, (500 * small * Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1))) / COVER_TILE));
+    });
+  offFrom(room, small, 4 * unit);
+  const steep = room.map((d, o) => {
+    const u = ((o % small) + 0.5) / small,
+      v = (Math.floor(o / small) + 0.5) / small;
+    return clamp((d - GAP.bent * clamp(0.5 + 1.4 * N.many(u + 0.13, v + 0.57, 90, 2, 0.5), 0, 1)) / (GAP.wide - GAP.bent), 0, 1);
+  });
+  // (a cloud's heaps are pushed out over the gap beside it, and take the heights there: from the one cloud's to the next one's
+  // these go evenly over all of it. In steps, the heaps ended at a straight upright cut)
+  const free = [];
+  for (let o = 0; o < all.length; o++) {
+    const x = (o % small) * 4,
+      y = ((o / small) | 0) * 4;
+    let most = 0;
+    for (let k = 0; k < 16; k++) most = Math.max(most, much[(y + (k >> 2)) * n + x + (k & 3)]);
+    if (Math.min(most, steep[o]) < 0.03) free.push(o);
+  }
+  for (const F of [foot, top])
+    for (let k = 0; k < 160; k++)
+      for (const o of free) {
+        const x = o % small,
+          row = o - x,
+          mean = (F[row + ((x + 1) % small)] + F[row + ((x + small - 1) % small)] + F[(o + small) % all.length] + F[(o + all.length - small) % all.length]) / 4;
+        F[o] += 1.6 * (mean - F[o]);
+      }
+  const whole = drawnOut(steep, small),
+    footAt = drawnOut(foot, small),
+    topAt = drawnOut(top, small);
+  for (let y = 0, o = 0; y < n; y++)
+    for (let x = 0; x < n; x++, o++) {
+      data[o * 4] = 255 * clamp(Math.min(much[o], 1.05 * whole(x, y)), 0, 1);
+      data[o * 4 + 1] = 255 * footAt(x, y);
+      data[o * 4 + 2] = 255 * topAt(x, y);
+      data[o * 4 + 3] = (255 * (C[o] - lo)) / (hi - lo);
+    }
+  return data;
+}
+
+// The thin clouds far above. Four numbers a dot: long streaks that all lie one way and curl at their ends, small ripples in
+// rows, a torn veil, and in which parts of the sky there is any.
+function highOf(n) {
+  const N = noiseOf(1291),
+    data = new Uint8Array(n * n * 4);
+  for (let y = 0, o = 0; y < n; y++)
+    for (let x = 0; x < n; x++, o += 4) {
+      const u = x / n,
+        v = y / n,
+        bx = N.many(u, v, 3, 3),
+        by = N.many(u + 0.3, v + 0.6, 3, 3),
+        // (drawn out along x: many dots to a wave that way, few across; they fray where there is less of them)
+        su = u + 0.04 * by,
+        sv = v + 0.05 * bx + 0.006 * N.many(u, v, 11, 2),
+        tuft = N.many(u + 0.12 * by + 0.03 * N.many(u, v, 22, 3), v + 0.12 * bx, 4, 5, 0.6),
+        hair = 0.6 * N.thin(su, sv, 6, 56) + 0.45 * N.thin(su + 0.4, sv, 11, 130) + 0.3 * N.thin(su, sv + 0.3, 20, 290),
+        rows = 0.5 + 0.5 * Math.sin(6.2832 * (46 * v + 9 * u + 2 * bx + 1.4 * by + 0.9 * N.many(u, v, 14, 2) + 0.9 * N.many(u, v, 31, 2))),
+        dots = 0.5 + 0.9 * N.many(u + 0.02 * bx, v, 64, 3),
+        veil = 0.5 + 0.9 * N.many(u + 0.1 * bx, v + 0.1 * by, 5, 6, 0.58);
+      data[o] = 255 * ss(0.05, 1.35, hair + 2.6 * tuft);
+      data[o + 1] = 255 * ss(0.5, 1.15, 0.4 * rows + 0.85 * dots + 0.5 * N.many(u, v + 0.5, 13, 3));
+      data[o + 2] = 255 * clamp(veil, 0, 1);
+      data[o + 3] = 255 * clamp(0.5 + 1.1 * N.many(u + 0.7, v + 0.1, 3, 4), 0, 1);
+    }
+  return data;
+}
+
 // A picture made small in each way that something is judged by it: { high8: its dots, ... }.
 export function smallsOf({ mips: [m], kind }) {
   const full = new OffscreenCanvas(m.width, m.height),
@@ -1201,7 +1440,23 @@ export const SMALL = [
   ['low', 128]
 ];
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
+// The leaves of a crown (plantsprig.js) in the colours of the picture `mips` its plant has in the game, brought nearer to `to`.
+export function sprigPictureOf({ mips, kind, n, cut, to }) {
+  const colors = nearer(colorsOf(mips?.length ? rgbaOf(mips[0], kind) : new Uint8Array(0)), to);
+  return leafOf({ mips: [{ data: sprigsOf({ n, colors }), width: n, height: n }], kind: 0, cut, most: n });
+}
+
+// A tree as far off (farbake.js), whose leaves may be of such a picture.
+function treeOf({ parts, to }) {
+  const made = new Map(),
+    sprigs = ({ picture }) => {
+      if (!made.has(picture)) made.set(picture, { kind: 0, mips: [{ width: 256, height: 256, data: sprigsOf({ n: 256, colors: nearer(colorsOf(picture ? rgbaOf(picture.mips[0], picture.kind) : new Uint8Array(0)), to) }) }] });
+      return made.get(picture);
+    };
+  return bakeTree({ parts: parts.map(part => (part.sprigs ? { ...part, picture: sprigs(part) } : part)) });
+}
+
+export const WORK = { tree: treeOf, sprigs: sprigPictureOf, picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, cloud: cloudOf, cloudhigh: cloudHighOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { withMade } from './sf-made.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
@@ -25,6 +26,7 @@ if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
   process.exit(0);
 }
 installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+withMade();
 
 const { loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -163,7 +165,7 @@ for (const file of maps)
       name = `${file}, ${def} defending`,
       subjects = [];
     if (def === sidesOf[0]) underTrees(land, name);
-    assert.equal(land.standing.length, 7, `${name}: four guns, two generators and a command center`);
+    assert.equal(land.standing.length, 7 + 9, `${name}: four guns, two generators, a command center and nine small guns`);
     for (const s of land.standing) {
       const shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
         k = s.type.num('Scale_Factor', 1),

@@ -14,10 +14,9 @@ import { snapshot, snapshotNow, listSaves, putSave, getSave, deleteSave, downloa
 import { SCRIPTS_LOST_WARNING } from './tacticalsave.js';
 import { STRATEGIC_FRAMES, STRATEGIC_DEFAULT, TACTICAL_DEFAULT, strategicIndexOf, strategicMultiplier, saveStrategicIndex, tacticalIndex, saveTacticalIndex } from './galacticspeed.js';
 import { inApp } from '../platform.js';
-import { SF_TWEAKS } from './sftweaks.js';
 import { hostMenu } from './sfhost.js';
-import { KEY_ACTIONS, KEY_PAGE, FLIGHT_PAGE, keyDefaults, modTweaks } from './sfmodmenu.js';
-import { openPadPage } from './sfpadpage.js';
+import { KEY_ACTIONS, keyDefaults, modOptions, modTweaks } from './sfmodmenu.js';
+import { openPause } from './sfpause.js';
 import '../bugreportui.js';
 import { loadContent, contentDifferences } from '../content.js';
 import { readReplayFile, startReplay, REPLAY_EXT } from './replay.js';
@@ -105,6 +104,7 @@ const TWEAK_PAGES = [
         settings: [
           { id: 'IDC_TWEAK_LINE_MOVE', input: 'optLineMove', label: 'Right-drag to move units into a line' },
           { id: 'IDC_TWEAK_DIRECT_CONTROL', input: 'optDirectControl', label: 'Allow direct control of a unit' },
+          { id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Squadron piloting in space battles' },
           { id: 'IDC_TWEAK_CLEAR_SHOTS', input: 'optClearShots', label: 'Land units move to get a clear shot' }
         ]
       }
@@ -230,8 +230,7 @@ const TWEAK_PAGES = [
         ]
       }
     ]
-  },
-  ...SF_TWEAKS
+  }
 ];
 
 const NATIVE = { nativeImages: true, nativeFonts: true, nativeLists: true };
@@ -366,8 +365,10 @@ export class Menus {
     const dlg = this.stack.pop();
     if (dlg) dlg.close();
     const below = this.stack[this.stack.length - 1];
-    if (below) below.veil.style.display = '';
-    else this.releasePause();
+    if (below) {
+      below.veil.style.display = '';
+      below.back?.();
+    } else this.releasePause();
   }
 
   closeAll() {
@@ -395,13 +396,17 @@ export class Menus {
   async main() {
     const g = this.game,
       wasPaused = g.paused,
-      dlg = await this.push('IDD_GAME_OPTIONS_DIALOG');
+      quit = () => this.confirm(own ? 'Quit this battle?' : T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()),
+      own = !!g.world?.starfighterMode,
+      dlg = own ? openPause(this, quit) : await this.push('IDD_GAME_OPTIONS_DIALOG');
     if (!dlg) return false;
+    if (own) this.stack.push(dlg);
     this.wasPaused = wasPaused;
     this.pauseHeld = true;
     if (g.pauseGalactic) g.pauseGalactic(true);
     else if (!g.lock) g.paused = true;
     g.setUIPause?.('menu', true);
+    if (own) return true;
     dlg.enable(
       'IDC_SAVE_GAME',
       !g.over && !g.setup.benchmark && !g.noSave && !(g.setup.net && g.setup.campaign && !g.galactic)
@@ -414,7 +419,7 @@ export class Menus {
     dlg.on('IDC_SAVE_GAME', () => this.save());
     dlg.on('IDC_LOAD_GAME', () => (rehost ? this.confirm('Bring every player back to the game setup?', () => rehost()) : this.load()));
     dlg.on('IDC_INGAME_OPTIONS', () => this.options());
-    dlg.on('IDC_GAME_OPTIONS_QUIT', () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()));
+    dlg.on('IDC_GAME_OPTIONS_QUIT', quit);
     dlg.on('IDC_GAME_OPTIONS_RESUME', () => this.pop());
     // One extra button in the gap above Quit, made from Resume: the battle report once a battle is over, and auto
     // resolve during a Battlefront battle that offers it.
@@ -449,6 +454,9 @@ export class Menus {
   }
 
   async confirm(question, yes) {
+    const under = this.stack.at(-1);
+    // (over a starfighter battle's pause menu, in its look)
+    if (under?.ask) return under.ask(question, yes);
     const dlg = await this.push('IDD_DIALOG_BOX_QUIT_CONFIRM');
     if (!dlg) {
       yes();
@@ -642,14 +650,13 @@ export class Menus {
     });
   }
 
-  async keyboard(page = this.game.world?.starfighterMode ? FLIGHT_PAGE : KEY_PAGE, work = bindings(), swap = false) {
+  async keyboard(page = 0, work = bindings(), swap = false) {
     const PAGES = [
       'IDD_KEYBOARD_OPTIONS_DIALOG',
       'IDD_KEYBOARD_OPTIONS_DIALOG_2',
       'IDD_KEYBOARD_OPTIONS_DIALOG_3',
       'IDD_KEYBOARD_OPTIONS_DIALOG_4',
       'IDD_KEYBOARD_OPTIONS_DIALOG_5',
-      'IDD_KEYBOARD_OPTIONS_DIALOG_4',
       'IDD_KEYBOARD_OPTIONS_DIALOG_4'
     ];
     const TABS = [
@@ -658,11 +665,9 @@ export class Menus {
       'IDC_KEYBOARD_OPTIONS_3',
       'IDC_KEYBOARD_OPTIONS_4',
       'IDC_KEYBOARD_OPTIONS_5',
-      'IDC_KEYBOARD_OPTIONS_SWR',
-      'IDC_KEYBOARD_OPTIONS_SWR_FLIGHT'
+      'IDC_KEYBOARD_OPTIONS_SWR'
     ];
-    // (pages 5 and 6 are our own: other game controls, and flying a starfighter)
-    const own = page >= 5,
+    const own = page === 5,
       rows = KEY_ACTIONS.filter(a => a.page === page);
     const editOf = a => a.edit || 'IDC_EDIT_SWR_' + a.id;
     const placed = rows.filter(a => a.extra);
@@ -683,18 +688,6 @@ export class Menus {
         w: 93,
         h: 18
       },
-      {
-        kind: 'CONTROL',
-        text: '',
-        id: TABS[6],
-        skin: TABS[0],
-        cls: 'Button',
-        style: 'BS_AUTORADIOBUTTON | BS_PUSHLIKE',
-        x: 142,
-        y: 24,
-        w: 93,
-        h: 18
-      },
       ...placed.flatMap(a => [
           { kind: 'LTEXT', text: a.label, id: 'IDC_STATIC_SWR_' + a.id, x: grid.labelX[a.extra.col], y: rowY(a), w: 235, h: 23, style: '' },
           {
@@ -702,8 +695,7 @@ export class Menus {
             text: '',
             id: editOf(a),
             x: grid.editX[a.extra.col],
-            // (on our own pages level with its label: the rows there are too close for the game's own step up)
-            y: rowY(a) + (own ? 1 : -5),
+            y: rowY(a) - 5,
             w: 108,
             h: 15,
             style: 'ES_CENTER | ES_AUTOHSCROLL'
@@ -713,22 +705,17 @@ export class Menus {
     const dlg = swap ? await this.swap(PAGES[page], { extra }) : await this.push(PAGES[page], { extra });
     if (!dlg) return;
     dlg.setText(TABS[5], 'Other');
-    dlg.setText(TABS[6], 'Flight');
-    if (hostMenu()) for (const tab of TABS) dlg.show(tab, false);
     for (const a of rows) if (a.extra) dlg.setText('IDC_STATIC_SWR_' + a.id, a.label);
     const fit = inp => {
       inp.style.fontSize = '';
-      // (no taller than its box either: on a small window the tops of the letters were cut off)
-      const tall = inp.clientHeight || Infinity,
-        px = Math.min(parseFloat(getComputedStyle(inp).fontSize), tall);
-      if (tall < Infinity) Object.assign(inp.style, { fontSize: px + 'px', lineHeight: tall + 'px', paddingTop: 0, paddingBottom: 0 });
+      const px = parseFloat(getComputedStyle(inp).fontSize);
       for (let k = 0.95; inp.scrollWidth > inp.clientWidth && k >= 0.6; k -= 0.05) inp.style.fontSize = px * k + 'px';
     };
     const show = () => {
       for (const a of rows) {
         const inp = dlg.edit(editOf(a));
         if (inp) {
-          inp.value = keyNames(work[a.id], a.id.startsWith('FLIGHT_'));
+          inp.value = keyNames(work[a.id]);
           inp.title = inp.value;
           fit(inp);
         }
@@ -741,14 +728,8 @@ export class Menus {
     };
     const mine = new Set(rows.map(editOf));
     if (own) {
-      dlg.setText('IDC_STATIC_MEDIUM', page === 6 ? 'Flight Controls' : 'Game Controls');
+      dlg.setText('IDC_STATIC_MEDIUM', 'Game Controls');
       for (const e of dlg.el.querySelectorAll('.dlg-txt[data-id="IDC_STATIC"], .dlg-edit')) if (!mine.has(e.dataset.id)) e.hidden = true;
-    }
-    // (our own two tabs leave the title less room than the game's five did)
-    const title = dlg.ctl('IDC_STATIC_MEDIUM');
-    if (title && !hostMenu()) {
-      title.style.transformOrigin = 'left center';
-      title.style.scale = Math.min(1, 9.5 / (title.getAttribute('aria-label') || title.textContent || ' ').length).toFixed(2);
     }
     for (const c of dlg.def.controls) {
       if (c.kind !== 'EDITTEXT' || mine.has(c.id)) continue;
@@ -775,8 +756,7 @@ export class Menus {
         }
         const k = r.combo;
         if (!r.add && work[a.id].length === 1 && sameCombo(work[a.id][0], k)) return;
-        // (on foot, flying and the rest are never in use at once: a key clashes only within its own group)
-        const own = id => (id.startsWith('SHOOTER_') ? 1 : id.startsWith('FLIGHT_') ? 2 : 0);
+        const own = id => id.startsWith('SHOOTER_');
         const from = KEY_ACTIONS.find(o => o !== a && own(o.id) === own(a.id) && work[o.id].some(x => sameCombo(x, k)));
         if (!from) {
           set(a, k, null, r.add);
@@ -803,12 +783,6 @@ export class Menus {
           listen();
         }
       });
-    }
-    // (the controller's buttons are a page of their own, opened from between Back and Defaults)
-    const [back, reset] = ['IDC_OK', 'IDC_RESTORE_DEFAULTS'].map(id => dlg.def.controls.find(c => c.id === id));
-    if (page === FLIGHT_PAGE && back && reset && dlg.clone(reset.id, 'IDC_SF_CONTROLLER', Math.round((back.x + back.w + reset.x - reset.w) / 2))) {
-      dlg.setText('IDC_SF_CONTROLLER', 'Controller');
-      dlg.on('IDC_SF_CONTROLLER', () => openPadPage(this, { grid, fit }));
     }
     show();
     dlg.radios(TABS, TABS[page], id => this.keyboard(TABS.indexOf(id), work, true));
@@ -1013,6 +987,7 @@ export class Menus {
     dlg.on('IDC_IN_GAME_OPTIONS_GAMEPLAY', () => this.gameplay());
     dlg.enable('IDC_IN_GAME_OPTIONS_NETWORK', false);
     dlg.on('IDC_IN_GAME_OPTIONS_KEYBOARD', () => this.keyboard());
+    modOptions(dlg);
     dlg.on('IDC_OK_IN_GAME', () => this.pop());
   }
 

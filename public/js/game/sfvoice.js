@@ -179,6 +179,15 @@ function standIn(type, proj) {
   );
 }
 
+// How many sounds of a kind are heard at once in a battle, whatever their events allow: past that, more of them only add
+// up to noise. The nearest stay. `shot`: everyone's guns but the pilot's own (`kind` where they are played); `blast`:
+// what blows up or is hit.
+const BLAST = /EXPLO|DETONAT|DEATH|DAMAGE|CRASH|IMPACT/i;
+export const SF_CROWD = {
+  most: { shot: 7, blast: 5 },
+  kindOf: ev => (BLAST.test(ev.name) ? 'blast' : '')
+};
+
 // How much further than its own a gun's sound is heard in the Starfighter modes: as far as the base game's guns
 // (their sounds' Volume_Saturation_Distance), where a mod's fade within a few lengths (Humanity's Retaliation's at
 // 50 to 150). 1 for one heard that far already.

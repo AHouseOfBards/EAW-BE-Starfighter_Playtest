@@ -1,12 +1,13 @@
 // A city's buildings and what stands in its streets, drawn by kind: one draw for all the pieces of a kind that can be seen
 // (or mirrored in its canals), gathered anew as the view moves on. By tiles (sflandview.js propsOf), its hundred kinds and
 // more made over a thousand draws a picture, and as many again for the mirror. Trees, plants and glass stay in their tiles.
+import { stays } from './sfstays.js';
 import * as THREE from 'three';
 
 // How far the view moves (units) and turns (cosine) before they are gathered again, and how much wider than the view
 // they are gathered for (degrees), so that none is missing meanwhile.
 const STEP = 60,
-  TURN = Math.cos((2.5 * Math.PI) / 180),
+  TURN = Math.cos((4 * Math.PI) / 180),
   WIDER = 14;
 // Those closer than this are drawn first: they hide most of the rest.
 const CLOSE = 900;
@@ -70,21 +71,36 @@ export function blocksOf(kinds, wide = BLOCK) {
 }
 
 export class CityCrowd {
-  // `groups`: propsOf's, whose plain solid pieces are taken over from them.
-  constructor(land, groups) {
+  // `groups`: propsOf's, whose plain solid pieces are taken over from them (`wide`: by blocks of
+  // that width; `light`: those that only add light too;
+  // `seen`(block, eye): whether a block may be seen at all).
+  constructor(land, groups, wide = BLOCK, light = false, seen = null) {
+    this.seen = seen;
     this.level = land.water;
     this.root = new THREE.Group();
+    this.root.updateMatrixWorld = () => {}; // (each stands where its own lists say)
+    // (what is solid: the WebGPU renderer draws those of one material as one, renderer.js blockReady)
+    this.solid = new THREE.Group();
+    this.solid.gpuBlock = { version: 0 };
+    this.root.add(this.solid);
     this.wide = new THREE.PerspectiveCamera();
     this.at = new THREE.Vector3();
     this.way = new THREE.Vector3();
     this.fov = 0;
     const kinds = new Map();
-    for (const group of groups)
+    for (const group of groups) {
+      const taken = new Set();
       for (const t of group.userData.tiles)
         t.meshes = t.meshes.filter(o => {
           const m = o.material,
             from = o.geometry;
-          if (o.userData.tuft || o.userData.leaves || m.transparent || Object.values(from.attributes).some(a => a.isInstancedBufferAttribute && a !== from.attributes.instanceTint)) return true;
+          if (
+            o.userData.tuft ||
+            o.userData.leaves ||
+            (m.transparent && !light) ||
+            Object.values(from.attributes).some(a => a.isInstancedBufferAttribute && a !== from.attributes.instanceTint)
+          )
+            return true;
           // (a tile was drawn when any of it was near enough: as far as that, all of them)
           const more = t.wide * 0.7,
             near = t.near === undefined ? 0 : t.near + more,
@@ -92,7 +108,7 @@ export class CityCrowd {
             key = [group.id, near, far, m.id].join('|'),
             by = kinds.get(from.attributes.position) || kinds.set(from.attributes.position, new Map()).get(from.attributes.position);
           let k = by.get(key);
-          if (!k) by.set(key, (k = { from, material: m, near, far, m: [], tint: [], ball: [] }));
+          if (!k) by.set(key, (k = { from, material: m, near, far, order: o.renderOrder, m: [], tint: [], ball: [] }));
           if (!from.boundingSphere) from.computeBoundingSphere();
           for (let i = 0; i < o.count; i++) {
             o.getMatrixAt(i, _m);
@@ -101,20 +117,35 @@ export class CityCrowd {
             k.ball.push(_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius);
           }
           k.tint.push(...from.attributes.instanceTint.array);
-          group.remove(o);
+          taken.add(o);
           return false;
         });
+      // (all at once: one by one, each time the whole list was looked through)
+      group.children = group.children.filter(o => !taken.has(o));
+      for (const o of taken) o.parent = null;
+    }
     this.kinds = [...kinds.values()].flatMap(by => [...by.values()]);
-    this.blocks = blocksOf(this.kinds);
+    this.blocks = blocksOf(this.kinds, wide);
+    // (the few pairs of near and far there are among all the kinds)
+    const reaches = new Map();
+    for (const k of this.kinds) {
+      const key = k.near + '|' + k.far;
+      if (!reaches.has(key)) reaches.set(key, { near: k.near, far: k.far, on: new Uint8Array(this.blocks.length) });
+      k.reach = reaches.get(key);
+      k.drawn = new Int32Array(k.parts.length / 3).fill(-1);
+      k.many = 0;
+    }
+    this.reaches = [...reaches.values()];
     for (const k of this.kinds) {
       const n = k.ball.length / 4,
         g = new THREE.BufferGeometry();
       for (const a in k.from.attributes) g.setAttribute(a, k.from.attributes[a]);
       g.setIndex(k.from.index);
       g.setAttribute('instanceTint', (k.tints = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)));
-      k.mesh = new THREE.InstancedMesh(g, k.material, n);
+      k.mesh = stays(new THREE.InstancedMesh(g, k.material, n));
       k.mesh.frustumCulled = k.mesh.matrixAutoUpdate = k.mesh.visible = false;
-      this.root.add(k.mesh);
+      k.mesh.renderOrder = k.order;
+      (k.material.transparent ? this.root : this.solid).add(k.mesh);
     }
   }
 
@@ -146,27 +177,50 @@ export class CityCrowd {
       };
     for (const b of this.blocks) {
       b.d = Math.hypot(b.x - at.x, b.y - at.y);
-      b.on = sees(b.x, b.y, b.z, b.r + STEP) || (level !== null && sees(b.x, b.y, 2 * level - b.z, b.r + STEP));
+      b.on =
+        (!this.seen || this.seen(b, at)) &&
+        (sees(b.x, b.y, b.z, b.r + STEP) || (level !== null && sees(b.x, b.y, 2 * level - b.z, b.r + STEP)));
     }
+    this.solid.gpuBlock.version++;
+    // (which blocks are drawn for each reach there is: 1 those close by, 2 the others)
+    const { blocks } = this;
+    for (const { near, far, on } of this.reaches)
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        on[i] = !b.on || b.d < near || b.d >= far ? 0 : b.d < CLOSE ? 1 : 2;
+      }
     for (const k of this.kinds) {
-      const { parts, m, tint, near, far } = k,
-        to = k.mesh.instanceMatrix.array,
+      const { parts, m, tint, drawn } = k,
+        { on } = k.reach;
+      let many = 0,
+        same = -1;
+      for (const close of [1, 2])
+        for (let i = 0; i < parts.length; i += 3)
+          if (on[parts[i]] === close) {
+            if (same < 0 && (many >= k.many || drawn[many] !== i)) same = many;
+            drawn[many++] = i;
+          }
+      // (most have the very pieces they had: nothing to copy, nor to send again)
+      if (same < 0 && many === k.many) continue;
+      k.many = many;
+      const to = k.mesh.instanceMatrix.array,
         tints = k.tints.array;
       let n = 0;
-      for (const close of [true, false])
-        for (let i = 0; i < parts.length; i += 3) {
-          const b = this.blocks[parts[i]];
-          if (!b.on || b.d < CLOSE !== close || b.d < near || b.d >= far) continue;
-          const from = parts[i + 1],
-            many = parts[i + 2];
-          to.set(m.subarray(from * 16, (from + many) * 16), n * 16);
-          tints.set(tint.subarray(from * 4, (from + many) * 4), n * 4);
-          n += many;
+      for (let q = 0; q < many; q++) {
+        const from = parts[drawn[q] + 1],
+          end = from + parts[drawn[q] + 2];
+        // (those before the first that is another are there already)
+        if (q < same || same < 0) {
+          n += end - from;
+          continue;
         }
-      if (!n && !k.mesh.visible) continue;
+        to.set(m.subarray(from * 16, end * 16), n * 16);
+        tints.set(tint.subarray(from * 4, end * 4), n * 4);
+        n += end - from;
+      }
       k.mesh.count = n;
       k.mesh.visible = n > 0;
-      k.mesh.instanceMatrix.needsUpdate = k.tints.needsUpdate = true;
+      if (same >= 0) k.mesh.instanceMatrix.needsUpdate = k.tints.needsUpdate = true;
     }
   }
 }

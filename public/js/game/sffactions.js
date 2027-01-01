@@ -2371,7 +2371,7 @@ export const SF_SOURCES = {
     effectSecs: [[/P_TORP_EXPLOSION/i, 0.25]],
     // craftLooks: its Tri-fighter's engines are three flat red squares up close, and every small engine glow of the mod
     // has the same hard edge, so its nozzles get soft orange ones that reach back a little (sfcraftlook.js)
-    craftLooks: [[/^SEV_TRIDROID/i, { engine: [1, 0.5, 0.14], soft: 0.85 }]],
+    craftLooks: [[/^SEV_TRIDROID/i, { engine: [1, 0.5, 0.14] }]],
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [
       [/SMALL_LASER/i, 'Unit_TIE_Fighter_Fire'],
@@ -2482,11 +2482,13 @@ export const SF_SOURCES = {
         {
           parts: ['Vong_Turret', 'ShripShpaSeed', 'Yorik_Et_Base', ['SF_Vong_Pod', 'SF_Vong_Spore']],
           made: {
+            SF_Vong_Spitter: ['Vong_Turret', { Scale_Factor: 0.25 }], // (a young one)
             SF_Vong_Pod: ['Yorik_Et_Base', { Land_Model_Name: 'VB_HEALING_POD.ALO', Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
             SF_Vong_Spore: ['Yorik_Et_Base', { Land_Model_Name: 'VV_SPORE_SHIP.ALO', Scale_Factor: 1.7, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }]
           },
           grown: true,
           gun: { SF_Mouth: 'Yes' },
+          small: { type: 'SF_Vong_Spitter', SF_Mouth: 'Yes' },
           shield: [0.8, 0.16, 0.3]
         }
       ],
@@ -2496,7 +2498,7 @@ export const SF_SOURCES = {
     // (they come and go through a well of darkness their dovin basals open, with a rim like an ember; the others jump)
     slipspace: { VONG: { rim: [0.78, 0.2, 0.08], width: 0.07, deep: [0.016, 0.004, 0.014], folds: 0.3, ember: 1 }, other: null },
     // (no flames: dovin basals pull a ship along)
-    noFlames: /^(VNG_|VV_)/i,
+    noFlames: /^(VNG_|VV_(?!YORIK-ET))/i, // (the Sekotan ship is grown round built engines)
     // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
     // them: a sun round each ship. The Carrack has a pair at the edges of each nozzle, which ran into one white square:
     // here one a nozzle, back at the strip behind it and as high as that is)
@@ -2570,6 +2572,11 @@ export const SF_SOURCES = {
     // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
     // (sfshipguns.js craftShotAtShip)
     ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
+    // raidGun: the gun that is one of a Deep Strike Flagship's key systems before a second hangar is, and raidEngines: a
+    // Flagship whose model has an engine block but whose data has no engine hardpoint, and the mod's own hardpoint for a
+    // block of that name (sfsystems.js)
+    raidGun: /(^|_)MAC(?=_|$)/i,
+    raidEngines: { UNSC_VALIANT: 'UNSC_VINDICATION_ENGINES' },
     // icons: an Icon_Name the mod has no picture for, or a picture of something else, and the mod's own picture of the craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
@@ -2633,8 +2640,7 @@ export const SF_SOURCES = {
     // to plain white by these maps: Reach's is dark gunmetal.
     craftLooks: [
       [/UNSC_SABRE/i, { tone: 0.16, fill: 0.3, glow: 0, engine: [1, 0.6, 0.28] }],
-      [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3, engine: [1, 0.6, 0.28] }],
-      [/^UNSC/i, { engine: [1, 0.6, 0.28] }],
+      [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3 }],
       [/^COVN/i, { engine: [0.5, 0.42, 1] }]
     ],
     // shotStyles: how each shot looks (sfshotstyles.js), first match by projectile name. The mod's own are particle
@@ -3160,4 +3166,11 @@ export function fleetGunColours(name) {
       }
     }
   return [...votes].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
+
+// With submods on, for the set-up screen: whose Starfighter set-up is played, and why the submods' own factions are missing.
+export function submodNote() {
+  const subs = sfSubmods(),
+    parent = SF_SOURCES[sfSource()]?.label;
+  return subs.length && parent ? `${subs.join(', ')}: only ${parent}'s factions are offered` : '';
 }

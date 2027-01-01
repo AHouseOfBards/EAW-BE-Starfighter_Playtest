@@ -2,7 +2,9 @@ import { openOverlay, openStep } from './mods.js';
 import { languageId } from './language.js';
 import { expansion } from './edition.js';
 import { isLua50Chunk, lua50ToSource } from './lua50.js';
-import { listedFile } from './game/madelistlink.js';
+import { listedFile, listedModel } from './game/madelistlink.js';
+import { beat, fileTrouble } from './game/sfalive.js';
+import { packQuery } from './game/sfpacks.js';
 
 const overlay = (globalThis.SWR_OVERLAY ? Promise.resolve(globalThis.SWR_OVERLAY) : openOverlay()).catch(e => {
   console.warn('mods', e);
@@ -34,6 +36,10 @@ export function clearProvided() {
   for (const k of provided.keys()) uncache(k);
   provided.clear();
 }
+// Forgets what was read of our own maps' files, once such a map is left.
+export function dropOurs() {
+  for (const k of [...cache.keys()]) if (oursOf(k.split('|')[0])) cache.delete(k);
+}
 export const providedFile = k => provided.get(k);
 export const hasProvided = () => provided.size > 0;
 
@@ -45,21 +51,38 @@ const base = () => globalThis.SWR_BASE || '';
 const pageEdition = typeof window !== 'undefined' ? expansion() : null;
 const gameQuery = (prefix = '') => (pageEdition ?? expansion()) ? '' : prefix + 'game=eaw';
 // Files of our own (tools/coruscant), which come with the game: never read from it, nor from a mod. Each map of ours
-// has its letters, its folder and, in that, one packed list of its files.
+// has its letters, its folder and, in that, one packed list of its files; one that stands in for a map of the game's
+// (sfremake.js) has a folder in SFMAPS, by its name.
 const OURS = /(?:^|[\\/])((SF_CO_)[^\\/]*)$/i,
   FOLDERS = { SF_CO_: 'coruscant/' },
-  folderOf = ours => base() + FOLDERS[ours[2].toUpperCase()];
-function url(path, language) {
+  folderOf = ours => base() + FOLDERS[ours[2].toUpperCase()],
+  REMADE = /(?:^|[\\/])SFMAPS[\\/]([^\\/]+)[\\/]([^\\/]+)$/i;
+// Where file `path` of our own is: its folder, its name and that of the folder's list; null for any other file.
+const oursOf = path => {
   const ours = OURS.exec(path);
-  if (ours) return folderOf(ours) + ours[1].toUpperCase();
+  if (ours) return { at: folderOf(ours), name: ours[1].toUpperCase(), list: ours[2].toUpperCase() + 'LIST.BIN' };
+  const made = REMADE.exec(path);
+  return made && { at: base() + 'SFMAPS/' + made[1].toUpperCase() + '/', name: made[2].toUpperCase(), list: 'LIST.BIN' };
+};
+const addressOf = (at, name) => at + name + packQuery(at.slice(base().length) + name);
+function url(path, language) {
+  const ours = oursOf(path);
+  if (ours) return addressOf(ours.at, ours.name);
   const q = [language === undefined ? '' : 'language=' + language, gameQuery()].filter(Boolean).join('&');
   return base() + 'asset/' + String(path).replace(/[\\/]+/g, '/').split('/').map(encodeURIComponent).join('/') + (q ? '?' + q : '');
 }
 
-// (null where there is no list, or no such file in it: then the file itself is read)
+// (null where there is no list, or no such file in it: then the file itself is read. The map is always a file of its own:
+// the menus read its first bytes, and must not fetch the whole list for them)
 const ourFile = path => {
-  const ours = OURS.exec(path);
-  return listedFile(folderOf(ours) + ours[2].toUpperCase() + 'LIST.BIN', ours[1].toUpperCase());
+  const { at, name, list } = oursOf(path);
+  return /\.TED$/i.test(path) ? Promise.resolve(null) : listedFile(addressOf(at, list), name);
+};
+
+// A model of a map of our own that has a packed list, read off this thread, or null for any other.
+export const ownModel = (path, bare) => {
+  const ours = oursOf(path);
+  return ours && !provided.size ? listedModel(addressOf(ours.at, ours.list), ours.name, bare).catch(() => null) : null;
 };
 
 let worker = null,
@@ -100,6 +123,7 @@ function fetchNow(u) {
           : false;
       if (worker) {
         worker.onmessage = e => {
+          if (e.data.alive) return beat();
           const w = waiting.get(e.data.id);
           if (!w) return;
           waiting.delete(e.data.id);
@@ -134,12 +158,18 @@ export function fetchBinary(path, { language, keep = true } = {}) {
     const mine = provided.get(keyOf(path));
     p = mine
       ? Promise.resolve(mine)
-      : OURS.test(path)
+      : oursOf(path)
         ? ourFile(path).then(b => b || own())
       : overlay.then(o => (o ? o.read(keyOf(path), language) : undefined)).then(b => (b !== undefined ? b : own()));
     cache.set(key, p);
     open.add(path);
-    p.finally(() => open.delete(path)).catch(() => {});
+    p.finally(() => (open.delete(path), beat())).catch(() => {});
+    // (a map of our own needs each of its models: one that is not there is not left out)
+    if (/\.(ALO|TED|JSON)$/i.test(path) && oursOf(path))
+      p.then(
+        b => b || fileTrouble(path + ' is not there'),
+        e => fileTrouble(`${path}: ${e?.message || e}`)
+      );
     p.then(
       b => {
         if (!keep && cache.get(key) === p) cache.delete(key);
@@ -154,7 +184,7 @@ export function fetchBinary(path, { language, keep = true } = {}) {
 
 export async function fetchHead(path, bytes) {
   const o = await overlay;
-  const mine = OURS.test(path) ? (await ourFile(path)) || undefined : o ? await o.read(keyOf(path), undefined, bytes) : undefined;
+  const mine = oursOf(path) ? (await ourFile(path)) || undefined : o ? await o.read(keyOf(path), undefined, bytes) : undefined;
   if (mine !== undefined) return mine ? mine.slice(0, bytes) : null;
   const r = await fetch(url(path), { headers: { Range: 'bytes=0-' + (bytes - 1) } }).catch(() => null);
   if (!r || !there(r)) return null;
@@ -168,9 +198,9 @@ const totalOf = response => {
 };
 
 export async function fetchPart(path, from, length) {
-  const local = await overlay,
-    ours = OURS.test(path) && (await ourFile(path));
+  const ours = oursOf(path) && (await ourFile(path));
   if (ours) return { bytes: ours.slice(from, from + length), total: ours.byteLength };
+  const local = await overlay;
   if (local) {
     const mine = local.readPart
       ? await local.readPart(keyOf(path), from, length)

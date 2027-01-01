@@ -29,11 +29,15 @@ import { officerForFaction, rosterForFaction } from './sffactions.js';
 import { CockpitView } from './sfcockpitview.js';
 import { lastFlown, setLastFlown } from './sfprefs.js';
 import { padFeel } from './sfrumble.js';
+import { keysText } from './keybinds.js';
+import { padName } from './sfpadbinds.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
-import { FlightCues } from './sfcues.js';
+import { FlightCues, alarmRoom } from './sfcues.js';
 import { slipHides, slipLook, slipOut } from './sfslip.js';
+import { weatherHides } from './sfweather.js';
 import { isField } from './sfscenery.js';
+import { drawOnce, drawWhole } from './sfwarm.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -55,6 +59,12 @@ const AIM_REACH = 6000,
 // How long (ms) the ceiling or floor warning stays after the craft leaves the limit.
 const ZEDGE_SHOW = 1600;
 
+// Free Flight's craft flown last is kept apart from the sides' own (sfprefs.js).
+const FREE = 'FREE_FLIGHT';
+
+// Free Flight: how long the key that takes the pilot back to the Hangar is held (seconds), so that a slip does not.
+const HANGAR_HOLD = 0.5;
+
 // A Starfighter cutscene cannot be skipped for this long after it starts (seconds).
 const SF_SKIP_AFTER = 1.5;
 
@@ -69,7 +79,8 @@ const _settleAt = new THREE.Vector3(),
 // The craft a squadron flies, by the squadron's name.
 // The view after a pilot's squadron is lost (s): their own craft going, then who did it, up to `all`; after a crash their
 // own craft only, as when who did it is lost too. The Hangar opens after it, before the wait for a new craft is over (sfstats.js RESPAWN_DELAY_BASE).
-const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5 };
+// Free Flight has no wait after it, so the view is held a little longer (`free`), and can be skipped after `skip`.
+const DEATH_CAM = { own: 0.9, all: 2.8, crash: 1.5, free: 2, skip: 0.4 };
 
 const craftOf = key => {
   const t = db.type(key || '');
@@ -139,10 +150,10 @@ export const uiMethods = ({ rideFrac }) => ({
         else C.exit();
       };
       C.mode = fi.cameraMode;
+      this.readyCockpit(C, lead.type?.name || ''); // (before the view goes in: it stays outside until the cockpit is there)
       // If the fighter is currently in hyperspace (scale 1e-4 until shown), defer full C.enter until hyperspace finishes.
       this.sfNeedChaseEnter = !!lead.hyper;
       if (!lead.hyper) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
-      C.prewarmCockpit(lead.type?.name || '');
       const caps = starfighterCapabilities(lead);
       this.torpAmmo = caps.torpMax;
       this.battlefrontTarget = null;
@@ -232,7 +243,7 @@ export const uiMethods = ({ rideFrac }) => ({
       bestDist = Infinity;
     const consider = u => {
       if (!u || u.dead || u.player.id < 0 || u.player.team === this.player.team) return;
-      if (this.world.viewerSees && !this.world.viewerSees(u)) return;
+      if ((this.world.viewerSees && !this.world.viewerSees(u)) || weatherHides(this.world, lead, u)) return;
       if (!this.world.inCone(lead, u.x, u.y, u.z || 0, cone, cone, Infinity)) return;
       const d = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
       if (d < bestDist) {
@@ -393,6 +404,7 @@ export const uiMethods = ({ rideFrac }) => ({
       this.lastTailAlarmAt = nowMs;
       audio.boostNext = 0.5;
       audio.play('GUI_Enemy_Fleet_Alarm');
+      alarmRoom(audio, 1);
     }
     return tailed;
   },
@@ -433,6 +445,13 @@ export const uiMethods = ({ rideFrac }) => ({
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
+    }
+    // (Free Flight: told once a battle how to get back, out of hyperspace, which hides the HUD. After that it is on the
+    // controls card)
+    if (lead && !lead.hyper && this.world.starfighterMode.kind === 'free_flight' && this.sfToldReturn !== this.world) {
+      this.sfToldReturn = this.world;
+      const key = (this.flightInput?.usingGamepad && padName('FLIGHT_HANGAR')) || keysText('FLIGHT_HANGAR');
+      this.sfNotices.show('banner', { title: 'FREE FLIGHT', subtitle: `HOLD ${key.toUpperCase()} TO RETURN TO THE HANGAR` }, 6000);
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
     else this.flightFeel?.hold();
@@ -516,8 +535,23 @@ export const uiMethods = ({ rideFrac }) => ({
     showPoint(cam, x, y, z);
   },
 
+  // Free Flight's way back to the Hangar: its key or button, `down` for HANGAR_HOLD.
+  holdToReturn(down, dt) {
+    if (this.world?.starfighterMode?.kind !== 'free_flight' || !down) return void (this.hangarHeldFor = 0);
+    const was = this.hangarHeldFor || 0;
+    this.hangarHeldFor = was + dt;
+    if (was >= HANGAR_HOLD || this.hangarHeldFor < HANGAR_HOLD) return;
+    if (this.game.lock) this.game.command({ c: 'sfRecall' });
+    else this.world.starfighterMode.recallPilot(this.player);
+  },
+
   onStarfighterEvent(kind, d) {
     if (!this.world?.starfighterMode) return;
+    if (kind === 'sfRecalled' && d?.player === this.player) {
+      this.sfArrival = null;
+      if (this.direct) this.releaseDirect();
+      return this.openHangarPicker();
+    }
     if (kind === 'sfPlayerSpawned' && d?.player === this.player && d.squad) {
       this.hangarPicker?.hide();
       if (this.direct) this.releaseDirect();
@@ -541,16 +575,19 @@ export const uiMethods = ({ rideFrac }) => ({
         // (the craft lost last, which is the one the pilot was in)
         own = this.world.units.find(u => u.id === this.possessedLeadId) || this.flownCraft || deadLead;
       if (this.direct) this.releaseDirect();
+      this.select([]); // (Free Flight's wingmen fly on: no rings round them)
       const killer = d.killer && !d.killer.dead ? d.killer : null,
         seen = from && Number.isFinite(own?.x) ? { from, at: [own.x, own.y, own.z || 0], back: Math.max(40, (own.hitRadius || 8) * 5) } : null;
       if (killer || (d.lost && seen)) {
         // The pilot sees their own craft go first, then who did it; after a crash, their own craft only.
-        const all = killer ? DEATH_CAM.all : DEATH_CAM.crash;
+        const crash = this.world.starfighterMode.kind === 'free_flight' ? DEATH_CAM.free : DEATH_CAM.crash,
+          all = killer ? DEATH_CAM.all : crash;
         this.sfDeathCam = {
           killer,
           own: seen,
           left: all,
           all,
+          crash,
           banner: killer ? { title: squadron ? 'SQUADRON DESTROYED' : 'SHOT DOWN', subtitle: `BY ${d.killerName || displayName(killer.type)}` } : { title: d.lost === 'out' ? 'LEFT THE BATTLEFIELD' : 'CRASHED', subtitle: '' }
         };
       } else {
@@ -716,6 +753,12 @@ export const uiMethods = ({ rideFrac }) => ({
     return !this.game.sfNet && !this.game.lock;
   },
 
+  // Whether a press now skips the view of a craft lost in Free Flight, where nobody has to wait for the next one.
+  crashSkipReady() {
+    const dc = this.sfDeathCam;
+    return !!(dc && this.world?.starfighterMode?.kind === 'free_flight' && dc.all - dc.left > DEATH_CAM.skip);
+  },
+
   // Whether a press now skips the cutscene. Not in its first moments: the same buttons pick a craft in the Hangar and
   // fly it, and a press meant for those would skip a cutscene nobody had seen start.
   sfSkipReady() {
@@ -729,24 +772,37 @@ export const uiMethods = ({ rideFrac }) => ({
     const side = this.player?.team?.faction || this.player?.factionName;
     if (this.sfExpected === this.world || !side || this.game.observer) return;
     this.sfExpected = this.world;
-    const roster = rosterForFaction(side).map(r => r.key),
-      last = lastFlown(side);
+    const free = hud?.factions,
+      roster = (free || [side]).flatMap(f => rosterForFaction(f).map(r => r.key)),
+      last = lastFlown(free ? FREE : side);
     CockpitView.expect([...new Set([hud?.queuedShip, last, roster[0]])].filter(k => k && (k === hud?.queuedShip || roster.includes(k))).map(craftOf).filter(Boolean));
+  },
+
+  // Has the cockpit of the craft `type` made and drawn once out of sight, by this battle's renderer.
+  readyCockpit(chase, type) {
+    const R = this.r,
+      gl = R.renderer;
+    CockpitView.card = gl?.initTexture ? gl : null;
+    CockpitView.draw = gl?.render ? root => drawWhole(R, gl, root) : null;
+    chase.prewarmCockpit(type);
   },
 
   openHangarPicker() {
     if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
     if (!this.hangarPicker) {
       this.hangarPicker = new HangarPicker(shipKey => {
-        setLastFlown(this.player?.team?.faction || this.player?.factionName, shipKey);
+        setLastFlown(this.world.starfighterMode?.kind === 'free_flight' ? FREE : this.player?.team?.faction || this.player?.factionName, shipKey);
         if (this.game.lock) this.game.command({ c: 'sfSpawn', ship: shipKey });
         else this.world.starfighterMode?.spawnPlayerSquadron(this.player, shipKey);
       });
     }
     const hud = this.world.starfighterMode.getHudState(this.player);
     // (until the pilot first has a craft in this battle, the Hangar hides it: their first look is their own jump in)
-    this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud, this.sfFlownIn !== this.world);
-    this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
+    // (Free Flight's opens on the craft flown last, whichever side's)
+    const last = hud.factions && lastFlown(FREE),
+      side = hud.factions?.find(f => rosterForFaction(f).some(r => r.key === last)) || hud.factions?.[0];
+    this.hangarPicker.show(side || this.player?.team?.faction || this.player?.factionName, hud, this.sfFlownIn !== this.world, last);
+    if (!hud.factions) this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
   },
 
   // Stops the view of the battle behind the Hangar and gives the camera its lens back.
@@ -846,10 +902,16 @@ export const uiMethods = ({ rideFrac }) => ({
     }
     if (this.sfDeathCam) {
       this.sfDeathCam.left = Math.max(0, this.sfDeathCam.left - dt);
+      if (sf.kind === 'free_flight' && navigator.getGamepads) {
+        // (A on a controller skips it, once let go of)
+        const a = !!activePad()?.buttons?.[0]?.pressed;
+        if (a && this.sfDeathCam.padAUp && this.crashSkipReady()) this.sfDeathCam.left = 0;
+        this.sfDeathCam.padAUp = !a;
+      }
       const dc = this.sfDeathCam,
         k = dc.killer && !dc.killer.dead ? dc.killer : null,
         past = dc.all - dc.left,
-        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : DEATH_CAM.crash),
+        own = !!dc.own && !dc.turned && past < (k ? DEATH_CAM.own : dc.crash),
         showing = dc.left > 0 && (own || !!k);
       (this.battlefrontHud ||= new BattlefrontHUD()).show(showing);
       if (showing) this.pendingHudState = { width: this.r.width, height: this.r.height, cutsceneOnly: true, lost: true, sfBanner: dc.banner };
@@ -893,35 +955,19 @@ export const uiMethods = ({ rideFrac }) => ({
         if ((settled || hud.queuedShip) && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
           const C = (this.r.chase ||= new ChaseView(this.r.dom));
-          C.prewarmCockpit(craft);
+          this.readyCockpit(C, craft);
           C.initSpeedStreaks(this.r.scene);
           BattlefrontHUD.rehearse();
-          // (and their shaders and textures readied on the card, without drawing them: their first draw otherwise
-          // costs the first flown frame 100-200 ms)
-          const gl = this.r.renderer;
-          CockpitView.card = gl?.initTexture ? gl : null;
-          const warm = g => {
-              if (!g || !gl?.compile) return;
-              const was = g.visible;
-              g.visible = true;
-              try {
-                g.updateMatrixWorld(true);
-                gl.compile(g, this.r.camera);
-              } catch (e) {
-                console.warn('cockpit warm-up', e);
-              } finally {
-                g.visible = was;
-              }
-            };
-          warm(C.speedLines);
-          C.cockpit?.whenBuilt(() => warm(C.cockpit?.root));
+          // (drawn once out of sight: their first draw otherwise costs the first flown frame 100-200 ms. The cockpit sees to
+          // itself, CockpitView.takeCabin)
+          if (this.r.renderer && C.speedLines) drawOnce(this.r, this.r.renderer, C.speedLines);
         }
       } else if (sf.matchLive && !this.direct) {
         // (between craft, the next one's cockpit: a worker makes it, so the battle behind the Hangar goes on)
         const craft = craftOf(this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key);
         if (settled && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
-          this.r.chase?.prewarmCockpit(craft);
+          this.readyCockpit((this.r.chase ||= new ChaseView(this.r.dom)), craft);
         }
       }
     }
@@ -1047,7 +1093,7 @@ export const uiMethods = ({ rideFrac }) => ({
       this.sfSettle = { of: h, f: h.f };
       this.enterFlight(lead);
       C.cut();
-      C.slideSide = C.slideUp = C.lean = C.leanPace = 0;
+      C.slideSide = C.slideUp = C.lean = C.leanPace = C.boostAsked = C.boostOut = C.boostPace = 0;
     }
     const S = this.sfSettle;
     S.f = Math.max(S.f, Math.min(h.f + 1, S.f + dt * LOGIC_FPS));
@@ -1339,6 +1385,7 @@ export const uiMethods = ({ rideFrac }) => ({
   canLockTarget(u, lead) {
     if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
     if ((u.spawnProtectUntil || 0) > this.world.time || slipHides(u, u.x, u.y)) return false;
+    if (weatherHides(this.world, lead, u)) return false;
     if (this.world.starfighterMode?.closedTarget?.(u)) return false;
     if (u.isFighter && this.world.jammed(u)) return false; // (a Hero's jamming or flares)
     if (u.isPad && !(u.maxHealth > 0)) return false;
@@ -1464,7 +1511,7 @@ export const uiMethods = ({ rideFrac }) => ({
     let bestOther = null,
       bestOtherD2 = Infinity;
     for (const u of this.world.units) {
-      if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
+      if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u) || weatherHides(this.world, lead, u)) continue;
       const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
       if (u.isFighter) {
         if (d2 < bestFighterD2) {

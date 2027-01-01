@@ -321,12 +321,12 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
     col = mix(col * (1.0 - 0.3 * s), streakCol + 0.15, streak * s);
     return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), edgeFade);
   }
-  let bg = mix(vec3f(0.55, 0.78, 0.92), vec3f(0.02, 0.05, 0.14), smoothstep(0.0, 0.2, exitT));
-  let bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * (0.35 + 0.65 * hole);
+  let bg = mix(mix(col * 0.7, vec3f(0.42, 0.62, 0.8), smoothstep(0.0, 0.1, exitT)), vec3f(0.02, 0.05, 0.14), smoothstep(0.04, 0.26, exitT));
+  let bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * mix(1.0, hole, smoothstep(0.0, 0.06, exitT));
   let sA = streak * (1.0 - smoothstep(0.75, 1.0, exitT));
   let alpha = sA + bgA * (1.0 - sA);
   if (alpha < 0.01) { discard; }
-  let c = (streakCol * sA + bg * bgA * (1.0 - sA)) / alpha;
+  let c = ((streakCol + 0.15 * (1.0 - smoothstep(0.0, 0.15, exitT))) * sA + bg * bgA * (1.0 - sA)) / alpha;
   return vec4f(c * min(1.0, D.uCap / max(max(c.r, max(c.g, c.b)), 0.001)), alpha * edgeFade);
 }`
 });
@@ -350,7 +350,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
   let d = length(v.vUv - 0.5) * 2.0;
   let ride = clamp((1.0 - D.uHyper) / 0.28, 0.0, 1.0);
   let exitT = clamp((0.64 - D.uHyper) / 0.64, 0.0, 1.0);
-  let a = (1.0 - smoothstep(0.92, 1.0, d)) * (1.0 - smoothstep(0.0, 0.3, exitT));
+  let a = (1.0 - smoothstep(mix(0.92, 0.3, smoothstep(0.0, 0.1, exitT)), 1.0, d)) * (1.0 - smoothstep(0.0, 0.06, exitT));
   if (a < 0.01) { discard; }
   let core = mix(vec3f(0.72, 0.9, 1.0), vec3f(0.97, 0.99, 1.0), 1.0 - d);
   let s = smoothstep(0.8, 1.0, ride);

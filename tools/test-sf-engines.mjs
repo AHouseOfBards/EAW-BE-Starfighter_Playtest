@@ -52,7 +52,7 @@ const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const { engineNozzlesForUnit } = await import('../public/js/game/sfdefs.js');
 const { solidOf } = await import('../public/js/game/collmesh.js');
-const { craftEngines } = await import('../public/js/game/sfengines.js');
+const { craftEngines, glowsIn, nozzlesFor, shipNozzles } = await import('../public/js/game/sfengines.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
@@ -137,6 +137,22 @@ for (const [name, u] of craft) {
     }
     assert(gap * s < size * 0.12, `${name}: an engine ${(gap * s).toFixed(1)} off its hull (${[p.x, p.y, p.z].map(v => v.toFixed(1)).join(', ')})`);
   }
+}
+
+// 1c. What they throw up off the ground goes by them (sflandkick.js washOf): as wide as their row and as strong as they are
+// large, within limits, on both sides of the craft and not past its hull.
+const { washOf } = await import('../public/js/game/sflandkick.js');
+for (const [name, u] of craft) {
+  const wash = washOf(u),
+    b = u.model.box,
+    wide = (b.max.x - b.min.x) * u.scale;
+  assert([wash.half, wash.mid, wash.back, wash.power].every(Number.isFinite), `${name}: its wash is known`);
+  assert(wash.half > 0 && wash.half <= Math.max(3, wide * 0.6) && wash.power >= 0.72 && wash.power <= 1.9 && wash.back <= 0, `${name}: its wash is within limits (${wash.half.toFixed(1)} of ${wide.toFixed(1)}, ${wash.power.toFixed(2)})`);
+}
+if (GAME === 'base') {
+  const [tie, xWing, yWing, falcon] = ['TIE_Fighter', 'X-Wing', 'Y-Wing', 'Millennium_Falcon'].map(name => washOf(craft.get(name)));
+  assert(tie.half < xWing.half && xWing.half * 2 < yWing.half && yWing.half < falcon.half, 'the wider the engines, the wider the wash');
+  assert(tie.power < xWing.power && xWing.power < yWing.power && yWing.power < falcon.power && falcon.nozzles.length === 1, 'and the larger, the stronger; the Falcon has one broad one');
 }
 
 // 2. How many engines some craft have, and what in the model says so ('none': its list or its class does).
@@ -336,5 +352,142 @@ for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), false), elsewhere, `${name}'s corners elsewhere`);
 }
 
-console.log(`sf engines ${GAME}: ok (${craft.size} craft)`);
+// 4. Every engine of every craft and ship has a size: none wider than half of what it drives, and the left as large as the right.
+// (what the size came from: 'share' is a guess, printed, as nothing in such a model tells it)
+const ships = new Map(),
+  walked = new Set();
+const walk = o => {
+  if (typeof o === 'string') {
+    const t = db.type(o),
+      m = t?.str('Space_Model_Name')?.toLowerCase();
+    if (m && t.num('Max_Speed', 0) > 0 && !ships.has(m)) ships.set(m, t);
+  } else if (o && typeof o === 'object' && !walked.has(o)) {
+    walked.add(o);
+    (o instanceof Map ? [...o.values()] : Object.values(o)).forEach(walk);
+  }
+};
+fleets.forEach(walk);
+for (const u of craft.values()) ships.delete(u.type.str('Space_Model_Name')?.toLowerCase());
+await preloadModels([...ships.keys()]);
+const guessed = [];
+function sized(name, data, N) {
+  const size = craftEngines(data)?.hull?.size;
+  if (!size) return;
+  assert(N.length, `${name} has an engine with a size`);
+  for (const n of N) {
+    const at = `${name}: a nozzle at ${[n.x, n.y, n.z].map(v => v.toFixed(2)).join(', ')} (${n.from})`;
+    assert([n.x, n.y, n.z, n.wide, n.tall].every(Number.isFinite) && n.wide > 0 && n.tall > 0, `${at} has a place and a size`);
+    assert(Math.max(n.wide, n.tall) <= size * 0.5 + 1e-6, `${at} is no wider than half of it`);
+    const off = q => Math.max(Math.abs(q.y + n.y), Math.abs(q.z - n.z)),
+      twin = N.filter(q => q !== n && off(q) < size * 0.01 && N.every(r => r === n || r === q || off(r) > off(q))).sort((a, b) => off(a) - off(b))[0];
+    if (twin) assert(Math.max(twin.wide, n.wide) <= Math.min(twin.wide, n.wide) * 1.1, `${at} is as wide as the one across from it (${n.wide.toFixed(2)}, ${twin.wide.toFixed(2)})`);
+  }
+  if (N.some(n => n.from === 'share')) guessed.push(name);
+}
+for (const [name, u] of craft) {
+  if (u.type._sfNoFlames) continue;
+  const data = u.rawModel || getModelData(u.type.str('Space_Model_Name')),
+    points = engineNozzlesForUnit(u, 1, hasEffect).map(p => ({ x: p.x / u.scale, y: p.y / u.scale, z: p.z / u.scale })),
+    N = nozzlesFor(data, points, null, false, u.type.str('Space_Model_Name'));
+  sized(name, data, N);
+  assert.equal(new Set(N.flatMap(n => n.points)).size, points.length, `${name}: every engine point belongs to a nozzle`);
+  // (where the game's own effects burn, one to an engine, so does ours: the hull is measured where it is drawn)
+  // (but for Awakening of the Rebellion's Kihraxz, whose effects lie off its engines: they are listed by hand)
+  if (!/kihraxz/i.test(name) && sourceOf(u) === 'proxy' && N.length === points.length)
+    for (const n of N) {
+      const off = Math.min(...points.map(p => Math.hypot(n.y - p.y, n.z - p.z))) / (craftEngines(data).hull?.size || 1);
+      assert(off < 0.03, `${name}: its light burns ${(off * 100).toFixed(1)}% of its length beside its engine`);
+    }
+}
+const dark = F.SF_SOURCES[GAME]?.noFlames;
+for (const [model, t] of ships) {
+  const data = getModelData(model);
+  if (data?.meshes && !dark?.test(model)) sized(t.name, data, shipNozzles(data, null, model));
+}
+console.log(`  sizes guessed: ${guessed.join(', ') || 'none'}`);
+
+// The light of those engines (sfenginelight.js): dim at rest, and brighter, hotter and longer at half, full speed and boost.
+// Even at rest it is plain to see.
+const { EngineLight } = await import('../public/js/game/sfenginelight.js'),
+  { families } = await import('../public/js/gpu/programs.js');
+await import('../public/js/gpu/programs-sf.js');
+const light = new EngineLight(new THREE.Scene()),
+  cam = new THREE.PerspectiveCamera(60, 2, 1, 1e5);
+assert(families.some(f => f.name === 'sfEngine' && f.match(light.mesh.material)), 'the light of the engines has its WebGPU twin');
+const dull = [];
+for (const [name, u0] of [...craft, ...[...ships].map(([m, t]) => [t.name, { type: t, rawModel: getModelData(m), scale: 1, isFighter: false, maxSpeed: 60, health: 1, maxHealth: 1 }])]) {
+  const dead = u0.type._sfNoFlames || dark?.test(u0.type.str('Space_Model_Name')),
+    u = { type: u0.type, rawModel: u0.rawModel, scale: u0.scale, craftSize: u0.craftSize, isFighter: u0.isFighter, isMobile: true, id: 7, maxSpeed: u0.maxSpeed, health: 1, maxHealth: 1, speed: 0, fstate: { boostBlend: 0 }, world: { starfighterMode: true, time: 0 }, obj: new THREE.Object3D() };
+  if (u0.type._sfNoFlames) assert(!EngineLight.lights(u), `${name} has no engine light`);
+  if (dead || !u.rawModel?.meshes) continue;
+  u.obj.scale.setScalar(u.scale);
+  u.obj.updateMatrix();
+  const seen = async (speed, boost) => {
+    u.speed = u.maxSpeed * speed;
+    u.fstate.boostBlend = boost;
+    for (let i = 0; i < 160; i++) {
+      light.begin(3, 0.05, cam, 1440);
+      light.add(u, {});
+    }
+    return { n: light.count, bright: light.arrays[3][3], heat: light.arrays[4][0], long: Math.max(...light.arrays[1].subarray(0, light.count * 4).filter((_, i) => i % 4 === 3)), all: light.arrays.every(a => a.subarray(0, light.count * 4).every(Number.isFinite)), color: [...light.arrays[3].subarray(0, 3)] };
+  };
+  await seen(0, 0);
+  for (let i = 0; i < 200 && !light.count; i++) {
+    await new Promise(r => setTimeout(r, 5));
+    await seen(0, 0);
+  }
+  const [rest, half, full, boost] = [await seen(0, 0), await seen(0.5, 0), await seen(1, 0), await seen(1.45, 1)];
+  assert(rest.n > 0 && rest.all && boost.all, `${name}: its engines are lit`);
+  assert(rest.bright > 0.15 && rest.bright < 0.45 && rest.bright < half.bright * 0.8 && half.bright < full.bright * 0.75, `${name}: its light goes by its speed`);
+  assert(rest.heat < half.heat && half.heat < full.heat && rest.long <= half.long && half.long <= full.long, `${name}: its heat and flame go by its speed`);
+  if (u.isFighter) assert(boost.bright > full.bright && boost.long > full.long * 1.3 && boost.long > 0, `${name}: its afterburner stands out`);
+  assert(Math.max(...full.color) > 0.99, `${name}: its light has a color`);
+  if (Math.min(...full.color) > 0.9) dull.push(name);
+}
+// It follows what is asked of the engines, not how fast the craft has got: there a fifth of a second after, and down in 0.4.
+{
+  const [, u0] = [...craft].find(([, u]) => !u.type._sfNoFlames && !!(u.rawModel || getModelData(u.type.str('Space_Model_Name'))));
+  for (const own of [true, false]) {
+    const u = { type: u0.type, isFighter: true, id: 8, maxSpeed: 100, speed: 100, fstate: { boostBlend: 0 }, world: { starfighterMode: true, time: 0 } },
+      asked = own ? { throttle: 1, boost: false } : null,
+      run = (secs, each) => {
+        let t;
+        for (let i = 0; i < Math.round(secs * 60); i++) each?.(1 / 60), light.begin(3, 1 / 60, cam, 1440), (t = light.thrust(u, own, asked));
+        return { thrust: t.thrust, boost: t.boost };
+      },
+      top = run(3).thrust;
+    if (own) asked.boost = true;
+    const lit = run(0.2, dt => (u.fstate.boostBlend += (1 - u.fstate.boostBlend) * dt * 1.1)).boost,
+      all = run(3, dt => (u.fstate.boostBlend += (1 - u.fstate.boostBlend) * dt * 1.1)).boost;
+    assert(lit > all * 0.85 && all > 0.4, `the afterburner is lit at once (${lit.toFixed(2)} of ${all.toFixed(2)})`);
+    if (own) Object.assign(asked, { throttle: 0, boost: false });
+    // (the craft itself takes over a second to slow down)
+    const out = run(0.4, dt => ((u.fstate.boostBlend *= 1 - dt * 0.75), (u.speed = Math.max(24, u.speed - 70 * dt))));
+    assert(out.boost < 0.05 && out.thrust < top * 0.45, `and the light falls before the craft is slow (${out.boost.toFixed(2)}, ${out.thrust.toFixed(2)})`);
+    // A cruise burns as one, and is out as soon as it is let go, however fast the craft still is (with its cruise known, and
+    // as a joined page has it, by its speed alone)
+    for (const known of [true, false]) {
+      if (own) Object.assign(asked, { throttle: 1, boost: false });
+      Object.assign(u, { speed: 195, fstate: { boostBlend: 0, ...(known ? { cruise: { speed: 195 } } : {}) } });
+      const cruise = run(3).boost;
+      assert(cruise > all * 0.85, `a cruise is lit (${cruise.toFixed(2)})`);
+      if (own) asked.throttle = 0;
+      if (known) u.fstate.cruise.speed = 0;
+      const shed = run(0.6, dt => (u.speed -= 62 * dt));
+      assert(shed.boost < 0.08, `and out while its speed is shed (${shed.boost.toFixed(2)} at ${u.speed.toFixed(0)}, ${known ? 'cruise known' : 'by its speed'})`);
+    }
+  }
+}
+// A part that is the engines' own light by its picture and its place goes out for the game's, whatever it is called; a hangar's
+// or a droid's eyes with the same picture stay.
+if (GAME === BFC) {
+  for (const [file, want] of [['Ev_Acclamator.ALO', ['Cylinder01']], ['RV_VENATOR.ALO', ['M_Venator_Engine_Lights', 'M_Venator_Engine2_Lights']], ['Neutral_CIS_Providence_CarrierDestroyer.ALO', ['Engine_Exhaust_Glow']]]) {
+    await preloadModels([file]);
+    const data = getModelData(file);
+    assert.deepEqual(glowsIn(data, shipNozzles(data, null, file)).sort(), want.sort(), `the glowing parts in the engines of ${file}`);
+  }
+}
+if (dull.length) console.log(`  white: ${dull.join(', ')}`);
+
+console.log(`sf engines ${GAME}: ok (${craft.size} craft, ${ships.size} ships)`);
 process.exit(0);

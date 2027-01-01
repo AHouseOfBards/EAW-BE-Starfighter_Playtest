@@ -9,19 +9,23 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
-import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
+import { loadMap, skirmishMaps } from '../ted.js';
+import { startTime } from './sftimeofday.js';
 import { sfOwn } from './sffactions.js';
-import { baseOf, gunShot, ownBase, stillType } from './sflandbase.js';
+import { SMALL_GUN, baseOf, gunShot, isGunStage, ownBase, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
+import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
+import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
-import { cityModels } from './sflandcity.js';
-import { isThing, standThings } from './sflandthings.js';
+import { isThing, plainerFiles, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
 import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 import { sideOf } from './sflandmade.js';
+import { layWeather } from './sfweather.js';
+import { allThere, poseThings } from './sfremake.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -31,42 +35,26 @@ const FRAMES = 150,
 
 // The raid's numbers.
 export const RAID = {
-  tickets: 56,
-  // for some sides another number, by game (sffactions.js sfSource), then attacker and defender (their `identity` there),
-  // and `any` for the rest of that game's: each attacker wins about half
-  attackers: {
-    base: {
-      REBELLION: { EMPIRE: 43, ZANN: 46 },
-      EMPIRE: { REBELLION: 55, ZANN: 32 },
-      ZANN: { REBELLION: 60, EMPIRE: 32 }
-    },
-    // Thrawn's Revenge
-    1125571106: { any: 60, NEWREPUBLIC: { EMPIRE: 66 }, EMPIRE: { NEWREPUBLIC: 52 } },
-    // Fall of the Republic
-    1976399102: { any: 40, CIS: { REPUBLIC: 42 }, REPUBLIC: { CIS: 38 } },
-    // Republic at War
-    1129810972: { any: 40 },
-    // Battlefront Commander GCW
-    2712013423: { any: 48, REBELLION: { EMPIRE: 45, MANDALORIANS: 64 }, EMPIRE: { REBELLION: 50, MANDALORIANS: 69 }, MANDALORIANS: { REBELLION: 24, EMPIRE: 27 } },
-    // Remake
-    1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 21, ZANN: 26 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
-    // Awakening of the Rebellion
-    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
-    // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 60 } }
+  // The attackers have this many, and all of them again with each phase they win (sfdeepstrike.js dsPool): one number for
+  // every game and side
+  tickets: 28,
+  // but for a game with its own, by game (sffactions.js sfSource), then `any` for all its sides
+  pools: {
+    // Humanity's Retaliation (its squadrons have only two or three craft)
+    1886416517: { any: 42 }
   },
-  // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
-  // this many times the hull, and as many strikes to destroy
+  // How tough the buildings are for some sides, by game, then attacker and defender (their `identity` there), or `any` of
+  // either: this many times the hull, and as many strikes to destroy
   tough: {
-    base: { REBELLION: { any: 1.4 }, EMPIRE: { REBELLION: 0.85, ZANN: 0.93 } },
+    base: { EMPIRE: { ZANN: 0.93 } },
     1976399102: { REPUBLIC: { CIS: 0.8 }, CIS: { REPUBLIC: 0.72 } },
     2712013423: { MANDALORIANS: { REBELLION: 1.25, EMPIRE: 1.1 } },
     1770851727: { REBELLION: { EMPIRE: 0.65, ZANN: 1.1 }, EMPIRE: { ZANN: 1.3 }, ZANN: { EMPIRE: 0.55 } },
-    1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } },
+    1397421866: { any: 0.9, EMPIRE: { BLACK_SUN: 0.78 }, BLACK_SUN: { any: 1.32 } },
     1886416517: { UNSC: { COVENANT: 0.78 } }
   },
-  // and what a phase missed on its clock costs of them
-  miss: 15,
+  // and what a phase missed on its clock costs of them: about a third, so a raid can still be won after it
+  miss: 9,
   // each phase's clock (seconds)
   time: [0, 300, 300, 300],
   // Each stage's buildings: about where each stands (`at`: how far toward the defenders' edge of the battle, and to one
@@ -75,7 +63,12 @@ export const RAID = {
   stages: {
     1: { at: [[-0.1, -0.56], [0.04, -0.17], [0.04, 0.22], [-0.1, 0.58]], wide: 92, level: 110, hull: 1500, strike: 1.9 },
     2: { at: [[0.32, -0.56], [0.32, 0.56]], wide: 330, level: 230, hull: 2600, strike: 1.05 },
-    3: { at: [[0.42, 0]], wide: 0, level: 330, hull: 9000, strike: 0.5 }
+    3: { at: [[0.42, 0]], wide: 0, level: 330, hull: 9000, strike: 0.5 },
+    // Its small guns, which no stage is about: they defend what is left once the large ones are gone, and can be destroyed
+    // at any time. `each`: how many stand round each generator and round the command center; `round`: how far from a
+    // generator, and `off` from the shield's edge; `reach` and `guns`: an anti-aircraft gun's reach for them, and the share
+    // of its damage they do.
+    [SMALL_GUN]: { each: 3, round: 430, off: 160, wide: 60, level: 75, hull: 500, reach: 1100, guns: 0.6, strike: 0 }
   },
   // how far from there it may be put for better ground (a share of the battle's half), and the least room between two
   about: 0.08,
@@ -96,41 +89,51 @@ export const RAID = {
   inside: 1.5,
   pace: 0.9,
   // The dive before that: `high` over the battle and `back` from it a craft is `secs` before it is down (units), and how
-  // much longer a pilot's own squadron takes for it (seconds), who sees all of it: they are in cloud, which thins from
-  // `out` before they are down until `clear` before
-  drop: { high: 750, back: 1600, secs: 3.4, more: 1.2, out: 3.1, clear: 1.7 },
+  // long before it is looked at for hills in the way (`free`)
+  drop: { high: 750, back: 1600, secs: 3.4, free: 3.1 },
+  // A pilot's own squadron only comes in for the last of that (seconds), wherever its edge is, since they wait for it: the
+  // `first` time, and each time `again`. They are in cloud, which thins from `out` before they are down until `clear` before
+  own: { first: 2.1, again: 1.6, out: 1.6, clear: 0.8 },
   // seconds a pilot's wingmen then keep their places, between one leaving and the next, and each one's easy turn away
   keep: 2,
   next: 0.7,
   peel: 2.5,
   // how far along the edge from there they come in, at most (a share of it)
   along: 0.3,
+  // a pilot's own squadron comes in at one of these places along the whole of that edge (shares of its half), never at the
+  // one it had last, and moved along by up to `stray`; none within `clear` of an enemy gun's reach, nor so much higher
+  // than the lowest of them, over a hill, that the ground is far off
+  places: [-0.8, -0.5, -0.18, 0.18, 0.5, 0.8],
+  stray: 0.07,
+  clear: 500,
+  over: 380,
   // a bomber strike comes in over the nearest edge that is about this far from its target: from its own side's, by the
   // later stages, its time was up before all its torpedoes were away
   strikeFrom: 4400,
   // and how long it lasts (seconds): over by the time the next one comes
   strikeTime: 78
 };
-// The number `table` (RAID.attackers, RAID.tough) has for side `atk` on side `def` in the game being played, or null.
+// The number `table` (RAID.pools, RAID.tough) has for side `atk` on side `def` in the game being played, or null.
 export function raidFor(table, atk, def) {
   const own = sfOwn(table);
   const ours = own?.[atk?.fleet?.identity];
   return ours?.[def?.fleet?.identity] ?? ours?.any ?? own?.any ?? null;
 }
 // The share of an anti-aircraft gun's damage a craft takes, in the game being played.
-export const flakShare = () => RAID.guns * (sfOwn(RAID.flak) ?? 1);
-// The whole of it, at least (flyInstead); it ends at the frame a jump does (`hyper.f`).
+export const flakShare = stage => RAID.guns * (sfOwn(RAID.flak) ?? 1) * (RAID.stages[stage]?.guns ?? 1);
+// The whole of it, at least, but for a pilot's own (flyInstead); it ends at the frame a jump does (`hyper.f`).
 export const FLY_IN = RAID.outside + RAID.inside;
 
 // A land building as something a starfighter battle can have: one of its game's defence satellites, with the
-// building's model and none of its guns but an anti-aircraft gun's (its buildings: sflandbase.js).
+// building's model and none of its guns but an anti-aircraft gun's, or a small gun's (its buildings: sflandbase.js).
 function buildingType(name, stage, faction, map) {
   const land = db.type(name),
     sat = stillType();
   if (!land || !sat) return null;
   const model = landModelOf(land, map),
     own = model === land.str('Land_Model_Name') ? '' : '_' + map.terrainType;
-  const gun = gunShot(faction);
+  const gun = gunShot(faction),
+    { type: _, ...small } = ownBase(faction)?.small || {};
   return db.derive(`SF_Ground_${name}_${faction}${own}`, sat, {
     Space_Model_Name: model,
     Scale_Factor: land.num('Scale_Factor', 1),
@@ -138,12 +141,9 @@ function buildingType(name, stage, faction, map) {
     Affiliation: faction,
     Shield_Points: 0,
     HardPoints: '',
-    // (its mark on the small map, as large as the base game's: some mods' satellites have next to none, or none)
-    Is_Visible_On_Radar: 'Yes',
-    Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
-    ...(stage === 1
+    ...(isGunStage(stage)
       ? {
           // (its guns turn to what they shoot at, as the land game's do)
           Turret_Bone_Name: land.str('Turret_Bone_Name'),
@@ -155,9 +155,9 @@ function buildingType(name, stage, faction, map) {
           Projectile_Fire_Pulse_Count: 6,
           Projectile_Fire_Pulse_Delay_Seconds: 0.1,
           Projectile_Fire_Recharge_Seconds: 1.4,
-          Targeting_Max_Attack_Distance: RAID.reach,
+          Targeting_Max_Attack_Distance: RAID.stages[stage].reach ?? RAID.reach,
           Fire_Inaccuracy_Distance: 'Fighter, 14.0;Bomber, 14.0;Transport, 14.0',
-          ...ownBase(faction)?.gun
+          ...(stage === 1 ? ownBase(faction)?.gun : small)
         }
       : {
           SpaceBehavior: 'SPACE_OBSTACLE, DUMMY_ORBITAL_STRUCTURE, SELECTABLE, REVEAL, HIDE_WHEN_FOGGED, UNIT_AI, POWERED, SHIELDED, DAMAGE_TRACKING',
@@ -172,11 +172,12 @@ export const reachOf = u => Math.max(u.hitA || 30, u.hitB || 30, u.hitC || 30) *
 
 // The types a raid's base is made of, for the side `faction`, and their models' names (loaded before the battle).
 export function baseTypes(faction, map) {
-  const [gun, generator, centre, around] = baseOf(faction);
+  const [gun, generator, centre, around, small] = baseOf(faction);
   return {
     1: buildingType(gun, 1, faction, map),
     2: buildingType(generator, 2, faction, map),
     3: buildingType(centre, 3, faction, map),
+    [SMALL_GUN]: buildingType(small, SMALL_GUN, faction, map),
     around: around.map(n => db.type(n))
   };
 }
@@ -184,7 +185,7 @@ export function baseModels(factions, map) {
   const names = new Set();
   for (const f of factions) {
     const B = baseTypes(f, map);
-    for (const k of [1, 2, 3]) if (B[k]) names.add(B[k].str('Space_Model_Name'));
+    for (const k of [1, 2, 3, SMALL_GUN]) if (B[k]) names.add(B[k].str('Space_Model_Name'));
     for (const t of B.around) names.add(landModelOf(t, map));
   }
   return [...names].filter(Boolean);
@@ -210,25 +211,34 @@ const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 // ---- the ground and the base's places on it
 
 // Lays the ground of `setup`'s raid under its battle, whose map is `map`, and chooses where the base stands. Every page of
-// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same.
+// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same. In Free Flight there
+// is no base, only the ground and what the map has on it.
 export async function layRaid(map, setup, maps = undefined) {
   const o = (setup.sfOptions ||= {});
   o.variant = 'ground';
+  const free = setup.starfighterMode === 'free_flight';
   o.landMap = landMapFor(setup, map, maps);
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
   setup.mapFile = o.landMap;
+  setBeta(setup);
   // (where a mod's custom maps are, which a battle's own thread has not looked for yet)
   if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
-  return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source)), ...cityModels(land)]);
-    // (on a map of our own the raid always comes from the same side)
-    land.turned = !!land.opts.made && defender === 0;
-    planBase(land, faction, sideOf({ sfLand: land }, defender), o.landSeed);
+  return layLand(map, o.landMap, loadMap, src => startTime(src, o), async land => {
+    await preloadModels([...(free ? [] : [...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source))]), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    if (land.made) {
+      allThere(land.made, getModelData);
+      await poseThings(land.made, getModelData);
+    }
+    if (free) (land.seed = o.landSeed), (land.free = true);
+    else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+    await layWeather(land, map, o);
     standThings(land, getModelData);
-  });
+    // (read meanwhile, all at once: the view asks for them one after the other)
+    if (typeof document !== 'undefined') preloadModels(plainerFiles(land));
+  }, defender === 0);
 }
 
 // What a base has lying about, of the props this game has: walls of sandbags, and crates and barrels.
@@ -306,7 +316,7 @@ function layStores(land, rnd, faction) {
       // (clear of its floor, if it has one)
       round = Math.max(1.16 * r + 24, f.slab ? Math.hypot(f.slab.S.nx, f.slab.S.ny) * SLAB * 0.4 + 16 : 0),
       way = (a, d = round) => [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d];
-    if (walls.length && f.stage === 1) {
+    if (walls.length && isGunStage(f.stage)) {
       // (three parts of a ring, with a way in)
       const w = any(walls),
         n = Math.floor((4.6 * round) / (w.wide * 0.94));
@@ -318,7 +328,7 @@ function layStores(land, rnd, faction) {
       const [x, y] = way(start - 0.75, round + 14);
       heap(x, y, 3, [f.x, f.y]);
     } else {
-      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, f.stage === 1 ? [f.x, f.y] : null);
+      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, isGunStage(f.stage) ? [f.x, f.y] : null);
       if (!parked) heap(...way(start + 2.4 + rnd()), 2);
     }
   }
@@ -339,7 +349,7 @@ export function planBase(land, faction, side, seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const face = side > 0 ? Math.PI : 0,
-    sites = { 1: [], 2: [], 3: [] },
+    sites = { 1: [], 2: [], 3: [], [SMALL_GUN]: [] },
     placed = [],
     types = baseTypes(faction, land.source),
     // (either side of the middle, by the seed)
@@ -349,9 +359,11 @@ export function planBase(land, faction, side, seed) {
     if (types[stage]) sizeUp(types[stage], db.type(baseOf(faction)[stage - 1]), ownBase(faction)?.wide?.[stage] ?? S.wide);
     // (level for the whole of it, and for the shield's edge)
     const r = Math.max(S.level, spread(types[stage], land) + 60, stage === 3 ? domeOf(types[3], { x: 0, y: 0 }, 0).r + 40 : 0);
-    for (const [u, v] of S.at) {
-      const p = siteNear(land, side * land.halfX * u, way * land.halfY * v, r * 1.3, placed, rnd);
-      land.level(p.x, p.y, r);
+    const own = land.made?.sites[stage];
+    for (const [u, v] of own || S.at) {
+      // (a map of our own has places for them, each at the height it has there)
+      const p = own ? { x: u, y: v } : siteNear(land, side * land.halfX * u, way * land.halfY * v, r * 1.3, placed, rnd);
+      land.level(p.x, p.y, r, true, own ? land.heightAt(u, v) : null);
       sites[stage].push(p);
       placed.push(Object.assign(p, { r }));
     }
@@ -384,10 +396,16 @@ export function planBase(land, faction, side, seed) {
       for (const p of placed) if (p !== at) bad += Math.max(0, p.r * 1.35 + r - Math.hypot(px - p.x, py - p.y));
       if (bad < least) (least = bad), (x = px), (y = py), (to = near ? land.dome.z : null);
     }
+    const set = land.made?.sites.around[k];
+    if (set) [x, y, to] = [...set, land.dome.z];
     land.level(x, y, r, true, to);
     stood.push({ x, y, r });
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
+  if (types[SMALL_GUN]) {
+    sizeUp(types[SMALL_GUN], db.type(baseOf(faction)[SMALL_GUN]), RAID.stages[SMALL_GUN].wide);
+    sites[SMALL_GUN] = smallSites(land, sites, placed, stood, face);
+  }
   land.plan = { base: at, face, sites };
   // (none stands on bare grass or a clean slope: a floor of slabs under each building, sflandfloor.js, on worn ground)
   land.footings = [];
@@ -398,7 +416,6 @@ export function planBase(land, faction, side, seed) {
       k = type?.num('Scale_Factor', 1),
       c = Math.cos(face) * k,
       s = Math.sin(face) * k;
-    // (a city has streets under everything, and dresses its squares itself: sflandstreets.js)
     if (!shape || land.city) return;
     const m = [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1],
       foot = footBox(shape, m);
@@ -410,7 +427,7 @@ export function planBase(land, faction, side, seed) {
     if (look?.all || (kind === 'floor' && !look?.none?.includes(stage) && !land.beyond?.made(land.grid.cellAt(x, y)))) o.slab = slabUnder(o);
     land.footings.push(o);
   };
-  for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);
+  for (const stage of [1, 2, 3, SMALL_GUN]) for (const p of sites[stage]) under(types[stage], p.x, p.y, isGunStage(stage) ? 'worn' : 'floor', stage);
   for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor');
   land.deckAt = decksOf(land.footings);
   for (const b of land.base) b.z = land.groundAt(b.x, b.y);
@@ -418,8 +435,8 @@ export function planBase(land, faction, side, seed) {
   else layStores(land, rnd, faction);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
-  land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: standAt(land, p.x, p.y, faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+  land.standing = [1, 2, 3, SMALL_GUN].flatMap(stage =>
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage === SMALL_GUN ? stage : stage - 1]), x: p.x, y: p.y, z: standAt(land, p.x, p.y, faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -440,7 +457,7 @@ export function tendBase(world) {
     const u = s.unit,
       model = getModelData(s.type.str('Space_Model_Name'));
     if (u?.dead) s.gone = true;
-    else if (u && s.stage === 1) gunStep(world, u);
+    else if (u && isGunStage(s.stage)) gunStep(world, u);
     const at = s.land.list('Land_Damage_Thresholds').map(Number),
       to = s.land.list('Land_Damage_Alternates').map(Number),
       left = s.gone ? 0 : u ? u.health / u.maxHealth : 1;
@@ -453,7 +470,7 @@ export function tendBase(world) {
     s.alt = shows;
     // (a gun has no wreck of its own to leave)
     // (nor have some mods' buildings: those lie broken where they stood, sunk a little and aslant: `wreck`, as it is drawn too)
-    if (s.gone && !made && s.stage > 1 && ownBase(s.faction)?.falls && land.things) {
+    if (s.gone && !made && !isGunStage(s.stage) && ownBase(s.faction)?.falls && land.things) {
       const shape = landSolidOf(model),
         k = s.type.num('Scale_Factor', 1),
         way = s.x + s.y > 0 ? 1 : -1,
@@ -525,12 +542,61 @@ function roughness(land, x, y, r) {
   return most;
 }
 
+// The height ground of `r` at (x, y) is made level at, by the buildings' ground (`all`) it is next to: null where none is near.
+function levelBy(land, x, y, r, all) {
+  // (between two buildings' ground of different heights it takes that of the one whose slope is most under it)
+  let to = null,
+    most = 1.35;
+  for (const q of all) {
+    const far = Math.max(0, Math.hypot(q.x - x, q.y - y) - r) / q.r;
+    if (far < most) (most = far), (to = land.heightAt(q.x, q.y));
+  }
+  return to;
+}
+// Whether ground of `r` at (x, y), at the height it would take, has some of another building's under it that is lower or higher.
+function torn(land, x, y, r, all) {
+  const to = levelBy(land, x, y, r, all);
+  return to !== null && all.some(q => Math.hypot(q.x - x, q.y - y) < q.r * 1.35 + r && Math.abs(land.heightAt(q.x, q.y) - to) > 3);
+}
+// Where the small guns stand: spaced evenly round each generator and round the command center's shield, each on the most
+// level, dry place near there that is clear of all else (`placed`, `stood`). Each one's ground is made level.
+function smallSites(land, sites, placed, stood, face) {
+  const S = RAID.stages[SMALL_GUN],
+    out = [];
+  for (const [p, round] of [...sites[2].map(p => [p, S.round]), ...sites[3].map(p => [p, land.dome.r + S.off])])
+    for (let k = 0; k < S.each; k++) {
+      let best = null,
+        least = Infinity,
+        clear = null,
+        fair = Infinity;
+      for (let n = 0; n < 77; n++) {
+        const turn = ((n % 11) - 5) * 0.09,
+          more = Math.floor(n / 11) * 30,
+          a = face + ((k + 0.5) * 2 * Math.PI) / S.each + turn,
+          x = p.x + Math.cos(a) * (round + more),
+          y = p.y + Math.sin(a) * (round + more);
+        let bad = roughness(land, x, y, S.level * 1.3) + 12 * Math.abs(turn) + more * 0.05;
+        if (Math.abs(x) > land.halfX - 200 || Math.abs(y) > land.halfY - 200) bad += 400;
+        if (land.city) bad += 3 * Math.max(0, S.level + 40 - land.city.room(x, y));
+        for (const q of placed) if (q !== p) bad += Math.max(0, q.r + 2 * S.level - Math.hypot(q.x - x, q.y - y));
+        for (const q of stood) bad += Math.max(0, q.r + 1.5 * S.level - Math.hypot(q.x - x, q.y - y));
+        for (const q of out) bad += Math.max(0, 4 * S.level - Math.hypot(q.x - x, q.y - y));
+        if (bad < least) (least = bad), (best = { x, y, r: S.level });
+        if (bad < fair && !torn(land, x, y, S.level, [...placed, ...stood])) (fair = bad), (clear = { x, y, r: S.level });
+      }
+      // (not where the ground under it would be part one building's and part another's: its floor hung over the step)
+      if (torn(land, best.x, best.y, S.level, [...placed, ...stood])) best = clear || best;
+      const to = levelBy(land, best.x, best.y, S.level, [...placed, ...stood]);
+      land.level(best.x, best.y, S.level, true, to);
+      out.push(best);
+    }
+  return out;
+}
+
 // The most level, dry place about (x, y) for a building needing `r` of it, well away from those already `placed`.
 function siteNear(land, x, y, r, placed, rnd) {
   // (a map of our own has places for them)
   if (land.opts.sites) return { x: land.opts.sites[placed.length][0], y: land.opts.sites[placed.length][1] };
-  // (a city has a square for each)
-  if (land.city) return land.city.site(x + (rnd() - 0.5) * 900, y + (rnd() - 0.5) * 900, r, placed, RAID.apart, land.halfX);
   let best = null,
     least = Infinity;
   for (let k = 0; k < 90; k++) {
@@ -541,6 +607,8 @@ function siteNear(land, x, y, r, placed, rnd) {
     let about = 0;
     for (let a = 0; a < 8; a++) about += land.heightAt(px + Math.cos((a * Math.PI) / 4) * r * 2, py + Math.sin((a * Math.PI) / 4) * r * 2) / 8;
     bad += 0.7 * Math.max(0, land.heightAt(px, py) - about);
+    // (in a city, on a square or a wide street)
+    if (land.city) bad += 3 * Math.max(0, r + 60 - land.city.room(px, py));
     for (const p of placed) bad += Math.max(0, RAID.apart - Math.hypot(p.x - px, p.y - py));
     if (bad < least) {
       least = bad;
@@ -559,8 +627,8 @@ export const landRaidMethods = {
       { base: at, face, sites } = land.plan,
       tough = raidFor(RAID.tough, this.otherTeam(st), st) ?? 1;
     st.base = at;
-    st.ground = { 1: [], 2: [], 3: [] };
-    for (const stage of [3, 2, 1])
+    st.ground = { 1: [], 2: [], 3: [], [SMALL_GUN]: [] };
+    for (const stage of [3, 2, 1, SMALL_GUN])
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
@@ -571,7 +639,7 @@ export const landRaidMethods = {
         u.sfNoHp = true;
         u.hpDies = false;
         u.maxSpeed = u.turnRate = 0;
-        u.maxHealth = u.health = RAID.stages[stage].hull * tough;
+        u.maxHealth = u.health = RAID.stages[stage].hull * (stage === SMALL_GUN ? 1 : tough);
         u.maxShield = u.shield = 0;
         if (ownBase(st.team.factionName)?.power === false) u.energy = null;
         // (solid as it is drawn)
@@ -579,7 +647,7 @@ export const landRaidMethods = {
         u.syncObj?.();
         st.ground[stage].push(u);
       }
-    land.raid = [1, 2, 3].flatMap(k => st.ground[k]);
+    land.raid = [1, 2, 3, SMALL_GUN].flatMap(k => st.ground[k]);
     st.target = st.ground[3][0] || null;
     this.holdGround(st);
     tendBase(this.world);
@@ -596,6 +664,19 @@ export const landRaidMethods = {
       y = now.reduce((s, u) => s + u.y, 0) / now.length;
     st.stageAnchor = { x: side * land.halfX, y: y * 0.5, heading: st.anchor.heading };
     st.midAnchor = { ...st.midAnchor, x: x + side * 900, y };
+  },
+
+  // A torpedo of strike bomber `u` at (x, y, z), sent at the raid's building `t`: some, more the easier the battle, come
+  // down in the ground beside it. The way such a one goes, or null.
+  strikeWide(u, t, x, y, z) {
+    const land = this.world.sfLand,
+      miss = land && u.sfLoad > 0 && t.sfGround ? skillOf(this.world, u).strikeMiss : 0;
+    if (!(miss > 0) || simRandom() >= miss) return null;
+    const a = Math.atan2(t.y - y, t.x - x) + (simRandom() < 0.5 ? -1 : 1) * (Math.PI / 2),
+      r = (t.hitRadius || 100) + 40 + simRandom() * 100,
+      gx = t.x + Math.cos(a) * r,
+      gy = t.y + Math.sin(a) * r;
+    return { x: gx - x, y: gy - y, z: land.heightAt(gx, gy) - z };
   },
 
   groundShips(def, stage = this.dsPhase) {
@@ -661,6 +742,45 @@ export const landRaidMethods = {
     });
   },
 
+  // Where the squadron of pilot `player` comes in: over their side's edge like the others', but every time somewhere else.
+  pilotLaunch(st, player) {
+    const land = this.world.sfLand,
+      side = st.index === 0 ? -1 : 1,
+      now = this.deepStrikeShips(),
+      base = this.deepStrikeSides().def?.base || { x: 0, y: 0 },
+      guns = this.world.units.filter(u => !u.dead && u.isStructure && u.player?.team !== st.team && u.attackRange > 0);
+    const at = RAID.places.map((p, i) => {
+      const x = side * land.halfX,
+        y = (p + (simRandom() * 2 - 1) * RAID.stray) * land.halfY,
+        // (at the building nearest it of those the battle is about now)
+        to = now.reduce((a, b) => (!a || Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a), null) || base,
+        heading = Math.atan2(to.y - y, to.x - x);
+      return { i, x, y, heading, shot: guns.some(g => Math.hypot(g.x - x, g.y - y) < g.attackRange + RAID.clear) };
+    });
+    return this.elsewhere(st, player, at, p => this.clearHeight(p.x, p.y, p.heading));
+  },
+
+  // One of the places `at` ({ i, x, y, heading, shot }) for pilot `player`: by chance, but never the one they had last, none
+  // that is `shot` at or far up over a hill while there are others, and the safest of what is left. `heightOf(p)`: how high
+  // a squadron comes in there.
+  elsewhere(st, player, at, heightOf) {
+    const last = (this.cameIn ||= new Map()),
+      from = last.get(player?.id);
+    if (at.length > 1) at = at.filter(p => p.i !== from);
+    for (let k = at.length - 1; k > 0; k--) {
+      const j = Math.floor(simRandom() * (k + 1));
+      [at[k], at[j]] = [at[j], at[k]];
+    }
+    for (const p of at) p.z = heightOf(p);
+    const low = Math.min(...at.map(p => p.z)),
+      bad = p => (p.shot ? 2 : 0) + (p.z > low + RAID.over ? 1 : 0),
+      least = Math.min(...at.map(bad)),
+      good = at.filter(p => bad(p) === least),
+      p = this.safestPoint(st, k => good[k % good.length], good.length);
+    last.set(player?.id, p.i);
+    return { x: p.x, y: p.y, z: p.z, heading: p.heading };
+  },
+
   // A height clear of the ground and of all that stands on it, for a whole squadron, from where it starts on its way in
   // over (x, y) to well past there.
   clearHeight(x, y, heading) {
@@ -669,11 +789,19 @@ export const landRaidMethods = {
       s = Math.sin(heading);
     let z = -Infinity;
     for (let d = -600; d <= 1500; d += 100) z = Math.max(z, land.floorAt(x + c * d, y + s * d));
-    const open = h => [-110, -55, 0, 55, 110].every(o => land.hit(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h) < 0);
+    // (from a to b nothing is met, and no treetop comes within a craft's wing of it either)
+    const free = (ax, ay, az, bx, by, bz) => {
+      if (land.hit(ax, ay, az, bx, by, bz) >= 0) return false;
+      const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 120),
+        at = (a, b, k) => a + ((b - a) * k) / n;
+      for (let k = 0; k < n && land.things; k++) if (land.things.crowds(at(ax, bx, k), at(ay, by, k), at(az, bz, k), at(ax, bx, k + 1), at(ay, by, k + 1), at(az, bz, k + 1), 30, 16)) return false;
+      return true;
+    };
+    const open = h => [-110, -55, 0, 55, 110].every(o => free(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h));
     // (some maps have spires far higher than their hills)
     // (and the dive to there, at a craft's usual pace: a map's plants and arches hang out over open ground)
-    const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.out].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
-      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || land.hit(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up) < 0));
+    const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.free].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
+      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || free(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up)));
     for (let k = 0; k < 40 && ![-15, 0, 15].every(o => open(z + o) && drops(z + o)); k++) z += 45;
     return z;
   },
@@ -730,8 +858,9 @@ export const landRaidMethods = {
       ahead = Math.max(ahead, Math.min(4000, out(h.tx, land.halfX, c), out(h.ty, land.halfY, s)));
     });
     // (so that the foremost of them starts outside it too)
-    const more = Math.max(0, (ahead + 20) / fly - RAID.outside),
-      ride = RAID.outside + more + RAID.inside + (own ? RAID.drop.more : 0);
+    const pilot = own && this.playerState?.get(lead.player?.id),
+      ride = own ? (pilot?.flewIn ? RAID.own.again : RAID.own.first) : RAID.inside + Math.max(RAID.outside, (ahead + 20) / fly);
+    if (pilot) pilot.flewIn = true;
     for (const u of crew) {
       const h = u.hyper;
       h.fly = fly;
@@ -742,7 +871,7 @@ export const landRaidMethods = {
       h.z = u.z;
       divePlace(u, h);
       h.dark = 0;
-      if (u.spawnProtectUntil) u.spawnProtectUntil += more + (own ? RAID.drop.more : 0);
+      if (u.spawnProtectUntil) u.spawnProtectUntil += ride - FLY_IN;
       u.syncObj?.();
     }
     if (e.isSquad) e.hyper += ride - FRAMES / FPS;
@@ -891,12 +1020,33 @@ export function roomBeside(u, lead, g) {
 // the picture, and never more than a step and a half behind the battle, which only moves it 30 times a second.
 export const drawnTo = (was, f, dt) => clamp((was ?? f - 1) + dt * FPS, f - 1.5, f);
 
+// What a page shows of another pilot's craft that comes in. Their way in starts over the battle, where a craft would be there all
+// at once: a small cloud forms first, the craft is in it, and it tears as they come out. (One that starts far outside needs none.)
+const FORMS = 0.25;
+export class Arrivals {
+  constructor() {
+    this.of = new WeakMap();
+  }
+  // How much cloud is round `u` at `time`, 0 to 1, and whether the craft is `unseen` as yet; null with nothing to show, and for
+  // those who fly with `lead`, the craft of this page's pilot: they come in together (on a joined page a little after them).
+  look(u, time, lead) {
+    const sight = lead && u.squad === lead.squad ? null : arrivalSight(u, time);
+    if (!sight) return null;
+    let a = this.of.get(u);
+    if (!a || sight.held || time - a.last > 0.5) this.of.set(u, (a = { at: time, far: (FRAMES - u.hyper.f) / FPS > RAID.own.first + 0.15 }));
+    a.last = time;
+    if (a.far) return null;
+    const age = sight.held ? 0 : time - a.at;
+    return { cloud: sight.cloud * Math.min(1, age / FORMS), unseen: age < FORMS };
+  }
+}
+
 // What a pilot sees of their craft `lead` coming in: `held` while it waits to start (black), then `cloud`, how much of it
 // is in front of everything, 0 to 1. Null at any other time. `f` is how far its way in is, as it is drawn (drawnTo).
 export function arrivalSight(lead, time, f = lead?.hyper?.f) {
   const h = lead && !lead.dead && lead.hyper;
   if (!h?.fly || h.out) return null;
-  const { out, clear } = RAID.drop,
+  const { out, clear } = RAID.own,
     k = clamp(((FRAMES - f) / FPS - clear) / (out - clear), 0, 1);
   return { held: h.holdUntil > time, cloud: k * k * (3 - 2 * k) };
 }

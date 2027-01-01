@@ -8,6 +8,7 @@ import { db } from '../gamedata.js';
 import { ionLeft } from './sfion.js';
 import { breeze, skimLand, stormOf, windLoud } from './sfair.js';
 import { padFeel } from './sfrumble.js';
+import { guardPeaks } from './sfpeaks.js';
 import { slipOut } from './sfslip.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
@@ -161,6 +162,7 @@ export class FlightFeel {
 
   // Every frame: `lead` is the pilot's craft, if they have one.
   update(world, lead, input, chase) {
+    guardPeaks(this.audio, true);
     // (the end of a craft is felt with the controller it was flown with)
     if (this.craft?.dead && !world.winner) padFeel.feel('lost');
     this.craft = lead && !lead.dead ? lead : null;
@@ -446,6 +448,7 @@ export class FlightFeel {
   // The battle is left: the page's one Audio goes on to the next screen, so nothing of this may play on there.
   stop() {
     this.craft = null;
+    guardPeaks(this.audio, false);
     padFeel.flying(false);
     this.riding = false;
     this.audio.sealed = false;

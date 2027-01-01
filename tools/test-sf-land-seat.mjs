@@ -8,7 +8,6 @@ import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
 import { withMade } from './sf-made.mjs';
-import { hangsBy, offEdge, offSpan, standsOn } from './sf-stands.mjs';
 import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
@@ -29,10 +28,11 @@ await loadGameData();
 const { getModelData } = await import('../public/js/model.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
+const { isBrook } = await import('../public/js/game/sfland.js');
 const { crowdedBy, fitOf, footOf, stonesOf } = await import('../public/js/game/sflandseat.js');
 const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
 const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
-const { ownBase } = await import('../public/js/game/sflandbase.js');
+const { isGunStage, ownBase } = await import('../public/js/game/sflandbase.js');
 const { partsOf } = await import('../public/js/game/sflandguns.js');
 const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
 // each of its sides defends once
@@ -50,7 +50,42 @@ const LEAST = [
   ['building', /./, h => Math.min(65, 4 + 0.75 * h)]
 ];
 
-const maps = await findRaidMaps();
+// `land` with the ground under (x, y) at a height of `z` and lower: of one of its own shapes that are ground, where one lies
+// there (a bridge of snow, or the rocks a map of our own has built up: `held` up by themselves), or else the map's.
+function standsOn(land, z) {
+  const under = land.groundAt || land.heightAt,
+    up = new Set((land.made?.types || []).filter(t => t.held === 'up').map(t => t.name)),
+    own = land.things.list.filter(o => o.shape && (o.ground || (up.has(o.type.name) && !isBrook(o.file))));
+  if (!own.length) return land;
+  return {
+    ...land,
+    groundAt: (x, y) => {
+      let best = under(x, y);
+      for (const o of own) {
+        if (Math.hypot(o.x - x, o.y - y) > o.wide) continue;
+        const T = o.shape.T,
+          px = x - o.m[12],
+          py = y - o.m[13],
+          [a, b, c, d] = [o.m[0], o.m[1], o.m[4], o.m[5]],
+          n = a * a + b * b,
+          u = (a * px + b * py) / n,
+          v = (c * px + d * py) / n;
+        for (let i = 0; i < T.length; i += 9) {
+          const w = (T[i + 4] - T[i + 7]) * (T[i] - T[i + 6]) + (T[i + 6] - T[i + 3]) * (T[i + 1] - T[i + 7]);
+          if (Math.abs(w) < 1e-9) continue;
+          const j = ((T[i + 4] - T[i + 7]) * (u - T[i + 6]) + (T[i + 6] - T[i + 3]) * (v - T[i + 7])) / w,
+            k = ((T[i + 7] - T[i + 1]) * (u - T[i + 6]) + (T[i] - T[i + 6]) * (v - T[i + 7])) / w;
+          if (j < 0 || k < 0 || j + k > 1) continue;
+          const h = (j * T[i + 2] + k * T[i + 5] + (1 - j - k) * T[i + 8]) * o.m[10] + o.m[14];
+          if (h <= z && h > best) best = h;
+        }
+      }
+      return best;
+    }
+  };
+}
+
+const maps = process.env.MAPS?.split(',') || (await findRaidMaps());
 if (!maps.length) {
   console.log('skipped: it has no raid maps');
   process.exit(0);
@@ -63,36 +98,34 @@ for (const file of maps)
       base = new Set(land.base.map(b => b.x + ' ' + b.y)),
       name = `${file}, ${sides[1]} defending`,
       gun = baseTypes(sides[1], map.sfLand.source)[1],
-      // (what a map of our own holds over the ground: what lies from bank to bank, by its two ends, and what hangs)
+      // (what a map of our own holds over the ground: what lies from bank to bank, by its two ends, what leans, by one, and what hangs)
       held = new Map((land.made?.types || []).map(t => [t.name, t.held])),
-      // (in a city one building stands on another)
-      ground = land.groundAt || land.heightAt,
-      stands = land.city ? standsOn(land.things.list) : null,
       most = {};
     assert.ok(partsOf(gun), `${name}: its gun ${gun.name} has no turret to fire from`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const over = t.held ?? held.get(t.type.name);
-      if (over === 'edge' || over === 'span') {
-        const wrong = (over === 'edge' ? offEdge(t, ground) : offSpan(t, ground, stands(t)));
-        assert.ok(!wrong, `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0} ${wrong}`);
-      }
-      if (over === 'ends') {
+      const over = held.get(t.type.name);
+      if (over === 'ends' || over === 'foot') {
         const { box } = t.shape,
           e = box[3] - box[0] > box[4] - box[1] ? 0 : 1,
           m = t.m,
-          long = box[3 + e] - box[e];
+          long = box[3 + e] - box[e],
+          high = [];
         for (const end of [box[e], box[3 + e]]) {
           let air = Infinity;
           for (let i = 0; i < t.shape.T.length; i += 3) {
             const [x, y, z] = t.shape.T.subarray(i, i + 3);
             if (Math.abs((e ? y : x) - end) < 0.2 * long) air = Math.min(air, m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]));
           }
-          assert.ok(air < 0, `${name}: an end of ${t.type.name} at ${t.x | 0}, ${t.y | 0} is ${air.toFixed(1)} over the ground`);
+          high.push(air);
         }
+        assert.ok((over === 'ends' ? Math.max(...high) : Math.min(...high)) < 0, `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0} does not lie on the ground, its ends are ${high.map(v => v.toFixed(1)).join(' and ')} over it`);
       }
-      if (over && over !== 'flat') continue;
-      const { gap, sunk } = fitOf(land, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
+      if (over) continue;
+      const fit = on => fitOf(on, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
+        plain = fit(land),
+        // (what the map's own ground bears needs no look at the shapes on it)
+        { gap, sunk } = plain.gap < 0.6 && plain.gap + plain.sunk < 4 ? plain : fit(standsOn(land, t.z + 12)),
         { flat, tall } = footOf(t.shape),
         uneven = gap + sunk - flat * t.scale,
         at = `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0}`;
@@ -100,10 +133,11 @@ for (const file of maps)
         assert.ok(gap < flat * t.scale + 0.6 && uneven < 1, `${at} is not level on the ground (${gap.toFixed(1)} over, ${uneven.toFixed(1)} uneven)`);
         continue;
       }
-      if (stands && gap >= 1) {
-        const by = hangsBy(t, ground, stands(t));
-        assert.ok(by.gap < 1, `${at} hangs ${by.gap.toFixed(1)} over the ground and what is built there`);
-        if (by.held) continue;
+      // (a stone in a cliff of a map of our own, steeper there than the stone is tall, is let into it from the side: more of it
+      // lies in the rock than stands out)
+      if (land.made && ROCK.test(t.type.name) && uneven > tall * t.scale) {
+        assert.ok(gap < 0.8 * tall * t.scale || gap < 0.35 * sunk, `${at} is not let into the rock it is on (${gap.toFixed(1)} over, ${sunk.toFixed(1)} in it)`);
+        continue;
       }
       assert.ok(gap < 1, `${at} hangs ${gap.toFixed(1)} over the ground`);
       // (and each stone of a heap by itself: the higher ones hung in the air)
@@ -113,7 +147,7 @@ for (const file of maps)
             air = Math.max(...c.ring.map(([x, y, z]) => m[2] * x + m[6] * y + m[10] * z + m[14] - (land.groundAt || land.heightAt)(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13])));
           assert.ok(air < 1, `a stone of ${at} hangs ${air.toFixed(1)} over the ground`);
         }
-      if (over === 'flat' || (land.water !== null && land.heightAt(t.x, t.y) < land.water)) continue;
+      if (land.water !== null && land.heightAt(t.x, t.y) < land.water) continue;
       const [kind, , bears] = LEAST.find(([, is]) => is.test(t.type.name + ' ' + t.file));
       assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
       most[kind] = Math.max(most[kind] || 0, uneven);
@@ -167,7 +201,7 @@ for (const file of maps)
       // a building's whole foot is on its floor, but for one on concrete the map has already or with a foot of its own
       const o = land.footings.find(f => f.stage === s.stage && f.m[12] === s.x && f.m[13] === s.y);
       assert.ok(o, `${name}: ${s.type.name} has a foot`);
-      if (s.stage > 1 && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
+      if (!isGunStage(s.stage) && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
         assert.equal(!!o.slab, !(o.look?.none?.includes(s.stage) || ownBase(sides[1])?.grown), `${name}: ${s.type.name} has a floor`);
         for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) {
           const x = o.x + 0.8 * (o.c * u * o.hu - o.s * v * o.hv),

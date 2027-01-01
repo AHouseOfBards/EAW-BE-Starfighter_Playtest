@@ -40,6 +40,8 @@ Some things are not messages:
 - **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`. Their words are always on a dark
   plate. Aim marks have a dark edge. Both must read over snow and a bright sky. An enemy Hero's mark
   has a second outline.
+  Names, ranges and feed lines have a dark outline instead. Bombers that fly close together share one mark, with the
+  distance of the nearest. The Flagship and the Starbase have a larger mark than craft do.
 
 Rules:
 
@@ -57,6 +59,12 @@ Rules:
 9. No mark is drawn behind the banner. One that would be has its words just under the banner, with a point up to it.
 10. What a phase is about can be found from anywhere: an arrow at the screen's edge points to a cruiser to protect, a key
     system or the last target while it is out of view. Of several key systems out of view, only the nearest has one.
+11. Over land the minimap is the scope: one round instrument, lower left, in place of the small map and the round radar. It
+    turns with the craft and shows about ten seconds of flight ahead. Solid bronze is land as high as the craft, a quieter
+    tone is rising ground under it, and hatching is past the battle's edge. Gold is the objective, with a wedge on the rim
+    while it is out of range. With Hardcore, or with Minimap off, the round radar is there instead.
+12. The scale at its side is the craft's height. On a city map one word names the level: ROOFTOPS, STREETS, TUNNEL,
+    UNDERCITY or DEEP LEVEL, and blue arrowheads are the ways up and down. No other names, pictures or grid.
 
 ## Loading screens
 
@@ -67,7 +75,9 @@ one twice running.
 - Write normal sentences: who is there, what to do, and how it is won or lost.
 - Name a side only as an adjective before a noun: `{An enemy} convoy` becomes "An Imperial convoy" or "A Rebel convoy".
   Each new faction needs an entry in `SF_ADJECTIVES`.
-- Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet.
+- Use `{near}` for the place (`{on}` for a ground base: "on Dantooine"). It becomes "near Kuat", or "in deep space" on a map with no planet. Where the title already has the map's own name ("Flash Action at Kuat Repair Yards"), it is left out, so every sentence has to read well without it.
+- Next to it are the pilot's side and the enemy's, the squadrons a side and the map's picture (`sfloadfacts.js`), where the
+  game tells of the planet's weather, terrain and people. A mod whose screen has no such places shows the title alone.
 
 ## Flight Academy cards
 
@@ -79,6 +89,17 @@ A lesson is a title and one line of text, in capitals like the rest of the fligh
   controller. Add `padText` where a controller works differently.
 - Name the craft's weapon as it is. A craft with missiles is never told to fire a torpedo.
 - The loading screen of each part but the first shows the part's `about` line (`sfacademyparts.js`), and names no place.
+
+## Settings and set-up screens
+
+- A label is the thing's name: `Camera shake`, `Near misses`. Sentence case, no full stop. A flight action keeps
+  the form it has on the HUD: `Look Behind`.
+- Add a note only for what the name does not tell: what gets slower, when to turn it off, what else it changes. One line,
+  about eight words.
+- Give a choice its real values: `30 a side`, `60 at most`, `1.5x`. A switch is `On` or `Off`.
+- The same setting has the same name on every screen, in the lobby and in its list of the battle's settings. The
+  set-up screen may leave out what the raid already tells (`Weather` for `Ground Base weather`) or add `a side`.
+- When a key or button cannot be used, say why and what to do first.
 
 ## How to write it
 
@@ -96,6 +117,9 @@ A lesson is a title and one line of text, in capitals like the rest of the fligh
 9. **Only tell players what they can act on.** Say what to do and what is at stake. Leave out how the mode is built
    or what will not happen: a briefing should not say that the targets will not shoot back or that the craft cannot be
    destroyed.
+10. **Cut what is implied.** On a menu or set-up screen a line is there only if the player needs it to choose or to act.
+    Leave out what the screen already shows, what follows from the name, and what only reassures. A label with no line
+    under it is the normal case.
 
 ### Words
 
@@ -117,6 +141,7 @@ Use one word for each thing, everywhere.
 | OFFENSE / DEFENSE | assault phase, push | The two sides' roles in Flash Action |
 | BP | credits, points | Battle Points: write them in full once in the Hangar, then use `BP` |
 | LEFT | remaining | Time and counts |
+| BACK TO n TICKETS | refilled, restored, reset | The attackers of a raid have all their tickets again. The defenders read `THEY ARE BACK TO n TICKETS`. |
 | K/D | kills per loss, kill ratio | A pilot's kills for each death, in Pilot Stats: `2.40`. With no deaths it is the kills. Say `deaths`, not craft lost. |
 | accuracy | hit rate, aim | The share of a pilot's blaster shots that hit. An auto-turret's kills are the pilot's, but its shots and hits are not in this: it aims itself. |
 | Elite, Hero | ace, special | The two kinds of craft that cost BP |
@@ -176,6 +201,7 @@ These are real changes made when this guide was written.
 | `REBEL LIGHT FRIGATES WARPING IN` | `REBEL ALLIANCE LIGHT FRIGATES` (under `REINFORCEMENTS ARRIVING`) |
 | `THE RAID HAS BEEN BEATEN` | `RAID DEFEATED` |
 | `DESTROY FOR -15 ENEMY TICKETS` | `DESTROY THEM · 15 TICKETS EACH` |
+| `AI fills the rest`, under a team's open places | (nothing) |
 | "Asymmetric raid in three phases on a small map." | "A three-phase raid on a lone capital ship or starbase." |
 
 ## Before adding a message

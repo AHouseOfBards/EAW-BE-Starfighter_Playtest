@@ -74,13 +74,13 @@ for (const file of MAPS)
       D = land.dome;
     assert.ok(own, 'both sides have a base of their own');
     assert.deepEqual(at(land), at(same), `${where}: every page puts the base in the same place`);
-    assert.equal(land.standing.length, 7, `${where}: all of its targets`);
+    assert.equal(land.standing.length, 7 + 9, `${where}: all of its targets, and its small guns`);
     assert.deepEqual(land.base.map(b => b.type.name), own.parts[3].map(n => db.type(n).name), `${where}: and all that stands about them`);
     // (its own sky, for a map that has none)
     assert.equal(land.source.environment.landSkies.length, 1, `${where}: a sky`);
     assert.ok(Math.max(...land.source.environment.fog.color) > 0.4 && land.source.terrain.layers.every(l => !l.texture || Math.max(...l.diffuse) > 0.05), `${where}: nothing black`);
     land.standing.forEach((a, i) => {
-      for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${where}: its targets are apart`);
+      if (a.stage < 4) for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${where}: its targets are apart`);
       if (a.stage < 3) assert.ok(Math.hypot(a.x - D.x, a.y - D.y) > D.r + 300, `${where}: and outside the shield`);
       if (land.water !== null) assert.ok(land.heightAt(a.x, a.y) > land.water + 2, `${where}: and dry`);
     });
@@ -134,6 +134,7 @@ for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
   const mode = (w.starfighterMode = new StarfighterMode(w, 'deep_strike', { ...setup.sfOptions }));
   mode.init();
   mode.beginLiveBattle();
+  assert.equal(mode.tickets, 42, 'the attackers have the pool set for a ground base, whichever side they are');
   const { launch } = w,
     tip = { x: 0, y: 0, z: 0 },
     own = ownBase(sides[1]);
@@ -155,6 +156,17 @@ for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
   while (w.time < 150 && shots < 40) w.update(STEP);
   w.launch = launch;
   assert.ok(shots >= 15, `the ${sides[1]}'s guns fired (${shots})`);
+  // its small guns turn about the upright, however their model's bones lie
+  for (const { unit } of land.standing.filter(s => s.stage === 4)) {
+    const [t] = unit.turrets,
+      v = t.turn || { x: 0, y: 0, z: 1 };
+    t.inst.root.updateWorldMatrix(true, true);
+    const e = t.bone.matrixWorld.elements,
+      r = t.inst.root.matrixWorld.elements,
+      a = [0, 1, 2].map(k => e[k] * v.x + e[4 + k] * v.y + e[8 + k] * v.z),
+      dot = (a[0] * r[8] + a[1] * r[9] + a[2] * r[10]) / Math.hypot(...a) / Math.hypot(r[8], r[9], r[10]);
+    assert.ok(dot > 0.99, `${unit.type.name} turns about ${dot.toFixed(2)} of the upright`);
+  }
   // each building it loses lies where it stood, solid
   const st = [...mode.teamState.values()].find(s => s.ground);
   for (const stage of [2, 3]) {

@@ -2,12 +2,13 @@
 // buildings, spread out with the ground, more of its plants and small rocks filled in between, and the raid's base. The
 // battle and the view (sflandview.js) use this one list, so what is drawn is what is solid, by its own model. Nothing of
 // three.js here.
-import { meshHitNormal, landSolidOf } from './collmesh.js';
-import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { landSolidOf, landStopsOf, meshHitNormal } from './collmesh.js';
+import { SRC_CELL, isBrook, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
 import { isOurs } from './sflandmade.js';
+import { comesNear, isFine } from './sflandspan.js';
 import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
-import { buildingsOf, isLine, isTower, isWild, overEdge } from './sflandcity.js';
+import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 // (a street light is no tree, nor a spine a pine)
@@ -24,12 +25,13 @@ const MORE = 3,
   MORE_AT = [90, 330];
 // The most things there are within reach of a battle, but for the map's own.
 const MOST = 13000;
-// A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
+// A thing is solid unless it is a soft plant, running water or a shaft of sun, or reaches no higher than this over the ground (units).
 const LEAST = 9;
-// Those no taller than this AI craft fly over (walls are, too long to go round), the others round; in a city, whose towers
-// stand too close to steer between, over all of them.
-const LOW = 240;
+// Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
+const LOW = 240,
+  LOW_CITY = 320;
 const CELL = 240;
+const LINES = [0, -1, 1, -0.5, 0.5];
 
 // How steep the ground is at (x, y): how much it rises over as far.
 function steep(land, x, y) {
@@ -68,13 +70,44 @@ function jointed(land, modelOf) {
   return out;
 }
 
+// The same for a map of our own (sfremake.js), which has its things where they are to stand, and as many: at their full size,
+// each its own height (in the battle's units) over the ground.
+function madePlaces(land) {
+  const out = [],
+    t = land.source.terrain,
+    ground = new Set(land.made.types.filter(t => t.ground).map(t => t.name));
+  for (const o of land.objects) {
+    if (!isThing(o.type)) continue;
+    if (ground.has(o.type.name)) {
+      out.push({ type: o.type, name: o.type.name, ...land.place(o.pos[0], o.pos[1]), z: (o.pos[2] - land.made.base) * land.opts.height, rot: o.rot, scale: 1, long: 1, own: true, hangs: true, ground: true });
+      continue;
+    }
+    const p = land.place(o.pos[0], o.pos[1]),
+      name = o.type.name + ' ' + landModelOf(o.type, land.source),
+      tree = TREE.test(name),
+      gx = o.pos[0] / SRC_CELL,
+      gy = o.pos[1] / SRC_CELL,
+      ix = Math.max(0, Math.min(t.size - 2, gx | 0)),
+      iy = Math.max(0, Math.min(t.size - 2, gy | 0)),
+      u = gx - ix,
+      v = gy - iy,
+      k = iy * t.size + ix,
+      H = t.heights,
+      lift = o.pos[2] - ((H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + t.size] * (1 - u) + H[k + t.size + 1] * u) * v);
+    if (tree && cleared(land, p.x, p.y)) continue;
+    const scale = o.type.num('Scale_Factor', 1) * (tree && !o.type.str('SF_Still') ? 1 + 0.08 * noise(p.x * 0.37, p.y * 0.37) : 1);
+    out.push({ type: o.type, name, x: p.x, y: p.y, z: land.heightAt(p.x, p.y) + lift, rot: o.rot, scale, long: 1, own: true, grows: tree, hangs: lift > 5 });
+  }
+  return out;
+}
+
 // Where they stand once the ground is spread out: { type, x, y, z, rot, scale }.
 function placesOf(land, modelOf) {
-  const out = [],
+  const out = land.made ? madePlaces(land) : [],
     city = land.opts.city,
     t = land.source.terrain,
     n = t.size,
-    joined = city ? new Set() : jointed(land, modelOf);
+    joined = city || land.made || land.opts.made ? new Set() : jointed(land, modelOf);
   // (a map of our own has everything where it is to stand)
   if (land.opts.made) {
     for (const o of land.objects) {
@@ -85,22 +118,30 @@ function placesOf(land, modelOf) {
     return out;
   }
   const sheets = new Set(land.objects.map(o => o.type).filter(T => T && isThing(T) && isSheet(modelOf(landModelOf(T, land.source)))));
-  for (const o of land.objects) {
+  for (const o of land.made ? [] : land.objects) {
     const T = o.type;
     // (and their spray with them)
     if (!isThing(T) || (city && (isTower(T) || isWild(T))) || sheets.has(T) || (sheets.size && /waterfall/i.test(T.name))) continue;
-    const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
-      iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
-      // (as deep in or as high over the ground as the map has it)
-      up = o.pos[2] - t.heights[iy * n + ix],
+    const gx = Math.max(0, Math.min(n - 1.001, o.pos[0] / SRC_CELL)),
+      gy = Math.max(0, Math.min(n - 1.001, o.pos[1] / SRC_CELL)),
+      ix = gx | 0,
+      iy = gy | 0,
+      fx = gx - ix,
+      fy = gy - iy,
+      k0 = iy * n + ix,
+      H = t.heights,
+      rawH = (H[k0] * (1 - fx) + H[k0 + 1] * fx) * (1 - fy) + (H[k0 + n] * (1 - fx) + H[k0 + n + 1] * fx) * fy,
+      // (as deep in or as high over the ground as the map has it, measured against bilinear terrain height)
+      up = o.pos[2] - rawH,
       piece = joined.has(o),
-      lift = Math.max(-40, Math.min(40, up)),
       name = T.name + ' ' + landModelOf(T, land.source),
       grows = PLANT.test(name) || ROCK.test(name),
+      // (trees/rocks/plants sit on the ground; buildings/props perched high on other structures are dropped below)
+      lift = Math.max(-40, Math.min(grows ? 2 : 12, up)),
       fill = PLANT.test(name) || (ROCK.test(name) && !/big|huge|arch|spire/i.test(name)),
       scale = T.num('Scale_Factor', 1) * (o.scale || 1);
     // (what the map has on top of other things, or strung between cliffs, would hang in the air, now they stand apart)
-    if (!city && !grows && up > 45) continue;
+    if (!city && !grows && up > 12) continue;
     // the map's own, and past its edges wherever the ground there is this part of it again (tall trees as far as they show)
     const at = [land.place(o.pos[0], o.pos[1])];
     if (grows && !city) land.again(o.pos[0], o.pos[1], TREE.test(name) ? TREES : PAST, (x, y) => at.push({ x, y }));
@@ -121,16 +162,26 @@ function placesOf(land, modelOf) {
             if (g > land.water - 3 && !cleared(land, x, y)) [p.x, p.y, z] = [x, y, g];
           }
       if (city) {
-        // (only what stands where the city is as its map has it, but for loose stones on a slope)
-        if (land.city.taken(p.x, p.y, name, o.pos[2], o.rot[2]) || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
-        out.push(...[land.city.standing(o, { type: T, name, x: p.x, y: p.y, rot: o.rot, scale }, isLine(T))].flat());
-        continue;
+        // (only what stands in the map's own streets, clear of the grid's)
+        const r = isLine(T) ? 34 : 0;
+        let gone = land.city.taken(p.x, p.y) && !/wall/i.test(T.name),
+          beside = !r;
+        // (a wall along a canal stands a little way from it)
+        for (let a = 0; a < 8 && r && !beside; a++) beside = land.city.kindAt(p.x + Math.cos((a * Math.PI) / 4) * 95, p.y + Math.sin((a * Math.PI) / 4) * 95) === 'water';
+        for (let a = 0; a < 8 && r && !gone; a++) {
+          const x = p.x + Math.cos((a * Math.PI) / 4) * r,
+            y = p.y + Math.sin((a * Math.PI) / 4) * r;
+          const kind = land.city.kindAt(x, y);
+          gone = land.city.taken(x, y) && (kind === 'street' || /facade/i.test(T.name));
+          beside ||= kind !== 'street';
+        }
+        if (gone || !beside || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
       }
       // (nor in the water, but for what the map has growing at its edge)
       if (land.water !== null && z < land.water + (!own ? 4 : TREE.test(name) ? 1 : grows ? -4 : -Infinity)) continue;
       // (nothing lies on a cliff's face)
-      if (fill && steep(land, p.x, p.y) > (land.opts.groves && !own ? GROVE : most)) continue;
-      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece ? land.opts.ground : 1, grows, far, lift, own, map: own ? o.pos : null, loose: true });
+      if (fill && !city && steep(land, p.x, p.y) > (land.opts.groves && !own ? GROVE : most)) continue;
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far, lift, own, map: own ? o.pos : null, loose: !city });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
         // (the same ones every time, by where the map has it)
@@ -172,17 +223,41 @@ function placesOf(land, modelOf) {
       out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, loose: true, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
     });
   }
-  if (city) for (const o of buildingsOf(land, modelOf)) out.push({ ...o, name: o.type.name });
+  if (city) {
+    const near = new Map(),
+      key = (x, y) => Math.floor(x / 100) * 65536 + Math.floor(y / 100);
+    // (each with how much room it takes: lines of walls are kept clear of by the lie of the ground)
+    const big = [];
+    for (const o of out) {
+      if (o.grows) continue;
+      const b = landSolidOf(modelOf(landModelOf(o.type, land.source)))?.box;
+      o.room = o.long > 1 || !b ? 10 : (Math.max(b[3] - b[0], b[4] - b[1]) / 2) * o.scale;
+      if (o.room > 90) big.push(o);
+      else near.set(key(o.x, o.y), [...(near.get(key(o.x, o.y)) || []), o]);
+    }
+    const free = (x, y, r) => {
+      if (land.pads.some(p => Math.hypot(x - p.x, y - p.y) < p.r + r + 30)) return false;
+      if (big.some(o => Math.hypot(o.x - x, o.y - y) < r + o.room + 60)) return false;
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((near.get(key(x + i * 100, y + j * 100)) || []).some(o => Math.hypot(o.x - x, o.y - y) < r + o.room)) return false;
+      return true;
+    };
+    const wideOf = T => {
+      const b = landSolidOf(modelOf(landModelOf(T, land.source)))?.box;
+      return b ? Math.max(b[3] - b[0], b[4] - b[1]) : 50;
+    };
+    for (const o of towersOf(land, free, wideOf)) out.push({ ...o, name: o.type.name });
+    out.push(...onWalls(out));
+  }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
-  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.groundAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, drop: o.drop, own: true, loose: true });
+  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.groundAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, drop: o.drop || 0.9, own: true, loose: true });
   // (nothing grows through a floor)
   return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }
 
 // A model's place as a matrix (column by column, as three.js has them) and its inverse: turned a quarter, rolled,
 // pitched and headed as the map says, at its size.
-export function placed(o) {
+function placed(o) {
   const [rx, ry, rz] = o.rot.map(a => a * DEG),
     a = Math.cos(rx),
     b = Math.sin(rx),
@@ -196,8 +271,8 @@ export function placed(o) {
     Z = [a * d * e + b * f, a * d * f - b * e, a * c],
     A = o.lean ? lean([Y, X.map(v => -v), Z], ...o.lean) : [Y, X.map(v => -v), Z],
     s = o.scale,
-    // (`long`: a wall drawn out along itself; `size`: a building drawn out to fill its plot)
-    S = o.size ? [...o.size] : [s, s, s],
+    // (`long`: a wall drawn out along itself)
+    S = [s, s, s],
     p = [o.x, o.y, o.z],
     m = new Float64Array(16),
     inv = new Float64Array(16);
@@ -264,10 +339,25 @@ function unevenOn(land, shape, o) {
     { gap, sunk } = fitOf({ heightAt: (x, y) => H[at(y) * n + at(x)] }, shape, placed({ ...o, x: o.map[0], y: o.map[1], z: o.map[2], lean: null, long: 1 }).m);
   return Math.max(0, gap + sunk - footOf(shape).flat * o.scale);
 }
+// Whether `o` is a small thing of a map of our own (a seat, a stall): there are thousands, only looked at.
+export const isBit = o => /^SF_CO_BIT/i.test(o.name || o.file);
+// (a house, a stretch of a wall)
+export const isKit = o => /^SF_CO_KIT/i.test(o.file);
+// The models a map made whole by us has besides for further off (sflandview.js `rungs`).
+export function plainerFiles(land) {
+  const { of } = land.opts.threes || {},
+    out = new Set();
+  if (of)
+    for (const { file } of land.things.list) {
+      const cut = of.includes(Number(/^SF_CO_CUT(\d+)\./i.exec(file)?.[1])) || isKit({ file });
+      for (const end of cut ? ['_F', '_G'] : isBit({ file }) ? ['_F'] : []) out.add(file.replace(/\.ALO$/i, end + '.ALO'));
+    }
+  return [...out];
+}
 // Whether thing `o` of land.things.list is something made, which stands on the ground.
 export const isMade = o => {
   const name = o.type.name + ' ' + o.file;
-  return o.tall > 5 && !PLANT.test(name) && !ROCK.test(name) && !SOFT.test(name) && !/water|bridge/i.test(name);
+  return o.tall > 5 && !o.hangs && !PLANT.test(name) && !ROCK.test(name) && !SOFT.test(name) && !/water|bridge/i.test(name);
 };
 // Whether `o` is something built, of some size, that is in one piece.
 const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.test(o.name) && !ROCK.test(o.name);
@@ -328,24 +418,6 @@ export async function isDrawn(o, flowers, snow) {
   return o.solid || !snow(o.x, o.y) || !(await flowers());
 }
 
-// What a city's own map has a little over the ground goes down onto it (`o`, moved). False: it is a grating that would lie deep
-// in the ground and stick out of a bank, and is left out.
-function settled(land, o, shape) {
-  if (o.held === 'edge') {
-    const air = overEdge(shape, placed(o).m, land.groundAt || land.heightAt);
-    if (air > 0.8) o.z -= air + 0.2;
-    return true;
-  }
-  if (!LOOSE.test(o.name)) return true;
-  const { gap, sunk } = fitOf(land, shape, placed(o).m);
-  if (gap < 0.8) return true;
-  if (sunk >= 0 && gap > 9) return !GRATING.test(o.name);
-  o.z -= gap - (sunk < 0 ? 0 : 0.6);
-  return true;
-}
-const GRATING = /Girder/i,
-  LOOSE = /^Prop_(Kamino_Tower|Urban_(Girder|Statue))/i;
-
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
 // getModelData), loaded before.
 export function standThings(land, modelOf) {
@@ -362,23 +434,22 @@ export function standThings(land, modelOf) {
   // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
   const put = (o, shape = null) => {
     const file = landModelOf(o.type, land.source),
-      data = modelOf(file);
+      data = land.made?.posed?.get(o.type.name) || modelOf(file);
     if (!data) return;
     const wreck = !!shape;
-    shape ||= landSolidOf(data);
+    shape ||= landStopsOf(data);
     axisOf(o, shape);
     // (one far off that the slope buries on one side stays, or the skyline would be bare: not one that is half in the ground)
     if (o.loose && !seat(land, o, shape) && !(o.far && land.heightAt(o.x, o.y) - o.z < 0.5 * footOf(shape).tall * o.scale)) return;
-    if (land.city && !o.far && shape && !wreck && !settled(land, o, shape)) return;
     // (what hovers has its glow lowest, which may go into the ground)
     if (o.drop) o.z -= o.drop;
     const { m, inv } = placed(o);
     if (o.far) {
-      skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, size: o.size, tint: o.tint, m });
+      skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
       return;
     }
     // (no rock or building of the map's reaches into one of the raid's, all of it, or stands right against it)
-    if (shape && !wreck && !isOurs(o) && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
+    if (shape && !wreck && !o.ground && !isOurs(o) && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
     const b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
@@ -394,12 +465,11 @@ export function standThings(land, modelOf) {
       low = Math.min(low, h);
     }
     const g = land.heightAt(o.x, o.y),
-      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own, held: o.held };
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own, hangs: !!o.hangs, ground: !!o.ground };
     if (!wreck) list.push(t);
-    if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
+    if (!shape || (land.made?.brook && isBrook(file)) || (!wreck && (SOFT.test(o.name) || isBit(o) || (t.tall < LEAST && !o.ground)))) return;
     solid.push(t);
     t.solid = true;
-    if (wreck && (land.opts.city || t.tall <= LOW)) land.keepOver(t);
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
       for (let iy = Math.floor((o.y - wide) / CELL); iy <= Math.floor((o.y + wide) / CELL); iy++) {
         const key = ix * 65536 + iy;
@@ -412,7 +482,8 @@ export function standThings(land, modelOf) {
   };
   let all = placesOf(land, modelOf);
   // (what stands there that no tree may grow through, and how far round its middle)
-  if (!land.opts.city)
+  // (a map made whole by us has its trees where they are to be)
+  if (!land.opts.city && !land.opts.made)
     all = crownsIn(
       land,
       all,
@@ -536,8 +607,40 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
+  // Whether any comes within `room` of the way from a to b (sflandspan.js), a short one, or `tall` over or under it.
+  const crowds = (ax, ay, az, bx, by, bz, room, tall) => {
+    const x = (ax + bx) / 2,
+      y = (ay + by) / 2,
+      half = Math.hypot(bx - ax, by - ay) / 2 + room,
+      lo = Math.min(az, bz) - tall,
+      hi = Math.max(az, bz) + tall;
+    turn++;
+    for (let ix = Math.floor((x - half) / CELL); ix <= Math.floor((x + half) / CELL); ix++)
+      for (let iy = Math.floor((y - half) / CELL); iy <= Math.floor((y + half) / CELL); iy++) {
+        const c = cells.get(ix * 65536 + iy);
+        if (!c || lo > c.top) continue;
+        for (const t of c.list) {
+          if (t.seen === turn) continue;
+          t.seen = turn;
+          if ((t.x - x) ** 2 + (t.y - y) ** 2 >= (t.wide + half) ** 2 || lo >= t.top || hi <= t.bottom) continue;
+          if (isFine(t)) {
+            if (comesNear(t, ax, ay, az, bx, by, bz, room, tall)) return true;
+            continue;
+          }
+          // (something very large: by lines, down its middle, along both sides, over and under it, and across it where it
+          // ends: a rail on pillars is so thin that a craft flying along just under it is met by none of the others)
+          const l = Math.hypot(bx - ax, by - ay) || 1,
+            sx = ((ay - by) / l) * room,
+            sy = ((bx - ax) / l) * room;
+          for (const k of LINES) if (hitThing(t, ax + sx * k, ay + sy * k, az, bx + sx * k, by + sy * k, bz, null) >= 0) return true;
+          for (const k of [-tall, tall]) if (hitThing(t, ax, ay, az + k, bx, by, bz + k, null) >= 0) return true;
+          if (hitThing(t, bx, by, bz - tall, bx, by, bz + tall, null) >= 0 || hitThing(t, bx - sx, by - sy, bz, bx + sx, by + sy, bz, null) >= 0) return true;
+        }
+      }
+    return false;
+  };
   // (`met`: the thing that was hit last)
-  land.things = { list, solid, hit, get met() { return met; }, near, put, skyline, low: solid.filter(t => (land.opts.city || t.tall <= LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
+  land.things = { list, solid, hit, get met() { return met; }, near, crowds, put, skyline, low: solid.filter(t => !t.ground && t.tall <= (land.opts.city ? LOW_CITY : LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
   land.levelled();
   return land.things;
 }

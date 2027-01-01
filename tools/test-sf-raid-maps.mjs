@@ -8,7 +8,7 @@ import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
 import { modDirs, hasMod } from './sf-mods.mjs';
 
-const BASE = ['GEONOSIS', 'DANTOOINE', 'ENDOR', 'KESSEL', 'MANDALORE', 'CORELLIA'].map(n => `_MP_LAND_${n}.TED`),
+const BASE = ['GEONOSIS', 'DANTOOINE', 'ENDOR', 'KESSEL', 'MANDALORE', 'CORELLIA', 'HOTH'].map(n => `_MP_LAND_${n}.TED`),
   EAWX = ['HOTH_ECHO_BASE', 'UKIO', 'ALDHANI', 'TR_MOORJA', 'WISTRIL'].map(n => `_MP_LAND_${n}.TED`),
   REMAKE = ['AUTUMN FIELDS', 'MOS ALAMOS', 'WINTERSCAPE'].map(n => `L FRONTLINE ${n}.TED`);
 const MEANT = {
@@ -17,6 +17,7 @@ const MEANT = {
   1976399102: EAWX, // Fall of the Republic
   1770851727: REMAKE, // Remake 4.0
   2794270450: REMAKE, // Clone Wars Holdout Factions
+  3689306867: ['BATTLE_AUTUMN_FIELDS', 'BATTLE MOS ALAMOS', 'BATTLE WINTERSCAPE'].map(n => `_MP_LAND_${n}.TED`), // Remake 5.0
   2712013423: BASE, // Battlefront Commander: GCW
   1397421866: BASE, // Awakening of the Rebellion
   1886416517: ['_MP_LAND_AIRBASE.TED', 'MP_LAND_TSAVO_HIGHWAY.TED', 'GC_FAR_ISLE_LAND.TED'], // Humanity's Retaliation: its own only

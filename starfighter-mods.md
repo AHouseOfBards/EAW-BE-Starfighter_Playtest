@@ -73,7 +73,7 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | More maps for Ground Base, from the mod's own planets | `MORE_MAPS` in `sfland.js`, and a planet's name in `LAND_NAMES` | Should, if the mod has good ones |
 | Light and sky for a land map with none | `AIR` in `sfland.js` | If the ground or sky is black |
 | Rocks, plants and wrecks for a bare land map | `SOWN` in `sflandsown.js` | If the map is empty |
-| Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
+| Ground Base's balance | `RAID.tough` (`RAID.pools` only if the shared tickets can't work) and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
 | Each Hero's abilities | The mod's list in `sfherokits.js` | Must |
 | A cockpit for every craft | `CRAFT` in `sfcockpitvariants.js` | Must |
 | Music | `SF_THEMES`, `SF_OPENING` and `SF_HERO_THEMES` in `sfmusic.js` | Must for a new row |
@@ -496,6 +496,10 @@ the size. Don't change them to fix a wrong size.
   the strategy game.
 - **Craft take their speed from their profile.** `speedScale` in a craft's profile is a different value. Don't use the
   source's for craft.
+- **Bombers fly 1.3 times their profile's `sfEffSpeed`** (`BOMBER_PACE`), in every game and mode, whether a player or the AI
+  flies them. No other craft is slower than the X-wing (`SLOWEST_FIGHTER`), so every fighter outruns every bomber.
+  `craftPace()` in `sfdefs.js` holds both rules. Don't raise a single bomber with a `tweak`: the mod test expects each one
+  between the B-wing's speed and the Y-wing's.
 
 The mod test expects each flagship's speed scale to be above 0 and below 1. If a mod already flies at the right pace,
 change the test, not the value.
@@ -1044,6 +1048,9 @@ raided instead.
   for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
   units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
 - The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
+- A Ground Base (`RAID.tickets`, 28 in every game without a row in `RAID.pools`) and a Flagship with a row in `DS_POOLS`
+  give the attackers that many tickets at the start and again with each phase they win. Any other raid starts with its
+  `tickets` and gets 10 more a phase.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
@@ -1062,7 +1069,9 @@ offers those it has.
   model, not the type's name. Where a side has no gun of its own that turns, use the nearest thing it has.
 - **Mods with their own land maps need some added to `LAND_MAPS`.** Pick maps about 5,000 units or more from the middle
   to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
-  units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
+  units tall. AI pilots look ahead and fly round, over or between what stands there. They also find low ways through a
+  map by themselves, from its ground and buildings, so a new map needs no work for that. Play each map you add and watch
+  for craft that hit something.
 
 - **Check every faction as the defender.** Look at which gun, generator and command center it has. A mod that keeps the
   base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel base.
@@ -1076,8 +1085,10 @@ offers those it has.
   | `wide` | The least width of a stage's buildings, instead of the raid's. 0 keeps the size you gave them. |
   | `sink` | How deep a stage's buildings stand in the ground, to hide a floor that comes with the model |
   | `gun`, `shot` | What the gun's type lacks (its barrel's bone, its sound) and what it fires |
+  | `small` | Its small gun's type, and what that lacks |
   | `fields` | The vehicles that fight round the base, each with its shot |
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
+  | `paints` | Its own pictures in other paint, by the picture's name: `gain`, how much of its red, green and blue there is, `base`, the color where it is black, and `flat`, without its relief |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
   | `grown` | The base is alive: its buildings stand on bare ground, with no slabs, crates or cables |
@@ -1117,17 +1128,24 @@ offers those it has.
   bones on the barrel. A gun without them never fires, and `test-sf-land-seat.mjs` fails for it. Watch one follow a
   craft that circles it, and one that flies low. A living gun with no turret gets `gun: { SF_Mouth: 'Yes' }` and spits
   from its top (AoL's Vong).
+- **Nine small guns stand round the generators and the command center** (`SMALL_GUN` in `sflandbase.js`, its numbers in
+  `RAID.stages`), so the base still shoots once its anti-aircraft guns are gone. They are never a target of the raid, have
+  no mark, and can be destroyed at any time. `SMALL` picks a side's own by the model of its anti-aircraft gun: a mod with
+  another gun model needs a row there. A side with an `OWN` row names its small gun in `small`, with the same extra
+  fields as `gun`, and `SF_Tip` for a model whose muzzle bone has a name of its own.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
   `sflandraid.js`).
 - **The shield over the command center** is as large as the building needs, up to `RAID.dome.most` (a larger building is
   drawn smaller to fit), and uses the textures of the mod's own base
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
-- **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
-  tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
-  are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number. Give every measured raid its own seed: a
-  seed that favours one side does so on every map. Count from the tickets a raid starts with, not the 20 it earns.
-- **If an attacker's fair number of tickets is far from the others', change its buildings.** `RAID.tough` makes them
-  tougher or weaker for a pair of factions. Raids get much longer with it: at 1.8 the base game's Rebels rarely win. A
+- **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`, and every mod shares them. The attackers have
+  `RAID.tickets`, all of them again with each phase they win, whichever sides fight. A game that can't work with that
+  number can have one of its own in `RAID.pools` (`any`, for all its sides; Humanity's Retaliation has 42, its squadrons
+  being two or three craft). Give every measured raid its own seed: a
+  seed that favours one side does so on every map. What decides a raid is its dearest phase, not the sum of them.
+- **If an attacker wins far more or fewer raids than the others, change the buildings.** `RAID.tough` makes them
+  tougher or weaker for a pair of factions; its keys are the factions' identities (`REBELLION`, `CIS`), and `any` is for
+  the pairs without a number. Raids get much longer with it: at 1.8 the base game's Rebels rarely win. A
   raid should start with more tickets than a missed stage costs (15), and most should end within about 12 minutes.
 - **Ground pictures without smaller copies are filled in.** Remake keeps many at 2048 only, and the land game's ground draws
   those as plain grey. `sflandtex.js` makes the copies when the map loads.
@@ -1179,8 +1197,7 @@ offers those it has.
   the battle doesn't know of it. A side with no fitting vehicles gets no fight. When a faction has two or fewer that fit
   by the base game's rule, a wider one also takes guns on hardpoints and shots that are models, as most mods have.
   `?nofight` leaves it all out.
-- **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge. Muunilinst is in every
-  game, and its buildings are the base game's own.
+- **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge.
 
 `?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one. `test-sf-ground-raid.mjs` checks the base game only, so a
 mod's bases and maps have to be flown.
@@ -1207,9 +1224,10 @@ mod's bases and maps have to be flown.
 - **Living ships.** The mod may mark every part of a ship as impossible to destroy, as AoL does for the Yuuzhan Vong.
   Name the side in `living`: up to four of its weapon and coralskipper organs then become its key systems.
   Its ships also get 1.6 times the hull (`LIVING_HULL` in `sfstats.js`), because other ships' shields hold and recover
-  that much. A strike's hit does no more to one than to a middling hardpoint (`LIVING_HIT` in `sfshipguns.js`): other
-  ships lose a hardpoint to each torpedo, and a living ship has none to lose. Check that its Flash Action ships take as
-  many torpedoes as the other side's.
+  that much. Check that its Flash Action ships take as many torpedoes as the other side's.
+- **Ships with no hardpoints to lose** (living ships, most corvettes, every ship of some mods): a Flash Action strike's
+  hit does no more to one than to a middling hardpoint (`BARE_HULL_HIT` in `sfshipguns.js`). Other ships lose a
+  hardpoint to each torpedo.
 - **A system with no mesh of its own** still takes hits that land within 150 units of it (`DS_NEAR_SYSTEM`).
 
 ### Balance
@@ -1470,8 +1488,9 @@ sent, and `sfnet.js` joins them.
 - The host checks everything a joined page sends: type, size, rate, range, owner and timing. A send must never throw
   into the simulation.
 
-A solo battle uses the same path: it runs on its own thread and the page holds a copy. So a field that isn't sent is
-missing in solo battles too, and `?nosfthread` hides the mistake.
+A battle on this PC uses the same path, solo or hosted: it runs on its own thread and the page holds a copy. So a field
+that isn't sent is missing there too, and `?nosfthread` hides the mistake. In a hosted battle the page keeps the players'
+connections and passes their messages on (`sfroomline.js`), so the battle goes on while the host's window is hidden.
 
 ### New materials, workers and files
 

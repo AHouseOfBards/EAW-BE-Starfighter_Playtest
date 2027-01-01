@@ -1,7 +1,7 @@
 // The people on a land map of our own (public/js/game/sflandfolk.js): in the same place on every page at the same time of the
 // battle, never faster than a walk nor turned at once, on their feet, and gone from afar without a jump. Needs no game files.
 import assert from 'node:assert/strict';
-import { PARTS, folkOf, placeOf, pose } from '../public/js/game/sflandfolk.js';
+import { KINDS, PEOPLE, folkOf, placeOf, pose } from '../public/js/game/sflandfolk.js';
 
 const places = {
     stand: [
@@ -16,8 +16,8 @@ const places = {
     ]
   },
   [folk, other] = [folkOf(places), folkOf(places)],
-  m = new Float32Array(folk.length * PARTS * 16),
-  tint = new Float32Array(folk.length * PARTS * 4);
+  m = new Float32Array(folk.length * 16),
+  tint = new Float32Array(folk.length * 4);
 assert.deepEqual(folk, other, 'two pages have other people');
 for (const f of folk) {
   let last = null,
@@ -37,27 +37,27 @@ for (const f of folk) {
   }
   assert.ok(f.p ? Math.abs(far - f.d) < 0.3 : far < 0.01, 'one does not go its whole way');
 }
-// their feet on the ground, no part of them far from the rest, and flat on it when they have sunk away
-const corners = (k, to) => {
-  for (const x of [-0.4, 0.4])
-    for (const y of [-0.4, 0.4])
-      for (const z of [0, 1])
-        to([0, 1, 2].map(i => m[k * 16 + i] * x + m[k * 16 + 4 + i] * y + m[k * 16 + 8 + i] * z + m[k * 16 + 12 + i]));
-};
+// their feet on the ground, upright, as tall as they are, and flat on the ground when they have sunk away
 for (const f of folk)
   for (let t = 0; t < 60; t += 0.7)
     for (const size of [1, 0.5, 0]) {
-      const n = pose(f, t, size, m, tint, 0),
-        o = placeOf(f, t, {});
-      assert.ok(n >= 8 && n <= PARTS, 'more pieces than there is room for');
-      let [lo, hi] = [Infinity, -Infinity];
-      for (let k = 0; k < n; k++)
-        corners(k, p => {
-          lo = Math.min(lo, p[2]);
-          hi = Math.max(hi, p[2]);
-          assert.ok(Math.hypot(p[0] - o.x, p[1] - o.y) < 1.7, 'a part of one is away from it');
-        });
-      assert.ok(Math.abs(lo - f.z) < 0.3 * size + 0.01, `one stands ${(lo - f.z).toFixed(2)} off the ground`);
-      assert.ok(Math.abs(hi - f.z - f.tall * size) < 0.25 * size + 0.01, 'one is not as tall as it is');
+      pose(f, t, size, m, tint, 0);
+      const o = placeOf(f, t, {}),
+        at = z => [0, 1, 2].map(i => m[8 + i] * z + m[12 + i]),
+        [foot, head] = [at(0), at(3)];
+      assert.ok(Math.hypot(foot[0] - o.x, foot[1] - o.y) < 0.01, 'one stands beside its place');
+      assert.ok(foot[2] - f.z > -0.001 && foot[2] - f.z < 0.06 * size + 0.001, `one stands ${(foot[2] - f.z).toFixed(2)} off the ground`);
+      assert.ok(Math.hypot(head[0] - o.x, head[1] - o.y) < 0.15, 'one leans over');
+      assert.ok(Math.abs(head[2] - foot[2] - 3 * f.tall * size) < 0.02, 'one is not as tall as it is');
+      assert.ok(m[0] * Math.cos(o.a) + m[1] * Math.sin(o.a) > 0.9 * f.tall, 'one does not look where it goes');
     }
+// all figures in use, neighbours unlike, droids few
+const many = folkOf({ stand: Array.from({ length: 3000 }, (_, i) => [i, 0, 0, 0]), walk: [] }),
+  droids = many.filter(f => f.droid).length / many.length;
+assert.equal(new Set(many.map(f => f.kind)).size, KINDS.length, 'a figure that nobody has');
+assert.ok(droids > 0.05 && droids < 0.14, `${(droids * 100).toFixed(0)}% droids`);
+assert.ok(
+  many.every((f, i) => !i || f.kind >= PEOPLE || f.kind !== many[i - 1].kind),
+  'two neighbours look the same'
+);
 console.log('ok, people walk, stand and vanish as they should');

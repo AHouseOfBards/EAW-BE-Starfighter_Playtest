@@ -7,7 +7,6 @@ import { db } from '../gamedata.js';
 import { getModelData, lighting, loadModel } from '../model.js';
 import { loadALA, animName, AnimState } from '../ala.js';
 import { basisOf } from '../particlesim.js';
-import { loadParticles } from '../particles.js';
 import { renderSkyAtlas, clearSkyAtlas } from '../skyreflect.js';
 import { gfx } from '../gfx.js';
 import { loadLandTables } from './landtables.js';
@@ -15,11 +14,15 @@ import { Decals } from './landdecals.js';
 import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
-import { ownBase } from './sflandbase.js';
+import { isGunStage, ownBase } from './sflandbase.js';
 import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
+import { sideColor, wearOut } from './sflandworn.js';
+import { uncolorized } from './teamcolor.js';
 import { smoulder } from './sflandfight.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
+import { weatherLevel, weatherSound, weatherTime } from './sfweather.js';
+import { LandWeather } from './sfweatherview.js';
 import { SF_PREFS } from './sfprefs.js';
 
 const DEG = Math.PI / 180;
@@ -31,6 +34,15 @@ const OVER = 0.9;
 const DecalBatch = Object.getPrototypeOf(Decals);
 const _m = new THREE.Matrix4(),
   _p = new THREE.Vector3();
+
+// The land game's marks have no haze of their own: ours fade as the air between thickens (its twin: gpu/programs-sf.js).
+function hazed(m) {
+  m.userData.hazed = true;
+  m.uniforms.fogRange = lighting.fogRange;
+  m.vertexShader = m.vertexShader
+    .replace('void main() {', 'uniform vec2 fogRange;\n  void main() {')
+    .replace('vLook = look;', 'vLook = look; float hz = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0; vLook.x *= hz * hz;');
+}
 
 // The land game's marks, on this ground instead of a map's own grid.
 function onLand(land) {
@@ -62,24 +74,6 @@ function onLand(land) {
   };
 }
 
-// What the weather `phases` of a map (WeatherScenarios.xml) are `time` seconds into the battle: the same on every page.
-// Each lasts its `seconds`, then turns into the next over its `ease` (as land.js steps them).
-export function weatherAt(phases, time) {
-  let t = time % phases.reduce((s, p) => s + p.seconds + p.ease, 0);
-  for (let i = 0; i < phases.length; i++) {
-    const a = phases[i],
-      b = phases[(i + 1) % phases.length];
-    if (t < a.seconds) return { name: a.name, level: a.strength, lightning: a.lightning || 0, fog: a.fog || 0 };
-    t -= a.seconds;
-    if (t < a.ease) {
-      const mix = k => (a[k] || 0) + ((b[k] || 0) - (a[k] || 0)) * (t / a.ease);
-      return { name: a.name, level: mix('strength'), lightning: mix('lightning'), fog: mix('fog') };
-    }
-    t -= a.ease;
-  }
-  return { name: 'clear', level: 0, lightning: 0, fog: 0 };
-}
-
 export class LandDress {
   // `root` takes what is drawn.
   constructor(renderer, world, land, root) {
@@ -88,8 +82,6 @@ export class LandDress {
     this.world = world;
     this.land = land;
     this.root = root;
-    this.env = land.source.environment;
-    this.weather = { name: 'clear', level: 0, lightning: 0, fog: 0 };
     this.sky = { left: 5, wait: 0 };
     this.flash = lightningState();
     this.moving = [];
@@ -103,18 +95,14 @@ export class LandDress {
     // (now, not with the battle's first step: it came a moment after the base it stands over)
     if (land.dome) this.shield = new BaseShield(land, this.root, await shieldLook(land.standing[0]?.faction));
     this.tables = await loadLandTables().catch(() => null);
-    const s = this.tables?.scenarios.get(String(this.env?.weather || '').toUpperCase());
-    if (s?.phases.length) {
-      this.phases = s.phases;
-      this.emitter = s.emitter;
-      if (s.emitter) await Promise.resolve(loadParticles(s.emitter)).catch(() => null);
-    }
+    if (land.weather) this.weather = new LandWeather(this.renderer, this.world, land, this.root);
     // the marks
     const at = { terrain: null, tables: this.tables, time: 0 };
     this.marks = new Decals(at, this.root);
     this.marks.seat = onLand(land);
     this.marks.colors = new DecalBatch(at, this.root, true);
     this.marks.colors.seat = this.marks.seat;
+    for (const b of [this.marks, this.marks.colors]) hazed(b.mesh.material);
     this.marksOf = at;
     await this.props();
     await this.animals();
@@ -130,8 +118,10 @@ export class LandDress {
         const inst = await loadModel(o.file).catch(() => null),
           idle = inst && o.type.behaviors && /\bIDLE\b/i.test(o.type.str('Behavior') + ' ' + o.type.str('LandBehavior')) ? await Promise.resolve(loadALA(animName(o.file, 'IDLE'))).catch(() => null) : null;
         inst?.root.updateMatrixWorld(true);
+        // (a girder's dust and sparks are for a building going up: those here are long finished)
         // (a vehicle that stands in a base has those of its own end, and its dust)
-        const fx = (/vehicle/i.test(o.type.tag) ? [] : inst?.proxies || []).filter(p => !p.hidden && !/engine/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
+        // (nor has one of the game's own that a remake has standing about: sfremake.js)
+        const fx = (/vehicle/i.test(o.type.tag) || o.type.str('SF_Still') ? [] : inst?.proxies || []).filter(p => !p.hidden && !/engine|girder/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
         for (const p of fx) this.fx.state(p.name);
         kinds.set(o.file, (k = { idle, fx }));
       }
@@ -182,7 +172,7 @@ export class LandDress {
       const owner = this.world.players.find(p => p.team.factionName === s.faction),
         inst = await loadModel(s.type.str('Space_Model_Name'), { teamColor: owner?.color || null, alts: true }).catch(() => null);
       if (!inst) continue;
-      await reskin(inst.root, ownBase(s.faction)?.skins);
+      await reskin(inst.root, ownBase(s.faction)?.skins, ownBase(s.faction)?.paints);
       const holder = new THREE.Group();
       holder.add(inst.root);
       holder.position.set(s.x, s.y, s.z);
@@ -200,8 +190,32 @@ export class LandDress {
         .map(p => ({ name: p.name, alt: +(/_ALT(\d)/i.exec(p.name) || /_ALT(\d)/i.exec(p.bone.name) || [0, -1])[1], bone: p.bone, sys: null }))
         .filter(p => p.alt > 0);
       for (const p of fx) this.fx.state(p.name);
-      this.wrecks.push({ s, inst, holder, fx, shown: 0, obj: holder, x: s.x, y: s.y, z: s.z, visualRadius: 220 });
+      const w = { s, inst, holder, fx, shown: 0, obj: holder, x: s.x, y: s.y, z: s.z, visualRadius: 220 };
+      this.wear(w, inst.root);
+      this.wrecks.push(w);
     }
+  }
+
+  // Building `w` (one of this.wrecks) under `root` as worn as all of them are, with the ground it stands on up its foot.
+  // (one that grows is no plates and paint)
+  wear(w, root) {
+    const { s } = w,
+      { land } = this;
+    if (ownBase(s.faction)?.grown) return;
+    const scale = s.type.num('Scale_Factor', 1),
+      box = landSolidOf(getModelData(s.type.str('Space_Model_Name')))?.box;
+    w.foot ||= land.footings?.find(f => Math.hypot(f.x - s.x, f.y - s.y) < 6);
+    w.soil ||= { value: new THREE.Color(0.3, 0.27, 0.22) };
+    wearOut(root, {
+      soil: w.soil,
+      z: s.z,
+      tall: (box?.[5] || 60) * scale,
+      scale,
+      wet: land.weather?.kind === 'rain' ? 1 : 0,
+      scheme: uncolorized(s.type, s.faction),
+      mark: sideColor(s.faction),
+      kind: isGunStage(s.stage) ? 1 : 2
+    });
   }
 
   // How each of them looks now, and the shield.
@@ -214,15 +228,22 @@ export class LandDress {
       this.told = true;
     }
     for (const w of this.wrecks) {
+      if (w.foot?.earth && !w.soiled) w.soiled = w.soil.value.setRGB(...w.foot.earth);
       const { s } = w,
         // (a gun has no such models: it is gone, but for its smoke)
         own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
       w.holder.visible = own;
+      // (a destroyed gun's cables would end in its crater)
+      if (s.gone && !w.cut && this.land.cables) {
+        w.cut = true;
+        for (const c of this.land.cables) if (Math.hypot(c.userData.gun[0] - s.x, c.userData.gun[1] - s.y) < 20) c.visible = false;
+      }
       if (s.unit?.model) {
         if (w.worn !== s.unit.model) {
           w.worn = s.unit.model;
-          reskin(s.unit.obj, ownBase(s.faction)?.skins);
-          this.shine?.hold(s.unit.obj);
+          const { obj } = s.unit;
+          reskin(obj, ownBase(s.faction)?.skins, ownBase(s.faction)?.paints).then(() => this.wear(w, obj));
+          this.shine?.hold(obj);
         }
         s.unit.model.root.visible = !own;
         // (the scaffold a building goes up in is part of its model, and some mods' has nothing of its own to hide it)
@@ -244,7 +265,7 @@ export class LandDress {
       if (w.shown === at) continue;
       w.shown = at;
       w.inst.alts?.forEach((list, k) => list?.forEach(m => (m.visible = k === s.alt && !m.userData.hiddenByDefault)));
-      if (s.gone) this.mark(s.stage === 1 ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
+      if (s.gone) this.mark(isGunStage(s.stage) ? 'Large_Explosion_Land' : 'Huge_Explosion_Land', s.x, s.y);
       const most = Math.max(0, ...w.fx.map(p => p.alt));
       for (const p of w.fx) {
         const on = p.alt === Math.min(at, most);
@@ -357,29 +378,16 @@ export class LandDress {
         }
       }
     }
-    if (this.phases) this.storm(dt, eye);
+    if (this.weather) this.storm(dt);
   }
 
-  storm(dt, eye) {
-    const W = (this.weather = weatherAt(this.phases, this.world.time)),
-      cam = this.renderer.camera,
+  // The weather (sfweatherview.js), with the land game's own sounds of it and its lightning.
+  storm(dt) {
+    const W = this.land.weather,
+      name = weatherSound(W.kind),
+      level = weatherLevel(weatherTime(this.world)),
       audio = this.world.audio;
-    if (this.emitter && W.level > 0.01 && !this.fall)
-      this.fall = this.fx.spawn(this.emitter, f => {
-        cam.getWorldDirection(_p);
-        f.x = eye.x;
-        f.y = eye.y;
-        f.z = eye.z;
-        f.dx = _p.x;
-        f.dy = _p.y;
-        f.dz = _p.z;
-        f.energy = Math.min(1, this.weather.level);
-      });
-    else if (this.fall && (W.level <= 0.01 || this.fall.dead)) {
-      this.fall.stop();
-      this.fall = null;
-    }
-    const heard = list => (list || []).filter(e => e.weather === W.name && W.level >= e.from).sort((a, b) => b.from - a.from)[0],
+    const heard = list => (list || []).filter(e => e.weather === name && level >= e.from).sort((a, b) => b.from - a.from)[0],
       T = this.tables?.weatherAudio;
     this.land.weatherLoop = heard(T?.loops)?.event || '';
     const once = heard(T?.now);
@@ -391,7 +399,8 @@ export class LandDress {
       }
     }
     const was = !!this.flash.light,
-      light = stepLightning(this.flash, W.lightning, dt);
+      light = stepLightning(this.flash, W.thunder, dt);
+    this.weather.frame(dt, light ? light.strength : 0);
     if (light) {
       lighting.fillDir2.value.set(...light.dir);
       lighting.fillColor2.value.setScalar(light.strength * SF_PREFS.flash);
@@ -401,7 +410,7 @@ export class LandDress {
   dispose() {
     clearSkyAtlas();
     this.land.weatherLoop = '';
-    this.fall?.stop();
+    this.weather?.dispose();
     for (const p of this.smoking) p.sys?.release();
     for (const w of this.wrecks) for (const p of w.fx) p.sys?.release();
     lighting.fillColor2.value.setRGB(0, 0, 0);

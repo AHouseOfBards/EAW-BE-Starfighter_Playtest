@@ -39,13 +39,22 @@ const landCaches = [];
 
 // The same for a land map's buildings, trees and rocks (sflandthings.js): the undamaged model as it stands. (A building
 // called a shield generator is no shield.) `alt` is one of its damaged models instead (0 for the undamaged).
-export function landSolidOf(model, alt = 0) {
-  return meshSet(model, (landCaches[alt] ||= new WeakMap()), mesh => {
-    const name = mesh.name || '',
-      of = /_ALT(\d)/i.exec(name);
-    return !mesh.hidden && !/shadow|_shd_|girder|(^|[\s_-])(lights?|blast|stealth|flash)($|[\s_-\d])/i.test(name) && (!of || +of[1] === alt);
-  });
+export const landSolidOf = (model, alt = 0) => meshSet(model, (landCaches[alt] ||= new WeakMap()), mesh => isWhole(mesh, alt));
+function isWhole(mesh, alt) {
+  const name = mesh.name || '',
+    of = /_ALT(\d)/i.exec(name);
+  return !mesh.hidden && !/shadow|_shd_|girder|^sfleaf|(^|[\s_-])(lights?|blast|stealth|flash)($|[\s_-\d])/i.test(name) && (!of || +of[1] === alt);
 }
+// What of such a model stops a craft: not the light that is drawn as a shape, a lamp's beam or the lit panes of a window.
+const stops = new WeakMap(),
+  isLight = ({ subs }) => subs.length > 0 && subs.every(s => /additive/i.test(s.material?.shader || ''));
+// (one without any is the same shape as landSolidOf's, not a second one)
+export const landStopsOf = model =>
+  stops.has(model) ? stops.get(model) :
+  model?.meshes.some(m => isWhole(m, 0) && isLight(m)) ? meshSet(model, stops, mesh => isWhole(mesh, 0) && !isLight(mesh)) : landSolidOf(model);
+
+// (worked out elsewhere: madelistworker.js)
+export const stopsAre = (model, shape) => void stops.set(model, shape);
 
 // Makes the solid and collision shapes of `models` now (each is made once, on its first use otherwise).
 export function warmSolids(models) {
