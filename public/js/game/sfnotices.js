@@ -17,7 +17,7 @@ const MOST = { banner: 1, reward: 1, news: 2, feed: 3 };
 // build list adds to it (Age of Legends's "Victory II [Standard TIE Loadout]").
 export function displayName(type, fallback = 'HOSTILE') {
   if (!type) return fallback;
-  return (sfCraftName(type) || db.t(type.str?.('Text_ID')) || String(type.name || fallback).replace(/_/g, ' ')).replace(/(\S)\s*\[[^\]]*\]\s*$/, '$1').toUpperCase();
+  return (sfCraftName(type) || type.str?.('SF_Name') || db.t(type.str?.('Text_ID')) || String(type.name || fallback).replace(/_/g, ' ')).replace(/(\S)\s*\[[^\]]*\]\s*$/, '$1').toUpperCase();
 }
 
 // A countdown as the HUD writes it: whole seconds, rounded up ("1 SECOND", "12 SECONDS").
