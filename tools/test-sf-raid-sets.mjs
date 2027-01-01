@@ -25,6 +25,7 @@ const { getModelData } = await import('../public/js/model.js');
 const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const { SF_SOURCES, sfFactionOffer, sfSource } = await import('../public/js/game/sffactions.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
+const { displayName } = await import('../public/js/game/sfnotices.js');
 const { RAID, groundStage, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { SETS, gunsAt, pickSet, setsOf } = await import('../public/js/game/sflandsets.js');
 const { lossText } = await import('../public/js/game/sfraidnews.js');
@@ -115,6 +116,8 @@ for (const [i, def] of sides.entries())
           `${what}: and is ${[x1 - x0, y1 - y0, z1 - z0].map(Math.round)} large`
         );
     }
+    // and what the screen calls one of them, never by its type's name
+    for (const s of four) assert.ok(!/SF |_/.test(displayName(s.type)) && (set === 'guns' || displayName(s.type) === SETS[set].mark), `${what}: ${displayName(s.type)}`);
     // its words
     const T = groundStage(land, 1);
     assert.ok(T.atk.goal.includes(SETS[set].news[1]) && T.def.goal.includes(SETS[set].news[1]));

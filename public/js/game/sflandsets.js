@@ -61,7 +61,9 @@ export function firstOf(set, faction) {
       Scale_Factor: S.scale,
       Land_Damage_Thresholds: '',
       Land_Damage_Alternates: '',
-      Text_ID: ''
+      Text_ID: '',
+      // (no text of the game's names it: sfnotices.js)
+      SF_Name: S.mark
     });
   return name;
 }
