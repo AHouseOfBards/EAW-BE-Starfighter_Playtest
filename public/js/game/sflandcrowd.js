@@ -145,7 +145,8 @@ export class CityCrowd {
       k.mesh = stays(new THREE.InstancedMesh(g, k.material, n));
       k.mesh.frustumCulled = k.mesh.matrixAutoUpdate = k.mesh.visible = false;
       k.mesh.renderOrder = k.order;
-      (k.material.transparent ? this.root : this.solid).add(k.mesh);
+      // (nor one with bones, which are sent anew in every frame)
+      (k.material.transparent || k.material.defines?.SKINNED ? this.root : this.solid).add(k.mesh);
     }
   }
 
