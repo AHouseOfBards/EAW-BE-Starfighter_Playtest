@@ -680,7 +680,9 @@ export class CockpitView {
           : lockFrac >= 1
             ? 'TORPEDO LOCKED'
             : lockFrac > 0
-              ? 'LOCKING...'
+              ? state?.lockCloud
+                ? 'CLOUD'
+                : 'LOCKING...'
               : (state?.torpAmmo ?? 0) > 0
                 ? dist > (state?.torpLockRange || 1850 + (target.hitRadius || 0))
                   ? 'OUT OF TORPEDO RANGE'

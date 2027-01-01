@@ -124,6 +124,9 @@ export const HIDDEN = { lock: 2.5, seek: 25, seekEvery: 0.5, track: 3.5, trackEv
 const RAD = Math.PI / 180;
 // How many times as long as in clear air the torpedo of `a` takes to lock on to what is at `b`.
 export const lockTimes = (world, a, b) => 1 + (HIDDEN.lock - 1) * cloudHides(world, a, b);
+// Whether CLOUD stands at the target's mark: from a lock a quarter longer (a sixth hidden), until below half of that.
+export const WORD = { shown: 1.25, gone: 1.125 };
+export const cloudWord = (was, times, blocked, locked) => !blocked && !locked && times >= (was ? WORD.gone : WORD.shown);
 // The cosine of half a cone of `clear` (a cosine) that is `least` degrees with all hidden, `hidden` now.
 export const narrowed = (clear, least, hidden) => (hidden > 0 ? Math.cos(Math.acos(clear) + (least * RAD - Math.acos(clear)) * hidden) : clear);
 

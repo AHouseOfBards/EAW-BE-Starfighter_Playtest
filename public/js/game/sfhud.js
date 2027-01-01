@@ -779,6 +779,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       targetHp,
       torpedoLock,
       lockBlocked,
+      lockCloud,
       torpAmmo,
       accelNorm = 0,
       cockpitBlend = 0,
@@ -1977,6 +1978,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (lockBlocked) {
           ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
           sayLocked(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale, 'BEHIND COVER', '#f2c96b');
+        } else if (lockCloud && !(targetHp && targetHp.alive)) {
+          // (why the ring closes slowly: sfcloudrule.js)
+          ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
+          sayLocked(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale, 'CLOUD', '#f2c96b');
         }
         ctx.restore();
       } else {
@@ -2093,6 +2098,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             if (frac >= 1) {
               ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
               sayLocked(hpP.x, hpP.y - hb - 10 * uiScale, hpP.y + hb + 24 * uiScale);
+            } else if (lockCloud) {
+              ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
+              sayLocked(hpP.x, hpP.y - hb - 10 * uiScale, hpP.y + hb + 24 * uiScale, 'CLOUD', '#f2c96b');
             }
           }
           ctx.restore();

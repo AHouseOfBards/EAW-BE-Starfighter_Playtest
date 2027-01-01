@@ -65,7 +65,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
-import { lockTimes } from './sfcloudrule.js';
+import { cloudWord, lockTimes } from './sfcloudrule.js';
 import { LockLine } from './sflandsight.js';
 import { lockRange, weatherHides } from './sfweather.js';
 import { mixin } from './sfmixin.js';
@@ -1553,6 +1553,7 @@ export class UI {
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
             lockBlocked: !!this.lockBlocked,
+            lockCloud: !!this.lockCloud,
             torpLockRange: this.torpLockRange,
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
             ...(this.world.starfighterMode
@@ -1626,7 +1627,9 @@ export class UI {
         this.world.inCone(lead, lockedPos.x, lockedPos.y, lockedPos.z || 0, lockCone, lockCone, Infinity)
       ) {
         // (longer, the more of it cloud hides: sfcloudrule.js)
-        this.torpedoLockTimer = Math.min(2.0, prevLock + (dt * 2.0) / (lockNeed * lockTimes(this.world, lead, lockedPos)));
+        const cloud = lockTimes(this.world, lead, lockedPos);
+        this.torpedoLockTimer = Math.min(2.0, prevLock + (dt * 2.0) / (lockNeed * cloud));
+        this.lockCloud = cloudWord(this.lockCloud, cloud, this.lockBlocked, this.torpedoLockTimer >= 2.0);
         const nowLockMs = performance.now();
         if (prevLock < 2.0 && this.torpedoLockTimer >= 2.0) {
           this.game.audio?.play?.('GUI_TOGGLE_ROCKET_ATTACK_ON');
@@ -1642,6 +1645,7 @@ export class UI {
         }
       } else {
         this.torpedoLockTimer = 0;
+        this.lockCloud = false;
       }
       // Always keep forward aim spot fresh so dumbfire Concussion Missiles & unlocked Torpedoes fire cleanly even when a target is locked.
       const cpSpot = Math.cos(lead.pitch || 0);
@@ -1802,6 +1806,7 @@ export class UI {
         targetHp: this.battlefrontTargetHp,
         torpedoLock: this.torpedoLockTimer,
         lockBlocked: !!this.lockBlocked,
+        lockCloud: !!this.lockCloud,
         canTorp: capsNow.canTorp,
         ordnanceKind: capsNow.ordnanceKind,
         altFire: this.altFire(lead),

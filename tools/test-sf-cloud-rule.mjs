@@ -11,7 +11,7 @@ const GAME_DIR = [process.env.SWR_GAME, 'G:\\Program Files (x86)\\Steam\\steamap
 assert(GAME_DIR, 'EaW game install found (set SWR_GAME)');
 installMegFetch(openGame(GAME_DIR, []));
 
-const { HIDDEN, KINDS, cloudHides, cloudLabel, cloudLine, lockTimes, lookOf, narrowed, readyClouds } = await import('../public/js/game/sfcloudrule.js');
+const { HIDDEN, KINDS, WORD, cloudHides, cloudLabel, cloudLine, cloudWord, lockTimes, lookOf, narrowed, readyClouds } = await import('../public/js/game/sfcloudrule.js');
 const { SEEK, seekPoint } = await import('../public/js/game/sfordnance.js');
 const { sfOptionGroups, sfOptionsIn, sfSetupOptions } = await import('../public/js/game/sfoptions.js');
 const { buildNextSetup } = await import('../public/js/game/sfscoreboard.js');
@@ -60,6 +60,25 @@ const none = landOf('', { noClouds: true });
 readyClouds(none);
 assert.ok(!none.clouds && cloudHides({ time: 40, sfLand: none }, within, { ...within, x: within.x + 600 }) === 0, 'off: nothing is hidden');
 console.log('ok: clouds slow a lock and narrow what a torpedo sees, and nothing else does');
+
+// ---- the word at the lock ring
+const through = (world, a) => lockTimes(world, a, { ...a, x: a.x + 600 });
+assert.equal(cloudWord(false, through(F, within), false, false), true, 'in cloud');
+assert.equal(cloudWord(false, lockTimes({ time: 1 }, spots[0], spots[1]), false, false), false, 'clear air');
+assert.equal(cloudWord(false, through({ time: 40, sfLand: none }, within), false, false), false, 'clouds off');
+assert.equal(cloudWord(true, through(F, within), true, false), false, 'cover wins');
+assert.equal(cloudWord(true, through(F, within), false, true), false, 'gone once locked');
+// a lock that sits at the edge: the word comes once and stays
+let was = false,
+  turns = 0;
+for (let i = 0; i < 600; i++) {
+  const now = cloudWord(was, WORD.shown + 0.06 * Math.sin(i), false, false);
+  if (now !== was) turns++;
+  was = now;
+}
+assert.ok(turns === 1 && was, 'no flicker');
+assert.equal(cloudWord(true, WORD.gone - 0.001, false, false), false, 'gone below half');
+console.log('ok: CLOUD at the lock ring only while cloud slows a lock, and steady');
 
 // ---- the host's choice
 const st = sfOptionsIn({}),

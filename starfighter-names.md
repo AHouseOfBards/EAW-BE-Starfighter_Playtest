@@ -153,7 +153,7 @@ A remaster and a remake are two different things. Never use one word for the oth
 | raid map | A land map a Ground Base battle can be fought on | `LAND_MAPS`, `OWN_MAPS` |
 | city map | A raid map with buildings to fly between | `sflandcity.js` |
 | weather | Rain, snow or sand over a raid map. It affects both sides, and is random or chosen by the host | |
-| clouds | Over a land map: on or off for the whole match, chosen by the host (in Free Flight by the pilot). How many there are differs by battle. A torpedo takes up to 2.5 times as long to lock on through them, and torpedoes and tracking missiles see less to the sides and look less often. Ranges and marks stay as they are. AI pilots have the same | `noClouds`, `sfcloudrule.js` |
+| clouds | Over a land map: on or off for the whole match, chosen by the host (in Free Flight by the pilot). How many there are differs by battle. A torpedo takes up to 2.5 times as long to lock on through them, and torpedoes and tracking missiles see less to the sides and look less often. Ranges and marks stay as they are. AI pilots have the same. While cloud slows a lock, `CLOUD` stands at the target's mark | `noClouds`, `sfcloudrule.js` |
 | seating | Making everything on a land map meet the ground under it | `sflandseat.js` |
 | low way | A path below the ground, roofs or treetops round it that an AI pilot can fly: a valley, a street, a gap between buildings, an arch | `sflowways.js`, `pilotai/lowflight.js` |
 | look-ahead | What an AI pilot does over land before it turns: it checks that the way is clear, and takes the nearest clear one if not | `pilotai/foresight.js`, `sfforesee.js` |
