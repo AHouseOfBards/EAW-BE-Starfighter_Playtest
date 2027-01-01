@@ -159,16 +159,20 @@ world.time = 1;
 world.solid = [unit];
 planner.sync();
 assert.equal(planner.still.length, 0, 'a ship turning to depart has a future course');
-planner.asked.set(unit.id, { rid: 7, u: unit, gx: 800, gy: 0, order: unit.order, at: 0, ver: planner.version, from: { x: -510, y: 0, heading: Math.PI / 2, time: 0 } });
+const turnTime = Math.PI / 2 / unit.turnRate;
+planner.asked.set(unit.id, { rid: 7, u: unit, gx: 800, gy: 0, order: unit.order, at: 0, ver: planner.version, from: { x: -510, y: 0, heading: Math.PI / 2, speed: 0, time: 0 } });
 planner.answer({ id: unit.id, rid: 7, pts: [
-  { x: -510, y: 0, turn: true, t: 0.5, h: 0, speed: 0 },
-  { x: 300, y: 0, t: 12.5, h: 0, speed: 80 },
-  { x: 800, y: 0, t: 18.75, h: 0, speed: 80 }
+  { x: -510, y: 0, turn: true, t: turnTime, h: 0, speed: 0 },
+  { x: 300, y: 0, t: turnTime + 12, h: 0, speed: 80 },
+  { x: 800, y: 0, t: turnTime + 18.25, h: 0, speed: 80 }
 ] });
+assert.equal(planner.untilNext(unit, world.time), false, 'it takes the route up as it flies on');
 const turning = startFlight(unit, unit.route, world.time, planner.K);
 assert.equal(turning.keys[1].x, unit.x, 'a late reply turns at the live position');
-assert.equal(turning.keys[1].t, 0.5, 'keep the whole turn');
-assert.equal(turning.keys[2].x, -340, 'reach full speed after accelerating for four seconds');
+assert.equal(turning.keys[1].t, turnTime, 'keep the whole turn');
+const underWay = { ...unit }, atFullSpeed = Math.ceil((turnTime + 4) * 30);
+playFlight(turning, world.time + atFullSpeed / 30, underWay);
+assert.ok(Math.abs(underWay.speed - 80) < 1e-6 && Math.abs(underWay.x + 340) < 80 / 30, 'reach full speed after accelerating for four seconds');
 assert(planner.tracking()[0].xs.at(-1) > 700);
 assert.equal(unit.heading, Math.PI / 2, 'prediction leaves the live heading alone');
 verifyFrames(turning);
@@ -176,6 +180,7 @@ verifyFrames(turning);
 unit.route = { pts: [{ x: -400, y: 100, t: 3, speed: 0, h: Math.PI / 2 }] };
 unit.heading = 0;
 unit.speed = 30;
+unit.turnRate = 5; // enough for a bend this tight
 const curved = startFlight(unit, unit.route, world.time, planner.K);
 const midway = { ...unit };
 playFlight(curved, 2, midway);
@@ -231,5 +236,6 @@ for (let frame = 1; frame <= 20; frame++) {
 }
 assert.equal(planner.batch.length, 1, 'a moving target cannot starve the first route request');
 planner.answer({ id: unit.id, rid: request.rid, pts: [{ x: 900, y: 0, speed: 80, h: 0, t: world.time + 18 }] });
+planner.untilNext(unit, world.time + 1);
 assert.equal(unit.route.gx, 900);
 console.log('Space avoidance passed');

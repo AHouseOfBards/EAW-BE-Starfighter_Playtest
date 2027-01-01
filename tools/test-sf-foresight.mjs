@@ -56,7 +56,7 @@ const land = {
   domeHit: () => -1
 };
 const row = new Float64Array(F.STRIDE),
-  world = { sfLand: land, min: { x: -9000, y: -9000 }, max: { x: 9000, y: 9000 }, fighterMoves: { packOne: (u, out) => out.set(row) } },
+  world = { sfLand: land, min: { x: -9000, y: -9000 }, max: { x: 9000, y: 9000 }, fighterMoves: { packAsked: (u, out) => out.set(row) } },
   scene = new MoveScene(row, null, null, null, null, null);
 Object.assign(scene, { minX: -9000, minY: -9000, maxX: 9000, maxY: 9000, dt: 1 / 30 });
 const type = { str: () => 'none', num: () => 0 };

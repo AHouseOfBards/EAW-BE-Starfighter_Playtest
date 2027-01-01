@@ -408,7 +408,7 @@ class Bridge {
       s.vy = p.vy || 0;
       s.speed = p.speed || 0;
       s.homing = !!p.homing;
-      s.tracking = p.track?.t === u;
+      s.tracking = p.tracking?.t === u;
       // (in the starfighter modes the break has to do it: sfordnance.js)
       s.loses = !p.seek && !!p.homing;
       s.shaken = false;

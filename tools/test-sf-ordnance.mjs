@@ -288,7 +288,7 @@ for (const key of corvettes) {
       const h0 = foe.health;
       // (a missile here flies dead straight: how it tracks is 10's)
       const p = fire(proj, foe, null, { range: 600, damage: 10, dumbfire: true, forward: 0, pitch: 0 });
-      if (p) p.track = null;
+      if (p) p.tracking = null;
       for (let i = 0; i < 40; i++) step();
       if (foe.health < h0) widest = off;
     }
@@ -531,9 +531,9 @@ for (const key of corvettes) {
     if (!w.units.includes(foe)) w.units.push(foe);
     const h0 = foe.health;
     const p = fire(MISSILE, { x: 900, y: 0, z: Z, free: true }, null, { range: 2400, damage: 10, dumbfire: true, forward: 0, pitch: 0 });
-    assert(p.track && !p.track.t, 'a missile fired at no craft tracks, and has nothing yet');
+    assert(p.tracking && !p.tracking.t, 'a missile fired at no craft tracks, and has nothing yet');
     for (let i = 0; i < 90 && w.projectiles.includes(p); i++) {
-      if (breaks && p.track.t) foe.y += 25; // (hard across its path, once it is tracked)
+      if (breaks && p.tracking.t) foe.y += 25; // (hard across its path, once it is tracked)
       step();
     }
     return foe.health < h0;

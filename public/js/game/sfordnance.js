@@ -110,7 +110,7 @@ export function armOrdnance(made) {
   guideOrdnance(made, atCraft ? 1 : made.homing && craft ? 2 : 0);
   // (a starfighter's missile fired straight tracks: TRACK)
   if (craft && !made.homing && /MISSILE/i.test(made.def?.name || ''))
-    made.track = { t: made.trackAt || (made.target && !made.target.free && made.target.player ? made.target : null), next: 0 };
+    made.tracking = { t: made.trackAt || (made.target && !made.target.free && made.target.player ? made.target : null), next: 0 };
 }
 
 // Whether a torpedo after a ship, at (x, y, z), reaches what it is steering for in its next step. That is then a hit: a

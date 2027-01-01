@@ -41,7 +41,7 @@ const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
 const { strayCapVsFighter } = await import('../public/js/game/sfshipguns.js');
 const { World } = await import('../public/js/game/sim.js');
-const restricted = World.prototype.restricted;
+const restricted = (...a) => World.prototype.restricted.apply(world, a);
 const world = { restricted };
 const CASES = {
   base: ['Underworld_Star_Base_5', 'HP_Underworld_L3_Station_Main_Cannon', 'Z95_Headhunter'],

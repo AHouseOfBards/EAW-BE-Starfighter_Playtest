@@ -158,13 +158,19 @@ function piracyTariff(galaxy, fleet, from) {
   if (value > 0) origin.piracy = (origin.piracy || 0) + value;
 }
 
+// A fleet that flies the whole route of an order or a retreat. The others, computer fleets and troops leaving a
+// surface, travel one jump at a time. Saves from before `routed` only tell a player's order.
+const fliesRoute = fleet => fleet.routed ?? !!fleet.playerOrder;
+
+// When a fleet meets an enemy at a planet, the fleets of both sides that are on the jump to that planet come in with
+// it. A fleet on a route is left out: it arrives in its own time, however close it is.
 export function pullIn(galaxy, p, arriving) {
   const planet = galaxy.planets[p],
     same = (a, b) => String(a || '').toUpperCase() === String(b || '').toUpperCase(),
     pulled = [];
   for (const o of galaxy.fleets) {
-    if (o === arriving || !o.leg || o.dest !== p || !(same(o.owner, arriving.owner) || same(o.owner, planet.owner))) continue;
-    o.slot = o.destinationSlot ?? arrivalSlot(galaxy, o, p);
+    if (o === arriving || !o.leg || o.leg.b !== p || fliesRoute(o) || !(same(o.owner, arriving.owner) || same(o.owner, planet.owner))) continue;
+    o.slot = (p === o.dest ? o.destinationSlot : undefined) ?? arrivalSlot(galaxy, o, p);
     delete o.destinationSlot;
     o.leg = null;
     o.path = [];
@@ -215,6 +221,9 @@ export function humanPath(galaxy, fleet, to, from = fleet.planet) {
   return from >= 0 ? findPath(galaxy, from, to, null, humanRoute(galaxy, fleet)) : null;
 }
 
+// The way a move order takes: a computer player's fleet passes planets a player's has to go around.
+export const orderedPath = (galaxy, fleet, to, human) => (human || fleetsTeleport(galaxy, fleet.owner) ? humanPath(galaxy, fleet, to) : findPath(galaxy, fleet.planet, to));
+
 export function orderMove(galaxy, fleet, to, canEnter = null, slot = null, options = {}) {
   const from = fleet.planet;
   if (from < 0 || from === to) return false;
@@ -243,6 +252,7 @@ export function orderMove(galaxy, fleet, to, canEnter = null, slot = null, optio
   fleet.aiStatus = ai ? options.status : undefined;
   fleet.humanOrder = !!(options.human || options.free);
   fleet.playerOrder = order;
+  fleet.routed = order;
   fleet.path = path;
   fleet.dest = to;
   fleet.departSlot = fleet.slot ?? 0;
@@ -265,6 +275,7 @@ export function retreatFleet(galaxy, fleet, to) {
   if (from < 0 || to === from) return false;
   fleet.path = [to];
   fleet.dest = to;
+  fleet.routed = true;
   startLeg(galaxy, fleet, from, to);
   fleet.planet = -1;
   return true;
@@ -290,7 +301,7 @@ function startLeg(galaxy, fleet, a, b) {
   fleet.pos = fleet.leg.from.slice();
 }
 
-function legFrames(L) {
+export function legFrames(L) {
   const len = Math.hypot(L.to[0] - L.from[0], L.to[1] - L.from[1], L.to[2] - L.from[2]);
   return Math.max(1, Math.floor(len / L.speed - 2) + 1);
 }

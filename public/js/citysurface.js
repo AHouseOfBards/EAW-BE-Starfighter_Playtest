@@ -6,7 +6,7 @@
 // A model asks for it with the shader MeshBumpSpecGlowCity.fx. It reads no picture more than any other wall does.
 //
 // Its lamps: the fourth channel of the second picture (NormalTexture) is no brightness but a number from 0 to 1 for every
-// window: the city lights those with the highest first, as many as the time of day asks for (lighting.lamps: how many of
+// window: the city lights those with the highest first, as many as the time of day asks for (lighting.cityLit: how many of
 // them, how strong; game/citylamps.js). So the same walls are nearly dark by day and full of light at night.
 //
 // A model whose corners have colours (`...C`): that is the tone of its walls, and its fourth number says how warm its windows are,
@@ -14,7 +14,7 @@
 //
 // Its ways for people on foot (the shader MeshBumpSpecGlowCityRoad.fx) have no picture either: the lamps let into both edges
 // are worked out from how far along and across the way a dot lies, which its picture's place says;
-// lighting.lamps: how strong they are. (Nothing drives there: what has an engine flies.)
+// lighting.cityLit: how strong they are. (Nothing drives there: what has an engine flies.)
 //
 // What tells its houses apart from far off is worked out from the place too, and costs no picture (cityWear): each quarter
 // is a little warmer or colder and each stretch of houses lighter or darker, rain has run down the walls, roofs have been
@@ -25,7 +25,7 @@
 export const CITY_SHADER = /^(mesh|rskin)bumpspecglowcity(road)?\.fx$/;
 
 export const CITY_GLSL = `
-uniform vec4 lamps; uniform sampler2D cityGrain;
+uniform vec4 cityLit; uniform sampler2D cityGrain;
 float sq(float x) { return x * x; }
 vec4 cityGrainAt(vec2 at) { return textureLod(cityGrain, at, 0.0); }
 // (step: how far apart two dots of the screen are there, in pictures: from far off a smaller copy is read)
@@ -67,7 +67,7 @@ vec3 cityDeep(vec3 a, vec3 n, vec3 at, float deep, vec4 wide) {
   if (deep < 0.15) { return vec3(0.0); }
   vec2 q = abs(n.z) < 0.6 ? vec2((abs(n.x) > abs(n.y) ? at.y : at.x) / 120.0, at.z / 85.0) : at.xy / 130.0;
   float pool = smoothstep(0.5, 0.95, cityNoise(q));
-  return a * mix(vec3(1.0, 0.68, 0.4), vec3(0.52, 0.8, 0.9), smoothstep(0.42, 0.54, wide.a)) * pool * smoothstep(0.15, 0.6, deep) * mix(0.42, 0.75, smoothstep(0.1, 0.4, lamps.x));
+  return a * mix(vec3(1.0, 0.68, 0.4), vec3(0.52, 0.8, 0.9), smoothstep(0.42, 0.54, wide.a)) * pool * smoothstep(0.15, 0.6, deep) * mix(0.42, 0.75, smoothstep(0.1, 0.4, cityLit.x));
 }
 // A tunnel's own wall, floor and ceiling (game/sflandinside.js), its lamps' light on them with it. c: how far along (0 under a
 // lamp), to the side (-1 to 1), how high (0 to 1), and less than nothing: its height, and behind the point how far apart its
@@ -172,7 +172,7 @@ vec3 cityTunnel(vec4 c, vec3 at, vec3 n, vec3 v, float dist, vec3 bolts) {
   return a * (tint * (2.6 * lum / (1.0 + 0.3 * lum)) + mix(vec3(0.3, 0.32, 0.35), tint, 0.22) * 0.4 + bolts) + tint * lum * shine * (0.6 + 0.8 * grit) * sq(sq(1.0 - face)) * 0.5;
 }
 // (by night the moon is no lamp: it lights roofs, and hardly the walls down in a street)
-float citySun(vec3 at) { return 1.0 - smoothstep(0.42, 0.68, lamps.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
+float citySun(vec3 at) { return 1.0 - smoothstep(0.42, 0.68, cityLit.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
 vec3 cityMirror(vec3 r, float rough, float lit, float deep) {
   vec2 way = sunDir.xy / max(length(sunDir.xy), 0.001);
   float side = 0.5 + 0.5 * dot(r.xy, way), soft = 0.08 + 0.5 * rough;
@@ -194,9 +194,9 @@ vec3 cityMirror(vec3 r, float rough, float lit, float deep) {
   return c + sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
 // (a roof is dull with dust: under a high sun what lies level shines less)
-// (and by night, lit from its windows and streets, it is dark; lamps.x: how many windows are lit)
+// (and by night, lit from its windows and streets, it is dark; cityLit.x: how many windows are lit)
 float cityLevel(vec3 n) { return 1.0 - 0.65 * smoothstep(0.85, 0.97, n.z) * smoothstep(0.25, 0.5, sunDir.z); }
-float cityNight(vec3 n) { return 1.0 - 0.6 * smoothstep(0.75, 0.95, n.z) * smoothstep(0.42, 0.68, lamps.x); }
+float cityNight(vec3 n) { return 1.0 - 0.6 * smoothstep(0.75, 0.95, n.z) * smoothstep(0.42, 0.68, cityLit.x); }
 vec3 citySurface(vec3 albedo, vec3 light, vec3 st, vec3 n, vec3 v, float lit, float deep, float far) {
   float rough = clamp(1.0 - st.g + far, 0.03, 1.0), nv = clamp(dot(n, v), 0.0, 1.0);
   float base = max(st.r, 0.17 * smoothstep(0.6, 0.8, st.g) * (1.0 - st.b)), f = base + max(0.0, max(st.g, st.r) * 0.92 - base) * pow(1.0 - nv, 5.0);
@@ -209,21 +209,21 @@ vec3 cityTone(vec4 c) { return c.a > 1.5 ? vec3(0.45) : c.rgb; }
 vec3 cityHue(vec3 base) { float m = max(max(base.r, base.g), max(base.b, 0.004)); return base / m * min(1.0, m * m / 0.0361); }
 vec3 cityLight(vec4 c, vec3 own) { return c.a > 1.5 ? c.rgb : mix(vec3(0.79, 0.92, 1.0), own, c.a); }
 vec3 cityLamps(vec3 tone, float number, float dist) {
-  float from = 1.0 - lamps.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(lamps.x, 0.05), 0.0, 1.0);
+  float from = 1.0 - cityLit.x, on = smoothstep(from - 0.03, from + 0.03, number), up = clamp((number - from) / max(cityLit.x, 0.05), 0.0, 1.0);
   // (the brightest few are the coolest; and from far off one sees no single window, only how many there are)
   vec3 near = mix(vec3(1.0, 0.9, 0.76), vec3(0.95, 1.03, 1.16), up * up) * on * (0.16 + 0.84 * pow(up, 1.5));
-  return tone * mix(near, vec3(number * lamps.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * lamps.y;
+  return tone * mix(near, vec3(number * cityLit.x * 0.9), clamp(dist / 9000.0 - 0.35, 0.0, 0.8)) * cityLit.y;
 }
 // A way from above: a line of lamps along both edges and what they light. at: how far along (units) and across (-1 to 1).
 // From far off it is one thin even line.
 vec3 cityRoad(vec2 at, float dist) {
   float far = clamp(dist / 3000.0, 0.0, 1.0), e = abs(at.y);
   float row = exp(-sq((e - 0.8) / (0.07 + 0.2 * far))), lamp = mix(exp(-sq((fract(at.x / 8.0) - 0.5) * 8.0)), 0.3, far);
-  return vec3(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq((e - 0.7) / 0.45))) * lamps.z;
+  return vec3(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq((e - 0.7) / 0.45))) * cityLit.z;
 }
 // What the streets throw on the foot of the houses beside them. (The edge of a step gets none: it would be a bright line.)
 vec3 cityFoot(vec3 albedo, vec3 n, float z) {
-  return albedo * vec3(1.0, 0.68, 0.38) * lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
+  return albedo * vec3(1.0, 0.68, 0.38) * cityLit.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
 }`;
 
 export const CITY_WGSL = `
@@ -267,7 +267,7 @@ fn cityDeep(a: vec3f, n: vec3f, at: vec3f, deep: f32, wide: vec4f) -> vec3f {
   if (deep < 0.15) { return vec3f(0.0); }
   let q = select(at.xy / 130.0, vec2f(select(at.x, at.y, abs(n.x) > abs(n.y)) / 120.0, at.z / 85.0), abs(n.z) < 0.6);
   let pool = smoothstep(0.5, 0.95, cityNoise(q));
-  return a * mix(vec3f(1.0, 0.68, 0.4), vec3f(0.52, 0.8, 0.9), smoothstep(0.42, 0.54, wide.a)) * pool * smoothstep(0.15, 0.6, deep) * mix(0.42, 0.75, smoothstep(0.1, 0.4, P.lamps.x));
+  return a * mix(vec3f(1.0, 0.68, 0.4), vec3f(0.52, 0.8, 0.9), smoothstep(0.42, 0.54, wide.a)) * pool * smoothstep(0.15, 0.6, deep) * mix(0.42, 0.75, smoothstep(0.1, 0.4, P.cityLit.x));
 }
 // A tunnel's own wall, floor and ceiling: as above.
 fn cityCell(x: f32, n: f32) -> f32 { return abs(fract(x / n + 0.5) - 0.5) * n; }
@@ -359,7 +359,7 @@ fn cityTunnel(c: vec4f, at: vec3f, n: vec3f, v: vec3f, dist: f32, bolts: vec3f) 
   return a * (tint * (2.6 * lum / (1.0 + 0.3 * lum)) + mix(vec3f(0.3, 0.32, 0.35), tint, 0.22) * 0.4 + bolts) + tint * lum * shine * (0.6 + 0.8 * grit) * sq(sq(1.0 - face)) * 0.5;
 }
 // (by night the moon is no lamp: it lights roofs, and hardly the walls down in a street)
-fn citySun(at: vec3f) -> f32 { return 1.0 - smoothstep(0.42, 0.68, P.lamps.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
+fn citySun(at: vec3f) -> f32 { return 1.0 - smoothstep(0.42, 0.68, P.cityLit.x) * (0.55 + 0.35 * (1.0 - smoothstep(-160.0, 20.0, at.z))); }
 fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
   let way = P.sunDir.xy / max(length(P.sunDir.xy), 0.001);
   let side = 0.5 + 0.5 * dot(r.xy, way); let soft = 0.08 + 0.5 * rough;
@@ -381,7 +381,7 @@ fn cityMirror(r: vec3f, rough: f32, lit: f32, deep: f32) -> vec3f {
   return c + P.sunColor * lit * pow(s, mix(700.0, 7.0, sqrt(rough))) * mix(5.0, 0.55, sqrt(rough));
 }
 fn cityLevel(n: vec3f) -> f32 { return 1.0 - 0.65 * smoothstep(0.85, 0.97, n.z) * smoothstep(0.25, 0.5, P.sunDir.z); }
-fn cityNight(n: vec3f) -> f32 { return 1.0 - 0.6 * smoothstep(0.75, 0.95, n.z) * smoothstep(0.42, 0.68, P.lamps.x); }
+fn cityNight(n: vec3f) -> f32 { return 1.0 - 0.6 * smoothstep(0.75, 0.95, n.z) * smoothstep(0.42, 0.68, P.cityLit.x); }
 fn citySurface(albedo: vec3f, light: vec3f, st: vec3f, n: vec3f, v: vec3f, lit: f32, deep: f32, far: f32) -> vec3f {
   let rough = clamp(1.0 - st.g + far, 0.03, 1.0); let nv = clamp(dot(n, v), 0.0, 1.0);
   let base = max(st.r, 0.17 * smoothstep(0.6, 0.8, st.g) * (1.0 - st.b)); let f = base + max(0.0, max(st.g, st.r) * 0.92 - base) * pow(1.0 - nv, 5.0);
@@ -392,21 +392,21 @@ fn cityTone(c: vec4f) -> vec3f { return select(c.rgb, vec3f(0.45), c.a > 1.5); }
 fn cityHue(base: vec3f) -> vec3f { let m = max(max(base.r, base.g), max(base.b, 0.004)); return base / m * min(1.0, m * m / 0.0361); }
 fn cityLight(c: vec4f, own: vec3f) -> vec3f { return select(mix(vec3f(0.79, 0.92, 1.0), own, c.a), c.rgb, c.a > 1.5); }
 fn cityLamps(tone: vec3f, number: f32, dist: f32) -> vec3f {
-  let far = clamp(dist / 9000.0 - 0.35, 0.0, 0.8); let from0 = 1.0 - P.lamps.x;
+  let far = clamp(dist / 9000.0 - 0.35, 0.0, 0.8); let from0 = 1.0 - P.cityLit.x;
   if (number < from0 - 0.03 && far <= 0.0) { return vec3f(0.0); }
-  let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.lamps.x, 0.05), 0.0, 1.0);
+  let on = smoothstep(from0 - 0.03, from0 + 0.03, number); let up = clamp((number - from0) / max(P.cityLit.x, 0.05), 0.0, 1.0);
   let near = mix(vec3f(1.0, 0.9, 0.76), vec3f(0.95, 1.03, 1.16), up * up) * on * (0.16 + 0.84 * pow(up, 1.5));
-  return tone * mix(near, vec3f(number * P.lamps.x * 0.9), far) * P.lamps.y;
+  return tone * mix(near, vec3f(number * P.cityLit.x * 0.9), far) * P.cityLit.y;
 }
 fn cityRoad(at: vec2f, dist: f32) -> vec3f {
   let far = clamp(dist / 3000.0, 0.0, 1.0); let e = abs(at.y);
   let row = exp(-sq(abs(e - 0.8) / (0.07 + 0.2 * far))); let lamp = mix(exp(-sq(abs(fract(at.x / 8.0) - 0.5) * 8.0)), 0.3, far);
-  return vec3f(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq(abs(e - 0.7) / 0.45))) * P.lamps.z;
+  return vec3f(1.0, 0.76, 0.46) * (1.7 * row * lamp + 0.13 * exp(-sq(abs(e - 0.7) / 0.45))) * P.cityLit.z;
 }
 // What the streets throw on the foot of the houses beside them. (The edge of a step gets none: it would be a bright line.)
 fn cityFoot(albedo: vec3f, n: vec3f, z: f32) -> vec3f {
   if (z < 0.8 || z > 45.0) { return vec3f(0.0); }
-  return albedo * vec3f(1.0, 0.68, 0.38) * P.lamps.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
+  return albedo * vec3f(1.0, 0.68, 0.38) * P.cityLit.z * 1.1 * exp(-max(z, 0.0) / 13.0) * smoothstep(0.8, 3.0, z) * (1.0 - abs(n.z));
 }`;
 
 // how much rougher a wall looks with the distance: the small shapes in it are lost, and what they mirrored would flicker

@@ -115,7 +115,7 @@ export function forgetSmalls() {
   if (![...waiting.values()].some(o => o.name === 'quick')) stop('quick');
 }
 async function small(name) {
-  const dds = await loadDDS(name).catch(() => null),
+  const dds = await loadDDS(name, true).catch(() => null),
     job = dds?.mipmaps?.length ? forWork({ ...dds, mipmaps: dds.mipmaps.slice(0, 1) }) : null,
     made = job?.mips.length && typeof OffscreenCanvas !== 'undefined' ? await work('smalls', job) : null;
   if (made) return made;
@@ -498,7 +498,7 @@ export function landGround(t, look = {}) {
     fog = lighting.fogTint.value,
     soft = lighting.sunDir.value.z < 0.55 && 0.3 * fog.r + 0.59 * fog.g + 0.11 * fog.b > 0.5;
   const pictures = async (list, range, flat, field, sharp) => {
-    const files = await Promise.all(list.map(n => (n ? loadDDS(n) : null))),
+    const files = await Promise.all(list.map(n => (n ? loadDDS(n, true) : null))),
       size = sizeFor(files, range),
       made = await Promise.all(
         files.map((f, i) => {

@@ -1,6 +1,6 @@
 import { db, loadFileList } from '../gamedata.js';
 import { fetchText } from '../vfs.js';
-import { iconAtlas, iconCanvasRect, tintCanvas } from '../icons.js';
+import { iconCanvasRect, tintedPieceUrl } from '../icons.js';
 import { loadTextureCanvas } from '../dds.js';
 import { openDialog, loadDialogs } from './dialogs.js';
 import { loadCampaignData } from './galaxy.js';
@@ -16,6 +16,7 @@ import {
   popCapRowsLayout,
   popCapSliders
 } from './campaignsettings.js';
+import { ownText } from '../ownlabels.js';
 
 const key = s =>
   String(s || '')
@@ -272,8 +273,8 @@ export async function campaignOptionsDialog(st, campaign, faction) {
     dlg.combo(
       'IDC_ALLOW_AUTORESOLVE_COMBO',
       [
-        { value: 0, label: db.t('TEXT_ALLOW_AUTORESOLVE_ALWAYS') || 'Always' },
-        { value: 2, label: db.t('TEXT_ALLOW_AUTORESOLVE_ASK') || 'Ask' }
+        { value: 0, label: db.t('TEXT_ALLOW_AUTORESOLVE_ALWAYS') || ownText('Always') },
+        { value: 2, label: db.t('TEXT_ALLOW_AUTORESOLVE_ASK') || ownText('Ask') }
       ],
       st.autoResolve,
       v => {
@@ -281,7 +282,7 @@ export async function campaignOptionsDialog(st, campaign, faction) {
         mark();
       }
     );
-    optionBoxes(dlg, st, 'Auto-resolve all ground battles');
+    optionBoxes(dlg, st, ownText('Auto-resolve all ground battles'));
     // not a custom setting: the caps leave credits and tech at the campaign's own values
     popCapSliders(dlg, st);
     battleChecks(dlg, st);
@@ -343,15 +344,8 @@ async function drawCampaignPreview(dlg, campaign) {
   if (!campaign) return;
   const name = await previewBlipTexture(),
     rect = iconCanvasRect(name),
-    atlas = iconAtlas();
-  if (!rect || !atlas) return;
-  const blip = document.createElement('canvas');
-  blip.width = rect.w;
-  blip.height = rect.h;
-  const x = blip.getContext('2d');
-  x.drawImage(atlas, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
-  tintCanvas(x, rect.w, rect.h, neutralColor());
-  const url = blip.toDataURL();
+    url = rect ? tintedPieceUrl(rect, neutralColor()) : '';
+  if (!url) return;
   host.querySelector(':scope > .campaign-preview')?.remove();
   const layer = document.createElement('div');
   layer.className = 'campaign-preview';

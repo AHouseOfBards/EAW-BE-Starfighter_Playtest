@@ -9,6 +9,7 @@ const EDGE = 0.004,
   STAND = 2600; // (sffarwoods.js FAR_WOODS.stand)
 const family = simple({
   name: 'sfFarWoods',
+  depthFragment: () => true,
   modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfFarWoods',
   textures: ['colors', 'ways', 'roof', 'cloudMap'],
