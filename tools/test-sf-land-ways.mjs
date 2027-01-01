@@ -107,7 +107,11 @@ const u = craft(2, -420, 0, -50);
   assert.equal(at(300, 0, -50), true, 'in the middle of it');
   for (const x of [-60, 0, 20, 580, 600, 660]) assert.equal(at(x, 0, -50), false, `at a mouth or outside: ${x}`);
   assert.equal(at(300, 0, 60), false, 'over its roof');
-  assert.equal(at(300, 400, -140, waysOf(land)[1]), false, 'in a street');
+  // (on a wide one, roofed or open to the sky, craft that follow each other can go round in a circle: the climb breaks that)
+  const S = waysOf(land)[1];
+  for (const sky of [false, true]) assert.equal(at(300, 400, -140, Object.assign(S, { sky })), false, `on a wide way, open to the sky: ${sky}`);
+  assert.equal(at(300, 400, -140, Object.assign(S, { wide: false, sky: false })), true, 'the same place in a narrow one');
+  Object.assign(S, { wide: true, sky: undefined });
   assert.equal(at(300, 0, -50, W, { leaves: true }), false, 'on its way up and out');
   assert.equal(at(300, 0, -50, W, { of: null }), false, 'after nobody');
   const v = craft(8, 300, 0, -50);
