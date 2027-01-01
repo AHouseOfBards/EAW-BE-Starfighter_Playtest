@@ -296,10 +296,14 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
     Object.assign(m, await mapFacts(m), { read: true });
     if (pick.chosen !== m) return;
-    // (drawn anew, the options keep the focus)
-    const was = screen.$('.opts').contains(document.activeElement);
+    // (drawn anew, the options keep the focus on the same button: by its words, as a map can bring rows of its own)
+    const { do: act, row, i } = document.activeElement?.dataset || {},
+      was = act === 'opt' && [rows[row].title, rows[row].list[i][0]];
     options();
-    if (was) screen.$('.opts button')?.focus({ focusVisible: true });
+    if (!was) return;
+    const n = rows.findIndex(r => r.title === was[0]),
+      at = rows[n]?.list.findIndex(([text]) => text === was[1]);
+    (screen.$(`[data-row="${n}"][data-i="${at}"]`) || screen.$('.opts button'))?.focus({ focusVisible: true });
   }
   // Everything that follows from the mode and its target; the maps only when they are other ones.
   function fill() {

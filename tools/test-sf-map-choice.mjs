@@ -257,6 +257,13 @@ for (const saved of [null, { mode: 'deep_strike', dsVariant: 'ground', mapFile: 
   await hold();
   stays(el, 'a map chosen in it starts nothing');
   assert(el.querySelector('.opts').contains(document.activeElement), 'and the focus is on what it has to choose');
+  // (a pilot who has moved on to another option before the map's facts are in stays on that one)
+  el.querySelectorAll('.card')[0].click();
+  const on = el.querySelectorAll('.opts button').at(-1);
+  on.focus();
+  await hold();
+  assert(!on.isConnected && document.activeElement.isConnected, 'the options were drawn anew');
+  assert.equal(document.activeElement.textContent, on.textContent, 'the focus is on the same option');
   el.querySelector('[data-do="start"]').click();
   assert(SPACE.includes(started[0].mapFile) && started.length === 1, 'a map of the list: ' + started[0]?.mapFile);
   started.length = 0;
