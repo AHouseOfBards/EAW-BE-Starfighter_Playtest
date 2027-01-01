@@ -330,6 +330,39 @@ for (const [follows, looked] of [
   else assert(seen.length && o.gx !== 111, 'otherwise it looks along its own');
 }
 
+// a craft that climbs out of too small a place leaves the way it follows, but not inside a tunnel: at the least speed there it
+// gets no further than one that goes round in a hole. Elsewhere the way is not even asked for, which would change its state
+for (const [inside, climbs, asked] of [
+  [true, true, true],
+  [false, true, false],
+  [undefined, true, false],
+  [false, false, true]
+]) {
+  const w = battle();
+  let asks = 0;
+  Object.assign(w.B.host, {
+    followsIn: (u, o) => (asks++, Object.assign(o, { gx: 111, gy: 222, gz: -33, want: 60, loopAllowed: false }), 3),
+    ...(inside === undefined ? {} : { insideWay: () => inside })
+  });
+  const q = squad(w, 1, [[0, 0, 0, 0]]),
+    u = q.fighters[0];
+  u.speed = 60;
+  q.target = squad(w, 2, [[900, 0, 0, Math.PI]]);
+  w.B.filled++;
+  const fly = () => {
+    AI.beginStep(w.B);
+    const o = AI.flyPilot(w.B, u, DT, Object.assign(w.task, { squad: q, lead: u, mode: q.mode, tgt: q.target, top: 200, low: 60, gzBase: 0, protectUnit: null, exactTarget: null }));
+    AI.endStep(w.B);
+    return o;
+  };
+  fly();
+  asks = 0;
+  u.fg.climbsUntil = climbs ? w.B.time + 4 : 0;
+  const o = fly();
+  assert.equal(asks, asked ? 1 : 0, `inside ${inside}, climbs ${climbs}: ${asked ? 'its way is asked for' : 'it is not'}`);
+  assert.equal(o.gx === 111 && o.gz === -33, asked, 'and flown');
+}
+
 // the same battle twice is the same battle
 {
   const run = () => {

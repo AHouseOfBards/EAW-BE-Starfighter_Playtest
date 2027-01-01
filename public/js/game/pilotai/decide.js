@@ -92,8 +92,8 @@ function decide(B, u, fg, dt, T) {
     if (B.host.takeCover && hemmedIn(B, u, fg)) o.gz = Math.max(o.gz, u.z + 0.9 * Math.hypot(o.gx - u.x, o.gy - u.y));
   }
   // (after another craft into a tunnel: before it looks ahead, or the way there would be one it never looked along. Not while
-  // it climbs out of too small a place)
-  const follows = (o && B.starfighter && !most && !(B.time < fg.climbsUntil) && B.host.followsIn?.(u, o, T)) || 0,
+  // it climbs out of too small a place, but inside a tunnel it keeps to its line then too: that climb would be into the roof)
+  const follows = (o && B.starfighter && !most && (!(B.time < fg.climbsUntil) || B.host.insideWay?.(u)) && B.host.followsIn?.(u, o, T)) || 0,
     pace = follows > 1 ? o.want : most; // (no faster than it can turn there)
   if (follows > 1) o.cruise = o.follow = false;
   if (follows > 2) fg.veers = false;
