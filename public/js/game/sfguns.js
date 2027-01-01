@@ -9,6 +9,7 @@ import { useHeroAbility, heroAbilityStep, aimSpoil } from './sfheroabilities.js'
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed, stockOrdnance } from './sfordnance.js';
 import { playerPhysicsForShip } from './sfplayerflight.js';
 import { sfGunSound, sfGunReach, sfOrdnanceSound } from './sfvoice.js';
+import { coverBetween, LOCK_GRACE } from './sflandsight.js';
 import { lockRange } from './sfweather.js';
 import { simRandom } from './simrandom.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
@@ -207,7 +208,11 @@ export const gunMethods = ({ leadOf }) => ({
             const past = (u.sfLoad !== undefined || u.sfEventBomber) && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, Math.hypot(tgt.hitA || 0, tgt.hitB || 0)) + 525 - 1650) : 0,
               // (in bad weather its torpedoes lock on from nearer, but still before such a hull turns it away)
               far = isMissileShip ? 1650 + past : Math.max(lockRange(this, 1650), past ? 1650 + past : 0);
-            if (canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far)) {
+            const lined = canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far),
+              // (over a land map its torpedoes lock on only to what it sees, as a player's do)
+              hidden = lined && !!this.sfLand && !isMissileShip && coverBetween(this, u, tgt);
+            if (hidden) st.aiTorpCd = LOCK_GRACE;
+            else if (lined) {
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip
                 ? matchedHp?.proj || stockOrdnance('missile', torpHp?.proj)

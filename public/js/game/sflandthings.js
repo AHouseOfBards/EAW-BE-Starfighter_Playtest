@@ -554,8 +554,8 @@ export function standThings(land, modelOf) {
     return k;
   };
   const _o = { x: 0, y: 0, z: 1 };
-  // The first thing a step from (ax, ay, az) to (bx, by, bz) meets.
-  const hit = (ax, ay, az, bx, by, bz, o = null) => {
+  // The first thing a step from (ax, ay, az) to (bx, by, bz) meets (`built`: that is no plant).
+  const hit = (ax, ay, az, bx, by, bz, o = null, built = false) => {
     if (!cells.size) return -1;
     const dx = bx - ax,
       dy = by - ay,
@@ -577,6 +577,7 @@ export function standThings(land, modelOf) {
         for (const t of c.list) {
           if (t.seen === turn) continue;
           t.seen = turn;
+          if (built && t.plant) continue;
           // (how near the step comes to it, seen from above)
           const k = Math.max(0, Math.min(1, ((t.x - ax) * dx + (t.y - ay) * dy) / len2)),
             px = ax + dx * k - t.x,
@@ -639,8 +640,29 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
+  // Whether any may come within `room` of the way from a to b, a short one: what does not is not met by a craft that size.
+  const mayMeet = (ax, ay, az, bx, by, bz, room) => {
+    const x = (ax + bx) / 2,
+      y = (ay + by) / 2,
+      half = Math.hypot(bx - ax, by - ay) / 2 + room,
+      lo = Math.min(az, bz) - room,
+      hi = Math.max(az, bz) + room;
+    turn++;
+    for (let ix = Math.floor((x - half) / CELL); ix <= Math.floor((x + half) / CELL); ix++)
+      for (let iy = Math.floor((y - half) / CELL); iy <= Math.floor((y + half) / CELL); iy++) {
+        const c = cells.get(ix * 65536 + iy);
+        if (!c || lo > c.top) continue;
+        for (const t of c.list) {
+          if (t.seen === turn) continue;
+          t.seen = turn;
+          if ((t.x - x) ** 2 + (t.y - y) ** 2 >= (t.wide + half) ** 2 || lo >= t.top || hi <= t.bottom) continue;
+          if (!isFine(t) || comesNear(t, ax, ay, az, bx, by, bz, room, room)) return true;
+        }
+      }
+    return false;
+  };
   // (`met`: the thing that was hit last)
-  land.things = { list, solid, hit, get met() { return met; }, near, crowds, put, skyline, low: solid.filter(t => !t.ground && t.tall <= (land.opts.city ? LOW_CITY : LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
+  land.things = { list, solid, hit, get met() { return met; }, near, crowds, mayMeet, put, skyline, low: solid.filter(t => !t.ground && t.tall <= (land.opts.city ? LOW_CITY : LOW) && !isOurs(t)), towers: solid.filter(t => isOurs(t) && t.top > LOW) };
   land.levelled();
   return land.things;
 }

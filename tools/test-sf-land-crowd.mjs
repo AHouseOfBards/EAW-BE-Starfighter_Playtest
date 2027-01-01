@@ -77,6 +77,39 @@ for (let f = 0; f < 9000; f++) {
 }
 assert.ok(seen > 1e5 && gathered > 100 && gathered < 7000, 'pieces were in view');
 
+// What has bones is sent anew in every frame: it is not among those the renderer keeps (renderer.js blockReady), and the others still are.
+{
+  const { asBlocks } = await import('../public/js/game/sflandview.js'),
+    bony = new THREE.MeshBasicMaterial(),
+    stone = new THREE.MeshBasicMaterial(),
+    square = () => {
+      const g = new THREE.Group(),
+        t = { x: 0, y: 0, wide: WIDE, far: 9000, meshes: [] };
+      for (const material of [solid, bony, stone]) {
+        const a = geo.clone();
+        a.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+        const o = new THREE.InstancedMesh(a, material, 1);
+        o.setMatrixAt(0, m.identity());
+        o.instanceMatrix.gpuStays = true;
+        o.computeBoundingSphere();
+        g.add(o);
+        t.meshes.push(o);
+      }
+      g.userData.tiles = [t];
+      return g;
+    };
+  bony.defines = { SKINNED: 1 };
+  const g = square();
+  asBlocks(g);
+  const { block } = g.userData.tiles[0];
+  assert.deepEqual(block.children.map(o => o.material), [solid, stone], 'the rest of the square is kept as one');
+  assert.deepEqual(g.children.filter(o => o !== block).map(o => o.material), [bony], 'and the one with bones drawn beside it');
+  const city = new CityCrowd({ water: null }, [square()]),
+    of = o => o.children.filter(c => c.isMesh).map(c => c.material);
+  assert.deepEqual(of(city.solid), [solid, stone]);
+  assert.deepEqual(of(city.root), [bony], 'nothing is lost of a crowd');
+}
+
 // What it has gathered is what one that has never looked elsewhere gathers, however the eye jumps.
 {
   const box = new THREE.BoxGeometry(5, 5, 5),

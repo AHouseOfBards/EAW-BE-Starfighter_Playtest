@@ -1143,6 +1143,8 @@ export class GPURenderer {
         !o.instanceMatrix.gpuStays ||
         !tint?.gpuStays ||
         material.transparent ||
+        // (bones have another place on the card in every frame: what is kept would point at whatever lies there next)
+        this.stateOf(material).fam?.bones?.(material) ||
         !this.bundleable({ object: o, geometry: o.geometry, material, group: null })
       ) {
         this.blocks.set(group, { gen: S.gen, n: kids.length, looks: null });

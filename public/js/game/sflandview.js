@@ -44,6 +44,7 @@ import { layRoof, noRoof } from './sflandroof.js';
 import { Leaves } from './sflandleaf.js';
 import { LandShine } from './sflandshine.js';
 import { LandAir } from './sfair.js';
+import { weatherTime } from './sfweather.js';
 import { overcast, weatherEnv } from './sfweatherview.js';
 import { airNow, layAir } from './sfatmosphere.js';
 import { LandHaze } from './sfhaze.js';
@@ -527,9 +528,10 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
 
 // What is solid of each tile of `group` (propsOf) and has no order of its own among itself, in a group of its own: the WebGPU
 // renderer draws that as one, not thing by thing (renderer.js blockReady). (Not plants, whose places are put in order.)
-function asBlocks(group) {
+// (not those with bones, which are sent anew in every frame: one alone would have all of its square drawn piece by piece)
+export function asBlocks(group) {
   for (const t of group.userData.tiles) {
-    const some = t.lists ? [] : t.meshes.filter(o => o.instanceMatrix.gpuStays && !o.material.transparent && !o.userData.tuft && o.parent === group);
+    const some = t.lists ? [] : t.meshes.filter(o => o.instanceMatrix.gpuStays && !o.material.transparent && !o.material.defines?.SKINNED && !o.userData.tuft && o.parent === group);
     if (some.length < 2) continue;
     const ball = new THREE.Sphere().makeEmpty();
     for (const o of some) ball.union(o.boundingSphere);
@@ -917,7 +919,7 @@ export async function layLandView(renderer, world) {
   };
   soon(ground);
   if (own) ground.visible = false; // (its own pieces hide it everywhere)
-  const water = landWater(await waterOf(land), land, eye => world.units.filter(u => !kick.wake?.hides(u, eye)));
+  const water = landWater(await waterOf(land), land, eye => world.units.filter(u => !kick.wake?.hides(u, eye)), () => weatherTime(world));
   if (water) root.add(water);
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
