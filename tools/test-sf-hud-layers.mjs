@@ -3,7 +3,7 @@
 // remembered row draws exactly what a measured one does.
 import assert from 'node:assert/strict';
 import { topBarKey } from '../public/js/game/sftopbar.js';
-import { clearOfPanel, edgeCover, wordsUnder } from '../public/js/game/sfhud.js';
+import { clearOf, clearOfPanel, edgeCover, keptOn, wordsUnder } from '../public/js/game/sfhud.js';
 import { drawRow } from '../public/js/game/hudtext.js';
 
 const fb = () => ({
@@ -107,3 +107,28 @@ assert(reset.measured > 0, 'an emptied memo (fonts loaded) measures again');
 }
 
 console.log('sf hud layers: ok');
+
+// A mark's words stay on the screen, and a farther mark's move clear of a nearer one's.
+{
+  assert.equal(keptOn(40, 160, 3440), 84, 'at the left edge: moved in');
+  assert.equal(keptOn(3430, 160, 3440), 3356, 'at the right edge: moved in');
+  assert.equal(keptOn(900, 160, 3440), 900, 'clear of the edges: where it was');
+  const near = { x: 100, y: 200, w: 90, h: 32 },
+    at = y => ({ x: 110, y, w: 90, h: 28 });
+  assert.deepEqual(clearOf(at(300), [near]), { y: 300, side: 0 }, 'clear: where it was');
+  assert.deepEqual(clearOf(at(190), [near]), { y: 170, side: -1 }, 'mostly above it: over it');
+  assert.deepEqual(clearOf(at(225), [near]), { y: 234, side: 1 }, 'mostly below it: under it');
+  assert.equal(clearOf(at(215), [near], -1).side, -1, 'it keeps its side while they still meet');
+  assert.equal(clearOf(at(238), [near], 1).y, 234, 'and until it is well clear');
+  assert.deepEqual(clearOf(at(245), [near], 1), { y: 245, side: 0 }, 'then it is back');
+  assert.deepEqual(clearOf(at(190), [near], 0, 180), { y: 234, side: 1 }, 'under it where over it is off the top');
+  assert.equal(clearOf(at(190), [near, { x: 100, y: 150, w: 90, h: 32 }]).y, 120, 'past all that are in the way');
+  // (the nearer mark's own brackets are under its words)
+  const mark = { ...near, box: { x: 120, y: 240, w: 50, h: 50 } };
+  assert.deepEqual(clearOf(at(225), [mark]), { y: 170, side: -1 }, 'not onto the nearer mark: over its words');
+  assert.equal(clearOf(at(225), [mark], 1).side, -1, 'even from the side it had');
+  assert.deepEqual(clearOf(at(225), [mark], 0, 180), { y: null, side: 0 }, 'neither side free: left out');
+  assert.equal(clearOf(at(225), [near], 0, 0, y => y < 230).y, 170, 'not under the screen or onto a panel');
+}
+console.log('marks ok');
+
