@@ -404,14 +404,19 @@ for (pageFirst of [false, true]) {
   assert.equal(clicks, 1, `${order}: elsewhere the pointer clicks as ever`);
   // the Hangar and the scoreboard read the controller themselves: the pointer clicks nothing over them
   clicks = 0;
+  let menus = 0;
   for (const [what, up, down] of [
-    ['the Hangar', () => (window.game = { setup: {}, ui: { hangarPicker: { visible: true } } }), () => delete window.game],
+    ['the Hangar', () => (window.game = { setup: {}, ui: { hangarPicker: { visible: true } }, toggleMenu: () => menus++ }), () => delete window.game],
     ['the scoreboard', () => (body.appendChild(new El('div')), (body.children.at(-1).id = 'sbf-post-scoreboard')), () => body.children.at(-1).remove()]
   ]) {
     up();
     step();
     await hit(A);
     assert.equal(clicks, 0, `${order}: ${what}`);
+    if (window.game) {
+      await hit(9);
+      assert.equal(menus, 1, `${order}: Menu over ${what} opens the game's menu, once`);
+    }
     down();
     step();
   }

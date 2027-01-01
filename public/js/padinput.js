@@ -12,7 +12,7 @@ import { isFlightDevice } from './flightstick.js';
 import { photoMode } from './game/photomode.js';
 import { startVirtualPad } from './virtualpad.js';
 import { closePadKeyboard, openPadKeyboard, padKeyboardOpen } from './padkeyboard.js';
-import { padOnScreen } from './game/menupad.js';
+import { padMenuOpen, padOnScreen } from './game/menupad.js';
 
 export const BUTTON = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const BUTTON_COUNT = 16;
@@ -148,7 +148,7 @@ function dialogOpen(game) {
 
 // 'own': Battlefront reads the controller itself. 'deploy': so does its launch screen, but the right stick moves the
 // pointer. 'map': the galaxy or a battle from above. 'photo': photo mode. 'screen': a screen that menupad.js works
-// alone. 'menu': everything else.
+// alone, or that reads the controller itself. 'menu': everything else.
 function modeNow(game) {
   if (padKeyboardOpen()) return 'menu';
   if (photoMode.isOn) return photoMode.isClean ? 'photo-clean' : 'photo';
@@ -602,7 +602,10 @@ function step(now) {
   if (isPhoto(mode)) photoMode.pad(axes, held, button => pad.buttons[button]?.value || 0, isDown, real);
   else if (mode === 'menu') menuStep(pad, axes, real, held, isDown, isUp);
   else if (mode === 'map') mapStep(game, pad, axes, real, held, isDown, isUp);
-  else if (mode !== 'screen') {
+  else if (mode === 'screen') {
+    // (over the Hangar and the scoreboard, which no menu is over, Menu opens the game's menu as ever)
+    if (game?.setup && !game.setup.attract && !padMenuOpen() && isDown(BUTTON.MENU) && !held[BUTTON.LB]) openGameMenu(game);
+  } else {
     if (mode === 'deploy') deployStep(axes, real, held, isDown, isUp);
     menuButtonStep(game, held, isDown, isUp);
   }
