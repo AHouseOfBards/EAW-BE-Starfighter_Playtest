@@ -112,7 +112,8 @@ export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, ro
     raid = land.raid || NONE;
   let near = NONE;
   for (const b of raid) if (!b.dead && Math.hypot(b.x - x1, b.y - y1, (b.z || 0) - z1) < room + Math.max(b.hitRadius || 0, b.visualRadius || 0, b.hitA || 0, b.hitB || 0) + 60) near = near === NONE ? [b] : [...near, b];
-  if (near === NONE && !land.near(x1, y1, z1, room)) return false;
+  // (`open` looks closer: under a roof or beside a wall something is near almost always, and seldom so near)
+  if (near === NONE && (!land.near(x1, y1, z1, room) || land.open(x0, y0, z0, x1, y1, z1, room))) return false;
   turned(shape, k, heading, pitch, roll);
   const gx = (x1 - x0) / (step || 1),
     gy = (y1 - y0) / (step || 1),
