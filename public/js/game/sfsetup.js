@@ -10,6 +10,7 @@ import { hardcoreLabel } from './sfhardcore.js';
 import { sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
 import { TIMES } from './sftimeofday.js';
+import { SETS, setsOf } from './sflandsets.js';
 import { WEATHER } from './sfweather.js';
 import { db } from '../gamedata.js';
 import { esc, openScreen } from './sfscreen.js';
@@ -57,6 +58,9 @@ export function setupRows(st, { sides = ['', ''], map = null, raids = !!raidMaps
     const has = (key, list) => ({ ...one('', key, list), list: list.map(([v, label]) => [label, (list.some(([x]) => x === st[key]) ? st[key] : '') === v, () => (st[key] = v)]) });
     if (ground && map?.times?.length > 1) rows.push({ ...has('dsTime', [['', 'Random'], ...map.times.map(t => [t, TIMES[t]])]), title: 'Time of day' });
     if (ground && map?.weather?.length) rows.push({ ...has('dsWeather', [['', 'Random'], ['none', 'Clear'], ...map.weather.map(k => [k, WEATHER[k].label])]), title: 'Weather' });
+    // (what the defenders' base can have)
+    const sets = ground ? setsOf(st.teamFactions?.[st.dsRole === 'defend' ? 0 : 1]) : [];
+    if (sets.length > 1) rows.push({ ...has('dsSet', [['', 'Random'], ...sets.map(k => [k, SETS[k].label])]), title: 'First objective' });
   }
   if (!ground)
     rows.push({ title: 'Map objects', list: [flip('Asteroids', 'mapAsteroids'), flip('Nebulae and ion storms', 'mapNebulae'), flip('Structures', 'mapStructures'), flip('Small moons and planets', 'mapScenery')] });

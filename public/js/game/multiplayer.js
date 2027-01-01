@@ -12,6 +12,7 @@ import { channel } from './galacticmpbattle.js';
 import { advancedOptions, battlefrontLayout, battlefrontLists, fillMapLists, planetaryPairs, skirmishMapRows, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
 import { seatsFor } from './hotjoin.js';
 import { escapeLeaves, setTitle, sfMapSummary, sfOptionGroups, sfSetupOptions } from './sfoptions.js';
+import { setLabel } from './sflandsets.js';
 import { weatherLabel } from './sfweather.js';
 import { battleMatch, battleSides, campaignMatch, campaignVariant, chooseSeat, savedMatch, savedSides, savedSlots } from './matchsetup.js';
 import { openInstantBattle } from './instantmenu.js';
@@ -2254,7 +2255,18 @@ async function openStaging(args) {
                 T('TEXT_MAP', 'Map'),
                 `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
               ],
-              ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random'], ...(st.dsVariant === 'ground' || !st.dsVariant ? [['Ground Base weather', weatherLabel(st.dsWeather)]] : [])] : []),
+              ...(st.type === 'deep_strike'
+                ? [
+                    ['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'],
+                    ['Target', DS_VARIANTS[st.dsVariant] || 'Random'],
+                    ...(st.dsVariant === 'ground' || !st.dsVariant
+                      ? [
+                          ['Ground Base weather', weatherLabel(st.dsWeather)],
+                          ['Ground Base first objective', setLabel(st.dsSet)]
+                        ]
+                      : [])
+                  ]
+                : []),
               ...(st.type === 'bf2_fleet_battle'
                 ? [
                     ['Squadrons', `${sfSquadsPerSide(st.type, sfSetupOptions(st, st.type))} a side`],

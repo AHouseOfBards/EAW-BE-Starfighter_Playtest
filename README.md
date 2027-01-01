@@ -173,7 +173,7 @@ Before launching, pick a craft in the **Hangar**: four free craft, two Elites (5
 
 - **Flash Action** (up to 10 squadrons a side): win the opening dogfight to take offense, then destroy enemy frigates and the flagship. Kills and damage swing morale and flip offense/defense. At 12 minutes both flagships arrive — weakened for each frigate lost — and the first flagship destroyed loses.
 - **Fleet Battle** (large maps only): dogfight between two full fleets (default 30 ships and 64 squadrons a side; up to 60 ships and 96 squadrons a side, plus up to 2,200 ships and 4,200 starfighters in the background battle). Destroy enemy fighters and corvettes to drain their tickets, or hold more tickets at time-up.
-- **Deep Strike** (up to 5 squadrons a side): attack or defend a flagship, starbase, six-transport convoy, or ground base. Attackers have limited tickets before the target escapes or reinforcements arrive. Protect your bomber strikes and intercept enemy bombers; in convoy raids, one escaped transport wins for the defenders. On ground bases, destroy the AA guns, then the shield generators, then the command center (flying into the shield destroys your craft).
+- **Deep Strike** (up to 5 squadrons a side): attack or defend a flagship, starbase, six-transport convoy, or ground base. Attackers have limited tickets before the target escapes or reinforcements arrive. Protect your bomber strikes and intercept enemy bombers; in convoy raids, one escaped transport wins for the defenders. On ground bases, destroy the first four targets (AA guns, power cells, comms stations, or fuel tanks, at random or as you set), then the shield generators, then the command center (flying into the shield destroys your craft).
 
 ### Controls
 
