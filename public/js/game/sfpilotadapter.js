@@ -18,7 +18,7 @@ import { Ways, alongWay } from './sfways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
-import { steerClear, followWays, trackWays } from './sflandways.js';
+import { followWays, trackWays } from './sflandways.js';
 import { weatherHides } from './sfweather.js';
 import * as AI from './pilotai/index.js';
 
@@ -340,14 +340,6 @@ class Bridge {
     r.fireAt = o.fireAt ? o.fireAt.ref : null;
     r.loopAllowed = o.loopAllowed;
     r.modeTag = o.modeTag;
-    // (a map of our own has tunnels)
-    if (this.world.sfLand?.opts.ways && !LATER) {
-      const pair = c.fg?.pair,
-        mate = pair && pair[0] !== c && !pair[0].dead ? pair[0] : T.squad?.direct && T.lead !== c ? T.lead : null,
-        foe = c.partner || T.exactTarget || (T.tgt?.isFighter ? T.tgt : null);
-      followWays(this.world, u, foe && !foe.dead ? foe.ref : null, mate?.ref || null, T.top, r);
-      steerClear(this.world, u, T.top, r);
-    }
     return r;
   }
 
@@ -550,7 +542,7 @@ class Bridge {
       if (t < 0) t = ray(P.x + P.rx, P.y + P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0) t = ray(P.x - P.rx, P.y - P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0 && P.goal) t = ray(P.x, P.y, P.z, P.gx, P.gy, P.gz);
-      // (the towers of a map of our own are steered between: sflandways.js steerClear)
+      // (the towers of a map of our own are steered between: pilotai/foresight.js)
       if (t >= 0 && land.things?.towers.some(q => Math.hypot(P.x + P.vx * t - q.x, P.y + P.vy * t - q.y) < q.wide)) t = -1;
       if (t >= 0 && t < best) {
         P.nx = _landN.x;
@@ -573,7 +565,7 @@ class Bridge {
 
   // On a map of our own, after the craft it follows into a tunnel (sflandways.js).
   followsIn(c, o, T) {
-    if (!LATER || !this.world.sfLand?.opts.ways) return 0;
+    if (!this.world.sfLand?.opts.ways) return 0;
     const { pair } = c.fg,
       mate = pair && pair[0] !== c && !pair[0].dead ? pair[0] : T.squad?.direct && T.lead !== c ? T.lead : null,
       foe = c.partner || T.exactTarget || (T.tgt?.isFighter ? T.tgt : null);
@@ -727,7 +719,6 @@ class Bridge {
   }
 }
 
-const LATER = (globalThis.process?.env.WB ?? 'rsnlmb').includes('l');
 const _normal = { x: 0, y: 0, z: 0 },
   _best = { x: 0, y: 0, z: 0 };
 const missed = hit => hit === null || hit < 0 || hit > 1;

@@ -56,7 +56,8 @@ function look(B, u, fg, o, T, way, follows) {
       : way && !(o.gz > u.z + RISES)
         ? ON_WAY
         : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
-    room = way ? 0 : skill.lowClear * ROOM,
+    // (after another craft only what is solid counts: a tunnel's mouth is tighter than the room it likes)
+    room = follows && (globalThis.process?.env.WB ?? 'x').includes('x') ? -1 : way ? 0 : skill.lowClear * ROOM,
     at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
     was = fg.veers;
   if (!Number.isFinite(o.gx) || !Number.isFinite(o.gy) || !Number.isFinite(o.gz)) return false;
@@ -90,7 +91,7 @@ function look(B, u, fg, o, T, way, follows) {
   const held = keeps ? Math.hypot(wrapAngle(fg.veerTo - to) * Math.cos(up), fg.veerUp - up) : 0;
   // (where nothing is clear by as much as it likes, by as much as it needs; and in among branches already, whatever way leads
   // out between them: -1)
-  for (const space of room ? [room, 0, -1] : [0, -1]) {
+  for (const space of room > 0 ? [room, 0, -1] : [0, -1]) {
     if (space < 0 && best >= CAUGHT) break;
     for (let i = 0; i < skill.looksAt; i++) {
       const w = ways[i];
