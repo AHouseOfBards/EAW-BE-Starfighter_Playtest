@@ -186,14 +186,14 @@ fn mime(p: &str) -> &'static str {
     }
 }
 
-fn is_html_doc(bytes: &[u8]) -> bool {
-    let head: Vec<u8> = bytes
-        .iter()
-        .skip_while(|b| b.is_ascii_whitespace())
-        .take(15)
-        .map(|b| b.to_ascii_lowercase())
-        .collect();
-    head.starts_with(b"<!doctype html") || head.starts_with(b"<html")
+/// For a file that is not bundled, Tauri hands out a page in its place. The type it reports does not
+/// tell them apart: every kind of file it does not know, such as .lua, counts as a page too.
+fn stands_in_for_missing(relative: &str, bytes: &[u8]) -> bool {
+    const PAGE_START: &[u8] = b"<!doctype html";
+    !relative.to_lowercase().ends_with(".html")
+        && bytes
+            .get(..PAGE_START.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(PAGE_START))
 }
 
 fn send(code: u16, body: Vec<u8>, kind: &str, extra: &[(&str, &str)]) -> Response<Vec<u8>> {
@@ -983,13 +983,7 @@ impl Server {
                 None => app
                     .asset_resolver()
                     .get(rel.clone())
-                    .filter(|a| {
-                        // Tauri's asset_resolver() falls back to index.html on a miss, and
-                        // also labels unknown binary extensions (like .TED) as text/html.
-                        !a.mime_type.contains("html")
-                            || rel.to_lowercase().ends_with(".html")
-                            || !is_html_doc(&a.bytes)
-                    })
+                    .filter(|asset| !stands_in_for_missing(&rel, &asset.bytes))
                     .map(|a| a.bytes.to_vec()),
             });
         let Some(bytes) = bytes else {
@@ -1257,6 +1251,46 @@ fn mark_fullscreen(h: isize, on: bool) {
 }
 
 #[cfg(test)]
+mod bundled_file_tests {
+    use super::*;
+
+    fn public_file(relative: &str) -> Vec<u8> {
+        let public = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public");
+        std::fs::read(public.join(relative)).unwrap()
+    }
+
+    #[test]
+    fn files_of_the_shipped_mods_are_served() {
+        let index: Vec<serde_json::Value> =
+            serde_json::from_slice(&public_file("mods/embedded.json")).unwrap();
+        let mut scripts = 0;
+        for shipped in &index {
+            for file in shipped["files"].as_array().unwrap() {
+                let relative = format!(
+                    "mods/{}/{}",
+                    shipped["id"].as_str().unwrap(),
+                    file.as_str().unwrap()
+                );
+                assert!(
+                    !stands_in_for_missing(&relative, &public_file(&relative)),
+                    "{relative}"
+                );
+                scripts += usize::from(relative.ends_with(".lua"));
+            }
+        }
+        assert!(scripts > 0);
+    }
+
+    #[test]
+    fn a_page_in_place_of_a_missing_file_is_refused() {
+        let page = public_file("index.html");
+        assert!(stands_in_for_missing("js/missing.js", &page));
+        assert!(stands_in_for_missing("mods/sandbox/Missing.lua", &page));
+        assert!(!stands_in_for_missing("index.html", &page));
+    }
+}
+
+#[cfg(test)]
 mod local_path_tests {
     use super::*;
 
@@ -1286,15 +1320,5 @@ mod local_path_tests {
             }
         }
         std::fs::remove_dir_all(base).unwrap();
-    }
-
-    #[test]
-    fn html_doc_check_distinguishes_fallback_from_binary_assets() {
-        assert!(is_html_doc(b"<!doctype html><html>"));
-        assert!(is_html_doc(b"  \r\n<!DOCTYPE HTML>"));
-        assert!(is_html_doc(b"<html><body>404</body></html>"));
-        // MAP.TED header bytes (Tauri labels unknown .ted extension as text/html)
-        assert!(!is_html_doc(&[0x00, 0x00, 0x00, 0x00, 0x67, 0x00, 0x00, 0x00]));
-        assert!(!is_html_doc(b""));
     }
 }
