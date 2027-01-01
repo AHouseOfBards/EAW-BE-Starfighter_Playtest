@@ -2074,6 +2074,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
 const land = families.find(f => f.name === 'model');
 const WORN = colorize => `
 var<private> wornShine: f32;
+fn dHash(p0: vec3f) -> f32 { var p = fract(fma(p0, vec3f(0.3183099), vec3f(0.1))); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 fn worn(base: vec4f, v: VOut, front: bool) -> vec3f {
   let soil = vec3f(D.shininess, D.glow, D.time); let foot3 = vec3f(D.uvScrollRate, D.alphaRef);
   let q = v.vObjPos * D.detailScale; let N = normalize(v.vNormal) * select(-1.0, 1.0, front);

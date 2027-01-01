@@ -2282,7 +2282,7 @@ async function openStaging(args) {
         if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
         if (planetaryType(st.type)) rows.push([ownText('Game type'), ownText(String(st.rulesName || typeLabel(st.type)).slice(0, 60))]);
         else rows.push([ownText('Battlefront mode'), st.shooter ? yes : no]);
-        if (spaceTeams() && !st.shooter) rows.push([ownText('Squadron piloting'), st.spaceBattlefront ? yes : no]);
+        if (spaceTeams() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
         rows.push([ownText('Hot join'), hotjoinOn() ? yes : no]);
         rows.push([ownText('Cheats'), st.cheats ? yes : no]);
         if (campaign()) rows.push([ownText(EVERY_FACTION), st.everyFaction ? yes : no]);

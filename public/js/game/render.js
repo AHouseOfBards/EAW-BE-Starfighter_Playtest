@@ -1017,7 +1017,7 @@ export class Renderer {
     this.dom?.remove();
     if (keep && !this.menuOnly) {
       this.renderer.reverseDepth?.(false);
-      this.gpu?.forget();
+      this.gpu?.forget?.();
       return this.renderer;
     }
     if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();

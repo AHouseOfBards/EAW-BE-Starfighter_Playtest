@@ -207,8 +207,8 @@ const { Renderer } = await import('../public/js/game/render.js');
 db.constants.list = () => [];
 const opacityInside = (fieldClouds, x = 0) => {
   const craft = { x, y: 0, inNebula: true, obj: new THREE.Object3D() };
-  const view = { fieldClouds, fade() {}, unfade() {} };
-  for (let i = 0; i < 100; i++) Renderer.prototype.updateHaze.call(view, craft, 0.05);
+  const view = Object.assign(Object.create(Renderer.prototype), { fieldClouds, fade() {}, unfade() {} });
+  for (let i = 0; i < 100; i++) view.updateHaze(craft, 0.05);
   return craft.haze.color.w === 0 ? 1 : craft.haze.color.w + 2;
 };
 assert(opacityInside(null) < 0.5, 'the game draws craft in a nebula see-through');

@@ -118,7 +118,7 @@ export function pickSystems(u) {
 export function openSystems(u, list) {
   for (const h of list) {
     if (!h || h.destroyable) continue;
-    h.destroyable = h.targetable = true;
+    h.destroyable = h.canBeAimedAt = true;
     h.route = h; // (two of a mod's hangars can share one name, and hits on both would go to the first)
     h.maxHealth = h.health = HEALTH[u.isStation || u.sfRole === 'station' ? 'station' : 'capital'];
     if (h.isWeapon) batteries.set(h, u.hardpoints.filter(o => o !== h && o.isWeapon && gap(o, h) < BATTERY));

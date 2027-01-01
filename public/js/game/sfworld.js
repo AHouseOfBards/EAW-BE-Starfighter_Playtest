@@ -155,7 +155,7 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
   // A starfighter's missile (sfordnance.js TRACK): it steers at the one craft or ship it is tracking while that stays in
   // its small cone, and with none looks for one ahead of it now and then.
   trackStep(p, dt) {
-    const T = p.track;
+    const T = p.tracking;
     let t = T.t;
     if (t && (t.dead || inJump(t) || this.jammed(t))) t = T.t = null;
     if (!t) {

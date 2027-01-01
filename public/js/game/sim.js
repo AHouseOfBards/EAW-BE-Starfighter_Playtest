@@ -5469,7 +5469,7 @@ export class World {
       ion = type.bool('Is_Ion_Storm');
     const r = type.num('Space_Obstacle_Radius', 0) * scale;
     if (!(asteroid || nebula || ion) || r <= 0) return;
-    const f = { x, y, r, asteroid, nebula, ion, radar: !type.has('Is_Visible_On_Radar') || type.bool('Is_Visible_On_Radar'), z: 0, h: 0 };
+    const f = { x, y, r, asteroid, nebula, ion, radar: !type.has('Is_Visible_On_Radar') || type.bool('Is_Visible_On_Radar') };
     this.fields.push(f);
     return f;
   }
@@ -8034,7 +8034,7 @@ export class World {
         p.vz = _p.dz * p.speed;
         if (p.flown >= p.path.total) keep = false;
       } else {
-        if (p.track) this.trackStep(p, dt);
+        if (p.tracking) this.trackStep(p, dt);
         if (p.homing && (p.target || deflect.length)) {
           const tt = p.target && !this.jammed(p.target) ? p.target : null;
           let wx = p.vx,
@@ -8400,7 +8400,7 @@ export class World {
       this.pilotNote(p.from, 'sbfHit', {
         kill: !!hit.dead,
         shield: shdBefore > 0 && (hit.shield || 0) < shdBefore,
-        torpedo: !!(p.homing || p.track) || /TORPEDO|MISSILE|ROCKET|BOMB/i.test(p.def?.name || ''),
+        torpedo: !!(p.homing || p.tracking) || /TORPEDO|MISSILE|ROCKET|BOMB/i.test(p.def?.name || ''),
         name: hit.type?.name || ''
       });
     // Audible impact, directional damage alert, & low-health warning when the possessed player takes damage.

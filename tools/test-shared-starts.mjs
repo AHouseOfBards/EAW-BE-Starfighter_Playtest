@@ -16,8 +16,12 @@ globalThis.fetch = async input => {
     data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
-const { useEdition } = await import('../public/js/edition.js');
+const { useEdition, edition } = await import('../public/js/edition.js');
 useEdition('eaw');
+if (edition() !== 'eaw') {
+  console.log('skipped: this build plays Forces of Corruption only');
+  process.exit(0);
+}
 const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
 const { loadMap, skirmishMaps } = await import('../public/js/ted.js');
