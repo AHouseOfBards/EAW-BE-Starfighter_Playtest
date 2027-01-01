@@ -16,6 +16,7 @@ import { loadDDS, loadTexture } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { landModelOf } from './sfland.js';
 import { hazeSun, work } from './sflandtex.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const DEG = Math.PI / 180;
 const clamp = THREE.MathUtils.clamp;
@@ -26,7 +27,7 @@ const VERT = `
   void main() { vUv = uv; vDir = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // (gpu/programs-sf.js has its twin: change both together)
 const FRAG = `
-  uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, dye, fogTint, hazeSun, sunDir, sunColor;
+  uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, dye, fogTint, hazeSun, sunDir, sunColor; uniform vec2 depths; uniform vec4 deepHaze;
   varying vec2 vUv; varying vec3 vDir;
   // How thick the clouds are at q, whose steps from dot to dot are gx and gy: their heaps, and what is finer.
   float heaps(vec2 q, vec2 gx, vec2 gy) {
@@ -72,6 +73,9 @@ const FRAG = `
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col) * (1.0 - low));
     col = mix(col, fogTint + hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
     }
+    // (from the bottom of a deep city the sky low down, at the end of a street, is lost in the haze of its depths. No higher
+    // than the walls there stand in it: over their tops it would lie as a dark bar)
+    col = mix(col, deepHaze.rgb, deepHaze.a * smoothstep(0.4, 0.8, (depths.x - cameraPosition.z) * depths.y) * (1.0 - smoothstep(0.03, 0.15, d.z)));
     // (a grain too fine to see, where the colours change so slowly that they showed in steps)
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);
@@ -161,7 +165,9 @@ function puffs() {
 
 // Puts the sky of `map` behind the renderer's scene and gives the haze its colour. `ticks` takes what moves in it.
 // Returns { ready (once its clouds are there), above (its colour overhead), free }.
-export async function landSky(renderer, map, ticks) {
+// `cloudy`: how cloudy the battle is, 0 to 1 (sfclouds.js cloudiness).
+// `given`: { haze, warm }, for a map that says itself what its haze is and what more of it there is toward the sun.
+export async function landSky(renderer, map, ticks, given = null, cloudy = 0.5) {
   const env = map.environment,
     dye = env?.dye || [1, 1, 1],
     own = env?.dye && lighting.fogTint.value.clone(),
@@ -169,6 +175,7 @@ export async function landSky(renderer, map, ticks) {
   let ready = null,
     above = lighting.fogTint.value.toArray();
   hazeSun.value.setRGB(0, 0, 0);
+  lighting.hazeWarm.value.setRGB(0, 0, 0);
   for (const type of env?.landSkies || []) {
     const file = landModelOf(type, map),
       inst = await loadModel(file).catch(() => null);
@@ -201,7 +208,7 @@ export async function landSky(renderer, map, ticks) {
     const heaps = clouds && !clouds.stars;
     for (const [o, params] of parts) {
       if (params) {
-        o.material = skyOf(params, clouds, heaps, dusk, ticks, dye);
+        o.material = skyOf(params, clouds, heaps, dusk, ticks, dye, cloudy);
         const { puffs: slot } = o.material.uniforms;
         if (heaps && params.made) ready = puffs().then(tex => mine.push((slot.value = tex)));
         mine.push(o.material);
@@ -220,6 +227,11 @@ export async function landSky(renderer, map, ticks) {
         const b = o.geometry.boundingSphere;
         renderer.skyFar = Math.max(renderer.skyFar || 0, (b.center.clone().applyMatrix4(o.matrixWorld).length() + b.radius * o.matrixWorld.getMaxScaleOnAxis()) * 1.05);
       }
+    }
+    if (given) {
+      lighting.fogTint.value.setRGB(...given.haze);
+      hazeSun.value.setRGB(...given.warm);
+      lighting.hazeWarm.value.setRGB(...given.warm);
     }
     renderer.bgScene.add(inst.root);
     renderer.skydomes.push(inst);
@@ -276,7 +288,7 @@ function hazeOf(rim, root, made) {
 // (how much the sun shows in a sky as light as that)
 const powerOf = c => clamp(lum(c.r, c.g, c.b) * 1.3, 0.06, 1);
 
-function skyOf(params, clouds, heaps, dusk, ticks, dye) {
+function skyOf(params, clouds, heaps, dusk, ticks, dye, cloudy) {
   const V = (...v) => new THREE.Vector4(...v),
     tint = lighting.fogTint.value,
     over = V(0, 0, 0, 0),
@@ -301,10 +313,16 @@ function skyOf(params, clouds, heaps, dusk, ticks, dye) {
       hazeSun,
       sunDir: lighting.sunDir,
       sunColor: lighting.sunColor,
-      fogTint: lighting.fogTint
+      fogTint: lighting.fogTint,
+      depths: lighting.depths,
+      deepHaze: lighting.deepHaze
     }
   });
+  // (on a nearly clear day the map's own are few as well, and off they are gone)
+  const { range } = m.uniforms,
+    some = range.value.w - 0.3 * Math.max(0, 1 - 2 * cloudy);
   ticks.push(dt => {
+    if (kind === 0) range.value.w = SF_PREFS.clouds ? some : -4;
     // (each layer of them goes round once in a while: they come back to where they were with no jump)
     over.x = (over.x + dt * rate * 0.4) % 1000;
     over.y = (over.y + dt * rate * 0.17) % 1000;

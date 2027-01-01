@@ -8,6 +8,7 @@ import { loadDialogs } from './dialogs.js';
 import { hostMenu } from './sfhost.js';
 import { modOptions, openModMenu } from './sfmodmenu.js';
 import { openSfMenu } from './sfmenu.js';
+import { openLoadFail, takeAfter } from './sfloadguard.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -39,7 +40,8 @@ const BREAK = 1.5;
 // on any screen, and buttons a mod adds lower down (Thrawn's Revenge's Game Credits) keep their places.
 function mainColumn(def) {
   const controls = def?.controls || [];
-  const mp = controls.find(c => c.id === 'IDC_MAIN_MENU_MULTIPLAYER');
+  // (Remake 3.5's menu has no Multiplayer: there it goes under Single Player)
+  const mp = ['IDC_MAIN_MENU_MULTIPLAYER', 'IDC_MAIN_MENU_SINGLE_PLAYER_GAMES'].map(id => controls.find(c => c.id === id)).find(Boolean);
   if (!mp) return null;
   const column = controls
     .filter(c => /PUSHBUTTON/.test(c.kind) && c.x === mp.x && c.id !== 'IDC_MAIN_MENU_PLAY_DEMO')
@@ -100,11 +102,18 @@ export class FrontEnd {
     this.artwork = new MenuArtwork(o);
     await this.artwork.refresh();
     addEventListener('keydown', this.onKey, true);
-    const shown = await this.main();
+    // (a battle that did not load, or was left while it did)
+    const after = this.starfighter ? takeAfter() : null;
+    const shown = await this.main(after?.from);
     // (back from Flight Academy: Starfighter Command's own screen, over the main menu)
     const at = sessionStorage.getItem('swr-menu-at');
     sessionStorage.removeItem('swr-menu-at');
-    if (shown && at === 'starfighter') await this.starfighterMenu();
+    if (shown && after) {
+      if (!hostMenu()) this.starfighterMenu({ at: after.from });
+      // (the message is shown even where that screen does not come)
+      await Promise.race([this.sfMenu?.ready, new Promise(r => setTimeout(r, 15000))]);
+      if (after.fail) openLoadFail(after.fail, after.from);
+    } else if (shown && at === 'starfighter') await this.starfighterMenu();
     return shown;
   }
   dispose() {
@@ -148,8 +157,8 @@ export class FrontEnd {
     movies.onFinish = back;
   }
 
-  async main() {
-    if (hostMenu()) return openModMenu(this);
+  async main(at) {
+    if (hostMenu()) return openModMenu(this, at);
     const column = this.starfighter ? mainColumn((await loadDialogs())?.dialogs.get('IDD_MAIN_MENU_DIALOG')) : null;
     const dlg = await this.screen(
       'IDD_MAIN_MENU_DIALOG',

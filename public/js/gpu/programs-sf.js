@@ -1,12 +1,12 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
-import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
+import { CUT_ENDS, PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 import { sfHaze } from './programs-sfhaze.js';
 import { swaying } from './swaying.js';
-import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, roofWgsl } from './plantlight.js';
+import { PLANT_LIGHT_WGSL, SUNLIT_WGSL, TUFTS_WGSL, roofWgsl } from './plantlight.js';
 import { sfFarWoods } from './programs-farwoods.js';
 import { DETAILS } from '../game/sflandtexwork.js';
-import { LATER, SWAP } from '../game/sflandplant.js';
+import { COMES, LATER, SWAP } from '../game/sflandplant.js';
 import { BEDS_WGSL } from '../game/sfrock.js';
 import { sfCarpet } from './programs-carpet.js';
 import { sfCrown } from './programs-crown.js';
@@ -245,7 +245,7 @@ const sfWaterTop = simple({
     ['weather', 'v2']
   ],
   code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
-var<private> storm: vec4f; var<private> dull: f32;
+var<private> storm: vec4f; var<private> dull: f32; var<private> laps: f32;
 fn some(p: vec2f) -> f32 { return fract(sin(dot(p - 289.0 * floor(p / 289.0), vec2f(12.9898, 78.233))) * 43758.5453); }
 fn falls(p: vec2f, toward: vec2f) -> vec3f {
   var all = vec3f(0.0);
@@ -270,7 +270,8 @@ fn mirrorAt(m: vec4f, eye: vec3f, lean: vec2f, reach: f32) -> vec3f {
   return textureSampleLevel(glassT, glassS, high - abs(high - low - abs(p.xy / max(p.w, 0.01) - low)), 0.0).rgb;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  storm = vec4f(select(vec3f(0.0), vec3f(1.0), abs(floor(D.weather.x) - vec3f(0.0, 1.0, 2.0)) < vec3f(0.5)) * fract(D.weather.x), D.weather.y);
+  laps = step(D.weather.y, 1.5);
+  storm = vec4f(select(vec3f(0.0), vec3f(1.0), abs(floor(D.weather.x) - vec3f(0.0, 1.0, 2.0)) < vec3f(0.5)) * fract(D.weather.x), D.weather.y - 2.0 * (1.0 - laps));
   dull = dot(storm.xyz, vec3f(0.38, 0.55, 0.55));
   let to = P.cameraPosition - v.vWorld; let far = length(to); let eye = to / far;
   let w = D.wave; let fine = vec4f(w.x * 0.21, w.y + 0.9, w.z * 2.3, w.w + 0.5);
@@ -292,7 +293,7 @@ fn mirrorAt(m: vec4f, eye: vec3f, lean: vec2f, reach: f32) -> vec3f {
   let side = v.vDepth / clamp(slope, 0.1, 0.8); let lump = textureSample(bumpT, bumpS, v.vWorld.xy / 130.0).x;
   let froth = textureSample(bumpT, bumpS, v.vWorld.xy / 23.0 + vec2f(D.time * 0.011, -D.time * 0.008)).x + 0.5 * textureSample(bumpT, bumpS, v.vWorld.yx / 9.0 - vec2f(D.time * 0.017, D.time * 0.012)).y;
   let lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(D.time * 0.55 + lump * 14.0);
-  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * laps;
   let deepest = mix(D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * (1.0 - 0.35 * storm.y), P.fogTint * 0.4, 0.6 * storm.z) * deep(v.vDepth);
   let lies = P.fogTint * 0.1 * storm.z * smoothstep(0.15, 0.95, lump);
   return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * (0.4 * white + 0.55 * hit.z) + r * D.sheen * F + deepest * (1.0 - F) + lies + glare) * cover(v.vWorld, v.vDepth), 1.0);
@@ -341,10 +342,16 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 
 
 // game/sflandplant.js: the trees and bushes of a battle over a land map.
+const solidOf = m => m?.uniforms?.look?.value.x < 0;
 const sfPlant = swaying({
   name: 'sfPlant',
+  // (leaves stand before leaves many times over, and each was lit: twiceOf)
+  twice: true,
+  // (wood and stone have no holes: sflandplant.js FRAG)
+  variant: m => (solidOf(m) ? 'solid' : ''),
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfPlant',
-  textures: ['map', 'roof', 'cloudMap'],
+  textures: ['map', 'roof', 'cloudMap', 'glow'],
   vertex: () => [
     ['position', 3, 0],
     ['normal', 3, 1],
@@ -364,11 +371,12 @@ const sfPlant = swaying({
     ['hazeSun', 'c3'],
     ['rough', 'f'],
     ['deep', 'v4'],
-    ['cloudAt', 'v4']
+    ['cloudAt', 'v4'],
+    ['reach', 'v4']
   ],
-  code: () => `${roofWgsl('D')}
+  code: m => `${roofWgsl('D')}
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(6) light: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32 }
+struct VOut { @invariant @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f, @location(5) vSwap: f32, @location(6) vLit: f32, @location(7) vLamp: vec3f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
@@ -376,29 +384,34 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let turns = select(told, told - 10.0, late); let swap = smoothstep(${SWAP[0]}.0, ${SWAP[1]}.0, gone / select(1.0, ${LATER.toFixed(1)}, late));
   let ends = turns > 3.5; let going = select(0.0, smoothstep(0.82 * until, until, gone), until > 0.0); let turn0 = select(turns, turns - 4.0, ends);
   o.vSwap = select(select(swap - 1.0, swap, turn0 < 1.5), 0.0, turn0 < 0.5);
-  if (ends && going > 0.0) { o.vSwap = going; }
+  if (ends && going > 0.0) { o.vSwap = smoothstep(${COMES} * until, until, gone); }
   var k = select(1.0 - going, 1.0, ends);
   if (abs(o.vSwap) > 0.999) { k = 0.0; }
+  let size = length(i.im0.xyz); let round = D.reach.y * size * 1.15 + 12.0; let mid = P.proj * P.view * vec4f(foot + i.im2.xyz * D.reach.x, 1.0);
+  if (k <= 0.0 || (D.reach.y > 0.0 && (mid.w < -round || abs(mid.x) > mid.w + round * length(vec2f(1.0, P.proj[0][0])) || abs(mid.y) > mid.w + round * length(vec2f(1.0, P.proj[1][1]))))) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); return o; }
   let at0 = (im * vec4f(i.position, 1.0)).xyz; var at = mix(foot, at0, k);
-  let size = length(i.im0.xyz); let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
+  if (D.look.x <= 0.0 && ends && o.vSwap > 0.0) { at = vec3f(mix(foot.xy, at.xy, 1.0 - smoothstep(0.15, 0.7, o.vSwap)), at.z); }
+  let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, D.look.y, D.look.z * (0.2 + 0.8 * i.leaf.x * i.leaf.w));
   at.z += i.leaf.x * i.leaf.w * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.55 * sin(S.wind.w * (2.3 + turn) + phase * 6.283);
+  o.vLamp = select(vec3f(0.0), textureSampleLevel(glowT, glowS, at.xy * D.deep.w + 0.5, 0.0).rgb * exp(-h / 34.0), D.deep.y > 0.0);
   o.vLit = clamp(1.3 * (i.light.w + dot((im * vec4f(i.light.xyz, 0.0)).xyz, P.sunDir) / size), 0.0, 1.0);
   o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(P.cameraPosition, foot) - 800.0) / 1300.0, 0.0, 1.0)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec4f(i.own.yzw, h);
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
 }
 ${SUNLIT_WGSL}
+${TUFTS_WGSL}
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
-  let h = fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2f(0.06711056, 0.00583715))));
-  if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; }
+  ${solidOf(m) ? '' : `if (i.vSwap != 0.0) { let h = tufts(i.vWorld); if ((i.vSwap > 0.0 && i.vSwap > h) || (i.vSwap < 0.0 && h - 1.0 >= i.vSwap)) { discard; } }`}
   let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
   let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
   let to0 = S.watch.xyz - P.cameraPosition; let along = clamp(dot(i.vWorld - P.cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0); let wide = mix(16.0, S.watch.w, along);
   let hides = select(0.0, 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(i.vWorld, P.cameraPosition + to0 * along)), S.watch.w * i.vLeaf.w > 0.0);
-  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }
+  ${solidOf(m) ? '' : 'if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(i.vLeaf.z, board)))) { discard; }'}
+  ${CUT_ENDS}
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
   let gx = dpdx(i.vUv); let gy = dpdy(i.vUv); let wx = dpdx(i.vWorld); let wy = dpdy(i.vWorld);
@@ -411,6 +424,7 @@ ${SUNLIT_WGSL}
       let moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
       bark = mix(bark, vec3f(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
   }
+  let lamp = i.vLamp;
   ${PLANT_LIGHT_WGSL}
 }`
 });
@@ -514,19 +528,24 @@ fn rise(p: vec2f) -> vec3f {
   let over = mix(vec3f(0.075, 0.095, 0.06) * (0.6 + gaps) + 0.12 * P.fogTint * (1.0 - r.z), P.fogTint * 1.25, sky);
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   var col = mix(bodyLit, over, F) + P.sunColor * open * (pow(h, 500.0) * 2.6 + pow(h, 60.0) * 0.07);
-  let rough = smoothstep(0.56, 0.98, shoal * 0.35 + 0.65 * rise(vec2f(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow; let froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
+  let wx = dpdx(v.vWorld); let wy = dpdy(v.vWorld);
+  let tilt = select(smoothstep(0.05, 0.17, length(vec2f(wx.z * wy.y - wy.z * wx.y, wy.z * wx.x - wx.z * wy.x)) / max(abs(wx.x * wy.y - wx.y * wy.x), 1e-9)), 0.0, runs > 1.5);
+  let rough = smoothstep(0.56, 0.98, 0.42 * tilt + shoal * 0.35 + 0.65 * rise(vec2f(q.x / 7.0 + 40.0, q.y / 26.0)).x + 0.08 * (b.x - 0.5)) * flow; let froth = smoothstep(0.42, 0.8, 0.6 * b.x + 0.4 * c.x + 0.25 * rough);
   let w = vec2f(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6) + time * 13.0 * flow * vec2f(0.6, 0.8) + 2.6 * vec2f(rise(q / 2.7 + 11.0).x, rise(q / 2.3 + 51.0).x); var lace = 1.0 - min(abs(rise(w / vec2f(3.1, 2.6)).x - 0.5), abs(rise(w / vec2f(1.4, 1.2) + 31.0).x - 0.5) * 1.3) * 4.2;
   lace = mix(0.45, clamp(lace, 0.0, 1.0), 1.0 / (1.0 + far * far / 40000.0));
   col = mix(col, vec3f(0.7, 0.75, 0.74) * light, rough * froth * (0.16 + 0.5 * lace));
   var clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   if (D.deep.y > 0.0) { let r0 = skyAt(v.vWorld.xy); col *= mix(1.0, skyOver(r0, vec3f(0.0, 0.0, 1.0), 0.0), 0.7); clear *= 1.0 - mistAt(r0, 0.0, far); }
-  return mix(vec4f(mix(P.fogTint, col, clear), 1.0), fallen, turn);
+  var left = 1.0;
+  if (runs > 1.1 && runs < 1.5) { left = smoothstep(0.0, 190.0, q.y + 90.0 * (rise(v.vWorld.xy / 41.0).x - 0.6) + 26.0 * (rise(v.vWorld.xy / 9.0).x - 0.5)) * mix(1.0 - smoothstep(0.4, 0.95, abs(v.vUv.x - 1.0)), 1.0, smoothstep(110.0, 210.0, q.y)); }
+  return mix(vec4f(mix(P.fogTint, col, clear), left), fallen, turn);
 }`
 });
 
 // game/sflandtufts.js: the grass of a battle over a land map, each card turned to the eye.
 const sfTuft = simple({
   name: 'sfTuft',
+  modelView: false,
   match: m => m.isShaderMaterial && m.name === 'sfTuft',
   textures: ['map', 'cloudMap'],
   vertex: () => [
@@ -679,7 +698,7 @@ fn sunlit(wp: vec3f) -> f32 {
   return mix(0.5 * P.shadowOn, 1.0, mix(inWood(wp, 0.0, P.sunDir), s / 5.0 * mix(inWood(wp, 0.0, P.sunDir), 1.0, thrown(wp.xy)), smoothstep(0.0, 0.05, min(e.x, e.y))));
 }
 // (the haze at w: warmer toward the sun, as game/sflandsky.js has it)
-fn hazeAt(w: vec3f, more: vec3f) -> vec3f {
+fn sunnyHaze(w: vec3f, more: vec3f) -> vec3f {
   let to = w.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
   return P.fogTint + more * side * side * side;
 }
@@ -805,7 +824,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
   let over = max(c - 0.85, vec3f(0.0)); c = min(c, vec3f(0.85)) + 0.15 * over / (over + 0.15);
-  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear * (1.0 - mist)) + (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
+  return vec4f(mix(sunnyHaze(vWorld, G.hazeSun), c, clear * (1.0 - mist)) + (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
 }`
 };
 
@@ -865,6 +884,7 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
   col = mix(col, select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8)), 1.0 - low);
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
   }
+  col = mix(col, P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.4, 0.8, (P.depths.x - P.cameraPosition.z) * P.depths.y) * (1.0 - smoothstep(0.03, 0.15, d.z)));
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
 }`
@@ -2062,4 +2082,130 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vAt: vec2f }
 }`
 });
 
-families.push(sfCloudHigh, sfCloudMarch, sfCloudEven, sfCloudLay, sfSoot, sfGround, sfSky, sfFx, sfShade, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPlant, sfOvercast, sfHalo, sfFall, sfGlass, sfDrop, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass, sfEngine, sfHaze, sfShadeCopy, sfBrook, sfCrown, sfFarWoods, sfCarpet, waterWake);
+// game/sflandworn.js: the buildings and guns of a raid's base, worn and with the map's ground on them: the land game's own way to
+// draw a model, with this between its picture and its light. (the ground's colour and height go in numbers of the draw block
+// that such a model has no use for)
+const land = families.find(f => f.name === 'model');
+const WORN = colorize => `
+var<private> wornShine: f32;
+fn worn(base: vec4f, v: VOut, front: bool) -> vec3f {
+  let soil = vec3f(D.shininess, D.glow, D.time); let foot3 = vec3f(D.uvScrollRate, D.alphaRef);
+  let q = v.vObjPos * D.detailScale; let N = normalize(v.vNormal) * select(-1.0, 1.0, front);
+  let tall = floor(foot3.z); let wet = fract(foot3.z) * 2.0; let high = select(v.vWorldPos.z - foot3.x, q.z, foot3.x < -1e5); let share = high / tall;
+  let kind = floor(D.colorization.a * 0.5); let bare = D.colorization.a - 2.0 * kind;
+  let close = 1.0 - smoothstep(250.0, 900.0, distance(P.cameraPosition, v.vWorldPos)); let wall = 1.0 - abs(N.z);
+  let big = dNoise(q * 0.043); let mid = dNoise(q * 0.17 + 5.0); let grit = mix(0.5, 0.6 * dNoise(q.yzx * 0.83 + q * 0.4 + 11.0) + 0.4 * dNoise(q * 2.3 - q.zxy * 0.9), close);
+  let fine = (1.0 - smoothstep(90.0, 260.0, distance(P.cameraPosition, v.vWorldPos))) * (dNoise(q * 5.3 + q.yzx * 1.7) - 0.5);
+  let G = normalize(cross(dpdx(q), dpdy(q)) + 1e-9);
+  var c = base.rgb;
+  let l = dot(c, vec3f(0.3, 0.59, 0.11));
+  c = mix(c, l * vec3f(1.0, 0.985, 0.95), 0.25) * mix(1.0, 0.66, smoothstep(0.3, 0.85, l));
+  ${
+    colorize
+      ? `let shown = select(0.0, smoothstep(0.5, 0.54, share), kind > 1.5); let coat = mix(D.colorization.rgb, vec3f(0.3, 0.3, 0.32), bare * (1.0 - shown));
+  let pl = dot(coat, vec3f(0.3, 0.59, 0.11)); let inner = smoothstep(0.6, 0.97, textureSampleLevel(mapT, mapS, v.vUv, 5.0).a);
+  let old = mix(vec3f(pl), coat, 0.68 + 0.12 * shown) * (0.72 + 0.2 * shown) + 0.05;
+  let left = 1.0 - smoothstep(-0.13, 0.13, big * 0.4 + mid * 0.25 + grit * 0.35 + fine * 0.2 - mix(0.72, 0.42 + 0.22 * shown, inner));
+  c *= mix(vec3f(1.0), mix(vec3f(0.8, 0.79, 0.77), old, left), base.a);`
+      : ''
+  }
+  var p = select(vec2f(dot(q.xy, normalize(vec2f(-G.y, G.x) + 1e-6)), q.z), q.xy, abs(G.z) > 0.8) / vec2f(13.0, 9.0);
+  let along = floor(p.x);
+  p.x += 0.37 * floor(p.y);
+  let e = min(fract(p), 1.0 - fract(p)) * vec2f(13.0, 9.0);
+  let gap = min(e.x, e.y);
+  c *= 1.0 + close * (0.14 * dHash(vec3f(floor(p), 3.0)) - 0.07) - close * 0.34 * (1.0 - smoothstep(0.05, 0.22, gap));
+  let bolt = length(e - 0.75);
+  c *= 1.0 + (1.0 - smoothstep(110.0, 330.0, distance(P.cameraPosition, v.vWorldPos))) * (0.1 * (1.0 - smoothstep(0.1, 0.16, bolt)) - 0.3 * smoothstep(0.1, 0.16, bolt) * (1.0 - smoothstep(0.18, 0.28, bolt)));
+  if (kind > 0.5 && kind < 1.5) {
+    var bar = smoothstep(0.36, 0.37, share) * (1.0 - smoothstep(0.51, 0.52, share)) * smoothstep(0.3, 0.5, wall) * step(0.2, dHash(vec3f(along, floor(atan2(N.y, N.x) * 2.0), 7.0)));
+    bar *= 1.0 - smoothstep(-0.1, 0.1, big * 0.35 + grit * 0.45 + mid * 0.2 + fine * 0.2 - 0.66);
+    let mark = mix(vec3f(dot(D.colorization.rgb, vec3f(0.3, 0.59, 0.11))), D.colorization.rgb, 0.8) * 1.15 + 0.05;
+    c = mix(c, (0.25 + 0.75 * dot(c, vec3f(0.3, 0.59, 0.11)) * 2.0) * mark, 0.85 * bar);
+    c *= 1.0 - 0.45 * smoothstep(0.085, 0.09, share) * (1.0 - smoothstep(0.105, 0.11, share));
+  }
+  let run = dNoise(vec3f(q.xy * 0.42, q.z * 0.035));
+  c *= (0.84 + 0.3 * mix(big, mid, 0.5)) * (0.94 + 0.12 * grit + 0.16 * fine);
+  c *= mix(vec3f(1.0), vec3f(0.66, 0.62, 0.56), wall * smoothstep(0.48, 0.8, run) * 0.75);
+  let white = smoothstep(0.5, 0.72, min(soil.r, min(soil.g, soil.b)));
+  let up = high / foot3.y; let flat1 = smoothstep(0.55, 0.92, N.z);
+  var foot = 1.0 - smoothstep(0.0, 0.35 + 0.95 * mix(mid, run, 0.4), up);
+  foot *= mix(1.0, smoothstep(0.4, 0.62, 0.55 * big + 0.45 * mid), flat1 * (1.0 - white));
+  let lies = flat1 * mix(0.45 * smoothstep(0.42, 0.75, mix(big, mid, 0.45)), smoothstep(0.16, 0.42, mix(big, mid, 0.35)), white);
+  let dirt = max(foot * (0.72 + 0.28 * grit), lies);
+  c = mix(c, soil * (0.86 + 0.28 * grit + 0.2 * fine), dirt);
+  wornShine = (1.0 - 0.8 * dirt) * (0.55 + 0.9 * wet);
+  return c * (1.0 - 0.22 * wet);
+}
+`;
+const swapped = (code, from, to) => {
+  const at = typeof from === 'string' ? code.indexOf(from) : code.search(from);
+  if (at < 0) throw Error('sfWorn: the model shader has changed');
+  return code.replace(from, () => to);
+};
+const sfWorn = {
+  ...land,
+  name: 'sfWorn',
+  match: m => m.isShaderMaterial && m.name === 'sfWorn',
+  key: (m, instanced) => land.key(m, instanced) + '|worn',
+  code(m, instanced) {
+    const paint = !!m.defines.COLORIZE;
+    let code = swapped(land.code(m, instanced), /\{\n {4}let q = v\.vObjPos[^]*?dNoise\(q \* 0\.35\)\);\n {2}\}/, 'gloss *= wornShine;');
+    code = swapped(code, 'let gn = n;', 'let gn = normalize(v.vNormal) * select(-1.0, 1.0, front);');
+    if (paint) code = swapped(code, 'albedo = mix(albedo, albedo * D.colorization.rgb, base.a);', '');
+    code = swapped(code, 'var albedo = base.rgb;', 'var albedo = worn(base, v, front);');
+    return swapped(code, '@fragment fn fs', WORN(paint) + '@fragment fn fs');
+  },
+  params(m, f, o) {
+    const U = m.uniforms,
+      soil = U.wornSoil.value,
+      foot = U.wornFoot.value;
+    land.params(m, f, o);
+    [f[o + 11], f[o + 19], f[o + 26]] = [soil.r, soil.g, soil.b];
+    [f[o + 22], f[o + 23], f[o + 31]] = [foot.x, foot.y, foot.z];
+  }
+};
+
+families.push(
+  sfCloudHigh,
+  sfCloudMarch,
+  sfCloudEven,
+  sfCloudLay,
+  sfSoot,
+  sfGround,
+  sfSky,
+  sfFx,
+  sfShade,
+  sfBolt,
+  sfBoltShade,
+  sfStreak,
+  sfDome,
+  sfWaterBed,
+  sfWaterTop,
+  sfTuft,
+  sfPlant,
+  sfOvercast,
+  sfHalo,
+  sfFall,
+  sfGlass,
+  sfDrop,
+  sfHeroBand,
+  sfHeroBall,
+  sfHeroSkin,
+  sfHeroFront,
+  sfHeroRock,
+  sfPit,
+  sfPitGrown,
+  sfPitSekot,
+  sfPitCov,
+  sfPitGlass,
+  sfEngine,
+  sfHaze,
+  sfShadeCopy,
+  sfBrook,
+  sfCrown,
+  sfFarWoods,
+  sfCarpet,
+  waterWake,
+  sfWorn
+);

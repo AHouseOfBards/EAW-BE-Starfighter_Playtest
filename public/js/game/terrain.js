@@ -365,7 +365,31 @@ export function apronGrid(t) {
   const n = t.size,
     N = n - 1,
     H = t.heights,
-    L = apronLines(),
+    // Clean 1-2 cell border rims left above water level so mirroring past the edge doesn't create a dike across lakes
+    edgeH = Float32Array.from(H),
+    remap = new Int32Array(n * n).fill(-1),
+    W = t.water?.mode ? t.water.level : null;
+  if (n >= 8) {
+    const fix = (e0, e1, e2, in3) => {
+      if (W !== null && (edgeH[e2] < W || edgeH[in3] < W)) {
+        const ref = edgeH[e2] < W ? e2 : in3;
+        if (edgeH[e2] >= W - 1) (edgeH[e2] = edgeH[ref]), (remap[e2] = ref);
+        if (edgeH[e1] >= W - 1) (edgeH[e1] = edgeH[ref]), (remap[e1] = ref);
+        if (edgeH[e0] >= W - 1) (edgeH[e0] = edgeH[ref]), (remap[e0] = ref);
+      } else {
+        const jump = Math.abs(edgeH[e0] - edgeH[e1]),
+          inner = Math.abs(edgeH[e1] - edgeH[e2]);
+        if (jump > 25 && inner < jump * 0.5) (edgeH[e0] = edgeH[e1]), (remap[e0] = e1);
+      }
+    };
+    for (let i = 0; i < n; i++) {
+      fix(i, n + i, 2 * n + i, 3 * n + i);
+      fix(N * n + i, (N - 1) * n + i, (N - 2) * n + i, (N - 3) * n + i);
+      fix(i * n, i * n + 1, i * n + 2, i * n + 3);
+      fix(i * n + N, i * n + N - 1, i * n + N - 2, i * n + N - 3);
+    }
+  }
+  const L = apronLines(),
     axis = [...L.slice().reverse().map(d => -d), ...Array.from({ length: n }, (_, i) => i), ...L.map(d => N + d)],
     m = axis.length,
     P = 2 * N,
@@ -375,8 +399,8 @@ export function apronGrid(t) {
     },
     gap = k => Math.max(k > 0 ? axis[k] - axis[k - 1] : 1, k < m - 1 ? axis[k + 1] - axis[k] : 1);
   let mean = 0;
-  for (let i = 0; i < H.length; i++) mean += H[i];
-  mean /= H.length;
+  for (let i = 0; i < edgeH.length; i++) mean += edgeH[i];
+  mean /= edgeH.length;
   const h = new Float32Array(m * m),
     shade = new Float32Array(m * m),
     cell = new Int32Array(m * m);
@@ -386,11 +410,12 @@ export function apronGrid(t) {
         y = axis[j],
         out = Math.max(0, -x, x - N, -y, y - N),
         k = j * m + i,
-        c = mir(y) * n + mir(x);
+        rawC = mir(y) * n + mir(x),
+        c = out && remap[rawC] >= 0 ? remap[rawC] : rawC;
       cell[k] = c;
       shade[k] = t.shade ? Math.min(1, t.shade[c] / 254) : 1;
       if (!out) {
-        h[k] = H[c];
+        h[k] = H[rawC];
         continue;
       }
       // averaged over the spacing round it (a few samples a side)
@@ -403,7 +428,7 @@ export function apronGrid(t) {
         for (let a = 0; a < sx; a++) {
           const px = x + (sx > 1 ? (a / (sx - 1) - 0.5) * wx : 0),
             py = y + (sy > 1 ? (b / (sy - 1) - 0.5) * wy : 0);
-          sum += H[mir(py) * n + mir(px)];
+          sum += edgeH[mir(py) * n + mir(px)];
         }
       const z = sum / (sx * sy),
         f = Math.min(1, Math.max(0, (out - APRON.flat * APRON.reach) / ((1 - APRON.flat) * APRON.reach))),
@@ -1185,13 +1210,18 @@ const SKY_VERT = `
 // the horizon): the ground far off is all fog, and met the sky in a hard line (ours).
 const SKY_HAZE = 0.2;
 const SKY_FRAG = `
-  uniform sampler2D map, clouds; uniform float cloudScale, cloudRate, time; uniform vec3 fogTint; uniform vec2 fogRange;
+  uniform sampler2D map, clouds; uniform float cloudScale, cloudRate, time; uniform vec3 fogTint, sunDir; uniform vec2 fogRange, lowFog;
   varying vec2 vUv; varying vec3 vDir;
   void main() {
     vec3 base = texture2D(map, vUv).rgb;
     vec4 c = texture2D(clouds, vUv * cloudScale + vec2(time * cloudRate, 0.0));
     vec3 col = base + c.rgb * c.a * 0.35;
-    if (fogRange.y > 0.0) col = mix(col, fogTint, 1.0 - smoothstep(-0.02, ${SKY_HAZE}, normalize(vDir).z));
+    if (fogRange.y > 0.0) {
+      vec3 d = normalize(vDir);
+      float k = 1.0 - smoothstep(-0.02, ${SKY_HAZE}, d.z);
+      col = mix(col, fogTint, k);
+      if (lowFog.x > 0.0) col += vec3(0.34, 0.2, 0.05) * k * pow(max(dot(d, normalize(sunDir)), 0.0), 6.0);
+    }
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -1210,6 +1240,8 @@ export function skyMaterial(params) {
       cloudRate: { value: params.CloudScrollRate ?? 0 },
       fogTint: lighting.fogTint,
       fogRange: lighting.fogRange,
+      lowFog: lighting.lowFog,
+      sunDir: lighting.sunDir,
       time
     }
   });

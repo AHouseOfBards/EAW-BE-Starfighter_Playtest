@@ -18,11 +18,12 @@ import { skillOf } from './sfdifficulty.js';
 import { landSolidOf } from './collmesh.js';
 import { setBeta } from './sfbetamaps.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
-import { isThing, standThings } from './sflandthings.js';
+import { isThing, plainerFiles, standThings } from './sflandthings.js';
 import { handAt, handOf, holdBeside } from './sflandhand.js';
 import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
+import { sideOf } from './sflandmade.js';
 import { layWeather } from './sfweather.js';
 import { allThere, poseThings } from './sfremake.js';
 
@@ -36,11 +37,11 @@ const FRAMES = 150,
 export const RAID = {
   // The attackers have this many, and all of them again with each phase they win (sfdeepstrike.js dsPool): one number for
   // every game and side
-  tickets: 45,
+  tickets: 28,
   // but for a game with its own, by game (sffactions.js sfSource), then `any` for all its sides
   pools: {
     // Humanity's Retaliation (its squadrons have only two or three craft)
-    1886416517: { any: 65 }
+    1886416517: { any: 42 }
   },
   // How tough the buildings are for some sides, by game, then attacker and defender (their `identity` there), or `any` of
   // either: this many times the hull, and as many strikes to destroy
@@ -52,8 +53,8 @@ export const RAID = {
     1397421866: { any: 0.9, EMPIRE: { BLACK_SUN: 0.78 }, BLACK_SUN: { any: 1.32 } },
     1886416517: { UNSC: { COVENANT: 0.78 } }
   },
-  // and what a phase missed on its clock costs of them
-  miss: 15,
+  // and what a phase missed on its clock costs of them: about a third, so a raid can still be won after it
+  miss: 9,
   // each phase's clock (seconds)
   time: [0, 300, 300, 300],
   // Each stage's buildings: about where each stands (`at`: how far toward the defenders' edge of the battle, and to one
@@ -140,10 +141,6 @@ function buildingType(name, stage, faction, map) {
     Affiliation: faction,
     Shield_Points: 0,
     HardPoints: '',
-    // (its mark on the small map, as large as the base game's: some mods' satellites have next to none, or none)
-    // (the small guns have none: they are no target of any phase)
-    Is_Visible_On_Radar: stage === SMALL_GUN ? 'No' : 'Yes',
-    Radar_Icon_Size: '0.1 0.1',
     Space_FOW_Reveal_Range: 2200,
     Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
     ...(isGunStage(stage)
@@ -235,10 +232,12 @@ export async function layRaid(map, setup, maps = undefined) {
       allThere(land.made, getModelData);
       await poseThings(land.made, getModelData);
     }
-    if (free) land.seed = o.landSeed;
+    if (free) (land.seed = o.landSeed), (land.free = true);
     else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     await layWeather(land, map, o);
     standThings(land, getModelData);
+    // (read meanwhile, all at once: the view asks for them one after the other)
+    if (typeof document !== 'undefined') preloadModels(plainerFiles(land));
   }, defender === 0);
 }
 
@@ -375,6 +374,9 @@ export function planBase(land, faction, side, seed) {
   const around = types.around;
   const stood = [];
   land.base = around.map((type, k) => {
+    // (a map of our own has places for these too)
+    const own = land.opts.around?.[k % land.opts.around.length];
+    if (own) return { type, x: own[0], y: own[1], z: land.heightAt(...own), heading: face };
     // (where the ground is nearest the center's own height, which it is brought to; or further out, at its own height:
     // on one brought up a long way it would stand on a knob)
     const r = Math.max(150, spread(type, land, true) + 60),
@@ -394,8 +396,8 @@ export function planBase(land, faction, side, seed) {
       for (const p of placed) if (p !== at) bad += Math.max(0, p.r * 1.35 + r - Math.hypot(px - p.x, py - p.y));
       if (bad < least) (least = bad), (x = px), (y = py), (to = near ? land.dome.z : null);
     }
-    const own = land.made?.sites.around[k];
-    if (own) [x, y, to] = [...own, land.dome.z];
+    const set = land.made?.sites.around[k];
+    if (set) [x, y, to] = [...set, land.dome.z];
     land.level(x, y, r, true, to);
     stood.push({ x, y, r });
     return { type, x, y, z: land.heightAt(x, y), heading: face };
@@ -442,6 +444,7 @@ export function planBase(land, faction, side, seed) {
 // damaged as it is, and is solid as it looks, and a destroyed one's wreck stays.
 export function tendBase(world) {
   const land = world.sfLand;
+  if (land?.traffic) land.traffic.now = world.time;
   if (!land?.standing) return;
   for (const s of land.standing) {
     if (s.gone) continue;
@@ -592,6 +595,8 @@ function smallSites(land, sites, placed, stood, face) {
 
 // The most level, dry place about (x, y) for a building needing `r` of it, well away from those already `placed`.
 function siteNear(land, x, y, r, placed, rnd) {
+  // (a map of our own has places for them)
+  if (land.opts.sites) return { x: land.opts.sites[placed.length][0], y: land.opts.sites[placed.length][1] };
   let best = null,
     least = Infinity;
   for (let k = 0; k < 90; k++) {
@@ -651,7 +656,7 @@ export const landRaidMethods = {
   // A building that is not this stage's yet cannot be destroyed, and the defenders come in behind this stage's.
   holdGround(st) {
     const land = this.world.sfLand,
-      side = st.index === 0 ? -1 : 1,
+      side = sideOf(this.world, st.index),
       now = this.groundShips(st);
     for (const stage of [1, 2, 3]) for (const u of st.ground[stage]) u.sfHullFloor = stage > this.dsPhase && stage < 3 ? 0.85 : stage === 3 ? 0.002 : 0;
     if (!now.length) return;
@@ -718,7 +723,7 @@ export const landRaidMethods = {
   landLaunch(st, from = 0) {
     const w = this.world,
       land = w.sfLand,
-      side = st.index === 0 ? -1 : 1,
+      side = sideOf(w, st.index),
       now = this.deepStrikeShips(),
       base = this.deepStrikeSides().def?.base || { x: 0, y: 0 };
     return this.safestPoint(st, k => {
@@ -1014,6 +1019,27 @@ export function roomBeside(u, lead, g) {
 // How far a way in at `f` is drawn, `dt` seconds after the picture that had it at `was` (null at first): on evenly with
 // the picture, and never more than a step and a half behind the battle, which only moves it 30 times a second.
 export const drawnTo = (was, f, dt) => clamp((was ?? f - 1) + dt * FPS, f - 1.5, f);
+
+// What a page shows of another pilot's craft that comes in. Their way in starts over the battle, where a craft would be there all
+// at once: a small cloud forms first, the craft is in it, and it tears as they come out. (One that starts far outside needs none.)
+const FORMS = 0.25;
+export class Arrivals {
+  constructor() {
+    this.of = new WeakMap();
+  }
+  // How much cloud is round `u` at `time`, 0 to 1, and whether the craft is `unseen` as yet; null with nothing to show, and for
+  // those who fly with `lead`, the craft of this page's pilot: they come in together (on a joined page a little after them).
+  look(u, time, lead) {
+    const sight = lead && u.squad === lead.squad ? null : arrivalSight(u, time);
+    if (!sight) return null;
+    let a = this.of.get(u);
+    if (!a || sight.held || time - a.last > 0.5) this.of.set(u, (a = { at: time, far: (FRAMES - u.hyper.f) / FPS > RAID.own.first + 0.15 }));
+    a.last = time;
+    if (a.far) return null;
+    const age = sight.held ? 0 : time - a.at;
+    return { cloud: sight.cloud * Math.min(1, age / FORMS), unseen: age < FORMS };
+  }
+}
 
 // What a pilot sees of their craft `lead` coming in: `held` while it waits to start (black), then `cloud`, how much of it
 // is in front of everything, 0 to 1. Null at any other time. `f` is how far its way in is, as it is drawn (drawnTo).

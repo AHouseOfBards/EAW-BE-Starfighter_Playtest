@@ -7,12 +7,15 @@
 // own deflated (with a checksum, which the browser tests). A block that is not a model's is the file itself, or a picture (madelistpic.js). A model's: how many meshes, then of each its name, its material as the model file has it, and its columns.
 import { isPicture, pictureFile } from './madelistpic.js';
 
-const END = true;
+const END = true,
+  rooms = []; // (Reader.room)
+let wide = new Float32Array(0); // (cornersOf's, the same way)
 export class Reader {
   constructor(bytes, at = 0) {
     this.b = bytes;
     this.v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.at = at;
+    this.used = 0;
   }
   u32() {
     const x = this.v.getUint32(this.at, END);
@@ -24,13 +27,23 @@ export class Reader {
     this.at += n;
     return x;
   }
+  // Room for `n` numbers: the same is used for one mesh after another, or a map's two thousand models leave hundreds of MB
+  // behind them.
+  room(n) {
+    const at = this.used++;
+    if (!(rooms[at]?.length >= n)) rooms[at] = new Int32Array(Math.ceil(n * 1.5));
+    return rooms[at].subarray(0, n);
+  }
+  again() {
+    this.used = 0;
+  }
   text() {
     return new TextDecoder('latin1').decode(this.bytes(this.u32()));
   }
-  // `n` whole numbers, their bytes in columns, those above the first `wide` left out.
+  // `n` whole numbers, their bytes in columns, those above the first `wide` left out. (they stay the reader's until `again`)
   ints(n, signed = true) {
     const wide = this.u32(),
-      out = new Int32Array(n);
+      out = this.room(n).fill(0);
     for (let k = 0; k < wide; k++) {
       const col = this.bytes(n);
       for (let i = 0; i < n; i++) out[i] |= col[i] << (8 * k);
@@ -50,14 +63,21 @@ export function tableOf(bytes) {
 }
 
 const F = 32; // (numbers to a corner in the model file)
+export const TONE = 256; // (steps to 1 in the colours of a mesh with lamps in it)
+const roomFor = n => {
+  if (wide.length < n) wide = new Float32Array(Math.ceil(n * 1.5));
+  return wide.subarray(0, n).fill(0);
+};
 // The columns of a mesh as the corners and triangles of a model file.
+// (`V` is the caller's until the next mesh is asked for)
 export function cornersOf(r) {
+  r.again();
   const nv = r.u32(),
     nt = r.u32(),
     step = 1 / r.u32(),
     fine = 1 / r.u32(),
     has = r.u32(),
-    V = new Float32Array(nv * F),
+    V = roomFor(nv * F),
     idx = new Uint16Array(nt * 3);
   for (let a = 0; a < 3; a++) {
     const c = r.ints(nv);
@@ -79,7 +99,7 @@ export function cornersOf(r) {
   if (has & 1)
     for (let a = 0; a < 4; a++) {
       const c = r.ints(nv, false);
-      for (let i = 0; i < nv; i++) V[i * F + 20 + a] = c[i] / 255;
+      for (let i = 0; i < nv; i++) V[i * F + 20 + a] = c[i] / (has & 2 ? TONE : 255);
     }
   else for (let i = 0; i < nv; i++) V.fill(1, i * F + 20, i * F + 24);
   look(V, idx, how, given);
@@ -135,6 +155,23 @@ function look(V, idx, how, given) {
 }
 
 // ---- the model file
+const skip = r => {
+  const nv = r.u32(),
+    nt = r.u32();
+  r.at += 8;
+  const has = r.u32(),
+    past = n => {
+      const wide = r.u32();
+      r.at += wide * n;
+    };
+  for (let a = 0; a < 5; a++) past(nv);
+  past(nt * 3);
+  past(nv);
+  const many = r.u32();
+  for (let a = 0; a < 3; a++) past(many);
+  if (has & 1) for (let a = 0; a < 4; a++) past(nv);
+  return { V: new Float32Array(0), idx: new Uint16Array(0) };
+};
 const bytesOf = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
   text = s => Uint8Array.from([...s, '\0'], c => c.charCodeAt(0)),
   u32 = (...v) => bytesOf(new Uint32Array(v)),
@@ -162,7 +199,8 @@ const room = (n, ...v) => {
   return out;
 };
 // The bytes of the model whose block (opened) is `bytes`.
-export function modelOf(bytes) {
+// (`plain`: without any corners)
+export function modelOf(bytes, plain = false) {
   const r = new Reader(bytes),
     n = r.u32(),
     meshes = [];
@@ -170,7 +208,7 @@ export function modelOf(bytes) {
     const name = r.text(),
       material = r.bytes(r.u32()),
       kind = r.text(),
-      { V, idx } = cornersOf(r),
+      { V, idx } = plain ? skip(r) : cornersOf(r),
       box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let i = 0; i < V.length; i += F)
       for (let a = 0; a < 3; a++) {
@@ -191,7 +229,7 @@ export function modelOf(bytes) {
             [
               chunk(0x10001, room(128, V.length / F, idx.length / 3)),
               chunk(0x10002, text(kind)),
-              chunk(0x10005, bytesOf(V)),
+              chunk(0x10005, bytesOf(V).slice()),
               chunk(0x10004, bytesOf(idx))
             ],
             true
@@ -213,28 +251,103 @@ export function modelOf(bytes) {
     )
   ]);
 }
-// A file from its block, unpacked: a model is written from it; anything else (the map, a picture, a text) is the block.
-export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : block);
-// The same from the whole list `bytes`: opens the block of the file `name` with the browser's own unpacking.
-export async function writeFile(bytes, table, name) {
-  const at = table.get(name);
-  if (!at) return null;
-  const open = new Blob([bytes.subarray(at[0], at[0] + at[1])]).stream().pipeThrough(new DecompressionStream('deflate'));
-  const block = new Uint8Array(await new Response(open).arrayBuffer());
+// The model whose block (opened) is `bytes`, as alo.js reads it from the file modelOf writes; `parse`: parseALO.
+export function readModel(bytes, parse, bare = false) {
+  const shapes = [],
+    r = new Reader(bytes),
+    n = r.u32();
+  for (let k = 0; k < n; k++) {
+    r.text();
+    r.bytes(r.u32());
+    r.text();
+    const { V, idx } = cornersOf(r),
+      nv = V.length / F,
+      take = (from, many) => {
+        const out = new Float32Array(nv * many);
+        for (let i = 0, o = 0, q = from; i < nv; i++, q += F) for (let a = 0; a < many; a++) out[o++] = V[q + a];
+        return out;
+      },
+      box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity],
+      pos = take(0, 3);
+    for (let i = 0; i < pos.length; i += 3)
+      for (let a = 0; a < 3; a++) {
+        if (pos[i + a] < box[a]) box[a] = pos[i + a];
+        if (pos[i + a] > box[a + 3]) box[a + 3] = pos[i + a];
+      }
+    shapes.push({ nv, idx, box, V: bare ? { pos } : { pos, nrm: take(3, 3), uv: take(6, 2), tan: take(14, 3), bin: take(17, 3), col: take(20, 4) } });
+  }
+  // (all but the corners, by the one reader there is)
+  const model = parse(modelOf(bytes, true).buffer);
+  model.meshes.forEach((m, k) => {
+    const { nv, idx, box, V } = shapes[k],
+      g = m.subs[0].geometry;
+    m.bbox = box;
+    g.nVerts = nv;
+    g.nPrims = idx.length / 3;
+    g.stride = 128;
+    g.indices = idx;
+    g.vertices = { pos: null, nrm: null, uv: null, tan: null, bin: null, skinIndex: null, skinWeight: null, ...V, col: (/C$/.test(g.format) && V.col) || null };
+  });
+  return model;
+}
+// The bytes of a picture from its columns (pack.mjs picked), or the block itself where it is the picture.
+export function pictureOf(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (v.getUint32(0, END) !== 0x50424453) return bytes;
+  const long = v.getUint32(4, END),
+    n = v.getUint32(8, END),
+    out = new Uint8Array(128 + n * long),
+    c = long - 8;
+  out.set(bytes.subarray(12, 140));
+  let at = 140;
+  const column = () => bytes.subarray(at, (at += n));
+  if (c) {
+    for (let k = 0; k < 2; k++) for (let i = 0, x = 0, q = column(); i < n; i++) out[128 + i * long + k] = x += q[i];
+    for (let k = 2; k < 8; k++) for (let i = 0, q = column(); i < n; i++) out[128 + i * long + k] = q[i];
+  }
+  const C = Array.from({ length: 6 }, column),
+    most = [31, 63, 31];
+  for (let i = 0, was = [0, 0, 0]; i < n; i++) {
+    const b = [0, 0, 0];
+    for (let a = 0; a < 3; a++) {
+      was[a] = (was[a] + C[2 * a][i]) & most[a];
+      b[a] = (was[a] + C[2 * a + 1][i]) & most[a];
+    }
+    const o = 128 + i * long + c,
+      p = (was[0] << 11) | (was[1] << 5) | was[2],
+      q = (b[0] << 11) | (b[1] << 5) | b[2];
+    out[o] = p;
+    out[o + 1] = p >> 8;
+    out[o + 2] = q;
+    out[o + 3] = q >> 8;
+  }
+  for (let k = 4; k < 8; k++) for (let i = 0, q = column(); i < n; i++) out[128 + i * long + c + k] = q[i];
+  return out;
+}
+// A file from its block, unpacked: a model or a picture kept without loss is written from it; anything else (a text, another picture) is the block.
+export const fileOf = (name, block) => (/\.ALO$/i.test(name) ? modelOf(block) : /\.DDS$/i.test(name) ? pictureOf(block) : block);
+const unpacked = async part => new Uint8Array(await new Response(part.stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+export const openModel = async (part, parse, bare) => readModel(await unpacked(part), parse, bare);
+// The file `name` from its block as it lies in the list: opened with the browser's own unpacking.
+export async function openBlock(name, part) {
+  const block = await unpacked(part);
   return isPicture(block) ? pictureFile(name, block) : fileOf(name, block);
 }
-// The file `name` of the list at `url`, as its bytes; null where there is no list, or none of that name in it. `alive` is
-// told of every piece of the list that comes in. A list that stops coming, or is broken, fails (and is not asked for again
-// until forgetLists).
-const lists = new Map(),
-  SILENT = 30000;
-const open = async (url, alive) => {
+// The same from the whole list `bytes`.
+export async function writeFile(bytes, table, name) {
+  const at = table.get(name);
+  return at ? openBlock(name, new Blob([bytes.subarray(at[0], at[0] + at[1])])) : null;
+}
+// The list at `url`: { blob, table }, or null where there is none. It stays packed, with the browser, not in the page's own
+// memory. One that stops coming, or is broken, fails.
+const SILENT = 30000,
+  HEAD = 1 << 20;
+export async function openList(url) {
   const stop = new AbortController();
   let late = 0;
   const wait = () => {
     clearTimeout(late);
     late = setTimeout(() => stop.abort(new Error('the list stopped coming')), SILENT);
-    alive?.();
   };
   wait();
   try {
@@ -243,16 +356,9 @@ const open = async (url, alive) => {
     const parts = [],
       from = r.body.getReader();
     for (let p; !(p = await from.read()).done; wait()) parts.push(p.value);
-    const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
-    return { bytes, table: tableOf(bytes) };
+    const blob = new Blob(parts);
+    return { blob, table: tableOf(new Uint8Array(await blob.slice(0, HEAD).arrayBuffer())) };
   } finally {
     clearTimeout(late);
   }
-};
-export async function listedHere(url, name, alive) {
-  if (!lists.has(url)) lists.set(url, open(url, alive));
-  const l = await lists.get(url),
-    out = l && (await writeFile(l.bytes, l.table, name));
-  return out ? out.buffer : null;
 }
-export const forgetLists = () => lists.clear();

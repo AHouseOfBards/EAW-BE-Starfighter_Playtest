@@ -234,6 +234,7 @@ export const clientMethods = {
     // (kept for the scoreboard, which may not be up yet when the host moves on)
     if (m.k === 'sfNextMatch') this.nextMatch = m;
     else if (m.k === 'kicked') this.hostGone('The host removed you from the game.');
+    else if (m.k === 'sf-end') this.hostGone('The host has left the game.');
     else if (m.k === 'sf-all') {
       // (the whole of an earlier battle on this room, come late)
       if (m.ep >>> 0 !== this.battleId) return;

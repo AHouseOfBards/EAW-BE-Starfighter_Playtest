@@ -16,6 +16,7 @@ const CRAFT_FAR = 1500,
 const RIM = [0.08, 0.14];
 // How rough the water is, how much its smallest waves lean: on a still day, and how much more in the hardest weather.
 const ROUGH = [0.05, 0.07];
+const STILL = 2;
 // How deep it is where it is all there: its edge fades out over this, and no more of it.
 const EDGE = 5;
 
@@ -45,10 +46,11 @@ const BED = `
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c, rough)), a), 1.0);
   }`;
 // (weather: weatherOnWater's two numbers. storm, made of them: how much rain, snow and dust falls on it, 0 to 1 each, and how
-// much rougher the wind makes it. dull: how much of what it mirrors is lost in the grey of the air)
+// much rougher the wind makes it. dull: how much of what it mirrors is lost in the grey of the air. laps: whether waves break on
+// its shore: not where STILL was added to how rough it is, as WebGPU's block has no room for one more number)
 const TOP = `
   uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform vec2 seen, weather; uniform mat4 mirror; uniform float time; uniform vec3 ambient, fillColor;
-  vec4 storm; float dull;
+  vec4 storm; float dull, laps;
   ${COMMON}
   float some(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
   // What falls on it, near the eye: the slope of the rings drops make (x, y), and the light on such a ring, on a drop's
@@ -77,7 +79,8 @@ const TOP = `
     return texture2D(glass, high - abs(high - low - abs(p.xy / max(p.w, 0.01) - low))).rgb;
   }
   void main() {
-    storm = vec4(vec3(lessThan(abs(floor(weather.x) - vec3(0.0, 1.0, 2.0)), vec3(0.5))) * fract(weather.x), weather.y);
+    laps = step(weather.y, 1.5);
+    storm = vec4(vec3(lessThan(abs(floor(weather.x) - vec3(0.0, 1.0, 2.0)), vec3(0.5))) * fract(weather.x), weather.y - 2.0 * (1.0 - laps));
     dull = dot(storm.xyz, vec3(0.38, 0.55, 0.55));
     vec3 eye = cameraPosition - vWorld; float far = length(eye); eye /= far;
     vec4 fine = vec4(wave.x * 0.21, wave.y + 0.9, wave.z * 2.3, wave.w + 0.5);
@@ -101,7 +104,7 @@ const TOP = `
     float side = vDepth / clamp(length(vec2(dFdx(vDepth), dFdy(vDepth))) / max(length(vec2(length(dFdx(vWorld)), length(dFdy(vWorld)))), 0.0001), 0.1, 0.8);
     float lump = texture2D(bump, vWorld.xy / 130.0).x, froth = texture2D(bump, vWorld.xy / 23.0 + vec2(time * 0.011, -time * 0.008)).x + 0.5 * texture2D(bump, vWorld.yx / 9.0 - vec2(time * 0.017, time * 0.012)).y;
     float lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(time * 0.55 + lump * 14.0);
-    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far)) * laps;
     vec3 deepest = mix(body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * (1.0 - 0.35 * storm.y), fogTint * 0.4, 0.6 * storm.z) * deep();
     // (dust lies on it in drifts)
     vec3 lies = fogTint * 0.1 * storm.z * smoothstep(0.15, 0.95, lump);
@@ -302,6 +305,7 @@ export function landWater(sheet, land, units, clock) {
     light = lighting.ambient.value.clone().add(lighting.fillColor.value),
     sun = lighting.sunColor.value,
     lit = new THREE.Vector3(light.r + sun.r * 0.4, light.g + sun.g * 0.4, light.b + sun.b * 0.4),
+    still = land.made?.brook ? STILL : 0,
     // (nothing at the very edge, whatever the map asks for: it would end in a line)
     shared = { time, mirror: { value: mirror.matrix }, shore: { value: U.shore.value.x }, fogTint: lighting.fogTint, fogRange: lighting.fogRange },
     make = (name, fragmentShader, uniforms, blendSrc, blendDst) =>
@@ -323,7 +327,8 @@ export function landWater(sheet, land, units, clock) {
         sunColor: lighting.sunColor,
         wave: U.ripple,
         seen: { value: mirror.seen },
-        weather: { value: new THREE.Vector2() },
+        // (a lake of our own maps lies still in its wood: nothing breaks on its shore)
+        weather: { value: new THREE.Vector2(0, still) },
         ambient: lighting.ambient,
         fillColor: lighting.fillColor
       },
@@ -346,6 +351,7 @@ export function landWater(sheet, land, units, clock) {
       const { value } = top.uniforms.weather;
       weatherOnWater(land, clock(), value);
       bed.uniforms.rough.value = ROUGH[0] + ROUGH[1] * value.y;
+      value.y += still;
     }
   };
   // `draw(eye, craft)`: draws the scene, and those craft, for the mirrored camera

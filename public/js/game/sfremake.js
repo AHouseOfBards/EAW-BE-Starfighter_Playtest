@@ -4,10 +4,12 @@
 // The folder is beside the game's files, so these are asked for as the game's are, by a path that leads out of those.
 // (A folder's and a file's name in capitals: that is how models are asked for, and some systems tell the two apart.)
 import { fetchText } from '../vfs.js';
+import { fileError } from './sfalive.js';
 import { db } from '../gamedata.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { AnimState, loadALA } from '../ala.js';
 import { betaMap } from './sfbetamaps.js';
+import { madeTypes } from './sflandmade.js';
 
 // Ground that no height map can hold (a cave with the mountain over it, a crevasse's walls) is a thing of its own, a type
 // with `ground`, at the map's own heights; under it the map's ground is let down to the bottom of the hollow. A way has a
@@ -82,6 +84,7 @@ function turned(map) {
     e.lights = e.lights.map(l => ({ ...l, dir: away(l.dir), nativeDir: away(l.nativeDir) }));
     e.skyAngles = Object.fromEntries(Object.entries(e.skyAngles || {}).map(([k, [x, z]]) => [k, [x, z + 180]]));
   }
+  map.made.turned = true;
   const m = map.made,
     flip = p => [-p[0], -p[1]];
   for (const k in m.sites) m.sites[k] = m.sites[k].map(flip);
@@ -94,11 +97,13 @@ function turned(map) {
 // The remake of land map `file`, read by `load` (ted.js loadMap), or null where there is none. `made`: its MAP.JSON. Its
 // attackers come from the left; `other`: from the right in this battle, so it is turned round.
 export async function remakeOf(file, load, other = false) {
+  // (one that is no game's map has its things made known here, before it is read; one read earlier than that is read again)
+  if (madeTypes(file)) return load(file);
   const own = betaMap(file) && REMAKES[file.toUpperCase()];
   if (!own) return null;
   // (whoever chose it is told what is missing: the ordinary map in its place would only look like a fault)
   const text = await fetchText('Data/Art/Maps/' + AT + own + '/MAP.JSON');
-  if (!text) throw new Error(`the map's files could not be read (SFMAPS/${own}/LIST.BIN)`);
+  if (!text) throw fileError(AT + own + '/MAP.JSON is not there');
   const made = JSON.parse(text);
   // (known before the map is read, which names them by a number. They have nothing from the game's own props: made after the
   // first of them, a mod's prop that lets birds go gave five to every tree of a wood, until the page's memory was full)
@@ -119,6 +124,8 @@ export async function remakeOf(file, load, other = false) {
   const map = await load(AT + own + '/MAP.TED').catch(e => {
     throw new Error(`the map could not be read (SFMAPS/${own}/MAP.TED): ${e?.message || e}`);
   });
+  // (one cut short has no ground in it, and the game's own map must not stand in for it)
+  if (!map.terrain) throw fileError(`${AT}${own}/MAP.TED has no ground in it: the file is damaged`);
   map.file = file;
   map.made = made;
   if (other) turned(map);
