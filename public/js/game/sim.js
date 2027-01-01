@@ -4999,7 +4999,7 @@ export class World {
       if (this.starfighterMode && u.isFighter && this.time - u.lastHitTime < SF_SHIELD_PAUSE) u.shieldTick = 0;
       if (u.shieldTick + dt >= every) {
         if (this.ionFieldAt(u)) u.ionStormAt = this.time;
-        else if (!this.fields[0]?.h) u.ionStormAt = -1;
+        else if (this.starfighterMode || !this.fields[0]?.h) u.ionStormAt = -1;
       }
       u.shieldBarDown = u.shieldDownTimer > 0 || this.inIonStorm(u);
       if (this.starfighterMode && u.isFighter && this.inIonStorm(u) !== !!u.sfStormed) u.sfStormed = !u.sfStormed; // (sent: sfmarks.js)

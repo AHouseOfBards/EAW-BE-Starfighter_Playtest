@@ -1685,7 +1685,7 @@ class Game {
         if (!again) {
           const placed = this.placeScenery(o, false, !o.type.bool('In_Background'));
           // (a field's cloud is as deep as it is drawn: sim.js inField)
-          if (field && placed.depth > 0) {
+          if (field && this.setup.starfighterMode && placed.depth > 0) {
             field.z = placed.midZ;
             field.h = placed.depth;
           }
