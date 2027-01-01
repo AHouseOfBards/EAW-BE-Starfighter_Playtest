@@ -1,6 +1,7 @@
 // Choosing a map, and our own ones most of all, never starts a battle, and a map that is not there is never offered, with no
 // game installed: the screens themselves (sffreemenu.js, sfsetup.js) on a small page of this test's own, worked by mouse, by
-// keyboard with Enter held down, and by controller. And this build has every file of each beta map (sfbetamaps.js).
+// keyboard with Enter held down, and by controller, alone and with the whole game's controller reader (padinput.js) beside
+// it. And this build has every file of each beta map (sfbetamaps.js).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,11 +56,11 @@ class El {
   remove() { const p = this.parentNode; if (p) (p.kids = p.kids.filter(k => k !== this)), (this.parentNode = null); }
   get isConnected() { return this === body || !!this.parentNode?.isConnected; }
   contains(el) { for (; el; el = el.parentNode) if (el === this) return true; return false; }
-  // (`[a="b"]`, `.c`, `#d`, a tag, `:not()` of none of them, one inside another, and lists of these)
+  // (`[a="b"]`, `.c`, `#d`, a tag, `:not()` of one of these, one inside another, and lists of these)
   matches(sel) {
     return sel.split(',').some(one => {
       const steps = one.trim().split(/\s+/),
-        is = (el, s) => s.match(/\[[^\]]*\]|[.#]?[\w-]+/g).every(p => (p[0] === '[' ? (([, k, v]) => k in el.attrs && (v === undefined || el.attrs[k] === v))(/\[([\w-]+)(?:="(.*)")?\]/.exec(p)) : p[0] === '.' ? el.classList.contains(p.slice(1)) : p[0] === '#' ? el.id === p.slice(1) : el.tagName === p.toUpperCase()));
+        is = (el, s) => ![...s.matchAll(/:not\(([^)]*)\)/g)].some(([, n]) => is(el, n)) && s.replace(/:not\([^)]*\)/g, '').match(/\[[^\]]*\]|[.#]?[\w-]+/g).every(p => (p[0] === '[' ? (([, k, v]) => k in el.attrs && (v === undefined || el.attrs[k] === v))(/\[([\w-]+)(?:="?(.*?)"?)?\]/.exec(p)) : p[0] === '.' ? el.classList.contains(p.slice(1)) : p[0] === '#' ? el.id === p.slice(1) : el.tagName === p.toUpperCase()));
       if (!is(this, steps.pop())) return false;
       for (let el = this.parentNode; steps.length && el; el = el.parentNode) if (is(el, steps.at(-1))) steps.pop();
       return !steps.length;
@@ -87,7 +88,7 @@ globalThis.document = { body, head: new El('head'), documentElement: new El('htm
 globalThis.addEventListener = (t, fn) => (heard[t] ||= new Set()).add(fn);
 globalThis.removeEventListener = (t, fn) => heard[t]?.delete(fn);
 globalThis.location = new URL('http://localhost/play.html');
-globalThis.getComputedStyle = el => ({ display: el.style.display || '', visibility: 'visible', pointerEvents: 'auto', opacity: '1' });
+globalThis.getComputedStyle = el => ({ display: el.style.display || '', visibility: 'visible', pointerEvents: 'auto', opacity: '1', cursor: 'default' });
 globalThis.matchMedia = () => ({ matches: false });
 let frame = null;
 globalThis.requestAnimationFrame = fn => ((frame = fn), 1);
@@ -291,6 +292,120 @@ for (const saved of [null, { mode: 'deep_strike', dsVariant: 'ground', mapFile: 
   assert(SPACE.includes(started[0].mapFile) && started.length === 1, 'a map of the list: ' + started[0]?.mapFile);
   started.length = 0;
 }
+
+// ---- both readers of a controller at once, as the page has them: menupad.js (our screens' own) and padinput.js (the whole
+// game's, with a pointer of its own). On our screens only the first acts; everywhere else the second does as ever.
+// Places are given to what is to be reached, and nothing else has one.
+Object.assign(El.prototype, {
+  getBoundingClientRect() {
+    const [x, y, w, h] = this.at || [0, 0, 0, 0];
+    return { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };
+  },
+  getClientRects() { return [this.getBoundingClientRect()]; },
+  dispatchEvent(e) {
+    if (e.type === 'click') this.click();
+    if (e.type === 'keydown') for (const fn of [...(heard.keydown || [])]) fn(e);
+    return true;
+  }
+});
+Object.defineProperty(El.prototype, 'parentElement', { get() { return this.parentNode; } });
+for (const name of ['PointerEvent', 'MouseEvent', 'KeyboardEvent', 'WheelEvent'])
+  globalThis[name] = class { constructor(type, o) { Object.assign(this, { type, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }, o); } };
+Object.assign(globalThis, { innerWidth: 1000, innerHeight: 600, screenX: 0, screenY: 0, dispatchEvent() {} });
+document.visibilityState = 'visible';
+document.styleSheets = [];
+const all = el => el.kids.flatMap(k => [k, ...all(k)]);
+document.elementFromPoint = (x, y) => all(body).findLast(e => e.at && e.isConnected && x >= e.at[0] && y >= e.at[1] && x < e.at[0] + e.at[2] && y < e.at[1] + e.at[3]) || body;
+let frames = [];
+globalThis.requestAnimationFrame = fn => frames.push(fn);
+frames.push(...(frame ? [frame] : []));
+const { padTest } = await import('../public/js/padinput.js'),
+  { padKeyboardOpen, closePadKeyboard } = await import('../public/js/padkeyboard.js'),
+  { default: trap } = await import('../public/js/pointertrap.js');
+const pad = { connected: true, mapping: 'standard', id: 'pad', index: 0, buttons, axes: [0, 0, 0, 0] };
+let now = 0,
+  pageFirst = false;
+const step = () => {
+    const due = frames;
+    frames = [];
+    if (pageFirst) padTest.step((now += 16));
+    for (const f of due) f();
+    if (!pageFirst) padTest.step((now += 16));
+  },
+  hit = async n => { buttons[n].pressed = true; step(); await sleep(4); step(); buttons[n].pressed = false; step(); step(); },
+  A = 0, B = 1, Y = 3, RIGHT = 15;
+answer = () => 200;
+for (pageFirst of [false, true]) {
+  const order = pageFirst ? 'padinput first' : 'menupad first';
+  pads = [pad];
+  // Free Flight: D-pad right goes to the next map, A chooses it, and nothing flies
+  for (const k in heard) heard[k].clear();
+  body.replaceChildren();
+  Object.assign(trap, { x: 500, y: 300 });
+  store.delete('sbf.freeFlight');
+  el = await open({ over: 'space' });
+  const [one, two] = el.querySelectorAll('.card'),
+    fly = el.querySelector('[data-do="start"]');
+  one.at = [100, 100, 100, 50];
+  two.at = [300, 100, 100, 50];
+  fly.at = [700, 500, 100, 50];
+  one.focus();
+  step();
+  await hit(RIGHT);
+  assert(document.activeElement === two, `${order}: the D-pad goes to the next map`);
+  await hit(A);
+  assert(el.isConnected && !started.length && two.classList.contains('on'), `${order}: A on it chooses the map and starts nothing`);
+  await hit(Y);
+  await hit(A);
+  assert.equal(started.length, 1, `${order}: Y, then A, flies`);
+  started.length = 0;
+  // Set Up Battle: a map chosen changes no setting, B goes one step back, and A held while it opens does nothing
+  body.replaceChildren();
+  store.clear();
+  buttons[A].pressed = true;
+  step();
+  await openSetup({ maps: SPACE, factions: ['REBEL', 'EMPIRE'], init: { teamFactions: ['REBEL', 'EMPIRE'], players: [] }, start: s => started.push(s) });
+  el = body.querySelector('#sf-setup');
+  const other = el.querySelectorAll('.card')[1],
+    under = el.querySelector('[data-do="start"]');
+  other.at = [100, 100, 100, 50];
+  under.at = [450, 275, 100, 50]; // (where the pointer lies)
+  el.querySelector('[data-do="back"]').at = [600, 20, 50, 30];
+  for (let i = 0; i < 5; i++) step();
+  buttons[A].pressed = false;
+  step();
+  stays(el, `${order}: A held while the screen opens`);
+  other.focus();
+  await hit(A);
+  assert(el.isConnected && !started.length, `${order}: A on a map presses nothing else`);
+  el.querySelector('[data-do="change"]').click();
+  await hit(B);
+  assert(el.isConnected && !el.querySelector('[data-do="side"]'), `${order}: B closes the choice of faction, and only that`);
+  // the keyboard on the screen still comes for a box to type in, and B puts it away without leaving
+  const find = el.querySelector('.find');
+  find.at = [100, 20, 100, 30];
+  await hit(A); // (back from there, the first A goes to the top of the screen: the box)
+  await hit(A);
+  assert(padKeyboardOpen(), `${order}: A on the search box brings the keyboard`);
+  await hit(B);
+  assert(!padKeyboardOpen() && el.isConnected, `${order}: B puts the keyboard away and stays`);
+  await hit(B);
+  await hit(B); // (the first B leaves the box)
+  assert(!el.isConnected, `${order}: and B again leaves`);
+  // on a screen that menupad.js does not work, the pointer clicks what is under it
+  body.replaceChildren();
+  const plain = body.appendChild(new El('button')) || body.children[0];
+  let clicks = 0;
+  plain.at = [450, 275, 100, 50];
+  plain.addEventListener('click', () => clicks++);
+  Object.assign(trap, { x: 500, y: 300 });
+  step();
+  await hit(A);
+  assert.equal(clicks, 1, `${order}: elsewhere the pointer clicks as ever`);
+  pads = [];
+  step();
+}
+closePadKeyboard();
 
 // ---- the battle itself says which of our maps it is on, before its map is read, however it was started (main.js)
 const main = fs.readFileSync(path.join(ROOT, 'public/js/main.js'), 'utf8');
