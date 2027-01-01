@@ -121,7 +121,8 @@ const vc = m.uniforms.sw_vc.value,
 vc.forEach((_, i) => (vc[i] = i + 1));
 pc.forEach((_, i) => (pc[i] = -(i + 1)));
 const size = family.block.size(m);
-const S = { fam: family, block: { buffer: {}, f32: new Float32Array(size / 4), sent: null, frame: -1 } };
+const f32 = new Float32Array(size / 4);
+const S = { fam: family, block: { buffer: {}, f32, bits: new Uint32Array(f32.buffer), sent: null, frame: -1 } };
 const frame = () => {
   r.frameNo++;
   const before = writes.length;

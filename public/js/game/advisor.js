@@ -1,7 +1,8 @@
 import { db } from '../gamedata.js';
 import { iconUrl } from '../icons.js';
+import { ownText } from '../ownlabels.js';
 
-const T = (id, fallback = '') => db.t(id) || fallback;
+const T = (id, fallback = '') => db.t(id) || ownText(fallback);
 const rgb = (s, def) => {
   const c = (s || '')
     .split(/[\s,]+/)
@@ -59,7 +60,7 @@ export class Advisor {
 
   update(dt) {
     const g = this.game;
-    if (!this.enabled || g.over || g.setup.benchmark || g.setup.attract || g.spaceShooter || g.setup.sandbox) return;
+    if (!this.enabled || g.over || g.setup.benchmark || g.setup.attract || g.spaceShooter || g.setup.emptyBattle) return;
     if (g.advisorEnabled?.[String(g.human?.factionName || '').toUpperCase()] === false) return;
     this.timer -= dt;
     if (this.timer > 0) return;

@@ -230,6 +230,7 @@ export class Instances {
     im.frustumCulled = false;
     im.matrixAutoUpdate = false;
     im.renderOrder = p.order;
+    im.outsideOnly = !p.skinned;
     im.count = 0;
     im.visible = false;
     if (old) {
@@ -326,8 +327,8 @@ export class Instances {
       const meshes = parts.map(e => e.mesh),
         locals = parts.map(e => e.local),
         key = mergeKey(meshes, locals);
-      let byKey = mergedParts.get(mat);
-      if (!byKey) mergedParts.set(mat, (byKey = new Map()));
+      let byKey = mergedParts.get(meshes[0].geometry);
+      if (!byKey) mergedParts.set(meshes[0].geometry, (byKey = new Map()));
       let geometry = byKey.get(key);
       if (!geometry) byKey.set(key, (geometry = mergeGeometries(meshes, locals)));
       const entry = {
@@ -367,6 +368,20 @@ export class Instances {
     u.instMerges = false;
     u.instMergeOff = true;
     u.instPlan = null;
+  }
+
+  // A unit that was cut at a portal is whole again, and goes back into its batches.
+  isThrough(u, list) {
+    u.instCut = false;
+    u.instPlan = null;
+    for (const entry of list) {
+      if (!entry.away || entry.mesh.material !== entry.mat) continue;
+      entry.away = false;
+      if (entry.skin) continue;
+      this.taken.add(entry.mesh);
+      entry.mesh.layers.set(HIDDEN);
+    }
+    if (MERGE_PARTS && !u.instMergeOff) this.mergeParts(u, list);
   }
 
   // The batches a still unit's parts go into, as [batch, where its offset is kept, ...] in drawing order: the offset is
@@ -446,7 +461,9 @@ export class Instances {
     u.obj.userData.ship = false;
   }
 
-  collect(units, cam, castsShadowInView = () => false) {
+  // planeOf: the plane a unit is cut at (portalview.js), or null. Such a unit is drawn by itself: a shader that can throw pixels
+  // away costs every ship that shares it.
+  collect(units, cam, castsShadowInView = () => false, planeOf = () => null) {
     const stamp = ++this.stamp,
       scene = this.scene,
       put = this.put;
@@ -527,7 +544,15 @@ export class Instances {
       // (how many pixels a unit of its own space is wide, at its nearest; 0: drawn in full)
       const pixels = focal && !fading ? (focal * obj.scale.x) / Math.max(1, Math.hypot(u.x - eye.x, u.y - eye.y, (u.z || 0) - eye.z) - (u.visualRadius || 50)) : 0;
       const world = obj.matrixWorld;
-      const plannable = Instances.drawPlans && !whole && !castsShadow && !u.shieldMesh && !u.cloakMesh;
+      const plane = u.hyper ? planeOf(u) : null;
+      if (plane) {
+        if (u.instMerges) {
+          this.unmerge(u);
+          u.instMergeOff = false;
+        }
+        u.instCut = true;
+      } else if (u.instCut) this.isThrough(u, list);
+      const plannable = Instances.drawPlans && !whole && !castsShadow && !u.shieldMesh && !u.cloakMesh && !plane;
       if (plannable && u.instPlan) {
         drawn += this.drawPlanned(u.instPlan, world.elements, fading, pixels, tr, tg, tb, ta);
         obj.visible = false;
@@ -661,7 +686,7 @@ export class Instances {
           e.pool = null;
           e.skin = null;
         }
-        const away = !!e.pool && m.material !== e.mat;
+        const away = !!e.pool && (!!plane || m.material !== e.mat);
         if (away !== !!e.away) {
           e.away = away;
           if (away) {

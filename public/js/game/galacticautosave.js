@@ -1,5 +1,6 @@
 import { db } from '../gamedata.js';
 import { snapshot, putSave, listSaves, deleteSave } from './savegame.js';
+import { ownText } from '../ownlabels.js';
 
 // Timed autosaves on the galaxy map, set in Tweaks: every window.autosaveMinutes minutes of unpaused play the game is
 // saved into one of window.autosaveKeep slots (gcauto1, gcauto2, ...). Each autosave writes the empty or oldest slot,
@@ -40,6 +41,8 @@ export class GalacticAutosave {
     this.waited = 0;
     this.writing = false;
     this.lastTime = null;
+    // no timed saves for now (a dedicated server nobody is on)
+    this.held = false;
   }
 
   get minutes() {
@@ -53,7 +56,7 @@ export class GalacticAutosave {
   // real: seconds of unpaused galaxy-map play since the last frame (in multiplayer, of lockstep ticks on the host)
   step(real) {
     const minutes = this.minutes;
-    if (!minutes) {
+    if (!minutes || this.held) {
       this.waited = 0;
       return;
     }
@@ -67,6 +70,12 @@ export class GalacticAutosave {
     this.save();
   }
 
+  // A save outside the timer. Returns whether the game is saved: not while a battle or a choice holds the galaxy.
+  async saveNow() {
+    return !this.writing && allowed(this.game) ? this.save() : false;
+  }
+
+  // Returns a promise of whether it worked.
   save() {
     const g = this.game;
     let snap;
@@ -77,21 +86,25 @@ export class GalacticAutosave {
       // the story scripts can refuse for a moment; try again shortly
       console.warn('autosave', e?.message || e);
       this.waited = this.minutes * 60 - RETRY;
-      return;
+      return Promise.resolve(false);
     }
     this.waited = 0;
     this.lastTime = g.galaxy.time;
     this.writing = true;
-    this.write(snap)
+    return this.write(snap)
       .then(
         () => {
-          if (g.over) return;
-          if (g.net) g.order({ c: 'autosaved' });
+          if (g.over) return true;
+          // (a dedicated server has no seat to give an order from)
+          if (g.net?.lock?.hostPlayer === -1) g.campaignEvents?.add('autosave', []);
+          else if (g.net) g.order({ c: 'autosaved' });
           else announceAutosave(g);
+          return true;
         },
         e => {
           console.warn('autosave', e?.message || e);
           g.message?.(label() + ': ' + (e?.message || db.t('TEXT_SAVE_FAILED')));
+          return false;
         }
       )
       .finally(() => {
@@ -119,7 +132,7 @@ export class GalacticAutosave {
 // holds the save
 export function announceAutosave(game, from = null) {
   const host = from && !game.net?.host ? (game.setup?.players || []).find(p => p.human && p.peer === 0)?.name : '';
-  game.galacticLog?.message(label() + ': ' + (db.t('TEXT_SAVED_OK') || 'Game Saved') + (host ? ' (' + host + ')' : ''), {
+  game.galacticLog?.message(label() + ': ' + (db.t('TEXT_SAVED_OK') || ownText('Game Saved')) + (host ? ' (' + host + ')' : ''), {
     urgent: false,
     color: [0, 193, 91]
   });

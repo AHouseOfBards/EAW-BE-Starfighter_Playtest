@@ -10,7 +10,13 @@ const clamp = value => Math.max(0, Math.min(1, value)),
   },
   share = value => value - Math.floor(value);
 
-export function drawClouds(block, map, { heights: [lowest, feet, flattest, tallest], isHome, lift, narrow = 0 }, { eye, way, rows, columns }, wide = 860) {
+export function drawClouds(
+  block,
+  map,
+  { heights: [lowest, feet, flattest, tallest], isHome, lift, narrow = 0 },
+  { eye, way, rows, columns },
+  wide = 860
+) {
   const last = Math.sqrt(map.length / 4) - 1,
     here = [0, 0, 0, 0],
     home = [0, 0, 0, 0],
@@ -118,7 +124,8 @@ export function squarestCorner(drawn, long = 20) {
   for (let y = long; y < high - OFF; y++)
     for (let x = long; x < wide - long; x++)
       for (const side of [1, -1]) {
-        const strip = (from, to, top, low) => meanOf(x + Math.min(side * from, side * to), y + top, x + Math.max(side * from, side * to), y + low),
+        const strip = (from, to, top, low) =>
+            meanOf(x + Math.min(side * from, side * to), y + top, x + Math.max(side * from, side * to), y + low),
           inside = Math.min(strip(NEAR, OFF, -long, -NEAR), strip(NEAR, long, -OFF, -NEAR)),
           outside = Math.max(strip(-OFF, -NEAR, -long, 0), strip(0, long, NEAR, OFF));
         squarest = Math.max(squarest, inside - outside);

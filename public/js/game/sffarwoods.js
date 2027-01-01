@@ -49,7 +49,7 @@ async function partsOf(plant) {
       for (let i = 0; i < many; i++) shade[i] = crown ? Math.min(1, Math.max(0, light.getW(i) + 0.5 * light.getZ(i))) : (leaf?.getY(i) ?? 1);
       const isLeaf = crown || (leaf && leaf.getW(geo.index.array[0]) > 0.5),
         map = material.uniforms.map?.value,
-        file = map?.name ? forWork(await loadDDS(map.name).catch(() => null)) : null;
+        file = map?.name ? forWork(await loadDDS(map.name, true).catch(() => null)) : null;
       return {
         place: position.array.slice(),
         normal: normal.array.slice(),

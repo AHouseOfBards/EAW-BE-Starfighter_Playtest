@@ -280,6 +280,7 @@ function makeTarget(id, d) {
     x.isRenderTargetTexture = true;
     t.textures[i] = x;
   });
+  if (d.depthOnly) t.depthOnly = true;
   if (d.depthTexture) t.depthTexture = things.get(d.depthTexture) || null;
   things.set(id, t);
 }
@@ -444,6 +445,9 @@ function step(op) {
       }
       break;
     }
+    case 'reverseDepth':
+      if (gpu) R.reverseDepth(op[1]);
+      break;
     case 'gpuEnv': {
       const L = {};
       for (const k in op[1]) L[k] = uniform(op[1][k]);

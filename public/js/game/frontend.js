@@ -1,5 +1,6 @@
 import { db } from '../gamedata.js';
 import { MenuArtwork } from './menuartwork.js';
+import { controlModes, mainMenus, offeredModes } from './gamemodes.js';
 import { openCampaignMenu } from './campaignmenu.js';
 import { openMainCampaignMenu, suggestTutorial, tutorialSuggested, markTutorialSuggested } from './storycampaignmenu.js';
 import { TacticalMovies } from './tacticalmovies.js';
@@ -10,7 +11,9 @@ import { modOptions, openModMenu } from './sfmodmenu.js';
 import { openSfMenu } from './sfmenu.js';
 import { openLoadFail, takeAfter } from './sfloadguard.js';
 import { registerPicture } from '../icons.js';
+import { ownText } from '../ownlabels.js';
 
+const T = (id, fallback) => db.t(id) || fallback;
 const PANEL = { cls: 'front', stretch: true };
 
 // The options column gains a Tweaks button. Empire at War draws the button pads into its panel art
@@ -33,53 +36,58 @@ function optionsColumn(def, frameBackground) {
   return { tweaks, placed: new Map(moved.map(c => [c.id, { ...c, y: c.y - step }])), replaces: null };
 }
 
-// A gap this many times a main menu column's own step parts it into boxes.
+// A gap this many times the step of the main menu's column parts it into boxes.
 const BREAK = 1.5;
-// Starfighter Command's button on the main menu goes under Multiplayer, in the column's own step. Everything above it
-// (the column's top, the menu's title and emblem) moves up a step, so the bottom of the menu stays where the game put it
-// on any screen, and buttons a mod adds lower down (Thrawn's Revenge's Game Credits) keep their places.
-function mainColumn(def) {
-  const controls = def?.controls || [];
-  // (Remake 3.5's menu has no Multiplayer: there it goes under Single Player)
-  const mp = ['IDC_MAIN_MENU_MULTIPLAYER', 'IDC_MAIN_MENU_SINGLE_PLAYER_GAMES'].map(id => controls.find(c => c.id === id)).find(Boolean);
-  if (!mp) return null;
+// Starfighter Command's button and those the modes of mods add to the main menu go under Multiplayer (under Single Player
+// where a mod's menu has none: Remake 3.5), in the column's own step. Everything above them moves up, so the bottom of the
+// menu stays where the game has it. In a column that is drawn in boxes the box keeps its top and bottom, and its buttons
+// share that height evenly.
+const OWN_MENU = 'Starfighter Command';
+export function mainColumn(def, count) {
+  const controls = def?.controls || [],
+    like = ['IDC_MAIN_MENU_MULTIPLAYER', 'IDC_MAIN_MENU_SINGLE_PLAYER_GAMES'].map(id => controls.find(c => c.id === id)).find(Boolean);
+  if (!like || !count) return null;
   const column = controls
-    .filter(c => /PUSHBUTTON/.test(c.kind) && c.x === mp.x && c.id !== 'IDC_MAIN_MENU_PLAY_DEMO')
-    .sort((a, b) => a.y - b.y);
-  const gaps = column
-    .slice(1)
-    .map((c, i) => c.y - column[i].y)
-    .filter(d => d > 0);
-  const step = gaps.length ? Math.min(...gaps) : 36;
-  const button = { x: mp.x, y: mp.y, w: mp.w, h: mp.h || 22, skin: mp.id };
-  // A column parted by a wide gap is drawn in boxes (Humanity's Retaliation's art frames its first four buttons, and
-  // Exit Game by itself): moved up, the first button would leave its frame. The box Multiplayer is in keeps its top and
-  // bottom instead, and its buttons share that height evenly.
-  const parted = i => column[i].y - column[i - 1].y >= step * BREAK,
-    at = column.indexOf(mp);
+      .filter(c => /PUSHBUTTON/.test(c.kind) && c.x === like.x && c.id !== 'IDC_MAIN_MENU_PLAY_DEMO')
+      .sort((a, b) => a.y - b.y),
+    gaps = column
+      .slice(1)
+      .map((c, i) => c.y - column[i].y)
+      .filter(gap => gap > 0),
+    step = gaps.length ? Math.min(...gaps) : 36,
+    button = { x: like.x, w: like.w, h: like.h || 22, skin: like.id },
+    isParted = i => column[i].y - column[i - 1].y >= step * BREAK,
+    at = column.indexOf(like);
   let first = at,
     last = at;
-  while (first > 0 && !parted(first)) first--;
-  while (last < column.length - 1 && !parted(last + 1)) last++;
+  while (first > 0 && !isParted(first)) first--;
+  while (last < column.length - 1 && !isParted(last + 1)) last++;
   const box = column.slice(first, last + 1),
-    even = (box.at(-1).y - box[0].y) / box.length;
+    even = (box.at(-1).y - box[0].y) / (box.length - 1 + count);
   if (box.length < column.length && even >= button.h) {
     const y = i => Math.round(box[0].y + even * i),
-      mine = at - first;
-    return { button: { ...button, y: y(mine + 1) }, placed: new Map(box.map((c, i) => [c.id, { ...c, y: y(i > mine ? i + 1 : i) }])) };
+      own = at - first;
+    return {
+      buttons: Array.from({ length: count }, (_, i) => ({ ...button, y: y(own + 1 + i) })),
+      placed: new Map(box.map((c, i) => [c.id, { ...c, y: y(i > own ? i + count : i) }]))
+    };
   }
-  const placed = new Map(controls.filter(c => c.id !== 'IDC_MENU_PETRO_LOGO' && c.x >= 0 && c.y <= mp.y).map(c => [c.id, { ...c, y: c.y - step }]));
-  return { button, placed };
+  return {
+    buttons: Array.from({ length: count }, (_, i) => ({ ...button, y: like.y - (count - 1 - i) * step })),
+    placed: new Map(
+      controls.filter(c => c.id !== 'IDC_MENU_PETRO_LOGO' && c.x >= 0 && c.y <= like.y).map(c => [c.id, { ...c, y: c.y - count * step }])
+    )
+  };
 }
 
 export class FrontEnd {
-  constructor(game, { skirmish, starfighter, instant, sandbox, leave, start, multiplayer }) {
+  constructor(game, { skirmish, starfighter, instant, ownMode, leave, start, multiplayer }) {
     this.game = game;
     this.menus = game.menus;
     this.skirmish = skirmish;
     this.starfighter = starfighter;
     this.instant = instant;
-    this.sandbox = sandbox;
+    this.ownMode = ownMode;
     this.leave = leave;
     this.start = start;
     this.openLobbies = multiplayer;
@@ -159,22 +167,25 @@ export class FrontEnd {
 
   async main(at) {
     if (hostMenu()) return openModMenu(this, at);
-    const column = this.starfighter ? mainColumn((await loadDialogs())?.dialogs.get('IDD_MAIN_MENU_DIALOG')) : null;
+    const names = [...(this.starfighter ? [OWN_MENU] : []), ...(await mainMenus().catch(() => []))],
+      column = names.length ? mainColumn((await loadDialogs())?.dialogs.get('IDD_MAIN_MENU_DIALOG'), names.length) : null,
+      idOf = i => 'IDC_MAIN_MENU_MODES_' + i;
     const dlg = await this.screen(
       'IDD_MAIN_MENU_DIALOG',
       ['IDC_MAIN_MENU_PLAY_DEMO'],
       column
         ? {
-            extra: [{ kind: 'PUSHBUTTON', text: '', ...column.button, id: 'IDC_MAIN_MENU_STARFIGHTER', style: '' }],
+            extra: column.buttons.map((button, i) => ({ kind: 'PUSHBUTTON', text: '', ...button, id: idOf(i), style: '' })),
             adjust: c => column.placed.get(c.id) || null
           }
         : {}
     );
     if (!dlg) return false;
-    if (column) {
-      dlg.setText('IDC_MAIN_MENU_STARFIGHTER', 'Starfighter Command');
-      dlg.on('IDC_MAIN_MENU_STARFIGHTER', () => this.starfighterMenu());
-    }
+    if (column)
+      names.forEach((name, i) => {
+        dlg.setText(idOf(i), name);
+        dlg.on(idOf(i), () => (name === OWN_MENU ? this.starfighterMenu() : this.modeMenu(name)));
+      });
     dlg.on('IDC_MAIN_MENU_TUTORIAL', () => this.campaign(dlg, true));
     dlg.on('IDC_MAIN_MENU_MULTIPLAYER', () => this.multiplayer());
     dlg.on('IDC_MAIN_MENU_SINGLE_PLAYER_GAMES', () => this.single());
@@ -190,16 +201,48 @@ export class FrontEnd {
     return (this.sfMenu = openSfMenu(this, opts));
   }
 
-  // Extra single player modes this edition adds below Skirmish Battles: Instant Battle and Sandbox.
-  extraModes() {
+  // The screen behind a button the modes of a mod add to the main menu (Main_Menu in their XML): one button for each of
+  // them, and Multiplayer. It is the game's own Single Player screen without the campaigns.
+  async modeMenu(menu) {
+    const modes = await controlModes(menu),
+      entries = [
+        ...modes.map(mode => ({
+          label: mode.menuLabel || mode.name,
+          open: cancel => this.skirmish(cancel, { menu, first: mode.id, atOnce: mode.startsAtOnce })
+        })),
+        { label: T('TEXT_BUTTON_MULTIPLAYER', 'Multiplayer'), open: () => (this.openLobbies('internet', menu), true) }
+      ];
+    const dlg = await this.screen('IDD_SINGLE_PLAYER_GAMES_MENU_DIALOG', [
+      'IDC_HINT_LIST',
+      'IDC_DEBUG_LOAD_SKIRMISH_MAP_BUTTON',
+      'IDC_NEW_CAMPAIGN_BUTTON',
+      'IDC_CUSTOM_CAMPAIGN_BUTTON'
+    ]);
+    if (!dlg) return;
+    const show = on => {
+      dlg.veil.style.display = on ? '' : 'none';
+      if (this.overlay) this.overlay.style.display = on ? '' : 'none';
+    };
+    const [first, ...rest] = entries;
+    dlg.setText('IDC_STATIC_OPTIONS', menu);
+    dlg.setText('IDC_SKIRMISH_GAMES_BUTTON', first.label);
+    dlg.on('IDC_SKIRMISH_GAMES_BUTTON', () => this.runMode(first, show));
+    dlg.on('IDC_BACK_BUTTON_MAIN', () => this.menus.pop());
+    rest.forEach((entry, i) => this.extraEntry(dlg, entry, i, rest.length, show));
+  }
+
+  // Extra single player modes this edition adds below Skirmish Battles: Instant Battle and the game modes with
+  // an entry of their own.
+  async extraModes() {
+    const own = this.ownMode ? (await offeredModes()).filter(mode => mode.ownMenu) : [];
     return [
-      this.instant && { id: 'IDC_INSTANT_BATTLE_BUTTON', label: 'Instant Battle', open: this.instant },
-      this.sandbox && { id: 'IDC_SANDBOX_BUTTON', label: 'Sandbox', open: this.sandbox }
+      this.instant && { id: 'IDC_INSTANT_BATTLE_BUTTON', label: ownText('Instant Battle'), open: this.instant },
+      ...own.map(mode => ({ id: `IDC_MODE_${mode.id}_BUTTON`, label: ownText(mode.name), open: cancel => this.ownMode(mode, cancel) }))
     ].filter(Boolean);
   }
 
   async single() {
-    const modes = this.extraModes();
+    const modes = await this.extraModes();
     const def = modes.length ? (await loadDialogs())?.dialogs.get('IDD_SINGLE_PLAYER_GAMES_MENU_DIALOG') : null,
       slots = def ? extraSlots(def, modes.length) : null;
     // the added buttons are drawn with Back's pictures, so a reflow when the screen changes shape keeps them alike
@@ -317,7 +360,7 @@ export class FrontEnd {
     });
     if (!dlg) return;
     if (column.replaces) dlg.ctl(column.replaces).hidden = true;
-    dlg.setText('IDC_MAIN_OPTIONS_TWEAKS', 'Tweaks');
+    dlg.setText('IDC_MAIN_OPTIONS_TWEAKS', () => ownText('Tweaks'));
     dlg.on('IDC_MAIN_OPTIONS_TWEAKS', () => this.menus.tweaks());
     dlg.on('IDC_MAIN_OPTIONS_KEYBOARD', () => this.menus.keyboard());
     modOptions(dlg);

@@ -15,7 +15,7 @@ const SIGNS = /^SF_CO_SIGN/i,
 // lamps: { windows: 0 to 1, strength, signs, glow, lit }. lit: how much brighter a lamp makes the surface it falls on, which stays to be
 // seen: that light multiplies what is behind it. root: what was laid of the map.
 export function lightLamps(root, { windows = 0.36, strength = 1, signs = 1, glow = 1, lit = glow, streets = 0.6 } = {}) {
-  lighting.lamps.value.set(windows, strength, streets, 0);
+  lighting.cityLit.value.set(windows, strength, streets, 0);
   root.traverse(o => {
     for (const m of [].concat(o.material || [])) {
       const name = m.uniforms?.map?.value?.name || '';

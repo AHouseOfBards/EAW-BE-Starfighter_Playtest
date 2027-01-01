@@ -528,9 +528,10 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
 
 // What is solid of each tile of `group` (propsOf) and has no order of its own among itself, in a group of its own: the WebGPU
 // renderer draws that as one, not thing by thing (renderer.js blockReady). (Not plants, whose places are put in order.)
-function asBlocks(group) {
+// (not those with bones, which are sent anew in every frame: one alone would have all of its square drawn piece by piece)
+export function asBlocks(group) {
   for (const t of group.userData.tiles) {
-    const some = t.lists ? [] : t.meshes.filter(o => o.instanceMatrix.gpuStays && !o.material.transparent && !o.userData.tuft && o.parent === group);
+    const some = t.lists ? [] : t.meshes.filter(o => o.instanceMatrix.gpuStays && !o.material.transparent && !o.material.defines?.SKINNED && !o.userData.tuft && o.parent === group);
     if (some.length < 2) continue;
     const ball = new THREE.Sphere().makeEmpty();
     for (const o of some) ball.union(o.boundingSphere);
@@ -873,7 +874,7 @@ export async function layLandView(renderer, world) {
     const [thick, high, tint] = looks.low;
     lighting.lowFog.value.set(thick * Math.exp((own.foot ?? own.floor) / high), high);
     lighting.lowTint.value.setRGB(...tint);
-    setDepths(lighting, looks.depths);
+    setDepths(lighting, looks.depths, true);
     setMist(lighting, looks.mist);
   }
   // (their pictures are made off this thread while the rest is laid)

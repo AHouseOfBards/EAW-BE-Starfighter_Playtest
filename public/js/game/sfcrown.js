@@ -170,7 +170,7 @@ export function crownTint(x, y, z, tint = [1, 1, 1]) {
 // what is to be freed; `to`: plantsprig.js nearer.
 export async function sprigPicture(map, u, made, sharp = 1024, to = null) {
   await map.userData?.ready;
-  const job = map.name && !map.userData?.missing ? forWork(await loadDDS(map.name)) : null,
+  const job = map.name && !map.userData?.missing ? forWork(await loadDDS(map.name, true)) : null,
     got = await work('sprigs', { mips: job?.mips.slice(0, 1), kind: job?.kind, n: sharp, cut: CUT, to });
   if (!got) return;
   const tex = new THREE.CompressedTexture(got.mips, sharp, sharp, THREE.RGBA_S3TC_DXT5_Format);

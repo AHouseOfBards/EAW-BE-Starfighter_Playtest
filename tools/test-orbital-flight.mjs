@@ -99,6 +99,19 @@ for (let i = 1; i < 50; i++) {
     checked++;
   }
   assert.ok(checked > 10);
+  // Looking down with the camera's reach drawn in: every corner of every bank stays within it, or it is cut straight across.
+  const far = 900;
+  camera.position.set(0, 0, 700);
+  camera.rotation.set(0.2, 0, 0.6);
+  camera.updateMatrixWorld();
+  deck.draw(scene, camera, 1, 50, 1, [1, 1, 1], far, Infinity, 0);
+  const inverse = camera.matrixWorld.clone().invert();
+  const points = deck.mesh.geometry.attributes.position.array;
+  assert.ok(deck.order.some(bank => bank.depth > far));
+  for (let i = 0; i < deck.order.length * 4; i++) {
+    const corner = new THREE.Vector3().fromArray(points, i * 3).applyMatrix4(inverse);
+    assert.ok(-corner.z <= far * 0.9 + 0.01);
+  }
   deck.dispose();
 }
 
@@ -206,7 +219,7 @@ for (let i = 1; i < 50; i++) {
   const entry = new OrbitEntry({ space, lib: { THREE } });
   assert.equal(entry.mapPlanet(), planet);
   entry.planet = { prop: planet, fades: [] };
-  entry.borrowPlanet(planet);
+  await entry.borrowPlanet(planet);
   assert.equal(entry.planet.root.children.length, 1);
   assert.ok(Math.abs(entry.planet.r0 - 5) < 0.001);
   glow.geometry.addEventListener('dispose', () => assert.fail('map glow must survive the descent'));
@@ -301,7 +314,9 @@ for (const fogEnd of [0, 4800]) {
     const range = new Vector2(fogEnd * 0.4, fogEnd);
     entry.landAir(new Color(), range);
     const visibility = range.y ? Math.max(0, Math.min(1, (range.y - altitude) / (range.y - range.x))) : 1;
-    const ground = visibility * (1 - (entry.shell?.visible ? entry.shell.material.opacity : 0));
+    // (the veil lies behind the ground: what hides the ground hides what stands on it just as much)
+    if (entry.shell?.visible) assert.ok(entry.shell.scale.x > altitude);
+    const ground = visibility;
     assert.ok(ground >= previous - 0.001 && ground - previous < 0.04, JSON.stringify({ frame, previous, ground, fogEnd }));
     if (ground > 0.1 && ground < 0.9) hazyFrames++;
     previous = ground;

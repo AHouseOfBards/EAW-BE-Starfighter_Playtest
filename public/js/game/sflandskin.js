@@ -72,7 +72,7 @@ const picture = (name, paint = null) => {
   if (!made.has(key))
     made.set(
       key,
-      loadDDS(name).then(dds => {
+      loadDDS(name, true).then(dds => {
         const m = dds?.mipmaps.find(m => m.width <= SIZE && m.width === m.height),
           kind = dds?.format === THREE.RGBA_S3TC_DXT1_Format ? 1 : dds?.format === THREE.RGBA_S3TC_DXT3_Format ? 3 : dds?.format === THREE.RGBA_S3TC_DXT5_Format ? 5 : 0;
         if (!m || !dds.compressed || !kind) return null;

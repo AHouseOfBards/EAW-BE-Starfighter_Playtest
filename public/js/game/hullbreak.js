@@ -409,7 +409,9 @@ export function breakModel(obj, n, scene, rnd = Math.random, cut = null) {
   obj.matrixWorld.decompose(pos, quat, scl);
   // the caps: one across each seam, shared by the pieces either side of it (on the seam's own tilted plane)
   const caps = seams.map((s, k) =>
-    cut ? null : capGeometry(cuts[k], ax, bx, cx, (bb, cc) => lo + (s.at + (s.gb * (bb - bmid)) / sb + (s.gc * (cc - cmid)) / sc) * len, s.seed)
+    cut
+      ? null
+      : capGeometry(cuts[k], ax, bx, cx, (bb, cc) => lo + (s.at + (s.gb * (bb - bmid)) / sb + (s.gc * (cc - cmid)) / sc) * len, s.seed)
   );
   parts.forEach((P, i) => {
     P.caps = [caps[i - 1], caps[i]].filter(Boolean);
