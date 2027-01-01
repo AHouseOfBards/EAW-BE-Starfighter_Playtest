@@ -237,15 +237,15 @@ function academySetup(part) {
   };
 }
 // Free Flight's (sffreeflight.js): the pilot alone; the other side has a seat and nothing that flies. `pick`: the map, and
-// over land its time of day and weather and whether it is a beta map (its key), from sffreemenu.js.
-function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '', beta = '' }) {
+// over land its time of day, weather and clouds and whether it is a beta map (its key), from sffreemenu.js.
+function freeSetup({ mapFile, land = false, timeOfDay = '', weather = '', noClouds = false, beta = '' }) {
   const sides = sfFactionsOf(FACTIONS);
   return {
     ...academySetup(),
     mapFile,
     teamFactions: [sides[0], sides[1] || sides[0]],
     starfighterMode: 'free_flight',
-    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather, ...(beta ? { beta } : {}) } : {}) }
+    sfOptions: { factions: FACTIONS.slice(), ...(land ? { variant: 'ground', landMap: mapFile, timeOfDay, dsWeather: weather, noClouds, ...(beta ? { beta } : {}) } : {}) }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -3803,9 +3803,9 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : params.has('sfmode') && params.has('sfhost') && p.human ? { peer: 0 } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
-      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time=, &weather= and &beta= (its key)
+      // ?sfmode=free: Free Flight over the map chosen, or over land map &dsmap= (a file's name), with &time=, &weather=, &clouds=off and &beta= (its key)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'free_flight'
-        ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '', beta: params.get('beta') || '' })
+        ? freeSetup({ mapFile: params.get('dsmap') || sel.value, land: params.has('dsmap'), timeOfDay: params.get('time') || '', weather: params.get('weather') || '', noClouds: params.get('clouds') === 'off', beta: params.get('beta') || '' })
         : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>

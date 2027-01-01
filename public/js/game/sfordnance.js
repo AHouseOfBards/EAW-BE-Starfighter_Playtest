@@ -13,6 +13,7 @@
 // All of them burst on rocks and on ships of either side, so both are cover. A rock takes no harm.
 
 import { db } from '../gamedata.js';
+import { HIDDEN, cloudHides, narrowed } from './sfcloudrule.js';
 
 const RAD = Math.PI / 180;
 
@@ -161,11 +162,23 @@ export function guideOrdnance(made, how) {
   }
 }
 
-// Where shot `p`, homing on starfighter `t`, steers for (in `out`); false once it has lost sight of it.
+// Where shot `p`, homing on starfighter `t`, steers for (in `out`); false once it has lost sight of it. In cloud it sees less far
+// to the sides, and looks only now and then: between, it steers for the last place (sfcloudrule.js).
 export function seekPoint(p, t, dt, out) {
   const s = p.seek,
-    to = courseOf(t),
-    k = 1 - Math.exp(-dt / SEEK.course);
+    now = t.world?.time || 0;
+  if (now < s.next) {
+    s.wait += dt;
+    out.x = s.x;
+    out.y = s.y;
+    out.z = s.z;
+    return true;
+  }
+  const hidden = t.world?.sfLand ? cloudHides(t.world, p, t) : 0,
+    to = courseOf(t);
+  dt += s.wait || 0;
+  s.wait = 0;
+  const k = 1 - Math.exp(-dt / SEEK.course);
   s.dx += (to.x - s.dx) * k;
   s.dy += (to.y - s.dy) * k;
   s.dz += (to.z - s.dz) * k;
@@ -174,11 +187,17 @@ export function seekPoint(p, t, dt, out) {
     y = t.y - p.y,
     z = (t.z || 0) - p.z,
     d = Math.hypot(x, y, z);
-  if (x * p.vx + y * p.vy + z * p.vz < SEEK.cone * d * p.speed) return false;
+  if (x * p.vx + y * p.vy + z * p.vz < narrowed(SEEK.cone, HIDDEN.seek, hidden) * d * p.speed) return false;
   const ahead = s.speed * Math.min(SEEK.lead, d / p.speed);
   out.x = t.x + s.dx * ahead;
   out.y = t.y + s.dy * ahead;
   out.z = (t.z || 0) + s.dz * ahead;
+  if (hidden > 0) {
+    s.next = now + HIDDEN.seekEvery * hidden;
+    s.x = out.x;
+    s.y = out.y;
+    s.z = out.z;
+  }
   return true;
 }
 

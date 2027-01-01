@@ -25,6 +25,7 @@ import { placeRider } from './sfwingin.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 import { sideOf } from './sflandmade.js';
+import { readyClouds } from './sfcloudrule.js';
 import { layWeather } from './sfweather.js';
 import { allThere, poseThings } from './sfremake.js';
 
@@ -245,6 +246,8 @@ export async function layRaid(map, setup, maps = undefined) {
     if (free) (land.seed = o.landSeed), (land.free = true);
     else planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed, first);
     await layWeather(land, map, o);
+    // (a page has the clouds' shapes from the worker that makes its pictures)
+    if (typeof document === 'undefined') readyClouds(land);
     standThings(land, getModelData);
     // (read meanwhile, all at once: the view asks for them one after the other)
     if (typeof document !== 'undefined') preloadModels(plainerFiles(land));

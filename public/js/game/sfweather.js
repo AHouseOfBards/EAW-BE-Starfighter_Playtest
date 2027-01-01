@@ -85,6 +85,8 @@ export async function layWeather(land, map, o) {
     // (a map of our own is lit as it stands: none there yet)
     kind = land.opts?.made ? '' : pickWeather(weatherWish((o.dsWeather ??= url?.get('dsweather') || '')), weatherKinds(src.terrainType, all, tables?.scenarios), o.landSeed);
   o.weatherNow = kind;
+  // (clouds or none, as the host picked: the same on every page. `?dsclouds=off` asks for none)
+  land.noClouds = !!(o.noClouds ??= url?.get('dsclouds') === 'off');
   // (one way all battle: landWind)
   land.windTo = (((o.landSeed >>> 0) * 0.618034) % 1) * Math.PI * 2;
   // (some storms have lightning: only to be seen)

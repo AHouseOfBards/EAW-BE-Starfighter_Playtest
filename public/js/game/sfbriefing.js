@@ -15,6 +15,7 @@ import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from '
 import { betaOf, downloadLine } from './sfbetamaps.js';
 import { layRaid } from './sflandraid.js';
 import { SETS } from './sflandsets.js';
+import { cloudLine } from './sfcloudrule.js';
 import { weatherLine } from './sfweather.js';
 import { ownSpaceName } from './sfmapnames.js';
 import { LAND_NAMES, isLandSite, wantsLand } from './sfland.js';
@@ -222,7 +223,8 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     sessionStorage.setItem(at, String(pick));
   } catch {}
-  // (and the weather over a ground base: sfweather.js)
-  const sky = setup.sfOptions?.variant === 'ground' ? weatherLine(setup.sfOptions.weatherNow) : '';
-  return { title, text: [fillBriefing(texts[pick], setup, place, on, !!where), poolLine(setup), sky].filter(Boolean).join(' ') };
+  // (and the weather and the clouds over a ground base: sfweather.js, sfcloudrule.js)
+  const o = setup.sfOptions,
+    sky = o?.variant === 'ground' ? [weatherLine(o.weatherNow), cloudLine(o.noClouds)] : [];
+  return { title, text: [fillBriefing(texts[pick], setup, place, on, !!where), poolLine(setup), ...sky].filter(Boolean).join(' ') };
 }

@@ -16,7 +16,6 @@ import { loadDDS, loadTexture } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { landModelOf } from './sfland.js';
 import { hazeSun, work } from './sflandtex.js';
-import { SF_PREFS } from './sfprefs.js';
 
 const DEG = Math.PI / 180;
 const clamp = THREE.MathUtils.clamp;
@@ -165,7 +164,7 @@ function puffs() {
 
 // Puts the sky of `map` behind the renderer's scene and gives the haze its colour. `ticks` takes what moves in it.
 // Returns { ready (once its clouds are there), above (its colour overhead), free }.
-// `cloudy`: how cloudy the battle is, 0 to 1 (sfclouds.js cloudiness).
+// `cloudy`: how cloudy the battle is, 0 to 1 (sfcloudrule.js cloudiness), or null without any.
 // `given`: { haze, warm }, for a map that says itself what its haze is and what more of it there is toward the sun.
 export async function landSky(renderer, map, ticks, given = null, cloudy = 0.5) {
   const env = map.environment,
@@ -318,11 +317,9 @@ function skyOf(params, clouds, heaps, dusk, ticks, dye, cloudy) {
       deepHaze: lighting.deepHaze
     }
   });
-  // (on a nearly clear day the map's own are few as well, and off they are gone)
-  const { range } = m.uniforms,
-    some = range.value.w - 0.3 * Math.max(0, 1 - 2 * cloudy);
+  // (on a nearly clear day the map's own are few as well, and a match without clouds has none of them)
+  if (kind === 0) m.uniforms.range.value.w = cloudy === null ? -4 : m.uniforms.range.value.w - 0.3 * Math.max(0, 1 - 2 * cloudy);
   ticks.push(dt => {
-    if (kind === 0) range.value.w = SF_PREFS.clouds ? some : -4;
     // (each layer of them goes round once in a while: they come back to where they were with no jump)
     over.x = (over.x + dt * rate * 0.4) % 1000;
     over.y = (over.y + dt * rate * 0.17) % 1000;
