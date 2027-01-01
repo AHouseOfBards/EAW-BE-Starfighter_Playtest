@@ -283,10 +283,10 @@ function activate(d, scope) {
   if (!cur || !list.includes(cur)) return take(d, start(d, list));
   if (cur !== focused) focus(cur);
   // (a key's box on the keyboard pages is pressed, not typed in)
-  if (focused.tagName === 'INPUT' && !focused.readOnly && !/checkbox|radio|button|range/.test(focused.type)) {
+  if (focused.tagName === 'INPUT' && !focused.readOnly && !/checkbox|radio|button/.test(focused.type)) {
     focused.focus();
     // (on a screen of ours no click of the pointer brings the keyboard)
-    if (d.page || d.own) openPadKeyboard(focused);
+    if ((d.page || d.own) && focused.type !== 'range') openPadKeyboard(focused);
     return;
   }
   if (focused.tagName === 'SELECT') return choose(focused, 1, true);
