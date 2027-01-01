@@ -1,9 +1,10 @@
-// Free Flight's map choice: space or ground, the map by its picture, and over land the time of day and the weather.
+// Free Flight's map choice: space or ground, the map by its picture, and over land the time of day, the weather and the clouds.
 import { skirmishMaps } from '../ted.js';
 import { findRaidMaps, isRaidMap, isSceneMap } from './sfmodes.js';
 import { BETA_MAPS, betaUnknown, downloadLine, findBetaMaps, setToCome } from './sfbetamaps.js';
 import { bytesToCome, loadQuietly } from './sfpacks.js';
 import { MapPick, copyOf, mapFacts, mapPicture } from './sfmappick.js';
+import { CLOUD_WISHES } from './sfcloudrule.js';
 import { sfMapName } from './sfmapnames.js';
 import { WEATHER } from './sfweather.js';
 import { TIMES } from './sftimeofday.js';
@@ -16,12 +17,12 @@ const SPACE = 'space',
   AGAIN = 4000,
   TRIES = 15;
 
-// Opens it. `maps`: the space maps this game has. `start({ mapFile, land, timeOfDay, weather, beta })` when the pilot flies;
+// Opens it. `maps`: the space maps this game has. `start({ mapFile, land, timeOfDay, weather, noClouds, beta })` when the pilot flies;
 // `onClose` when they go back.
 export async function openFreeMenu({ maps, start, onClose }) {
   let [lands, beta] = await Promise.all([findRaidMaps().catch(() => []), findBetaMaps().catch(() => [])]),
     files = { [SPACE]: maps.filter(m => !isRaidMap(m) && !isSceneMap(m)), [GROUND]: lands || [] };
-  let at = { over: SPACE, time: '', weather: '' };
+  let at = { over: SPACE, time: '', weather: '', clouds: '' };
   try {
     at = { ...at, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
   } catch {}
@@ -44,13 +45,13 @@ export async function openFreeMenu({ maps, start, onClose }) {
       if (m.beta) size(m.beta);
       screen.close(true);
       const can = (v, list) => (list?.includes(v) ? v : '');
-      start({ mapFile: m.file, land: m.land, ...(m.beta ? { beta: m.beta.key } : {}), ...(m.land ? { timeOfDay: can(at.time, m.times), weather: at.weather === 'none' ? 'none' : can(at.weather, m.weather) } : {}) });
+      start({ mapFile: m.file, land: m.land, ...(m.beta ? { beta: m.beta.key } : {}), ...(m.land ? { timeOfDay: can(at.time, m.times), weather: at.weather === 'none' ? 'none' : can(at.weather, m.weather), noClouds: at.clouds === 'off' } : {}) });
     },
     over(b) {
       at.over = b.dataset.over;
       fill();
     },
-    // (the map's time of day or weather)
+    // (the map's time of day, weather or clouds)
     set(b) {
       at[b.dataset.key] = b.dataset.value;
       options();
@@ -92,14 +93,16 @@ export async function openFreeMenu({ maps, start, onClose }) {
         : [
             // (a map with one light has nothing to choose)
             ...(m.times?.length > 1 ? [row('time', 'Time of day', [['', 'Random'], ...m.times.map(t => [t, TIMES[t]])])] : []),
-            ...(m.weather?.length ? [row('weather', 'Weather', [['', 'Random'], ['none', 'Clear'], ...m.weather.map(k => [k, WEATHER[k].label])])] : [])
+            ...(m.weather?.length ? [row('weather', 'Weather', [['', 'Random'], ['none', 'Clear'], ...m.weather.map(k => [k, WEATHER[k].label])])] : []),
+            // (with the rest, once the map is read: alone it would take the focus from what comes above it)
+            ...(m.read ? [row('clouds', 'Clouds', CLOUD_WISHES.map(([none, label]) => [none ? 'off' : '', label]))] : [])
           ];
     const box = screen.$('.opts'),
       was = box.contains(document.activeElement) && document.activeElement.dataset;
     box.hidden = !rows.length;
     box.innerHTML = rows.length ? `<div class="opt">${rows.join('')}</div>` : '';
     // (drawn anew, it keeps the focus)
-    if (was) (box.querySelector(`[data-key="${was.key}"][data-value="${was.value}"]`) || screen.$('[data-do="start"]')).focus({ focusVisible: true });
+    if (was) (box.querySelector(`[data-key="${was.key}"][data-value="${was.value}"]`) || pick.chosen.el).focus({ focusVisible: true });
   }
   const nameOf = id => (id.startsWith('beta ') ? BETA_MAPS[id.slice(5)]?.name || 'That map' : sfMapName(id));
   // How much of a beta map is still to be downloaded: nothing, once it is here.
@@ -125,7 +128,7 @@ export async function openFreeMenu({ maps, start, onClose }) {
     on();
     const cv = await mapPicture(m);
     if (pick.chosen === m) screen.$('.big').replaceChildren(...(cv ? [copyOf(cv)] : []));
-    Object.assign(m, await mapFacts(m));
+    Object.assign(m, await mapFacts(m), { read: true });
     if (pick.chosen === m) {
       options();
       on();

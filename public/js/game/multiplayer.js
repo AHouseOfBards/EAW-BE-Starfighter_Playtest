@@ -13,6 +13,7 @@ import { advancedOptions, battlefrontLayout, battlefrontLists, fillMapLists, pla
 import { seatsFor } from './hotjoin.js';
 import { escapeLeaves, setTitle, sfMapSummary, sfOptionGroups, sfSetupOptions } from './sfoptions.js';
 import { setLabel } from './sflandsets.js';
+import { cloudLabel } from './sfcloudrule.js';
 import { weatherLabel } from './sfweather.js';
 import { battleMatch, battleSides, campaignMatch, campaignVariant, chooseSeat, savedMatch, savedSides, savedSlots } from './matchsetup.js';
 import { openInstantBattle } from './instantmenu.js';
@@ -2262,6 +2263,7 @@ async function openStaging(args) {
                     ...(st.dsVariant === 'ground' || !st.dsVariant
                       ? [
                           ['Ground Base weather', weatherLabel(st.dsWeather)],
+                          ['Ground Base clouds', cloudLabel(st.dsNoClouds)],
                           ['Ground Base first objective', setLabel(st.dsSet)]
                         ]
                       : [])

@@ -236,6 +236,29 @@ for (const [saved, name] of [[{ over: 'ground', groundMap: 'beta GONE' }, 'That 
   closed = 0;
 }
 
+// (choosing a land map, the focus goes on to Time of day, the first of its rows, and not to Clouds)
+body.replaceChildren();
+el = await open({ over: 'ground', groundMap: 'beta CORUSCANT' });
+card(el, 'Endor').focus();
+card(el, 'Endor').click();
+await sleep(100);
+assert.equal(document.activeElement.dataset.key, 'time', 'on to Time of day, not Clouds');
+// (with the focus on an option that the next map does not yet have, the redraw leaves it on that map's card, never on Fly)
+body.replaceChildren();
+el = await open({ over: 'ground', groundMap: 'beta CORUSCANT' });
+{
+  const fly = el.querySelector('[data-do="start"]'),
+    focus = fly.focus.bind(fly),
+    next = card(el, 'Endor');
+  let onFly = 0;
+  fly.focus = () => (onFly++, focus());
+  el.querySelectorAll('.opts button').at(-1).focus();
+  next.click();
+  assert.equal(onFly, 0, 'a redraw that lost the focused option does not go to Fly');
+  assert(document.activeElement === next, 'it is on the map\'s card');
+}
+stays(el, 'nothing started');
+
 // (one file of a map not there: it is not offered. In a module of its own, as what is known is kept)
 answer = u => (u.endsWith('MAP.TED') ? 404 : 200);
 const other = await import('../public/js/game/sfbetamaps.js?other');

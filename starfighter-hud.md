@@ -39,6 +39,8 @@ Some things are not messages:
 - **Why a torpedo does not lock:** over a land map, `BEHIND COVER` stands at the target's mark while the ground or a
   building is between it and the pilot. Trees don't count. A lock that was at least half made and is lost this way is
   also news, `LOCK LOST · TARGET BEHIND COVER`.
+- **Why a torpedo locks slowly:** while cloud makes a lock that is being made take at least a quarter longer, `CLOUD`
+  stands in the same place and in the cockpit's scope. `BEHIND COVER` goes before it; a finished lock says `LOCKED`.
 - **The next step** in Flash Action stays under the morale bar, because it is true for the whole phase.
 - **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`. Their words are always on a dark
   plate. Aim marks have a dark edge. Both must read over snow and a bright sky. An enemy Hero's mark

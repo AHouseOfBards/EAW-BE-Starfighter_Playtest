@@ -77,7 +77,8 @@ console.log('ok: the shapes repeat without a seam');
   console.log('ok: clouds of many sizes, at many heights, with open sky between');
 }
 
-const A = read('game/sfclouds.js'),
+const R = read('game/sfcloudrule.js'),
+  A = read('game/sfclouds.js'),
   B = read('gpu/programs-sf.js'),
   part = (s, from, to) => {
     const i = s.indexOf(from);
@@ -102,10 +103,10 @@ for (const k of ['smoothstep(0.03, 0.24 + 0.22 * smoothstep(3500.0, 8000.0, t), 
 }
 console.log('ok: both shaders have the same numbers');
 
-const kinds = [...part(A, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ form: (\d)/gm)].map(m => m[1]);
+const kinds = [...part(R, 'const KINDS = {', '\n};').matchAll(/^ {2}(\w+): \{ form: (\d)/gm)].map(m => m[1]);
 assert.deepEqual(kinds, ['fair', 'rain', 'snow', 'sand']);
 const by = readdirSync(js + 'game').filter(f => /\.js$/.test(f) && /from '\.\/sfclouds\.js'/.test(read('game/' + f)));
-assert.deepEqual(by.sort(), ['sffarwoods.js', 'sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of the clouds');
+assert.deepEqual(by.sort(), ['sffarwoods.js', 'sflandplant.js', 'sflandtufts.js', 'sflandview.js'], 'something that is not only drawn knows of their pictures');
 // beside a cloud, as far as its heaps are pushed out, the heights have no steps: a heap would end at an upright cut
 {
   const n = 1024,
@@ -161,7 +162,7 @@ assert.deepEqual(by.sort(), ['sffarwoods.js', 'sflandplant.js', 'sflandtufts.js'
   assert.ok(now < 0.5, `a cloud stands like a box: ${now.toFixed(2)}`);
   console.log('ok: no cloud stands like a box');
 }
-const over = new Function(part(A, 'const COVER', '\nconst FAR').replaceAll('export ', '') + '; return coverOver;')();
+const over = new Function(part(R, 'const COVER', '\n\nconst part').replaceAll('export ', '') + '; return coverOver;')();
 // from battle to battle a nearly clear sky, a well covered one and all between, the same for everyone in it
 for (const land of ['FOREST', 'DESERT', 'URBAN', '']) {
   const shares = Array.from({ length: 400 }, (_, s) => over(land, (s * 2654435761) % 4294967296)).sort((a, b) => a - b);
@@ -170,8 +171,8 @@ for (const land of ['FOREST', 'DESERT', 'URBAN', '']) {
 }
 const mid = land => over(land, 0.5 / 0.618034);
 assert.ok(Math.abs(mid('FOREST') - 0.52) < 0.03 && mid('DESERT') < 0.25, 'the middle battle has the cloud its land should');
-// off in Flight Settings: no picture made, no pass drawn
-assert.match(part(A, 'get level() {', '}'), /!SF_PREFS\.clouds \? null/);
+// a match without clouds: no picture made, no pass drawn
+assert.match(part(A, 'get level() {', '}'), /this\.land\.noClouds \? null/);
 assert.match(part(A, 'draw(r) {', 'const cam'), /if \(!on\) return/);
-assert.match(A, /this\.ready = SF_PREFS\.clouds \? this\.make\(\)/);
+assert.match(part(A, '  make() {', 'Promise.all'), /if \(this\.land\.noClouds\) return/);
 console.log('ok: each weather has its clouds, and only what is drawn knows of them');
