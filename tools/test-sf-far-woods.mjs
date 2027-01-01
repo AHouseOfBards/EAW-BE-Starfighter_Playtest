@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { decodeDXT } from '../public/js/ddsdecode.js';
 import { DOTS, SHEET, VIEWS, bakeTree, reachOf } from '../public/js/game/farbake.js';
 import { FAR_SOW, sowFar, standOf, treesOf } from '../public/js/game/sflandfarsow.js';
-import { WoodAlong, standing } from '../public/js/game/sfwoodalong.js';
+import { untilOf, WoodAlong, standing } from '../public/js/game/sfwoodalong.js';
 
 // ---- a tree of a trunk and one ball of leaves, red on its +x side
 const quad = (at, w, h) => [-w, -w, h[0], w, -w, h[0], w, w, h[1], -w, w, h[1]].map((v, i) => v + at[i % 3]);
@@ -97,9 +97,10 @@ assert.ok(sowFar(land({ made: null }), kinds, stands.length, 9000).length < dry.
 // ---- the wood round a craft far past the edge (sfwoodalong.js)
 const card = new THREE.PlaneGeometry(1, 1),
   model = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()),
-  its = kinds.map(k => ({ ...k, tiles: [{ at: [], meshes: [model] }] })),
+  its = kinds.map(k => ({ ...k, tall: 200, tiles: [{ at: [], meshes: [model] }] })),
   along = new WoodAlong(land(), its, sowFar(land(), its, stands.length, 9000), { picture: t => [t.x, t.y, t.z, t.turn, 0, 0, 0, 0, 0, 0, 0, 0, t.layer, 0, ...t.stand], card, material: model.material, beside: 600, far: 2600 }),
   models = () => along.models.reduce((n, m) => n + m.n, 0);
+assert.ok(untilOf({ x: 0, y: 0, size: 1.2 }, 900, 400) > untilOf({ x: 0, y: 0, size: 1 }, 900, 200), 'a tall one is a picture from further off');
 along.frame({ x: 0, y: 0, z: 300 });
 assert.deepEqual([along.trees.count, models()], [0, 0], 'none of it over the battle');
 for (const eye of [{ x: 13800, y: 0, z: 300 }, { x: -13800, y: 12800, z: 300 }, { x: 5000, y: 100, z: 300 }]) {

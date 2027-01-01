@@ -140,6 +140,8 @@ export class SfNet {
   // scoreboard says so instead and stays up for Leave Match.
   hostGone(why) {
     clearInterval(this.readyTimer);
+    // (still loading: sfloadguard.js)
+    if (this.game.loadGuard) return this.game.loadGuard.fail('lost', why);
     if (this.game.over || this.goneTimer) return;
     this.game.message?.(why, 'bad');
     this.goneTimer = setTimeout(() => {

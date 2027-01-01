@@ -3,9 +3,11 @@
 // land game's materials read, round where the pilot looks. With shadows turned off in the graphics settings a pilot still
 // needs their craft's to tell how high they are: LandShadows lays a soft outline of each craft on the ground, along the
 // same sun.
+import { stays } from './sfstays.js';
 import * as THREE from 'three';
 import { depthMaterial, lighting } from '../model.js';
 import { gfx, shadowSize } from '../gfx.js';
+import { blocksOf } from './sflandcrowd.js';
 import { cutOf } from './sflandplant.js';
 
 const FADE = 420, // how high above the ground a craft's shadow is gone (units)
@@ -219,10 +221,19 @@ const copyMaterial = still =>
     colorWrite: false,
     side: THREE.DoubleSide
   });
+// What the materials read while none is drawn (as model.js has it at first).
+function noShadow() {
+  const t = new THREE.DepthTexture(1, 1);
+  t.compareFunction = THREE.LessEqualCompare;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 // A target whose depth is read as a picture.
 function depthTarget(size, compared) {
   const t = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
   t.depthTexture = new THREE.DepthTexture(size, size);
+  t.depthOnly = true; // (renderer.js targetOf)
   t.depthTexture.type = THREE.UnsignedIntType;
   if (compared) t.depthTexture.compareFunction = THREE.LessEqualCompare;
   t.depthTexture.magFilter = t.depthTexture.minFilter = compared ? THREE.LinearFilter : THREE.NearestFilter;
@@ -235,7 +246,9 @@ const drop = t => {
 };
 const _c = new THREE.Vector3(),
   _look = new THREE.Vector3(),
-  _s = new THREE.Vector3();
+  _s = new THREE.Vector3(),
+  _m = new THREE.Matrix4(),
+  _ball = new THREE.Sphere();
 
 export class SunShadows {
   // `ground` is the ground's pieces, `tiles` the things standing on it (sflandview.js propsOf), `more` what else throws
@@ -258,26 +271,33 @@ export class SunShadows {
     this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     this.still = [];
+    this.crowds = new Map(); // a city's things, by shape: one draw for all of a kind that reach the map
     this.cuts = new Map();
     this.units = new Map(); // by geometry: the parts of craft and buildings
     this.parts = new WeakMap(); // each unit's meshes that throw a shadow
-    const add = (mesh, ball) => {
-      mesh.matrixAutoUpdate = false;
-      mesh.frustumCulled = false;
-      mesh.visible = false;
-      this.lying.add(mesh);
-      const g = mesh.geometry;
-      this.still.push({ mesh, ball, load: ((g.index ?? g.attributes.position)?.count || 0) * (mesh.count ?? 1) + 3000 });
-    };
     for (const m of ground.children) {
       // (the hills well past the battle's edge throw none: they are where the shadow map ends, which would cut theirs off
       // in a dark blot with straight sides)
       const { center: c, radius } = m.geometry.boundingSphere;
       if (Math.max(Math.abs(c.x) - land.halfX, Math.abs(c.y) - land.halfY) - Math.min(radius, 900) * 0.7 > 700) continue;
-      add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+      this.add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
     }
+    this.stand(tiles);
+  }
+
+  add(mesh, ball) {
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    this.lying.add(mesh);
+    const g = mesh.geometry;
+    this.still.push({ mesh, ball, load: ((g.index ?? g.attributes.position)?.count || 0) * (mesh.count ?? 1) + 3000 });
+  }
+
+  // `tiles` of what stands on the ground throw one too, all but those lower than `low` (`many`: each kind as one draw).
+  stand(tiles, low = LOW, many = false) {
     for (const t of tiles) {
-      if (t.tall < LOW) continue;
+      if (t.tall < low) continue;
       for (const o of t.shade || t.meshes) {
         const m = o.material;
         // (grass would lay thin dark streaks across the ground it stands in)
@@ -285,11 +305,83 @@ export class SunShadows {
         const faint = m.transparent && !m.alphaTest && m.depthWrite === false;
         if (faint && !(t.tree && t.shade && m.uniforms?.alphaRef)) continue;
         // (leaves keep their holes: only a solid one has a plain twin)
+        if (many) {
+          this.gather(o, depthMaterial(m) || m);
+          continue;
+        }
         const im = new THREE.InstancedMesh(o.geometry, faint ? this.cutOut(m) : depthMaterial(m) || m, o.count);
         im.instanceMatrix = o.instanceMatrix;
-        add(im, o.boundingSphere);
+        this.add(im, o.boundingSphere);
       }
     }
+  }
+
+  // Puts the pieces of `o` with those of its kind all over the map: a city has too many kinds in too many tiles to draw
+  // them tile by tile twice a frame.
+  gather(o, material) {
+    const from = o.geometry,
+      kinds = this.crowds;
+    let c = kinds.get(from.attributes.position);
+    if (!c) kinds.set(from.attributes.position, (c = { from, material, m: [], ball: [], tint: null, mesh: null }));
+    if (!Array.isArray(c.m)) [c.m, c.ball] = [[...c.m], [...c.ball]];
+    if (!from.boundingSphere) from.computeBoundingSphere();
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, _m);
+      _ball.copy(from.boundingSphere).applyMatrix4(_m);
+      c.m.push(..._m.elements);
+      c.ball.push(_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius);
+    }
+    this.blocks = null;
+  }
+
+  // Those of each kind that could throw a shadow into the map `at`, as what is to be drawn into it.
+  crowd(at) {
+    if (!this.crowds.size) return [];
+    if (!this.blocks) {
+      this.blocks = blocksOf([...this.crowds.values()], 400);
+      for (const c of this.crowds.values()) {
+        const n = c.ball.length / 4,
+          g = new THREE.BufferGeometry();
+        for (const k in c.from.attributes) if (!c.from.attributes[k].isInstancedBufferAttribute) g.setAttribute(k, c.from.attributes[k]);
+        g.setIndex(c.from.index);
+        g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+        if (c.mesh) this.lying.remove(c.mesh);
+        c.mesh = stays(new THREE.InstancedMesh(g, c.material, n));
+        c.mesh.matrixAutoUpdate = c.mesh.frustumCulled = false;
+        c.drawn = new Int32Array(c.parts.length / 3).fill(-1);
+        c.many = 0;
+        this.lying.add(c.mesh);
+      }
+    }
+    for (const b of this.blocks) b.on = this.whole || this.reaches(at, b.x, b.y, b.z, b.r);
+    const come = [];
+    for (const c of this.crowds.values()) {
+      const { mesh, m, parts, drawn } = c;
+      let many = 0,
+        same = true,
+        n = 0;
+      for (let i = 0; i < parts.length; i += 3) {
+        if (!this.blocks[parts[i]].on) continue;
+        if (drawn[many] !== i) same = false;
+        drawn[many++] = i;
+        n += parts[i + 2];
+      }
+      mesh.count = n;
+      // (the very pieces it had: nothing to copy, nor to send again)
+      if (!same || many !== c.many) {
+        const to = mesh.instanceMatrix.array;
+        for (let q = 0, at = 0; q < many; q++) {
+          const i = drawn[q];
+          to.set(m.subarray(parts[i + 1] * 16, (parts[i + 1] + parts[i + 2]) * 16), at * 16);
+          at += parts[i + 2];
+        }
+        c.many = many;
+        if (n) mesh.instanceMatrix.needsUpdate = true;
+      }
+      if (!n) continue;
+      come.push({ mesh, load: ((mesh.geometry.index ?? mesh.geometry.attributes.position)?.count || 0) * n + 3000 });
+    }
+    return come;
   }
 
   // Leaves that some mods have drawn see-through, with no edge to them, as a shadow is thrown by them: cut out.
@@ -308,6 +400,8 @@ export class SunShadows {
 
   dispose() {
     for (const c of this.cuts.values()) c.dispose();
+    // (they share their corners with what is drawn: those stay on the card while one of them is known to it)
+    for (const c of this.crowds.values()) c.mesh?.geometry.dispose();
     this.copy.geometry.dispose();
     this.copy.material.dispose();
     this.forget();
@@ -400,6 +494,7 @@ export class SunShadows {
     place();
     cam.updateProjectionMatrix();
     m.left = this.still.filter(({ ball }) => this.whole || this.reaches(m, ball.center.x, ball.center.y, ball.center.z, ball.radius));
+    m.left.push(...this.crowd(m));
     m.part = m.left.reduce((sum, s) => sum + s.load, 0) / STEPS;
     m.fresh = true;
     return m;
@@ -409,6 +504,7 @@ export class SunShadows {
   go(r, all) {
     const m = this.next;
     for (const s of this.still) s.mesh.visible = false;
+    for (const { mesh } of this.crowds.values()) if (mesh) mesh.visible = false;
     for (let sum = 0; m.left.length && (all || sum < m.part); ) {
       const s = m.left.pop();
       s.mesh.visible = true;
@@ -426,6 +522,14 @@ export class SunShadows {
 
   // Draws them for this frame, before the picture itself (render.js updateShadows).
   draw(renderer, world, r) {
+    // (the one for ships in space is as large, and nothing over land reads it)
+    const space = renderer.shadows;
+    if (space) {
+      renderer.shadows = null;
+      lighting.shadowMap.value = this.none = noShadow();
+      space.target.depthTexture.dispose();
+      space.target.dispose();
+    }
     this.none ||= lighting.shadowMap.value;
     if (!gfx.shadows || !world) {
       lighting.shadowOn.value = 0;

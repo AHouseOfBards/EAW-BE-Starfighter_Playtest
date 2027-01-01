@@ -496,6 +496,10 @@ the size. Don't change them to fix a wrong size.
   the strategy game.
 - **Craft take their speed from their profile.** `speedScale` in a craft's profile is a different value. Don't use the
   source's for craft.
+- **Bombers fly 1.3 times their profile's `sfEffSpeed`** (`BOMBER_PACE`), in every game and mode, whether a player or the AI
+  flies them. No other craft is slower than the X-wing (`SLOWEST_FIGHTER`), so every fighter outruns every bomber.
+  `craftPace()` in `sfdefs.js` holds both rules. Don't raise a single bomber with a `tweak`: the mod test expects each one
+  between the B-wing's speed and the Y-wing's.
 
 The mod test expects each flagship's speed scale to be above 0 and below 1. If a mod already flies at the right pace,
 change the test, not the value.
@@ -1044,7 +1048,7 @@ raided instead.
   for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
   units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
 - The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
-- A Ground Base (`RAID.tickets`, 45 in every game without a row in `RAID.pools`) and a Flagship with a row in `DS_POOLS`
+- A Ground Base (`RAID.tickets`, 28 in every game without a row in `RAID.pools`) and a Flagship with a row in `DS_POOLS`
   give the attackers that many tickets at the start and again with each phase they win. Any other raid starts with its
   `tickets` and gets 10 more a phase.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
@@ -1136,7 +1140,8 @@ offers those it has.
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
 - **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`, and every mod shares them. The attackers have
   `RAID.tickets`, all of them again with each phase they win, whichever sides fight. A game that can't work with that
-  number can have one of its own in `RAID.pools` (`any`, for all its sides). Give every measured raid its own seed: a
+  number can have one of its own in `RAID.pools` (`any`, for all its sides; Humanity's Retaliation has 42, its squadrons
+  being two or three craft). Give every measured raid its own seed: a
   seed that favours one side does so on every map. What decides a raid is its dearest phase, not the sum of them.
 - **If an attacker wins far more or fewer raids than the others, change the buildings.** `RAID.tough` makes them
   tougher or weaker for a pair of factions; its keys are the factions' identities (`REBELLION`, `CIS`), and `any` is for

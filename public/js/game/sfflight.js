@@ -6,6 +6,7 @@ import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
 import { driftAt, handLeft } from './sflandhand.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
+import { followWays, steerClear } from './sflandways.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
@@ -762,7 +763,12 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     }
     st.lean = (st.lean || 0) + clamp(lean - (st.lean || 0), -0.15 * dt, 0.15 * dt);
     st.leanAt = world.time;
-    if ((world.sfLand || world.time - (u.hyperEnd ?? -99) < 9) && !peel?.keep) {
+    // (after its leader, into a tunnel of a map of our own)
+    const way = world.sfLand?.opts.ways && modeTag === 'form' && !peel ? { gx, gy, gz, want } : null;
+    if (way && followWays(world, u, null, lead, wingTop, way)) {
+      ({ gx, gy, gz, want } = way);
+      k = skillOf(world, u).turnSkill ?? 1;
+    } else if ((world.sfLand || world.time - (u.hyperEnd ?? -99) < 9) && !peel?.keep) {
       _room.x = gx;
       _room.y = gy;
       _room.z = gz;
@@ -773,6 +779,12 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       gx = _room.x;
       gy = _room.y;
       gz = _room.z;
+    }
+    if (way) {
+      // (clear of the towers there)
+      Object.assign(way, { gx, gy, gz, want, turnFactor: 0 });
+      steerClear(world, u, wingTop, way);
+      ({ gx, gy, gz, want } = way);
     }
   }
 

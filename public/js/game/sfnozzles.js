@@ -2,11 +2,11 @@
 // glow over several engines, lights that are none, places left out. By model and its length in its own units (mods reuse the
 // file names for other models): [to its left, up, wide, tall] each, in those units; one that is not on the middle line has its
 // match on the other side, and one with no fourth number is round. With a fifth, it is
-// alone (the B-wings, whose hulls lie to one side). A sixth is how far ahead it lies, where that part of the hull is one that is
+// alone. A sixth is how far ahead it lies, where that part of the hull is one that is
 // also there to be hit, which sfengines.js does not look at.
 export const NOZZLES_AT = {
   'acclamator_patrol 750.0': [[69.076, -23.945, 28.387], [30.28, -26.784, 42.581]],
-  'arc-170_starfighter 23.7': [[-1.934, 0.225, 1.06]],
+  'arc-170_starfighter 19.7': [[-1.934, 0.225, 0.9]],
   'batil-class_carrier 981.0': [[52.832, 54.768, 19.422], [26.937, 54.768, 19.422], [52.832, 32.11, 19.422], [26.937, 32.11, 19.422]],
   'bs_kihraxz_a 6.1': [[0.69, 0.593, 0.217], [0.554, 0.368, 0.217], [0.256, -0.427, 0.199]],
   'bs_kihraxz_b 5.7': [[0.271, -0.448, 0.239]],
@@ -85,6 +85,7 @@ export const NOZZLES_AT = {
   'rebel_e_wing 4.4': [[1.369, -0.395, 0.22]],
   'rebel_mon_calamari_mc_75 522.0': [[5.3, 7.874, 8.622], [17.001, 9.106, 8.622]],
   'rebel_nebula_star_destroyer_prototype 475.7': [[0, 16.182, 55.133], [29.772, 12.874, 19.848], [54.582, 9.566, 19.848], [97.585, -16.347, 22.053]],
+  'rebel_x_wing 5.6': [[0.424, 0.492, 0.212], [0.445, -0.448, 0.212]],
   'rebel_y_wing 10.8': [[2.25, -0.008, 0.739]],
   'rep_clone_z95 18.1': [[1.984, -0.031, 0.972]],
   'rep_ntb 17.1': [[1.983, 1.487, 1.297], [0, 0.686, 0.915]],
@@ -94,8 +95,6 @@ export const NOZZLES_AT = {
   'rev_mandator 3521.2': [[308.01, -12.028, 47.845], [260.165, -28.475, 47.845], [213.816, -12.028, 47.845], [143.544, -18.009, 44.854], [143.544, -62.863, 44.854], [74.767, -19.504, 59.806], [0, -19.504, 59.806]],
   'rev_ntb_630 6.9': [[1.74, -0.004, 0.855], [0, -0.095, 0.712]],
   'rev_z95_headhunter 19.3': [[2.494, -0.161, 1.204]],
-  'rv_bwing 16.3': [[1.345, 2.115, 0.562, 0.562, 1], [0.69, 2.115, 0.562, 0.562, 1], [1.345, 1.132, 0.562, 0.562, 1], [0.69, 1.132, 0.562, 0.562, 1]],
-  'rv_bwing 37.9': [[-1.234, -0.09, 1.522, 1.522, 1], [-2.925, -0.09, 1.522, 1.522, 1], [-1.234, -2.373, 1.522, 1.522, 1], [-2.925, -2.373, 1.522, 1.522, 1]],
   'rv_dauntless 2654.0': [[72.571, -71.49, 98.561]],
   'rv_ewing 127.8': [[27.373, -9.276, 5.358]],
   'rv_ewing 13.1': [[2.802, -0.95, 0.549]],
@@ -114,7 +113,6 @@ export const NOZZLES_AT = {
   'rv_profundity 678.5': [[0, 9.934, 55.065, 16.519]],
   'rv_quasar 195.5': [[50.181, -1.768, 10.689], [28.208, -1.768, 10.689], [0, -1.768, 11.283]],
   'rv_x_wing 7.8': [[0.74, 0.753, 0.385], [0.74, -0.757, 0.385]],
-  'rv_xwing 35.9': [[2.75, 3.11, 1.7], [2.75, -2.69, 1.7]],
   'rv_ywing 15.9': [[3.356, -0.461, 0.969]],
   'rv_ywing 37.4': [[7.991, -0.281, 2.726]],
   'rv_z-95 29.9': [[3.197, 1.296, 1.802]],

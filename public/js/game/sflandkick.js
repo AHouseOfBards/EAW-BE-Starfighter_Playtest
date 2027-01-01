@@ -26,6 +26,8 @@ const KINDS = {
   // (stone and metal laid by hand: a little of what lies on it)
   paved: { life: 1.1, grow: 9, thick: 0.34, up: 7, out: 13, pale: 0.35, bits: 0.12, heavy: 0.3 },
   grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.32, bits: 1, heavy: 0.5 },
+  // (the swept plates of a city)
+  plate: { life: 0.9, grow: 8, thick: 0.14, up: 5, out: 12, pale: 0.4, bits: 0, heavy: 0.1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
   water: { life: 1, grow: 12, thick: 1, up: 34, out: 22, pale: 0, bits: 1 }
@@ -44,6 +46,7 @@ const EARTH = [1.16, 0.98, 0.74],
   GREEN = 0.14;
 // Which kind a ground texture is, by its name, then its bump map's; one that says nothing goes by its colour.
 const NAMES = [
+  [/^SF_CO_/i, 'plate'],
   [/concrete|carbonite|metal|pave|floor|tile|plaza/i, 'paved'],
   [/snow|ice/i, 'snow'],
   [/moss|grass|leaf|forest|jungle|grn(?!d)/i, 'grass'],

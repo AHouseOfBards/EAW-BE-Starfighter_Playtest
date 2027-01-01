@@ -29,6 +29,10 @@ const EDGE = 0.008;
 export const HEAVY = 1400;
 // From how far off those, and the ones added, are drawn less and less, and from where on not at all.
 export const THIN = [800, 2100];
+// From here on (units) a low plant is drawn with every FEWERth of its leaves, each as much larger: it is a dozen dots high there, and
+// there are thousands in view.
+export const SMALL = 1300;
+const FEWER = 3;
 
 // ---- the wind, and what bends them
 
@@ -55,6 +59,8 @@ export const SWAY_GLSL = `
     float low = min(h, 13.0), down = 0.0;
     for (int i = 0; i < ${PUSHES}; i++) {
       vec4 p = push[i];
+      // (the strongest come first, and most often there are none: every corner of every leaf went through all of them)
+      if (p.z == 0.0) break;
       vec2 d = at - p.xy;
       float r = length(d), f = p.z * give * max(0.0, 1.0 - r / p.w);
       f *= 0.75 + 0.35 * sin(t * 21.0 + phase * 9.0);
@@ -257,6 +263,43 @@ function leafPoints(lots, P, U, dots) {
   return out;
 }
 
+// Puts a plainer form of the low plant `o` (plantOf) after it in its list of corners, for far off: a few of its leaves, larger. Its own
+// first, then those added to it: { from, own, all } (how many corners each has), or null where it has few leaves as it is.
+function fewer(o) {
+  const from = o.idx.length,
+    grow = Math.sqrt(FEWER),
+    of = goes => {
+      let n = 0;
+      for (const l of o.lots) {
+        if (l.goes !== goes || (l.leaf && n++ % FEWER)) continue;
+        const list = o.idx.slice(l.at, l.at + l.many);
+        if (!l.leaf) {
+          o.idx.push(...list);
+          continue;
+        }
+        const corners = [...new Set(list)],
+          mid = [0, 1, 2].map(k => corners.reduce((s, i) => s + o.pos[i * 3 + k], 0) / corners.length),
+          now = new Map();
+        for (const i of corners) {
+          now.set(i, o.pos.length / 3);
+          for (let k = 0; k < 3; k++) o.pos.push(mid[k] + (o.pos[i * 3 + k] - mid[k]) * grow);
+          for (const [list, n] of [
+            [o.nrm, 3],
+            [o.uv, 2],
+            [o.leaf, 4],
+            [o.light, 4]
+          ])
+            for (let k = 0; k < n; k++) list.push(list[i * n + k]);
+        }
+        o.idx.push(...list.map(i => now.get(i)));
+      }
+      return o.idx.length - from;
+    };
+  if (o.lots.filter(l => l.leaf && !l.goes).length < FEWER * 3) return null;
+  const own = of(false);
+  return { from, own, all: of(true) };
+}
+
 // How many leaves deep `leaves` are, seen from two sides, where there are any.
 function thickOf(leaves) {
   let deep = 0,
@@ -280,6 +323,67 @@ function thickOf(leaves) {
     for (const v of seen.values()) deep += v / Math.max(1, seen.size) / (cell * cell) / 2;
   }
   return deep;
+}
+
+// Finds the point of the edges `wood` ([from, to] of each in a row) next to a point, if it is nearer than `best` (squared):
+// [how far (squared), the point], else null. The edges lie in boxes in boxes, so few of them are looked at: a tree of
+// ours has thousands of leaves and of edges, and to hold every one against every other took half of a map's loading.
+export function edgesOf(wood) {
+  const W = Float64Array.from(wood),
+    ids = Array.from({ length: W.length / 6 }, (_, i) => i * 6);
+  const boxOf = list => {
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const k of list)
+      for (let a = 0; a < 6; a++) {
+        if (W[k + a] < b[a % 3]) b[a % 3] = W[k + a];
+        if (W[k + a] > b[(a % 3) + 3]) b[(a % 3) + 3] = W[k + a];
+      }
+    return b;
+  };
+  const make = list => {
+    const b = boxOf(list);
+    if (list.length <= 6) return { b, list };
+    const a = [0, 1, 2].reduce((m, c) => (b[c + 3] - b[c] > b[m + 3] - b[m] ? c : m), 0);
+    list.sort((i, j) => W[i + a] + W[i + a + 3] - W[j + a] - W[j + a + 3] || i - j);
+    return { b, one: make(list.slice(0, list.length >> 1)), two: make(list.slice(list.length >> 1)) };
+  };
+  const top = make(ids),
+    off = (b, x, y, z) => Math.max(b[0] - x, 0, x - b[3]) ** 2 + Math.max(b[1] - y, 0, y - b[4]) ** 2 + Math.max(b[2] - z, 0, z - b[5]) ** 2;
+  return (x, y, z, best) => {
+    let first = -1,
+      px = 0,
+      py = 0,
+      pz = 0;
+    // (of two as near, the first in the row: what is drawn must not hang on how they were sorted. The hair more is for
+    // what is lost in reckoning a box's distance and an edge's in two ways)
+    const look = n => {
+      if (!n.list) {
+        const d = off(n.one.b, x, y, z),
+          e = off(n.two.b, x, y, z);
+        for (const [m, far] of d <= e ? [[n.one, d], [n.two, e]] : [[n.two, e], [n.one, d]]) if (far <= best * 1.000001) look(m);
+        return;
+      }
+      for (const k of n.list) {
+        const ex = W[k + 3] - W[k],
+          ey = W[k + 4] - W[k + 1],
+          ez = W[k + 5] - W[k + 2],
+          s = Math.max(0, Math.min(1, ((x - W[k]) * ex + (y - W[k + 1]) * ey + (z - W[k + 2]) * ez) / (ex * ex + ey * ey + ez * ez || 1))),
+          ax = W[k] + ex * s,
+          ay = W[k + 1] + ey * s,
+          az = W[k + 2] + ez * s,
+          d = (ax - x) ** 2 + (ay - y) ** 2 + (az - z) ** 2;
+        if (d < best || (d === best && first >= 0 && k < first)) {
+          best = d;
+          first = k;
+          px = ax;
+          py = ay;
+          pz = az;
+        }
+      }
+    };
+    look(top);
+    return first < 0 ? null : [best, [px, py, pz]];
+  };
 }
 
 // The plant whose drawn parts are `meshes` (placed as in its model): [{ geo, material (its model's own), cut }], one for
@@ -330,26 +434,17 @@ export async function plantOf(meshes, tree, own = false) {
     my /= m;
   }
   // where each hangs on its trunk, how far out it reaches from there, and how high
+  // (`wood`: the edges of its trunk and branches, which may be long: a stalk of bamboo has corners at its ends only)
+  const nearest = tree && wood.length ? edgesOf(wood) : null;
   for (const q of leaves) {
     const { p, corners } = q;
     let best = Infinity;
     q.at = [mx, my, corners.reduce((s, i) => s + p.P[i * 3 + 2], 0) / corners.length];
-    if (tree)
-      for (const i of corners)
-        // (`wood`: the edges of its trunk and branches, which may be long: a stalk of bamboo has corners at its ends only)
-        for (let k = 0; k < wood.length; k += 6) {
-          const [x, y, z] = [p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]],
-            ex = wood[k + 3] - wood[k],
-            ey = wood[k + 4] - wood[k + 1],
-            ez = wood[k + 5] - wood[k + 2],
-            s = Math.max(0, Math.min(1, ((x - wood[k]) * ex + (y - wood[k + 1]) * ey + (z - wood[k + 2]) * ez) / (ex * ex + ey * ey + ez * ez || 1))),
-            at = [wood[k] + ex * s, wood[k + 1] + ey * s, wood[k + 2] + ez * s],
-            d = (at[0] - x) ** 2 + (at[1] - y) ** 2 + (at[2] - z) ** 2;
-          if (d < best) {
-            best = d;
-            q.at = at;
-          }
-        }
+    if (tree && wood.length)
+      for (const i of corners) {
+        const near = nearest(p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2], best);
+        if (near) [best, q.at] = near;
+      }
     // (one that hangs free of its trunk is not turned about it: it would float)
     q.free = tree && wood.length > 0 && Math.sqrt(best);
     q.out = Math.max(...corners.map(i => Math.hypot(p.P[i * 3] - q.at[0], p.P[i * 3 + 1] - q.at[1])), 0.01);
@@ -365,11 +460,13 @@ export async function plantOf(meshes, tree, own = false) {
     thin = Math.max(0, Math.floor(THICK / Math.max(0.01, thickOf(leaves)) - 0.5)),
     boughs = tree && leaves.filter(q => q.flat).length > leaves.length * 0.6,
     more = !tris || own ? 0 : Math.min(boughs ? 1 : MORE, [0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
-  const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], light: [], idx: [] }));
+  const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], light: [], idx: [], lots: [] }));
   // Puts lot `q` into the shape, `f` moving each of its corners.
   // `leaf`: it is one, and its picture is let in a little at its edges: what lies past them in the file (the other side of
   // it, or a strip of bark) came through there as a row of dots in the air.
-  const put = (o, p, lot, f, leaf = false) => {
+  // `goes`: whether it is one of those that are not there far off.
+  const put = (o, p, lot, f, leaf = false, goes = false) => {
+    if (!tree) o.lots.push({ at: o.idx.length, many: lot.length, leaf, goes });
     const now = new Map(),
       mid = [0, 0],
       by = [1, 1];
@@ -419,7 +516,7 @@ export async function plantOf(meshes, tree, own = false) {
       o = out[parts.indexOf(p)];
     // the next of the same trunk's higher up: those between grow as far out as lies between
     let gap = Infinity;
-    if (tree && q.flat)
+    if (c && tree && q.flat)
       for (const r of leaves) {
         const d = r.at[2] - q.at[2];
         if (r.flat && d > tall * 0.03 && d < gap && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < wide * 0.4) gap = d;
@@ -466,8 +563,9 @@ export async function plantOf(meshes, tree, own = false) {
         outer = tier ? Math.min(1, r / q.out) ** 1.5 : Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
       if (B) o.leaf.push(Math.min(1, r / q.out), openAt(B, i) * (0.92 + 0.16 * phase), phase, 1);
       else o.leaf.push(Math.min(1, r / q.out), Math.min(1, (tier ? 0.44 + 0.66 * outer : 0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
-    }, true);
+    }, true, goes);
   }
+  for (const o of out) o.far = tree ? null : fewer(o);
   return out
     .filter(o => o.idx.length)
     .map(o => {
@@ -480,26 +578,41 @@ export async function plantOf(meshes, tree, own = false) {
       geo.setAttribute('light', f(o.light, 4));
       geo.setIndex(o.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(o.idx), 1) : new THREE.BufferAttribute(new Uint16Array(o.idx), 1));
       geo.computeBoundingBox();
-      return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, light: o.p.cut ? o.p.light : 0, own: o.own };
+      return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, light: o.p.cut ? o.p.light : 0, own: o.own, far: o.far };
     });
 }
 
 // What a plant's `seen` has more of where it takes turns with a plainer one: once this, and the plainer one twice. Four times
 // this besides where a picture of it takes its place at the end of what is said there (sffarwoods.js).
 export const SWAPS = 100000;
-// From how far to how far off that is, over a short stretch: dots in the air are not to be seen for long. A giant fills the
+// From how far to how far off that is: over a quarter of the way, or a craft at speed sees them all change at once. (From 616
+// to 640 it was seen on every flight.) A giant fills the
 // view from further off, so it changes further off too, as much further as LATER says: `seen` has ten times SWAPS more.
-export const SWAP = [616, 640];
+export const SWAP = [900, 1200];
 export const LATER = 1.5;
+// How tall a giant is, and from where to where a tree `tall` high turns into its plainer one.
+const GIANT = 400;
+export const swapAt = tall => SWAP.map(v => v * (tall > GIANT ? LATER : 1));
 
 // ---- how it is drawn (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
 // From where on, as a share of how far it is drawn, a plant goes.
 export const FADES = 0.82;
+// Where a picture takes a tree's place it has come by this share of that way, and only then does the tree go behind it: with
+// both going at once the country behind was seen through them.
+export const COMES = 0.93;
+// What goes, goes a tuft of leaves at a time, in tufts that hold still on the tree: dots of the screen were seen as dots. They
+// are longer than wide, as leaves hang.
+// 0 to 1 at each place, about as much of each. (gpu/plantlight.js has its twin)
+export const TUFTS = `float tufts(vec3 p) {
+    vec3 q = p * vec3(1.25, 1.25, 0.5) + 1.4 * sin(p.yzx * 0.6 + vec3(0.0, 2.1, 4.2)), s = sin(q + 0.6 * q.zxy);
+    return clamp(smoothstep(-2.3, 2.3, s.x + s.y + s.z), 0.002, 0.998);
+  }`;
 const VERT = `
   attribute vec4 leaf; attribute vec4 light; attribute vec4 own; attribute float seen;
   uniform vec4 look; uniform vec3 sunDir;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap; varying float vLit;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap; varying float vLit; varying vec3 vLamp;
+  uniform sampler2D glow; uniform vec4 deep, reach;
   ${SWAY_GLSL}
   void main() {
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, foot = instanceMatrix[3].xyz;
@@ -509,16 +622,24 @@ const VERT = `
     // (one that a picture takes the place of at its end goes dot by dot: sffarwoods.js)
     float ends = step(3.5, turns), gone = until > 0.0 ? smoothstep(${FADES} * until, until, off) : 0.0; turns -= 4.0 * ends;
     vSwap = turns < 0.5 ? 0.0 : turns < 1.5 ? swap : swap - 1.0;
-    if (ends > 0.5 && gone > 0.0) vSwap = gone;
+    if (ends > 0.5 && gone > 0.0) vSwap = smoothstep(${COMES} * until, until, off);
     // (far off it is let down into the ground, and gone before its tile is)
     float k = 1.0 - gone * (1.0 - ends);
     if (abs(vSwap) > 0.999) k = 0.0;
+    // (one that is not there, or that stands out of view in a tile that is in it, is let go at once: half the corners of a wood)
+    float size = length(instanceMatrix[0].xyz), round = reach.y * size * 1.15 + 12.0;
+    vec4 mid = projectionMatrix * viewMatrix * vec4(foot + instanceMatrix[2].xyz * reach.x, 1.0);
+    if (k <= 0.0 || reach.y > 0.0 && (mid.w < -round || abs(mid.x) > mid.w + round * length(vec2(1.0, projectionMatrix[0][0])) || abs(mid.y) > mid.w + round * length(vec2(1.0, projectionMatrix[1][1])))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     at = mix(foot, at, k);
-    float size = length(instanceMatrix[0].xyz), h = max(0.0, at.z - foot.z), turn = fract(leaf.z), phase = turn + own.x;
+    // (its wood grows out from its middle as its leaves come before the picture: whole at once, it stood there as a bare dark tree)
+    if (look.x <= 0.0 && ends > 0.5 && vSwap > 0.0) at.xy = mix(foot.xy, at.xy, 1.0 - smoothstep(0.15, 0.7, vSwap));
+    float h = max(0.0, at.z - foot.z), turn = fract(leaf.z), phase = turn + own.x;
     at += swayed(mix(foot.xy, at.xy, look.z), h, own.x, look.y, look.z * (0.2 + 0.8 * leaf.x * leaf.w));
     // (its leaves on their own, up and down)
     at.z += leaf.x * leaf.w * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.55 * sin(wind.w * (2.3 + turn) + phase * 6.283);
     vUv = uv; vWorld = at; vLeaf = leaf;
+    // (and what a lamp near its foot throws up on it)
+    vLamp = deep.y > 0.0 ? textureLod(glow, at.xy * deep.w + 0.5, 0.0).rgb * exp(-h / 34.0) : vec3(0.0);
     // (how much of the sun its own crown and the wood about it let through)
     vLit = clamp(1.3 * (light.w + dot(mat3(instanceMatrix) * light.xyz, sunDir) / size), 0.0, 1.0);
     // (leaf by leaf, each at its own distance)
@@ -535,6 +656,8 @@ export const SUNLIT = `float sunlit(vec3 wp, float h) {
     vec2 e = min(p.xy, 1.0 - p.xy);
     return mix(past, mix(past, 1.0, thrown(wp.xy)) * mix(least, 1.0, texture(shadowMap, vec3(p.xy, p.z - 0.0022))), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }`;
+// (how much of a lamp's light on the ground a plant there gives back)
+const LAMP = '2.0';
 export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over it, how much of the sky it has, and the dark where it meets the ground. Mud
     // is splashed up its foot, and rain has made it darker)
     vec4 over = vec4(1.0, 0.5, 0.5, 0.0); float sky = 1.0, mist = 0.0, wet = 0.0, bushy = step(1.3, look.y);
@@ -566,6 +689,8 @@ export const PLANT_LIGHT = `// (under a wood's roof, sflandroof.js: what is over
     most = mix(most, 0.5, deep.y);
     float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
     if (much > most) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), vLeaf.w);
+    // (a lamp's light is as warm on a leaf as it is on the ground)
+    c += t.rgb * mix(vec3(1.0), look.w * vOwn.rgb, vLeaf.w) * lamp * ${LAMP};
     if (wet > 0.0) c += wetOf(n, v, above) * wet * mix(0.55 + 0.45 * smoothstep(0.1, 0.4, dot(t.rgb, vec3(1.0))), 0.4 * smoothstep(0.35, 0.8, dot(t.rgb, vec3(1.0)) * look.w), vLeaf.w);
     vec2 to = vWorld.xy - cameraPosition.xy;
     float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
@@ -576,13 +701,16 @@ const FRAG = `
   uniform sampler2D map; uniform vec4 look, watch; uniform float rough; uniform vec3 diffuse, emissive, hazeSun;
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap; varying float vLit;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn; varying float vSwap; varying float vLit; varying vec3 vLamp;
   ${ROOF_GLSL}
   ${SHADE_GLSL}
   ${SUNLIT}
+  ${TUFTS}
   void main() {
     // (the two have each other's gaps)
-    if (vSwap != 0.0) { float h = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
+    // (wood and stone have no holes, and none are cut into them: they stand where the other's will. Leaving nothing out, they are
+    // drawn with nothing asked dot by dot, and what they hide costs nothing)
+    if (look.x > 0.0 && vSwap != 0.0) { float h = tufts(vWorld); if (vSwap > 0.0 ? h < vSwap : h >= 1.0 + vSwap) discard; }
     vec4 t = texture2D(map, vUv);
     float far = distance(cameraPosition, vWorld);
     // (from far off a dot of its picture is a mean of leaf and gaps: a little less is cut away there. Much less, and
@@ -594,7 +722,7 @@ const FRAG = `
     // (none hangs between the eye and the craft it follows: less and less of each leaf is left, the nearer it is to that line)
     vec3 to0 = watch.xyz - cameraPosition; float along = clamp(dot(vWorld - cameraPosition, to0) / max(dot(to0, to0), 1.0), 0.0, 1.0), wide = mix(16.0, watch.w, along);
     float hides = watch.w * vLeaf.w > 0.0 ? 1.0 - smoothstep(0.7 * wide, 1.3 * wide, distance(vWorld, cameraPosition + to0 * along)) : 0.0;
-    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board)))) discard;
+    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(hides, max(vLeaf.z, board))) && look.x > 0.0) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
     // (the furrows of its bark, dark in the picture as they are deep: the light goes over them)
@@ -610,6 +738,7 @@ const FRAG = `
       float moss = smoothstep(0.52, 0.95, low * (0.3 + 0.52 * away) + 0.75 * smoothstep(0.2, 0.75, n.z) + 0.2 * patches + 0.9 * (y0 - 0.22));
       t.rgb = mix(t.rgb, vec3(0.17, 0.225, 0.08) * (0.45 + 2.0 * y0), 0.85 * moss);
     }
+    vec3 lamp = vLamp;
     ${PLANT_LIGHT}
   }`;
 
@@ -634,10 +763,23 @@ export function plantLook(from, picture, cut, gain, tree, rough = 0) {
       diffuse: { value: unlit ? new THREE.Color(1, 1, 1) : of('diffuse').clone() },
       emissive: { value: unlit || !of('emissive')?.isColor ? new THREE.Color(0, 0, 0) : of('emissive').clone() },
       rough: { value: rough },
+      // (how high over its foot its middle is and how far all of it reaches from there, in its own size: `reaches`)
+      reach: { value: new THREE.Vector4(0, 0, 0, 0) },
       hazeSun,
       ...ROOF,
       ...SWAY,
       ...{ sunDir, sunColor, fillColor, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, cloudMap, cloudAt }
     }
   });
+}
+// Tells `material` how far the plant `geo` reaches. (More than one kind of plant may be drawn with it: what holds the widest.)
+export function reaches(material, geo) {
+  const r = material.uniforms.reach?.value,
+    b = geo.boundingBox;
+  if (!r || !b) return;
+  const low = r.y ? Math.min(r.z, b.min.z) : b.min.z,
+    high = r.y ? Math.max(r.w, b.max.z) : b.max.z,
+    wide = Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.y, b.max.y)),
+    was = r.y ? Math.sqrt(Math.max(0, r.y * r.y - ((r.w - r.z) / 2) ** 2)) : 0;
+  r.set((low + high) / 2, Math.hypot(Math.max(wide, was), (high - low) / 2), low, high);
 }

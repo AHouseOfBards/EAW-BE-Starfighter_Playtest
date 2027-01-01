@@ -15,8 +15,9 @@ export function academyItems(start, has = academyHas) {
 }
 
 // Opens it over `front` (frontend.js FrontEnd). In a mod folder (`host`) it is the first screen: it has Options and the game
-// and mod page too, and Back leaves. Returns { close }.
-export function openSfMenu(front, { host = false } = {}) {
+// and mod page too, and Back leaves. `at`: the screen to go on to at once (sfloadguard.js cameFrom). Returns { close, ready }:
+// ready resolves when that one is up.
+export function openSfMenu(front, { host = false, at = '' } = {}) {
   warmLoadLogo();
   nameTab(true);
   const modes = front.starfighter,
@@ -151,6 +152,10 @@ export function openSfMenu(front, { host = false } = {}) {
   screen.el.classList.add('open');
   // (the entry under the mouse is the one chosen, so only one is ever lit)
   screen.el.addEventListener('pointerover', e => e.target.closest('.mi')?.focus());
+  if (at === 'join' || at === 'host') trail.push({ page: multiplayer, at: at === 'host' ? 0 : 1 });
+  if (at === 'academy') trail.push({ page: academy, at: 0 });
   draw();
+  const next = { free: run(modes.free), setup: run(modes.setup), join: join(false), host: join(true) }[at];
+  screen.ready = Promise.resolve(next?.());
   return screen;
 }

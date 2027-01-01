@@ -111,7 +111,11 @@ function drawn(parts, box, turn, tilt) {
           // (wood is seen from outside; a leaf from both sides, lit as its crown is)
           const side = !leaf && (nx * cos + ny * sin) * level + nz * steep < 0 ? -1 : 1,
             long = side / (Math.hypot(nx, ny, nz) || 1);
-          out.rgba.set([r * color[0], g * color[1], l * color[2], 1], at * 4);
+          // (wood that has its light worked out is as dark in its crown as its model is: PLANT_LIGHT's, about halfway between
+          // the sky's share and the sun's. With all of it the trunks of far trees shone out between their boughs)
+          const lies = !leaf && part.baked ? Math.min(1, Math.max(0, shade[a] * u + shade[b] * v + shade[c] * w)) : 1,
+            lit = lies < 1 ? 0.5 * (lies + Math.min(1, 1.3 * lies) * (0.4 + 0.6 * lies)) : 1;
+          out.rgba.set([r * color[0] * lit, g * color[1] * lit, l * color[2] * lit, 1], at * 4);
           // (how light it lies: wood under a half, leaves over it)
           out.way.set([nx * long, ny * long, nz * long, leaf ? 0.6 + 0.4 * Math.min(1, shade[a] * u + shade[b] * v + shade[c] * w) : 0.3], at * 4);
         }
