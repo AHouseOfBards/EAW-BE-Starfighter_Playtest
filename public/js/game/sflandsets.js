@@ -5,13 +5,13 @@
 import { db } from '../gamedata.js';
 import { SMALL_GUN, baseOf, ownBase } from './sflandbase.js';
 
-const words = (title, one, many, down) => ({
+const words = (title, one, many, down, lost = 'DOWN') => ({
   mark: one,
   news: [`A ${one}`, many],
   atk: { title: 'RAID THE ENEMY BASE', sub: `DESTROY ITS ${many}`, goal: `DESTROY THE ${many}` },
   def: { title: 'DEFEND THE BASE', sub: `PROTECT ITS ${many}`, goal: `PROTECT THE ${many}` },
   // (what the next phase's title says of it, on each side)
-  down: [`THEIR ${down} DOWN`, `WE LOST OUR ${down.replace(/ (IS|ARE)$/, '')}`],
+  down: [`THEIR ${down} ${lost}`, `WE LOST OUR ${down.replace(/ (IS|ARE)$/, '')}`],
   label: title
 });
 
@@ -24,7 +24,7 @@ export const SETS = {
   },
   cells: { ...words('Power cells', 'POWER CELL', 'POWER CELLS', 'POWER IS'), model: 'W_GENERIC_GENERATOR.ALO', scale: 1, lift: 57 },
   comms: { ...words('Comms stations', 'COMMS STATION', 'COMMS STATIONS', 'COMMS ARE'), model: 'W_UPLINK_STATION.ALO', scale: 0.8 },
-  fuel: { ...words('Fuel tanks', 'FUEL TANK', 'FUEL TANKS', 'FUEL IS'), model: 'W_FUEL_CELL_3.ALO', scale: 0.9 }
+  fuel: { ...words('Fuel tanks', 'FUEL TANK', 'FUEL TANKS', 'FUEL IS', 'GONE'), model: 'W_FUEL_CELL_3.ALO', scale: 0.9 }
 };
 
 // What the host can ask for (setup.sfOptions.raidSet), in the order the settings show it.
