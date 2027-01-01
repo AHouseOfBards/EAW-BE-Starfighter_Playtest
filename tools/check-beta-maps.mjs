@@ -70,20 +70,16 @@ function stage(as) {
 function filesOf(as) {
   const dir = path.join(OUT, as, as === 'app' ? 'dist-app' : 'public'),
     names = new Set(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.relative(dir, path.join(e.parentPath, e.name)).replace(/\\/g, '/')));
-  // (the app: tauri takes a file of a kind it does not know for a page, and the app's server passes pages on only as such.
-  // Its rule is written here again; where the app's changes, this must too)
+  // (the app: tauri hands out a page for a file that is not bundled, and the app's server refuses what begins as one
+  // unless it is asked for as one. Its rule is written here again; where the app's changes, this must too)
   const rust = fs.readFileSync(path.join(ROOT, 'src-tauri/src/lib.rs'), 'utf8').replace(/\s+/g, ' '),
-    looks = /\.filter\(\|a\| \{? ?(?:\/\/.*?(?=!a))?!a\.mime_type\.contains\("html"\) \|\| rel\.to_lowercase\(\)\.ends_with\("\.html"\) \|\| !is_html_doc\(&a\.bytes\)/.test(rust),
-    plain = /\.filter\(\|a\| \{? ?!a\.mime_type\.contains\("html"\) \|\| rel\.to_lowercase\(\)\.ends_with\("\.html"\) \}?\)/.test(rust);
-  if (as === 'app' && looks === plain) throw new Error("the app answers for its files by a rule this check does not know (src-tauri/src/lib.rs, asset_resolver): write it here too");
-  const KNOWN = /\.(css|less|sass|styl|csv|ico|m?js|json|jsonld|mp4|rtf|svg|txt|bin)$/i,
-    // (kinds tauri knows by their first bytes)
-    SEEN = /\.(png|jpe?g|webp|gif|wasm|gz|mp3|wav|woff2?|ttf|otf|webm|ogg|zip)$/i;
+    known = rust.includes('.filter(|asset| !stands_in_for_missing(&rel, &asset.bytes))') && rust.includes('!relative.to_lowercase().ends_with(".html") && bytes .get(..PAGE_START.len()) .is_some_and(|start| start.eq_ignore_ascii_case(PAGE_START))') && rust.includes('const PAGE_START: &[u8] = b"<!doctype html";');
+  if (as === 'app' && !known) throw new Error("the app answers for its files by a rule this check does not know (src-tauri/src/lib.rs, asset_resolver): write it here too");
   return name => {
     if (!names.has(name)) return null;
     const b = fs.readFileSync(path.join(dir, name));
-    if (as !== 'app' || /\.html$/i.test(name) || KNOWN.test(name) || SEEN.test(name)) return b;
-    return looks && !/^\s*<(!doctype html|html)/i.test(b.subarray(0, 64).toString('latin1')) ? b : null;
+    if (as !== 'app' || /\.html$/i.test(name)) return b;
+    return b.subarray(0, 14).toString('latin1').toLowerCase() === '<!doctype html' ? null : b;
   };
 }
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav' };
