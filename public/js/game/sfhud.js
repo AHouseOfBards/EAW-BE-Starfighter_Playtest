@@ -149,7 +149,27 @@ function outlined(ctx, text, x, y, u, dark = 0.75) {
 // Whether two places on the screen ({ x, y, w, h }) meet.
 const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0, under = null) {
+// The middle of words `wide` across that should be at `x`, moved in so that all of them are on a screen `width` wide.
+export const keptOn = (x, wide, width) => Math.max(wide / 2 + 4, Math.min(width - wide / 2 - 4, x));
+
+// Where the words at `r` go to be clear of the `others` (a nearer mark's words, each with that mark's own `box`): { y, side },
+// over them (side -1) or under them (1), or where they were (0). A side is taken only where it is on none of those boxes,
+// no higher than `least` and `open(y)`; where neither is, y is null and the words are left out. `was`: their side last
+// frame, which they keep until they are well clear, so that they do not jump to and fro.
+export function clearOf(r, others, was = 0, least = 0, open = () => true) {
+  const room = was ? 8 : 0,
+    first = others.find(o => meet(o, { x: r.x, y: r.y - room, w: r.w, h: r.h + 2 * room }));
+  if (!first) return { y: r.y, side: 0 };
+  const near = was || (r.y + r.h / 2 <= first.y + first.h / 2 ? -1 : 1);
+  for (const side of [near, -near]) {
+    let y = side < 0 ? first.y - r.h - 2 : first.y + first.h + 2;
+    for (let i = 0, o; i < others.length && (o = others.find(o => meet(o, { x: r.x, y, w: r.w, h: r.h }))); i++) y = side < 0 ? o.y - r.h - 2 : o.y + o.h + 2;
+    if (y >= least && open(y) && !others.some(o => o.box && meet(o.box, { x: r.x, y, w: r.w, h: r.h }))) return { y, side };
+  }
+  return { y: null, side: 0 };
+}
+
+function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0, under = null, clear = null) {
   const k = 9 * u;
   let top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
   ctx.save();
@@ -171,11 +191,13 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
   ctx.textAlign = 'center';
   const wide = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) + 10 * u;
   if (under?.(wide, top, p.y + r)) top = p.y + r + 35 * u;
-  if (free && !free(p.x - wide / 2, top - 32 * u, wide, 28 * u)) return ctx.restore();
+  const x = width ? keptOn(p.x, wide, width) : p.x,
+    y = clear ? clear({ x: x - wide / 2, y: top - 32 * u, w: wide, h: 28 * u }) : top - 32 * u;
+  if (y === null || (free && !free(x - wide / 2, y, wide, 28 * u, { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }))) return ctx.restore();
   // (its text is on a dark plate: over bright ground, sky or a hull too, it reads)
-  darkPlate(ctx, p.x - wide / 2, top - 32 * u, wide, 28 * u);
-  ctx.fillText(obj.label, p.x, top - 21 * u);
-  ctx.fillText(`${d}m`, p.x, top - 8 * u);
+  darkPlate(ctx, x - wide / 2, y, wide, 28 * u);
+  ctx.fillText(obj.label, x, y + 11 * u);
+  ctx.fillText(`${d}m`, x, y + 24 * u);
   ctx.restore();
 }
 
@@ -289,7 +311,7 @@ function besideArrows(arrows, x, y, w, u) {
 // its name and distance beside it.
 // Returns where its words are.
 // `drawn`: the marks already at the edge this frame, which this one keeps clear of, as of the other `arrows`; and it goes under the banner (`plaque`).
-function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque, arrows) {
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque, arrows, clear = null) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
   let dx = _v.x,
     dy = -_v.y;
@@ -345,11 +367,16 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
     rim = half + 9 * u,
     tx = Math.max(rim, Math.min(w - rim, across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away));
   const plate = { x: tx - half - 5 * u, y: ty - 19 * u, w: half * 2 + 10 * u, h: 32 * u };
-  darkPlate(ctx, plate.x, plate.y, plate.w, plate.h);
-  ctx.fillText(obj.label, tx, ty - 7 * u);
-  ctx.fillText(`${d}m`, tx, ty + 8 * u);
+  plate.box = { x: x - s, y: y - s, w: 2 * s, h: 2 * s }; // (the arrow)
+  if (clear) plate.y = clear(plate);
+  const left = plate.y === null; // (no room for its words: the arrow alone)
+  if (!left) {
+    darkPlate(ctx, plate.x, plate.y, plate.w, plate.h);
+    ctx.fillText(obj.label, tx, plate.y + 12 * u);
+    ctx.fillText(`${d}m`, tx, plate.y + 27 * u);
+  }
   ctx.restore();
-  return plate;
+  return left ? { x: 0, y: 0, w: 0, h: 0 } : plate;
 }
 
 function chamferPath(ctx, x, y, w, h, cut) {
@@ -601,6 +628,7 @@ export class BattlefrontHUD {
   constructor() {
     this.aimAt = { x: 0, y: 0 }; // where the crosshair is
     this.under = new Set(); // the objectives' marks whose words are under them (wordsUnder)
+    this.cleared = new Map(); // and those moved over or under a nearer one's (clearOf)
     this.canvas = null;
     this.ctx = null;
     this.visible = false;
@@ -1545,7 +1573,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           const wordPlate = (x, y, wide) => darkPlate(ctx, x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale);
           let nearest = false; // (whether the one arrow of those that share one is drawn)
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
-          const free = (x, y, w, h) => !words.some(o => meet(o, { x, y, w, h })) && !!words.push({ x, y, w, h });
+          const onWords = [], // (the words of the marks on the screen, and of the arrows: nearer ones move farther ones)
+            offWords = [];
+          const free = (x, y, w, h, box) => !words.some(o => meet(o, { x, y, w, h })) && !!words.push({ x, y, w, h }) && !!onWords.push({ x, y, w, h, box });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
           // (the small marks' boxes, which no other mark's words may lie on, and the groups that have their one label)
           for (const o of near) o.p = projectPoint(camera, o.obj.x, o.obj.y, o.obj.z || 0, width, height);
@@ -1553,24 +1583,35 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             boxes = near.filter(o => o.p && !o.obj.big).map(o => boxOf(o.p)),
             told = [];
           for (const { obj, d, p } of near) {
-            const top = (topBar?.bottom ?? 0) + 24 * uiScale;
+            const top = (topBar?.bottom ?? 0) + 24 * uiScale,
+              key = sf.objectives.indexOf(obj),
+              // (`others`: the nearer words these must be clear of)
+              clearing = others => r => {
+                // (nor under the screen's foot, nor on a cockpit's screens)
+                const c = clearOf(r, others, this.cleared.get(key), top, y => y + r.h <= height - 4 && !(overPanel && [r.x, r.x + r.w / 2, r.x + r.w].some(x => overPanel(x, y) || overPanel(x, y + r.h))));
+                this.cleared[c.side ? 'set' : 'delete'](key, c.side);
+                return c.y;
+              };
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
-              if (obj.edge && !(one && nearest)) markWords.push(drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque, arrows));
+              if (obj.edge && !(one && nearest)) {
+                const words = drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque, arrows, clearing(onWords));
+                markWords.push(words);
+                offWords.push(words);
+              }
               nearest ||= one;
               continue;
             }
             ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
             ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
             if (obj.big) {
-              const key = sf.objectives.indexOf(obj),
-                // (not under it over a cockpit's screens)
-                under = (wide, t, bottom) => {
+              // (not under it over a cockpit's screens)
+              const under = (wide, t, bottom) => {
                   const on = !overPanel?.(p.x, bottom + 30 * uiScale) && wordsUnder(this.aimAt, p.x, t, wide, uiScale, this.under.has(key));
                   this.under[on ? 'add' : 'delete'](key);
                   return on;
                 };
-              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free, words, width, height, under);
+              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free, words, width, height, under, clearing(offWords));
               continue;
             }
             const said = `${obj.label} ${d}m`;
@@ -1609,10 +1650,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               open = at => !boxes.some(o => meet(o, plate(at))),
               // (under it, or a line higher, where another mark's box is in the way)
               at = [y, p.y + 20 * uiScale, y - 14 * uiScale].find(open) ?? y,
-              r = plate(at);
-            if (free(r.x, r.y, r.w, r.h)) {
-              wordPlate(p.x, at, wide);
-              ctx.fillText(said, p.x, at);
+              r = plate(at),
+              x = keptOn(p.x, r.w, width);
+            r.x = x - r.w / 2;
+            r.y = clearing(offWords)(r);
+            if (r.y !== null && free(r.x, r.y, r.w, r.h, box)) {
+              wordPlate(x, r.y + 9 * uiScale, wide);
+              ctx.fillText(said, x, r.y + 9 * uiScale);
             }
           }
           markWords.push(...words);
@@ -1910,7 +1954,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           left = tp.x - side - 6 * uiScale - full,
           right = tp.x + side + 6 * uiScale,
           underPlaque = x => !!plaque && x < plaque.right && x + full > plaque.left && top + high > plaque.top && top < plaque.top + plaque.high,
-          lx = labelBeside(overPanel, overBar(right + full, top, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, top, full, high);
+          lx = labelBeside(overPanel, right + full > width - 4 || overBar(right + full, top, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, top, full, high);
         if (lx !== null) {
           // (under a missile's warning, the ion warning or the pilot's own bars, never across them)
           let ly = top;
