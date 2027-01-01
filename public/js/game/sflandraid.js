@@ -139,6 +139,7 @@ function buildingType(name, stage, faction, map, armed = stage === SMALL_GUN) {
     Space_Model_Name: model,
     Scale_Factor: land.num('Scale_Factor', 1),
     Text_ID: land.str('Text_ID'),
+    SF_Name: land.str('SF_Name'),
     Affiliation: faction,
     Shield_Points: 0,
     HardPoints: '',
