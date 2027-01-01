@@ -41,7 +41,7 @@ export class Leaves {
   async make(u, map, cut) {
     await map.userData?.ready;
     if (!map.name || map.userData?.missing) return;
-    const job = forWork(await loadDDS(map.name)),
+    const job = forWork(await loadDDS(map.name, true)),
       top = job?.mips[0];
     if (!top || top.width % 4 || top.height % 4 || Math.max(top.width, top.height) > LEAF.widest) return;
     // (a large one that is not cut out is well as it is)

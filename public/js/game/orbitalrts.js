@@ -1,10 +1,11 @@
-import { OrbitGC } from './orbitgc.js';
+import { Fronts } from './fronts.js';
 import { CompanyFlights, OrbitDrops } from './orbitdrops.js';
 import { CELL } from './terrain.js';
 import { keysOf, pressed } from './keybinds.js';
 import { PlanetaryOverview } from './planetaryoverview.js';
 import { PlanetaryFlight } from './planetaryflight.js';
 import { quiet } from './orbitlink.js';
+import { ownText } from '../ownlabels.js';
 
 export function orbitalSpaceSetup(setup) {
   const { players, teamFactions, credits, popCap, fog, preBuilt, spectate } = setup;
@@ -30,7 +31,7 @@ export class OrbitalRTS {
     this.spaceSetup = orbitalSpaceSetup(game.setup);
     this.inSpace = false;
     game.noSave = true;
-    if (game.setup.campaign) this.gc = new OrbitGC(this);
+    this.fronts = new Fronts(this);
     this.companies = new CompanyFlights(this);
     this.key = event => {
       if (this.flight?.active) {
@@ -81,7 +82,7 @@ export class OrbitalRTS {
   loadSpace(retry) {
     this.retry = retry;
     const frame = (this.frame = document.createElement('iframe'));
-    frame.title = 'Planetary space battle';
+    frame.title = ownText('Planetary space battle');
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden;z-index:60';
     const webgl = new URLSearchParams(location.search).has('webgl');
     frame.src = location.pathname + '?orbital-space' + (retry ? '&webgl&nowarm' : webgl ? '&webgl' : '');
@@ -112,8 +113,8 @@ export class OrbitalRTS {
     this.started = true;
     this.space.paused = this.game.paused;
     const campaign = this.game.setup.campaign?.orbital;
-    if (campaign?.from === 'space' || this.gc?.spaceFirst(this.game.me)) this.show(true);
-    this.overview = new PlanetaryOverview(this);
+    if (campaign?.from === 'space' || this.fronts.startsInSpace(this.game.me)) this.show(true);
+    if (!globalThis.headlessHost) this.overview = new PlanetaryOverview(this);
   }
 
   travel(inSpace) {
@@ -162,6 +163,10 @@ export class OrbitalRTS {
     this.show(false);
   }
 
+  goSpace() {
+    this.show(true);
+  }
+
   sync() {
     if (!this.space || !this.game.begun) return;
     this.overview?.update();
@@ -184,11 +189,11 @@ export class OrbitalRTS {
   }
 
   get spaceFinished() {
-    return !!this.gc?.space || this.orbit !== undefined;
+    return !!this.fronts.space;
   }
 
   get landFinished() {
-    return !!this.gc?.surface || this.surface !== undefined;
+    return !!this.fronts.surface;
   }
 
   // Restore simulation positions before the shared turn hashes or executes orders.
@@ -228,23 +233,6 @@ export class OrbitalRTS {
     };
   }
 
-  decided(space, won) {
-    if (this.gc || this.game.over) return;
-    const front = space ? 'orbit' : 'surface';
-    if (this[front] !== undefined) return;
-    this[front] = won;
-    if (this.game.lock) this.drops.resolveOrbit({ surface: this.landFinished, cutOff: () => false });
-    if (this.orbit !== undefined && this.surface !== undefined) {
-      this.goSurface();
-      this.title = 'Land ' + (this.surface ? 'won' : 'lost') + ' · Space ' + (this.orbit ? 'won' : 'lost');
-      this.game.end(this.surface);
-    } else {
-      if (this.inSpace === space) this.show(!space);
-      const current = this.inSpace ? this.space : this.game;
-      current.message?.((space ? 'Space' : 'Land') + ' battle ' + (won ? 'won' : 'lost'), won ? 'good' : 'bad');
-    }
-  }
-
   fail(error) {
     if (this.gone || this.failed || (this.ready && !this.game.lock?.spaceUnavailable)) return;
     this.ready = false;
@@ -252,7 +240,7 @@ export class OrbitalRTS {
     clearTimeout(this.timer);
     this.frame.remove();
     if (error) console.warn('Planetary space load failed', this.spaceSetup.mapFile, error);
-    if (!this.retry && this.gc) {
+    if (!this.retry && this.fronts.conquest) {
       this.game.progress('Retrying space battle', 1);
       this.loadSpace(true);
       return;
@@ -260,7 +248,7 @@ export class OrbitalRTS {
     this.failed = true;
     this.loaded?.();
     this.companies.connect(null);
-    if (this.surface !== undefined) this.game.end(this.surface);
+    this.fronts.abandon();
   }
 
   dispose() {
@@ -270,7 +258,7 @@ export class OrbitalRTS {
     window.removeEventListener('keydown', this.key, true);
     this.flight?.dispose();
     this.overview?.dispose();
-    this.gc?.dispose();
+    this.fronts.dispose();
     quiet(this.game.audio, false);
     this.frame?.remove();
   }

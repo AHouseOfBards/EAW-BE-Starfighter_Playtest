@@ -46,12 +46,12 @@ export const COPY_RUNS = new Set([
   'sfFireWeapons', 'sfFireFighter', 'fireFighterSingle', 'firePlayerHardpointLasers',
   'fireAiHardpointLasers', 'sfFighterHardpoints', 'updatePlayerAutoTurret', 'sfMainLaser', 'sfMainLaserSound', 'sfAiGunWait', 'fixedScatter', 'canShoot', 'inCone', 'inConeFrom', 'hpInCone',
   'arcOf', 'inArc', 'restricted', 'fireConeOf', 'hullAimAt', 'pickHardpoint', 'nearestHardpoint', 'nearestOf',
-  'launchPoint', 'launch', 'firedOn', 'sfPulseDone', 'spendShot', 'beam',
+  'launchPoint', 'launch', 'boltPace', 'leadPoint', 'firedOn', 'sfPulseDone', 'spendShot', 'beam',
   // shots in flight, what they strike, and how that looks and sounds (damage is put back, hookClient)
-  'addShot', 'showProjectile', 'revealPendingShots', 'projectileImpact', 'alignShotRows', 'updateProjectiles', 'seekTarget', 'seekTake', 'jammed', 'shotEnded', 'shotFliesOn',
+  'addShot', 'showProjectile', 'revealPendingShots', 'hearWeapon', 'hearHardpoint', 'projectileImpact', 'alignShotRows', 'updateProjectiles', 'stoppedAt', 'wreckInFront', 'seekTarget', 'seekTake', 'jammed', 'shotEnded', 'shotFliesOn',
   'shotHidden', 'shotStore', 'shotStrike', 'shotStruck', 'makeHitGrid', 'shotsReach', 'sortFriendHitters', 'fileHitters', 'fileEveryHitter', 'razable', 'cullOf',
   'meshStep', 'meshStepNormal', 'sceneryStepNormal', 'areaDamage', 'blastHit', 'blastSurface', 'delayed', 'applyDamage',
-  'damageProxies', 'damageRate', 'defenseOf', 'healthVoice', 'ionHit', 'ionImmune', 'noteIon'
+  'damageProxies', 'damageRate', 'defenseOf', 'healthVoice', 'ionHit', 'ionImmune', 'noteIon', 'engineCut', 'mayRepair'
 ]);
 const toldOff = new Set();
 

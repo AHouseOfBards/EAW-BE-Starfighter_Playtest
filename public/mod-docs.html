@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Make a mod - Empire at War: Browser Edition</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="favicon.ico" sizes="48x48" />
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
+    <meta name="theme-color" content="#010307" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Documentation for modders: what a mod can do in Empire at War: Browser Edition with XML and Lua. A first mod step by step, and every tag, callback and function."
+    />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      crossorigin
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&display=swap"
+    />
+    <link rel="stylesheet" href="docs.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <a href="index.html">Back to the start page</a>
+        <h1>Make a mod</h1>
+        <p>
+          Mods for the original game load here from their own folder. This edition also lets a mod do more, with the XML and Lua you already know.
+          Battlefront, Planetary and Sandbox are mods made this way, and you can download all three to see how.
+        </p>
+      </header>
+
+      <div class="finder" role="search">
+        <input
+          id="find"
+          type="search"
+          role="combobox"
+          aria-label="Search this page"
+          aria-expanded="false"
+          aria-controls="found"
+          aria-autocomplete="list"
+          placeholder="Search everything on this page: fonts, spawn unit, captured planet"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div id="results" hidden>
+          <p id="searchStatus" role="status"></p>
+          <div id="found" role="listbox" aria-label="Results"></div>
+        </div>
+      </div>
+
+      <nav aria-label="Contents">
+        <ul>
+          <li><b>Guide</b></li>
+          <li><a href="#possible">What a mod can do</a></li>
+          <li><a href="#start">Your first mod</a></li>
+          <li><a href="#galaxy">Add to Galactic Conquest</a></li>
+          <li><a href="#mode">Add a game mode</a></li>
+          <li><a href="#change">Change a shipped mod</a></li>
+          <li><a href="#fonts">Use your own fonts</a></li>
+          <li><a href="#languages">Your texts in other languages</a></li>
+          <li><a href="#command-bars">A command bar per faction</a></li>
+          <li><a href="#main-menu">A main menu button of your own</a></li>
+          <li><a href="#cockpits">Cockpits for craft</a></li>
+          <li><a href="#flight-hud">A HUD of your own</a></li>
+          <li><a href="#ground-hud">A HUD of your own on land</a></li>
+          <li><a href="#flight-keys">Keys of your own</a></li>
+          <li><a href="#pilot-views">More cameras for pilots</a></li>
+          <li><a href="#setup-screen">A setup screen of your own</a></li>
+          <li><a href="#deploy-screen">A deploy screen of your own</a></li>
+          <li><a href="#score-screen">A scoreboard of your own</a></li>
+          <li><a href="#effects-and-music">Effects and music of your own</a></li>
+          <li><a href="#distant-battle">A battle in the distance and voices</a></li>
+          <li><a href="#true-sizes">Ships at their true size</a></li>
+          <li><a href="#space-sky">The sky and the planet</a></li>
+          <li><a href="#space-fields">Nebulae and asteroid fields</a></li>
+          <li><a href="#battles-over-land">Battles over land</a></li>
+          <li><a href="#pilot-abilities">Abilities for pilots</a></li>
+          <li><a href="#computer-pilots">Computer pilots</a></li>
+          <li><a href="#moving-scenes">Moving scenes</a></li>
+          <li><a href="#examples">Downloads</a></li>
+          <li><a href="#good-to-know">Good to know</a></li>
+        </ul>
+        <ul>
+          <li><b>Reference</b></li>
+          <li><a href="#tags">XML</a></li>
+          <li><a href="#callbacks">What the game calls</a></li>
+          <li><a href="#objects">Lua objects</a></li>
+          <li><a href="#gameFunctions">The original's functions</a></li>
+          <li><a href="#screens">Screens</a></li>
+          <li><a href="#rules">Rules of direct control</a></li>
+          <li><a href="#labels">Labels</a></li>
+        </ul>
+      </nav>
+
+      <main>
+        <section id="possible">
+          <h2>What a mod can do</h2>
+          <ul>
+            <li>
+              <b>Change the game's own files.</b> Units, values, models, maps, sounds and scripts go in the same folders as in a mod for the
+              original.
+            </li>
+            <li><b>Change the shipped mods.</b> Your files come before theirs.</li>
+            <li>
+              <b>Change the look.</b> Bring your own <a href="#fonts">fonts</a>, and give every faction a
+              <a href="#command-bars">command bar of its own</a>. Craft in a mode of yours can have <a href="#cockpits">cockpits</a>
+              and a <a href="#flight-hud">HUD of your own</a>, and players can choose them on a
+              <a href="#deploy-screen">deploy screen of your own</a>.
+            </li>
+            <li><b>Speak other languages.</b> The texts of your scripts can be <a href="#languages">translated</a> with a file for each language.</li>
+            <li><b>Add settings.</b> A mod can have its own pages in the Tweaks menu, and its script reads what the player chose.</li>
+            <li><b>Show things on the screen.</b> Texts, bars, marks on the battlefield, panels, menus and buttons.</li>
+            <li><b>React to a battle.</b> A script hears when a battle starts, a unit is built or lost, or a front is won.</li>
+            <li>
+              <b>Add to Galactic Conquest.</b> A script on the galaxy map hears of captured planets, battles, arriving fleets and new cycles. It
+              can pay credits, place units, give planets away and let the player choose in a panel.
+            </li>
+            <li>
+              <b>Change how a battle plays.</b> Who wins, which units are sent, what the AI does, and how a unit handles for the person in it.
+            </li>
+            <li><b>Place and edit units.</b> A script can place, move and change units and their XML values while the battle runs.</li>
+          </ul>
+          <p>
+            All but the first three are done by a Lua script, and your mod's XML names it. A <b>mod script</b> runs in every battle or on the
+            galaxy map while the mod is on. A <b>game mode</b> is a way to play that the player chooses for a battle. Placing and editing
+            units, and rules for battles fought as one of the units, need a game mode.
+          </p>
+        </section>
+
+        <section id="start">
+          <h2>Your first mod</h2>
+          <p>
+            This mod is called Kill Counter. It shows how many units you destroyed and lost, in every battle. It takes three files.
+          </p>
+          <h3>1. Make the folder</h3>
+          <p>
+            Make a folder with any name and put these files in it. You can also put the two <code>Data</code> files in a mod you already have.
+            <code>modinfo.json</code> holds the name shown in the list of mods.
+          </p>
+          <p data-example="kill_counter/modinfo.json">Loading…</p>
+          <h3>2. Tell the game about it</h3>
+          <p>
+            The game reads every XML file in <code>Data/XML/ModScripts</code>. This one names the script, and adds a page with one switch to the
+            Tweaks menu.
+          </p>
+          <p data-example="kill_counter/Data/XML/ModScripts/Kill_Counter.xml">Loading…</p>
+          <h3>3. Write the script</h3>
+          <p>
+            The game calls <code>On_Battle_Start</code> when a battle begins and <code>On_Unit_Killed</code> each time a unit is lost.
+          </p>
+          <p data-example="kill_counter/Data/Scripts/Mods/Kill_Counter.lua">Loading…</p>
+          <h3>4. Play it</h3>
+          <ol>
+            <li>On the start page, under Mods, choose Add a mod folder and pick your folder. A .zip or .tar of it works too.</li>
+            <li>Launch the game and start any battle, in a skirmish or in Galactic Conquest.</li>
+          </ol>
+          <p>
+            An added folder is read again each time you launch, so after a change you only need to reload the game. If something does not work,
+            open the browser's console with F12. It names the script, the function and the line of each script error.
+          </p>
+        </section>
+
+        <section id="galaxy">
+          <h2>Add to Galactic Conquest</h2>
+          <p>
+            A mod script can also run on the galaxy map. In Spoils of War each planet you capture pays credits at once, or tribute every cycle
+            for as long as you hold it.
+          </p>
+          <p>
+            The XML names the script with <code>&lt;Galaxy_Script&gt;</code>. One <code>&lt;Mod_Script&gt;</code> can have this and a
+            <code>&lt;Lua_Script&gt;</code> for battles, and both read the same settings.
+          </p>
+          <p data-example="spoils_of_war/Data/XML/ModScripts/Spoils_Of_War.xml">Loading…</p>
+          <p>
+            The script uses <code>Galaxy</code> where a battle has <code>Battle</code>. The game calls <code>On_Planet_Captured</code> when a
+            planet changes hands and <code>On_New_Cycle</code> after each payday.
+          </p>
+          <p data-example="spoils_of_war/Data/Scripts/Mods/Spoils_Of_War.lua">Loading…</p>
+          <p>To play it, start or load a Galactic Conquest and capture a planet.</p>
+        </section>
+
+        <section id="mode">
+          <h2>Add a game mode</h2>
+          <p>
+            A game mode works the same way, but the player chooses it for a battle. Hold the Centre adds a new way to win: the side with the
+            most units in the middle of the map scores, and the first side to reach the target wins.
+          </p>
+          <p>
+            Its XML goes in <code>Data/XML/Modes</code> and uses <code>&lt;Game_Mode&gt;</code>:
+          </p>
+          <p data-example="hold_the_centre/Data/XML/Modes/Hold_The_Centre.xml">Loading…</p>
+          <p>
+            The script holds the rules. The game calls <code>On_Update</code> four times a second, because <code>ServiceRate</code> is 0.25.
+          </p>
+          <p data-example="hold_the_centre/Data/Scripts/Modes/Hold_The_Centre.lua">Loading…</p>
+          <p>To play it, set up a single-player skirmish, open the advanced options and switch on Hold the Centre.</p>
+        </section>
+
+        <section id="change">
+          <h2>Change a shipped mod</h2>
+          <p>
+            Your mod's files come before those of the shipped mods. To change Battlefront, download it, keep only the files you want to change,
+            and add that folder as a mod. For longer waits and weaker soldiers you need one file:
+          </p>
+          <div id="changeExample"></div>
+          <p>
+            Keep the rest of the file as it was, because yours takes the place of the whole file. To keep the shipped one and add your own beside it, give your
+            <code>&lt;Game_Mode&gt;</code> and your scripts names of their own. It then stands next to Battlefront in the menus.
+          </p>
+        </section>
+
+        <section id="fonts">
+          <h2>Use your own fonts</h2>
+          <p>
+            Put a font file in <code>Data/Fonts</code> of your mod and the game uses it. The original only uses fonts that are installed in Windows
+            and its own four. Here the players of your mod do not have to install anything. It takes no script.
+          </p>
+          <h3>Replace a font of the game</h3>
+          <p>
+            Give your file the name of the font it replaces. Every text that used that font then uses yours. This mod replaces the font of
+            most buttons and labels, and the one for longer texts:
+          </p>
+          <div data-snippet="font-files"></div>
+          <p>These are the fonts the original's files ask for. Each has a file of its own, so replace all of them for one look everywhere.</p>
+          <div id="fontFaces"></div>
+          <h3>Use a new font in some places</h3>
+          <p>
+            A font with a name of its own changes nothing until your XML names it. Use the name of the file without its ending, or the name of the font
+            itself. Upper and lower case do not matter.
+          </p>
+          <div data-snippet="font-dialogs"></div>
+          <p>These files name fonts:</p>
+          <div id="fontTags"></div>
+          <h3>The credit sign</h3>
+          <p>
+            The game's own fonts draw the credit sign in the place of <code>$</code>. Most fonts have a dollar there, so with your font the game keeps
+            its own credit sign. If yours has a credit sign, say so in <code>modinfo.json</code>:
+          </p>
+          <div data-snippet="font-credit"></div>
+          <h3>Rules for font files</h3>
+          <ul>
+            <li>Use <code>.ttf</code> or <code>.otf</code> files, placed in <code>Data/Fonts</code> itself and not in a folder inside it.</li>
+            <li>When several mods bring the same font, the mod lowest in the list of mods wins.</li>
+            <li>A font has a size of its own, so a wide or tall one may not fit where the original's did. Check buttons and unit cards.</li>
+            <li>Only share fonts whose licence allows it.</li>
+          </ul>
+        </section>
+
+        <section id="languages">
+          <h2>Your texts in other languages</h2>
+          <p>
+            Players can choose the language of the game. The names and descriptions of your units come from your
+            <code>MasterTextFile</code>, one per language, as in the original. Texts that stand in your scripts and in the XML of a game mode, such as
+            its name, its settings and what a panel says, can be translated with a label file. It takes no change to your script.
+          </p>
+          <p>
+            Write the texts in English and put the translations in <code>Data/XML/Labels</code>, in a folder for each language:
+            <code>GERMAN</code>, <code>FRENCH</code>, <code>SPANISH</code> or <code>ITALIAN</code>. The files can have any name that ends in
+            <code>.xml</code>.
+          </p>
+          <div data-snippet="label-file"></div>
+          <ul>
+            <li><code>Text</code> is the English text exactly as you wrote it, with the same capitals and spaces.</li>
+            <li>
+              Put braces where a value stands, with any name in them. The line above fits <code>"Wave 3 arrives in 20 s"</code>, and the values
+              move to their place in the translation.
+            </li>
+            <li>A line with <code> · </code> between its parts can also be translated part by part.</li>
+            <li>In a text, write <code>&amp;amp;</code> for <code>&amp;</code> and <code>&amp;quot;</code> for <code>"</code>. Save the file as UTF-8.</li>
+            <li>A text without a translation stays English.</li>
+            <li>Your files can also change the translations of the shipped mods and of this edition itself.</li>
+          </ul>
+        </section>
+
+        <section id="command-bars">
+          <h2>A command bar per faction</h2>
+          <p>
+            The original has three command bars, for the Empire, the Rebels and the Underworld, and every other faction gets the Empire's. Here
+            each faction can have its own, in battles in space and on land and on the galaxy map. It takes no script.
+          </p>
+          <h3>Where the files go</h3>
+          <p>
+            <code>Data/XML/CommandBarFiles.xml</code> lists the XML files with your command bars, as <code>GameObjectFiles.xml</code> does for units.
+            Those files can have any name. The models and textures of a bar go where all others do, in <code>Data/Art/Models</code> and
+            <code>Data/Art/Textures</code>, also with names of your choice.
+          </p>
+          <div data-snippet="bar-files"></div>
+          <div data-snippet="bar-list"></div>
+          <h3>A command bar</h3>
+          <p>
+            Each file holds one or more <code>&lt;CommandBar&gt;</code> entries. An entry has a name, the factions it is for and what is different on it.
+            Everything you leave out stays as it is on the original's bar.
+          </p>
+          <div data-snippet="bar-xml"></div>
+          <p>The two <code>&lt;CommandBarComponent&gt;</code> entries are copies of the original's with other textures:</p>
+          <ul>
+            <li><code>b_option_t</code> gives the button that opens the game menu in battles, at the bottom right of the radar, its own picture for each state.</li>
+            <li><code>b_option_g</code> does the same for that button on the galaxy map.</li>
+          </ul>
+          <div id="barTags"></div>
+          <p>
+            A faction that no bar names keeps the bar it had. Of two bars with the same name, or for the same faction, the last one is used. The
+            browser's console (F12) tells you about a file, texture or model that was not found and about a faction with two bars.
+          </p>
+          <h3>Other art, the same layout</h3>
+          <p>These textures are part of the control models. Each has a tag of its own, which holds only the name of your file:</p>
+          <div id="barTextures"></div>
+          <p>
+            All other art, such as the buttons, their pads, the tabs and the symbols, belongs to a part of the bar and goes through
+            <code>&lt;CommandBarComponent&gt;</code>.
+          </p>
+          <p>
+            The control models hold three shapes of the background, for the Empire, the Rebels and the Underworld.
+            <code>&lt;Faceplate_Faction&gt;</code> picks one, as the Hutts above do. Paint yours over a copy of the original's texture, as
+            everything has to be in the same place:
+          </p>
+          <div id="barShapes"></div>
+          <h3>Another layout</h3>
+          <p>
+            For a bar with its radar, buttons or info box in other places, give it control models of its own. The places come from the
+            bones of the model, as in a mod that replaces the bar for everyone. Keep the names of the original's bones and meshes.
+          </p>
+          <div data-snippet="bar-models"></div>
+          <p>
+            Such a model shows the textures it names itself, so it needs no texture tags. With one, that texture takes the place of the
+            model's own. <code>&lt;Faceplate_Faction&gt;</code> is for models with more than one shape: it picks the meshes with the
+            faction's name in theirs, such as <code>REBEL_FACEPLATE_ALT1</code>.
+          </p>
+          <h3>Other buttons and texts</h3>
+          <p>
+            Copy a <code>&lt;CommandBarComponent&gt;</code> from <code>CommandBarComponents.xml</code> into your bar and change it. Write each part whole, as it
+            takes the place of the one with the same name. The textures it names may be loose files, so they do not need
+            to be in the big command bar texture. A button takes the size of its texture.
+          </p>
+          <p>Names that end in <code>_g</code> are for the galaxy map and names that end in <code>_t</code> for battles, so most buttons have two parts.</p>
+        </section>
+
+        <section id="main-menu">
+          <h2>A main menu button of your own</h2>
+          <p>
+            Modes with <code>&lt;Direct_Control&gt;</code> are found under Skirmish Battles. With <code>&lt;Main_Menu&gt;</code> they get a
+            button on the main menu instead. All modes that give the same name are behind one button, with a game list of their own for
+            multiplayer:
+          </p>
+          <div data-snippet="main-menu"></div>
+          <p>
+            Each mode needs its script as usual. <code>&lt;Shared_Notes&gt;</code> lets the two keep one record of the player: what a deploy
+            screen or scoreboard saves in one mode, the other can load.
+          </p>
+        </section>
+
+        <section id="cockpits">
+          <h2>Cockpits for craft</h2>
+          <p>
+            A game mode with <code>&lt;Direct_Control&gt;</code> can let players fly from the cockpit. They switch between it and the view from
+            behind with <b>B</b>. Name a file in your mode, <code>&lt;Cockpits&gt;My_Cockpits&lt;/Cockpits&gt;</code>, and list the cockpits in it:
+          </p>
+          <div data-snippet="cockpit-file"></div>
+          <p>
+            A cockpit is a model around the eye of the pilot. A mesh of it can be a live screen, which a script draws again and again. This
+            one is a radar:
+          </p>
+          <div data-snippet="cockpit-screen"></div>
+          <p>
+            Only <code>&lt;Model&gt;</code> and one line that says which craft it is for are needed. <code>&lt;Lit&gt;</code> draws the
+            cockpit in the light of the battle, <code>&lt;Moving_Part&gt;</code> moves a stick or a lever while the pilot flies, and the
+            script of <code>&lt;Light&gt;</code> turns lamps on and off. A lamp is a mesh of the model, or a value in a shader of your own:
+          </p>
+          <div data-snippet="cockpit-light"></div>
+          <p>
+            These scripts run on the computer of each player and only draw. In multiplayer every player who has the mod gets the cockpits, and
+            players without it fly with the view from behind.
+          </p>
+        </section>
+
+        <section id="flight-hud">
+          <h2>A HUD of your own</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can replace the HUD players see while they fly a craft. Name a script in your
+            mode, <code>&lt;Flight_HUD&gt;Flight_HUD/My_HUD&lt;/Flight_HUD&gt;</code>. The HUD of the game then makes room for what you draw:
+          </p>
+          <div data-snippet="flight-hud"></div>
+          <p>
+            Keep the parts of the game's HUD you do not want to draw yourself with <code>View.Keep_Part</code>. To show what only your rules
+            know, such as a wave or a score, give it a name in the battle script with <code>HUD.Set_Value("Wave", 3)</code> and read it in the
+            HUD script with <code>View.Get_Value("Wave")</code>. That works for every player of a multiplayer battle.
+          </p>
+          <p>
+            The HUD is for craft, in the cockpit and from behind. Ships with a captain, people on foot and the screen where a player chooses a
+            craft keep the HUD of the game. <code>Draw_Scene</code> and <code>Draw_Arrival</code> add the opening, scenes, the end and the ride through
+            hyperspace. If your script has an error, the HUD of the game comes back and the error is in the console.
+          </p>
+        </section>
+
+        <section id="ground-hud">
+          <h2>A HUD of your own on land</h2>
+          <p>
+            A mode with <code>&lt;Direct_Control&gt;</code> can do the same for battles on land, with
+            <code>&lt;Ground_HUD&gt;Ground_HUD/My_HUD&lt;/Ground_HUD&gt;</code>. This one has a crosshair of its own that widens as the shots
+            scatter:
+          </p>
+          <div data-snippet="ground-hud"></div>
+          <p>
+            It is there while the player fights, on foot and in a vehicle. The deploy screen, the way down, the map and the view after a death
+            keep the look of the game. Without <code>&lt;Ground_HUD&gt;</code> your mode has the HUD and the crosshair of Battlefront, and they come
+            back if your script has an error. A mode for land and space can have both this and <code>&lt;Flight_HUD&gt;</code>.
+          </p>
+        </section>
+
+        <section id="flight-keys">
+          <h2>Keys of your own</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can also have its own keys for flying a craft. They take the place of all
+            the keys of Battlefront while a player flies, and the list of controls shows your groups. Enter still changes the craft and Esc
+            still opens the menu.
+          </p>
+          <div data-snippet="flight-keys"></div>
+          <p>
+            A code is the name browsers give a key, such as <code>KeyW</code>, <code>Digit1</code>, <code>ShiftLeft</code> or
+            <code>Space</code>. The mouse has <code>Mouse_Middle</code>, <code>Wheel_Up</code> and <code>Wheel_Down</code>; its left button
+            always fires and its right one uses the second weapon. The buttons of a controller are <code>Pad_A</code>, <code>Pad_B</code>,
+            <code>Pad_X</code>, <code>Pad_Y</code>, <code>Pad_LB</code>, <code>Pad_RB</code>, <code>Pad_LT</code>, <code>Pad_RT</code>,
+            <code>Pad_L3</code>, <code>Pad_R3</code>, <code>Pad_Up</code>, <code>Pad_Down</code>, <code>Pad_Left</code>,
+            <code>Pad_Right</code>, <code>Pad_View</code> and <code>Pad_Menu</code>, and with LB held <code>Pad_LB_A</code> and so on.
+            Without any <code>Pad_</code> code a controller keeps the buttons of Battlefront.
+          </p>
+          <p>
+            With <code>Change_As</code> players can give the actions other keys in the keyboard settings. The four actions
+            <code>Own_1</code> to <code>Own_4</code> do nothing by themselves. Your battle script says what they do, for every player of a
+            multiplayer battle:
+          </p>
+          <div data-snippet="own-key"></div>
+          <p>The actions:</p>
+          <p data-actions><code>Throttle_Up</code>, <code>Throttle_Down</code>, <code>Fine_Throttle_Up</code>, <code>Fine_Throttle_Down</code>, 
+            <code>Throttle_Step</code>, <code>Roll_Left</code>, <code>Roll_Right</code>, <code>Yaw_Left</code>, <code>Yaw_Right</code>, 
+            <code>Level</code>, <code>Invert_Pitch</code>, <code>Boost</code>, <code>Drift</code>, <code>Fire</code>, 
+            <code>Second_Weapon</code>, <code>Switch_Guns</code>, <code>Switch_Launcher</code>, <code>Countermeasures</code>, <code>Target_Ahead</code>, <code>Next_Enemy</code>, 
+            <code>Nearest_Enemy</code>, <code>Target_Attacker</code>, <code>Next_Hardpoint</code>, <code>Focus</code>, 
+            <code>Look_Around</code>, <code>Look_Behind</code>, <code>Change_View</code>, <code>Pick_View</code>, <code>Hide_HUD</code>, <code>Show_Controls</code>, 
+            <code>Scoreboard</code>, <code>Wing_Switch</code>, <code>Wing_Attack</code>, <code>Wing_Cover</code>, <code>Wing_Form_Up</code>, 
+            <code>Wing_Formation</code>, <code>Wing_Spacing</code>, <code>Ability_1</code>, <code>Ability_2</code>, 
+            <code>Ability_3</code>, <code>Ability_4</code>, <code>S_Foils</code>, <code>Hero_Ability</code>, <code>Power_Engines</code>, 
+            <code>Power_Weapons</code>, <code>Power_Shields</code>, <code>Power_Balance</code>, <code>Chat</code>, <code>Land</code>, 
+            <code>Change_Craft</code>, <code>Own_1</code>, <code>Own_2</code>, <code>Own_3</code>, <code>Own_4</code></p>
+        </section>
+
+        <section id="pilot-views">
+          <h2>More cameras for pilots</h2>
+          <p>
+            Beside the view from behind and the cockpit, a mode with <code>&lt;Flight_Keys&gt;</code> can have cameras of its own: on the
+            craft, going round it, or standing still while it flies past. The pilot holds the key of <code>Pick_View</code> and presses the
+            key of a view. The key of <code>Change_View</code> goes back.
+          </p>
+          <div data-snippet="pilot-views"></div>
+          <p>
+            Only the picture changes. The craft flies and aims as before, and the crosshair goes away while a camera looks the other way.
+            Over land a camera stays above the ground.
+          </p>
+        </section>
+
+        <section id="setup-screen">
+          <h2>A setup screen of your own</h2>
+          <p>
+            A mode behind a <a href="#main-menu">main menu button of your own</a> can draw the screen where a battle is set up, with its
+            maps, players and settings. Name a script in your mode,
+            <code>&lt;Setup_Screen&gt;Setup_Screen/My_Setup&lt;/Setup_Screen&gt;</code>:
+          </p>
+          <div data-snippet="setup-screen"></div>
+          <p>
+            The game keeps what is chosen and starts the battle. The same script draws the screen alone and in multiplayer, where the host
+            decides and the others get ready. On the page <code>&lt;Tweaks_Page Pause_Menu="Yes"&gt;</code> of your mode, the button in the
+            pause menu opens it too, with <code>Is_Battle</code>: then a player can change their personal settings.
+          </p>
+          <p>If your script has an error, the screen of the game comes up in its place and the error is in the console.</p>
+        </section>
+
+        <section id="deploy-screen">
+          <h2>A deploy screen of your own</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can also draw the screen where players choose a craft. Name a script in
+            your mode, <code>&lt;Deploy_Screen&gt;Deploy_Screen/My_Hangar&lt;/Deploy_Screen&gt;</code>. It takes the place of the whole screen of
+            the game:
+          </p>
+          <div data-snippet="deploy-screen"></div>
+          <p>
+            What can be chosen comes from your battle script, with <code>Deploy.Set_Craft</code>, and the battle still takes the points and
+            keeps the limits. Mark what can be clicked with <code>Pen.Mark_Area</code> each time you draw. Enter launches what is chosen, unless
+            your script has <code>On_Key</code> to handle keys and controllers itself. Esc still opens the menu.
+          </p>
+          <p>
+            The screen gives way to scenes and comes back after them. If your script has an error, the screen of the game comes back and the
+            error is in the console.
+          </p>
+        </section>
+
+        <section id="score-screen">
+          <h2>A scoreboard of your own</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can draw what players see after the battle, with a choice of three maps for
+            the next one. Name a script in your mode,
+            <code>&lt;Score_Screen&gt;Score_Screen/My_Scores&lt;/Score_Screen&gt;</code>:
+          </p>
+          <div data-snippet="score-screen"></div>
+          <p>
+            The game keeps the scores and picks maps with room for your mode. In multiplayer everyone votes, the host counts, and the players
+            go to the next battle together. Points come from <code>Control.Set_Points</code>; the kind <code>Hardpoint</code> gives points for
+            each hardpoint destroyed. Your script can show the same scores during a battle with <code>Draw_Scores</code>: give the action
+            <code>Scoreboard</code> a key in your <code>&lt;Flight_Keys&gt;</code>.
+          </p>
+          <p>If your script has an error, the screen of the game comes up in its place and the error is in the console.</p>
+        </section>
+
+        <section id="effects-and-music">
+          <h2>Effects and music of your own</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can change how battles look and sound for its pilots. The rest of the game
+            keeps its own look and music. Add the parts you want to the XML of your mode:
+          </p>
+          <div data-snippet="battle-effects"></div>
+          <p>
+            The effects are particle files and textures in the <code>Data/Art</code> folder of your mod. They are only drawn, so they never
+            change who hits what, and each player's computer draws its own. A part you leave out stays as it is in the game.
+          </p>
+          <p>
+            Over land, <code>&lt;Wing_Vapor /&gt;</code> lets craft trail vapor from their wing tips in hard turns, steep dives and a boost.
+          </p>
+          <p>
+            Engines can burn with the speed of a ship or craft. <code>&lt;Engine_Flames /&gt;</code> alone lights those of all of them, at
+            the places their models mark. Rows in it give a craft a colour, a length and engines of its own:
+          </p>
+          <div data-snippet="engine-flames"></div>
+          <p>
+            A side does not have to jump. With a row in <code>&lt;Portals&gt;</code> its ships come out of an opening in space, bow first,
+            and leave through one. Only what is through can fight or be hit, for every player alike:
+          </p>
+          <div data-snippet="portals"></div>
+          <p>
+            The music is chosen by a script. It can play every music file of the game and of the mods that are on, and files in the
+            <code>Data/Audio/Music</code> folder of your own mod:
+          </p>
+          <div data-snippet="battle-music"></div>
+          <p>
+            To let the music follow the battle, give values to it from your battle script with <code>HUD.Set_Value</code>, such as which Hero
+            has arrived, and read them with <code>Music.Get_Value</code>.
+          </p>
+        </section>
+
+        <section id="distant-battle">
+          <h2>A battle in the distance and voices</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can put its battle in the middle of a much greater one: thousands of ships
+            that fight all around the map. Nobody can reach them and they change nothing. Your script only says which ships there are:
+          </p>
+          <div data-snippet="distant-battle"></div>
+          <p>
+            Each ship is photographed once when the battle begins, so many ships cost little. Give players a setting for it if you use a lot.
+          </p>
+          <p>
+            Pilots and officers can speak as well, with the recordings of the game and of the mods that are on. Say in the XML of your mode
+            what they say and when, and use <code>HUD.Speak</code> for occasions of your own:
+          </p>
+          <div data-snippet="voices"></div>
+        </section>
+
+        <section id="true-sizes">
+          <h2>Ships at their true size</h2>
+          <p>
+            Ships of the game are drawn much smaller than they are, next to their craft. A space mode with
+            <code>&lt;Direct_Control&gt;</code> can draw everything at one scale. Name a file with
+            <code>&lt;True_Sizes&gt;My_Sizes&lt;/True_Sizes&gt;</code> in the XML of your mode, and say in it how long things are:
+          </p>
+          <div data-snippet="true-sizes"></div>
+          <p>
+            Ships need more room then. <code>Fleet.Get_Hull_Size</code> tells your script how large each is, and the rule
+            <code>Flight_Height</code> lets pilots fly higher. Everyone in a multiplayer battle gets the same sizes.
+          </p>
+        </section>
+
+        <section id="space-sky">
+          <h2>The sky and the planet</h2>
+          <p>
+            The skies of the maps are small pictures, made for a camera that looks down on the fleets. From a cockpit their nebulae are
+            blocks, and the planet is a ball that ships fly through. A space mode with <code>&lt;Direct_Control&gt;</code> can have both
+            drawn finer:
+          </p>
+          <div data-snippet="space-sky"></div>
+          <p>
+            <code>&lt;Space_Sky&gt;</code> keeps the colours and places of the nebula of each map, or of the sky that
+            <code>&lt;Skies&gt;</code> chose, and draws its threads, its dust and the stars anew. <code>Planet="Low"</code> puts the planet
+            of the map below the battle, so large that its edge is curved and lit by the sun. Each works without the other. Only the picture
+            changes: nothing in the battle is moved, and all players see the same sky.
+          </p>
+        </section>
+
+        <section id="space-fields">
+          <h2>Nebulae and asteroid fields</h2>
+          <p>
+            In the game a nebula, an ion storm or an asteroid field works at every height over its place on the map. A pilot can fly far
+            above one and still lose the shields. In a space mode with <code>&lt;Direct_Control&gt;</code> one row makes each work only
+            where it is drawn:
+          </p>
+          <div data-snippet="space-fields"></div>
+          <p>The script of your HUD hears which field the craft is in, and can tell the pilot what it does:</p>
+          <div data-snippet="space-fields-hud"></div>
+          <p>
+            Nebulae and ion storms are made to be seen from far above. From a cockpit they are flat skins with a hard edge.
+            <code>&lt;Solid_Cloud&gt;</code> draws them as clouds one can fly into, in the same place and in their own colours, or in yours.
+            Craft inside a field then stay solid, where the game draws them half see-through, and what is far in a cloud takes a little of
+            its colour. On a graphics card without WebGPU this is only so close to a cloud and inside it: from far off, a rock that reaches
+            out of its far side is coloured only on the part inside:
+          </p>
+          <div data-snippet="space-fields-clouds"></div>
+          <p>
+            <code>&lt;Rocks&gt;</code> does the same for asteroid fields: their small stones are flat cards that come and go in the game,
+            and some of their large rocks leap as their clip starts again.
+          </p>
+          <p>
+            What a field does stays with the game: a nebula stops abilities, an ion storm takes the shields, and asteroids hurt ships with
+            the behaviour
+            <code>ASTEROID_FIELD_DAMAGE</code>. In a multiplayer battle the host decides where the fields work. Computer pilots do not fly
+            around them.
+          </p>
+        </section>
+
+        <section id="battles-over-land">
+          <h2>Battles over land</h2>
+          <p>
+            A space mode with <code>&lt;Direct_Control&gt;</code> can be flown over the land maps of the game, with their hills,
+            water, trees and weather. Give your mode a setting for it, and name the value that asks for land:
+          </p>
+          <div data-snippet="battle-ground-mode"></div>
+          <p>The file lists the maps:</p>
+          <div data-snippet="battle-ground"></div>
+          <p>
+            Craft crash into hills, trees and buildings, and shots stop there. Nobody jumps in: craft fly in over the edge and
+            fly away. Your script finds places for buildings and puts them there, with guns and shields:
+          </p>
+          <div data-snippet="battle-ground-script"></div>
+          <p>
+            The file can say more about the look of the land and its weather. With <code>&lt;Weathers&gt;</code> the setting
+            <code>Weather</code> of the mode above decides about it. In bad weather pilots can see less far and missiles find their target
+            later:
+          </p>
+          <div data-snippet="battle-ground-weather"></div>
+          <p>
+            <code>&lt;Plants /&gt;</code> in <code>&lt;Ground_Look&gt;</code> is for pilots who fly between the trees: crowns get fuller,
+            and trees, bushes and grass move in the wind and bend as craft pass over them. It only changes what is drawn. Trees are as tall
+            and as solid as before.
+          </p>
+          <p><code>&lt;Land_Sky /&gt;</code> draws the sky of the map for eyes that look up at it. Its colours stay those of the map.</p>
+          <p>
+            <code>&lt;Sharper_Pictures /&gt;</code> paints the land with larger pictures than a land battle needs. It goes well with
+            <code>&lt;Ground_Detail /&gt;</code>, which keeps them sharp right in front of a craft.
+          </p>
+          <p>
+            <code>&lt;Foot_Shade /&gt;</code> next to it darkens the ground at the foot of trees, rocks and buildings, where little light
+            from the sky comes to it. A ground that is not drawn cannot show it. <code>&lt;Shore /&gt;</code> gives plain water a wet edge
+            and lines of foam that run in over the shallows.
+          </p>
+          <p>
+            <code>&lt;Cliffs /&gt;</code> gives steep rock buttresses, gullies and ledges in its light. Write another one in the
+            <code>&lt;Ground_Look&gt;</code> of a kind of land where the rock is different: no <code>Ledges</code> for lava, say, or thicker
+            ones for a canyon.
+          </p>
+          <p>
+            One <code>&lt;Ground_Look&gt;</code> for all maps is enough. A second one with <code>Lands</code> changes some of it for deserts
+            or snow, say, and one in a <code>&lt;Ground&gt;</code> for that map alone.
+          </p>
+          <p>
+            You can also make a land map just for such battles, with streets, caves, bridges and roofs to fly under. With
+            <code>Made="Yes"</code> it is taken as you made it, and nothing is moved or added. With <code>Country="Yes"</code> the land goes
+            on past its edge as round the maps of the game. Your maps can have times of day as well: a light for each in the map file,
+            chosen by a setting of your mode like the weather, lamps that are bright only at night, and traffic that flies along its
+            streets:
+          </p>
+          <div data-snippet="made-ground"></div>
+          <p>
+            The game has no shader that draws your <code>&lt;Lamps&gt;</code> or the <code>Wet</code> of a weather, so the models of your
+            map need one of your own. This one draws windows in the first group of lamps and signs in the second, on walls that are darker
+            in the rain. Compile it with <code>fxc /T fx_2_0 /Fo My_Lamps.fxo My_Lamps.fx</code> from the Windows SDK, put the
+            <code>.fxo</code> in <code>Data/Art/Shaders</code>, and give the material of your model the shader <code>My_Lamps.fx</code>:
+          </p>
+          <div data-snippet="lamp-shader"></div>
+          <p>Mark places on the map with types of your own, and your script finds them:</p>
+          <div data-snippet="made-ground-script"></div>
+          <p>
+            Computer pilots stay above what stands on the land. If they should also fly through a canyon, a tunnel or a street, draw the
+            line for them in a file of its own and name it with <code>&lt;Ground Map="..." Ways="My_Ways" /&gt;</code>:
+          </p>
+          <div data-snippet="ground-ways"></div>
+          <p>
+            They line up before they fly in, slow down for bends and leave a way that turns out to be blocked. Flying this low costs some
+            crashes, more of them in a narrow way. How often they use one is <code>&lt;Ways&gt;</code> in the levels of your computer
+            pilots.
+          </p>
+          <p>In multiplayer everyone gets the same land and the same buildings. Players do not have to download anything.</p>
+          <h3>Clouds</h3>
+          <p>
+            <code>&lt;Clouds /&gt;</code> in the file of the maps puts clouds over the land that craft fly past and through. The row alone
+            is enough. Everything else is there to change them for a map or a weather. This file has fair clouds everywhere, fewer and
+            higher ones over one map, and a low torn cover when the setting <code>Weather</code> asks for rain:
+          </p>
+          <div data-snippet="battle-clouds"></div>
+          <p>
+            Clouds never take a mark off the screen. What a pilot cannot see behind one is hidden for the eye only. With
+            <code>Lock_Time</code>, <code>Missile_Cone</code> and <code>Missile_Looks</code> they also make it harder to lock on, and easier
+            to lose a missile in them. All players have the same clouds at the same time. A player who sets the shaders to the lowest
+            quality does not see them, but they count the same.
+          </p>
+        </section>
+
+        <section id="pilot-abilities">
+          <h2>Abilities for pilots</h2>
+          <p>
+            In a mode with <code>&lt;Direct_Control&gt;</code> in space you can give Heroes abilities made for flying: hold a target, fire with the whole
+            squadron, hide, lay a cloud or drop a charge. Write
+            <code>&lt;Pilot_Abilities&gt;My_Abilities&lt;/Pilot_Abilities&gt;</code> in the XML of your mode, and describe what each does and who has it:
+          </p>
+          <div data-snippet="pilot-abilities"></div>
+          <p>
+            What a <code>&lt;Look&gt;</code> says is drawn only in a mode that has <code>&lt;Battle_Effects&gt;</code> too. If you want no
+            other effects, <code>&lt;Battle_Effects /&gt;</code> is enough. Without it the abilities work, and the console tells you that
+            their looks are missing.
+          </p>
+          <p>
+            A <code>&lt;Hero&gt;</code> row can name any squadron, not only a Hero. Its pilots use what you gave them with the key
+            <code>Hero_Ability</code>.
+          </p>
+          <p>
+            A <code>&lt;Look&gt;</code> of the kinds <code>Model</code>, <code>Hull</code>, <code>Band</code> and <code>Beam</code> draws a
+            model or a compiled shader of your mod, here <code>Data/Art/Shaders/My_Skin.fxo</code>. While that file is missing nothing is
+            drawn for it.
+          </p>
+          <p>
+            The abilities of the game itself do not change outside your mode. In a multiplayer battle the host decides what they do, and every player sees and
+            hears them. Sounds can come from the game, your mod, or a file of <code>&lt;Made_Sounds&gt;</code> that describes them in numbers:
+          </p>
+          <div data-snippet="made-sounds"></div>
+        </section>
+
+        <section id="computer-pilots">
+          <h2>Computer pilots</h2>
+          <p>
+            In a space mode with <code>&lt;Direct_Control&gt;</code> you decide how well computer pilots fly. Name a file with
+            <code>&lt;Computer_Pilots&gt;My_Pilots&lt;/Computer_Pilots&gt;</code> in the XML of your mode, and describe the levels in it:
+          </p>
+          <div data-snippet="computer-pilots"></div>
+          <p>Then give each side a level. Pilots follow your orders as before, and fly the fights by themselves:</p>
+          <div data-snippet="pilot-levels"></div>
+          <p>
+            For fights that end sooner, look at the rules <code>Least_Hull_Hit</code>, <code>Crash_Speed</code> and
+            <code>Crash_Fatal</code>.
+          </p>
+        </section>
+
+        <section id="moving-scenes">
+          <h2>Moving scenes</h2>
+          <p>
+            A scene of a space mode with <code>&lt;Direct_Control&gt;</code> can be made of shots, each with a camera that moves. First you
+            name the camera places, then you say which ship or craft each shot is about:
+          </p>
+          <div data-snippet="moving-scene"></div>
+          <p>
+            Places count in halves of the ship's length, so a view fits every ship: <code>Ahead</code> of its middle, <code>Beside</code> its
+            hull or <code>Across</code> from its middle line, and <code>Above</code> or <code>Below</code> its hull or <code>Up</code> from
+            its middle. The camera goes <code>From</code> one place <code>To</code> the other and looks at <code>Look</code>, then
+            <code>Look_To</code>. <code>Lens</code> is how wide it sees in degrees, at the start and the end. With <code>Follows</code> it
+            stays with the ship, and without it the ship passes. <code>Beyond</code> in a view says how far it looks toward the ship
+            <code>Beyond</code> of the shot, from 0 to 1.
+          </p>
+          <p>
+            A shot has <code>At</code>, a ship or a list with the best first, or <code>Craft</code>, "Own", "Enemy" or "Mine" (the one the player flies), for a craft of that
+            side. "Flown" is the craft the player has just let go of, in a scene with <code>Let_Go</code>: the camera slows down while it flies
+            on. A player who flew none sees the next shot longer. <code>All</code> shows every ship of the list at once. <code>Views</code> are the names to choose from,
+            <code>Length</code> the seconds, and <code>Title</code> and <code>Detail</code> change the text. The camera keeps out of hulls and
+            skips a ship that is gone.
+          </p>
+        </section>
+
+        <section id="examples">
+          <h2>Downloads</h2>
+          <p>
+            Each is a .zip with a mod folder, ready to change and add. They hold scripts and XML made for this edition and no files of the
+            original game.
+          </p>
+          <ul id="downloads"></ul>
+        </section>
+
+        <section id="good-to-know">
+          <h2>Good to know</h2>
+          <ul>
+            <li>
+              <b>Only in this edition.</b> The original game does not read <code>Data/XML/ModScripts</code>, <code>Data/XML/Modes</code>, <code>Data/Fonts</code> or
+              <code>Data/XML/CommandBarFiles.xml</code>. What you add there does not appear in it, and the
+              rest of your mod works as before.
+            </li>
+            <li>
+              <b>Where it runs.</b> Mod scripts run in skirmishes and in the battles of Galactic Conquest, alone and in multiplayer. A
+              <code>&lt;Galaxy_Script&gt;</code> runs on the galaxy map. In a battle on land and in space at once, a script runs once for each. Game modes are for single-player skirmishes. A game mode with <code>&lt;Fronts&gt;</code> or
+              <code>&lt;Direct_Control&gt;</code> also works in Galactic Conquest and multiplayer.
+            </li>
+            <li>
+              <b>Multiplayer.</b> The host's computer runs the scripts of the host's mods, with the host's settings. The other players do not need
+              a mod that only has scripts, and theirs do not run. A <code>&lt;Description_Script&gt;</code> is the exception: every player reads the
+              descriptions of their own mods. HUD elements, screens and messages reach everyone. To give one player something
+              of their own, name them: <code>Player = player</code> in the options of a HUD element or the table of a screen. In a function that a screen
+              calls, <code>Screen.Get_Player()</code> tells who clicked. Both examples above work this way. A player who only watches sees what is
+              for everyone and cannot click.
+            </li>
+            <li>
+              <b>Saved battles.</b> The values of your script and its HUD are saved with the battle. Screens are not, so show them again in
+              <code>On_Battle_Loaded</code>. A saved battle runs the mod scripts that are on when you load it. One that is new to it starts with
+              <code>On_Battle_Start</code>.
+            </li>
+            <li>
+              <b>Saved conquests.</b> A galaxy script is saved with the conquest in the same way. The game also saves the map for each battle and
+              loads it afterwards, so <code>On_Galaxy_Loaded</code> is called after every battle. If the player removes your mod, the conquest
+              goes on without it.
+            </li>
+            <li>
+              <b>Speed.</b> Call <code>On_Update</code> only as often as you need; once a second is enough for most rules. Avoid comparing every
+              unit with every other unit. <code>Battle.Count_Units</code> counts a circle for you.
+            </li>
+            <li>
+              <b>Lua only.</b> A mod cannot bring JavaScript, and a script cannot read files or reach the internet. <code>require</code> loads
+              other scripts from <code>Data/Scripts</code>, for example <code>require("Modes/My_Rules")</code>.
+            </li>
+            <li>
+              <b>Writing a call.</b> Use a dot, as in the original's scripts: <code>player.Get_Credits()</code>. Upper and lower case count.
+            </li>
+          </ul>
+        </section>
+
+        <section id="tags" class="reference">
+          <h2>XML</h2>
+          <p>What a file in <code>Data/XML/ModScripts</code> or <code>Data/XML/Modes</code> can hold.</p>
+        </section>
+        <section id="callbacks" class="reference">
+          <h2>What the game calls</h2>
+          <p>Write a function with one of these names in your script and the game calls it. You only need the ones you use.</p>
+        </section>
+        <section id="objects" class="reference">
+          <h2>Lua objects</h2>
+          <p>
+            <code>Battle</code>, <code>HUD</code> and <code>Screen</code> are there for every script in a battle, and <code>Galaxy</code>,
+            <code>HUD</code> and <code>Screen</code> on the galaxy map. The others need a tag in the XML, named beside them.
+          </p>
+        </section>
+        <section id="gameFunctions" class="reference">
+          <h2>The original's functions</h2>
+          <p>
+            Your script can use the functions the original has for its own scripts. These are the ones you need most. A position can also be
+            a unit.
+          </p>
+        </section>
+        <section id="screens" class="reference">
+          <h2>Screens</h2>
+          <p>
+            <code>Screen.Show</code> takes a table with fields such as <code>Title</code>, followed by the elements in their order. This makes a
+            panel with a text and two buttons. In a battle with <code>&lt;Direct_Control&gt;</code> the mouse steers the unit, so use HUD texts
+            there.
+          </p>
+        </section>
+        <section id="rules" class="reference">
+          <h2>Rules of direct control</h2>
+          <p>
+            For battles with <code>&lt;Direct_Control&gt;</code>. The value is what holds when your script sets none. A script as small as this one
+            already works:
+          </p>
+        </section>
+        <section id="labels" class="reference">
+          <h2>Labels</h2>
+          <p>
+            The texts of a battle with <code>&lt;Direct_Control&gt;</code>. The game fills in what stands in braces, such as
+            <code>{amount}</code>.
+          </p>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="js/moddocs.js"></script>
+  </body>
+</html>

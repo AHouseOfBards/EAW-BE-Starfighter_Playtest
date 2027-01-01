@@ -5,7 +5,9 @@
 // as the desktop app packs and answers them (tools/build-app.mjs, src-tauri/src/lib.rs). It ends with 1 and says what is
 // missing where any of them does not fly.
 //   SWR_GAME=<game folder> node tools/check-beta-maps.mjs [--as site,app] [--games base,1770851727] [--maps ENDOR] [--gl] [--jobs 2]
-//   --maps: beta maps that must be there (without it: those whose files are in this build). --gl: with WebGL. CHROME: the
+//   --maps: beta maps that must be there (without it: those whose files are in this build). --gl: with WebGL; it fails where
+//   the page then draws with the other renderer than the one asked for. OUT has every error and warning of each page in its
+//   console.txt. CHROME: the
 //   browser's program. GATE: a command put before each browser's own (a queue for browsers). OUT: where it works (tmp folder).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +32,7 @@ function stage(as) {
   const at = path.join(OUT, as);
   fs.rmSync(at, { recursive: true, force: true });
   // (only what git knows: a map's file that nobody added is missing here as it is on the site)
-  for (const f of execFileSync('git', ['ls-files', '-z', 'public', 'tools', 'CNAME', '.github/workflows/pages.yml'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0')) {
+  for (const f of execFileSync('git', ['ls-files', '-z', 'public', 'tools', 'CNAME', 'package.json', '.github/workflows/pages.yml'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0')) {
     if (!f || !fs.existsSync(path.join(ROOT, f))) continue;
     fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(at, f));
@@ -135,7 +137,7 @@ async function one(as, id) {
   const flown = [];
   let failed = null;
   try {
-    await openPage({ as, cdp, work, env, kids, url: `http://localhost:${port}${as === 'site' ? SUB : '/'}play.html${args.includes('--gl') ? '?webgl=1' : ''}`, back, flown });
+    await openPage({ as, cdp, work, env, kids, url: `http://localhost:${port}${as === 'site' ? SUB : '/'}play.html${args.includes('--gl') ? '?webgl' : ''}`, back, flown });
   } catch (e) {
     failed = e;
   }
@@ -182,6 +184,7 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
     waiting = new Map(),
     said = [];
   await new Promise(r => (ws.onopen = r));
+  const note = (kind, text) => (fs.appendFileSync(path.join(work, 'console.txt'), `[${kind}] ${String(text).slice(0, 2000)}\n`), text);
   let n = 0,
     gone = false,
     last = '',
@@ -189,8 +192,9 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.id) waiting.get(m.id)?.(m), waiting.delete(m.id);
-    else if (m.method === 'Runtime.exceptionThrown') said.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') said.push(m.params.args.map(a => a.description ?? a.value ?? '').join(' '));
+    else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'warning') note('warning', m.params.args.map(a => a.description ?? a.value ?? '').join(' '));
+    else if (m.method === 'Runtime.exceptionThrown') said.push(note('exception', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
+    else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') said.push(note('error', m.params.args.map(a => a.description ?? a.value ?? '').join(' ')));
     else if (m.method === 'Inspector.targetCrashed') gone = true;
     else if (m.method === 'Debugger.paused') held?.(m.params.callFrames);
   };
@@ -233,7 +237,9 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
     press = (list, re) => ask(`(()=>{const l=[...document.querySelectorAll(${JSON.stringify(list)})].filter(e=>e.offsetWidth&&${re}.test((e.innerText||'').trim()));l.sort((a,b)=>a.innerText.length-b.innerText.length);l[0]?.click();return !!l[0]})()`);
   for (const d of ['Runtime', 'Page', 'Inspector', 'Debugger']) await send(d + '.enable');
   await send('Page.navigate', { url });
-  const START = `document.querySelector('[data-id="IDC_MAIN_MENU_STARFIGHTER"]')`,
+  // (by its words, which the game's own letters keep beside the picture of them: which id the button has depends on the
+  // entries a mod adds to the main menu)
+  const START = `[...document.querySelectorAll('[data-id^="IDC_MAIN_MENU"]')].find(e=>[e,...e.querySelectorAll('*')].some(x=>/^starfighter command$/i.test((x._nativeLabel?.text||x.textContent||'').trim())))`,
     menu = async () => {
       await until(`!!${START}||!!document.querySelector('#sf-menu')`, 300, 'the main menu');
       for (let i = 0; i < 40 && !(await ask(`!!document.querySelector('#sf-menu')`)); i++) await ask(`${START}?.click()`), await sleep(1500);
@@ -275,6 +281,9 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
       await ask(`(()=>{const p=game.ui.hangarPicker,i=Math.max(0,p.roster.findIndex(r=>!r.bp));p.selectedIdx=i;p.tryLaunch(i)})()`);
       await until(`!!game.ui.flownLead?.()&&game.world.time>3`, 60, `${what}: the pilot flies`);
       await sleep(8000);
+      const drawn = await ask(`game.renderer.gpu?'WebGPU':'WebGL'`),
+        wanted = args.includes('--gl') ? 'WebGL' : 'WebGPU';
+      if (drawn !== wanted) throw new Error(`${what}: asked for ${wanted}, the page draws with ${drawn}`);
       const now = JSON.parse(await ask(`(()=>{const u=game.ui.flownLead?.(),L=game.world.sfLand;return JSON.stringify({flies:!!u&&!u.dead,map:String(L?.map||''),own:!!L?.made||/^SF_/.test(L?.map||''),things:L?.things?.list.length||0,x:Math.round(u?.x),y:Math.round(u?.y),z:Math.round(u?.z)})})()`));
       if (now.map.toUpperCase() !== b.file.toUpperCase() || !now.own || now.things < 1000) throw new Error(`${what}: another map was loaded (${JSON.stringify(now)})`);
       if (!now.flies) throw new Error(`${what}: the pilot was lost at once`);
@@ -282,7 +291,7 @@ async function openPage({ as, cdp, work, env, kids, url, back, flown }) {
       if (pic?.result?.data) fs.writeFileSync(path.join(work, `${b.key}-${turn}.jpg`), Buffer.from(pic.result.data, 'base64'));
       const faults = said.filter(s => /exception|error|not found|did not/i.test(s) && !/lobby|websocket|ERR_CONNECTION/i.test(s));
       if (faults.length) throw new Error(`${what}: the page said ${faults.slice(0, 3).join(' | ').slice(0, 500)}`);
-      flown.push(`${b.name} ${turn} ${took.toFixed(1)} s`);
+      flown.push(`${b.name} ${turn} ${took.toFixed(1)} s ${drawn}`);
       fs.appendFileSync(path.join(work, 'times.txt'), `${what}: ${took.toFixed(1)} s (${Object.entries(long).filter(([k, v]) => k && v > 200).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}`).join(', ')}; most memory ${most} MB)\n`);
       await ask(`document.querySelector('#quitBtn')?.click()`);
       await until(`!window.game?.world?.sfLand`, 90, `${what}: back at the menu`);

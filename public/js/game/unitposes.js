@@ -3,6 +3,9 @@
 // kept side by side in one array of numbers (ours). In a battle of thousands of fighters every frame reads and writes
 // all of it, and as separate fields on each unit that was most of the cost of drawing between steps.
 
+// In the flags of a unit's row (spacerecord.js): it was put where it is in one step.
+export const PLACED_FLAG = 2048;
+
 const PREVIOUS = 0,
   CURRENT = 5,
   TRUE = 10,
@@ -39,6 +42,18 @@ export function shownAt(world) {
   const P = world.shownPoses;
   return P && P.atUnits === world.units && P.at.length >= 3 * world.units.length ? P.at : null;
 }
+const between = (from, to) => Math.abs(Math.atan2(Math.sin(to - from), Math.cos(to - from)));
+
+// Whether a craft flew over the top from one pose to the next. Its heading, pitch and roll all change to the other side
+// there though it hardly turned: the first pose has to be mirrored (see mirrored) before one is shown turning to the other.
+export function wentOverTop(heading0, pitch0, roll0, heading1, pitch1, roll1) {
+  if (between(heading0, heading1) < Math.PI / 2) return false;
+  return between(heading0 + Math.PI, heading1) + between(Math.PI - pitch0, pitch1) + between(roll0 + Math.PI, roll1) <
+    between(heading0, heading1) + between(pitch0, pitch1) + between(roll0, roll1);
+}
+
+// The same pose said the other way round.
+export const mirrored = (heading, pitch, roll) => [heading + (heading > 0 ? -Math.PI : Math.PI), (pitch < 0 ? -Math.PI : Math.PI) - pitch, roll + (roll > 0 ? -Math.PI : Math.PI)];
 
 export class UnitPoses {
   constructor() {
@@ -101,6 +116,8 @@ export class UnitPoses {
       const values = this.values,
         roll = unit.roll || 0;
       if (first) {
+        // its model may still stand where it was made: a unit that never moves is put in its place once (see present)
+        unit.wasShown = true;
         values[row + PREVIOUS] = unit.x;
         values[row + PREVIOUS + 1] = unit.y;
         values[row + PREVIOUS + 2] = unit.z;
@@ -120,15 +137,19 @@ export class UnitPoses {
       values[row + CURRENT + ROLL] = roll;
       // Fighters climb and dive; in Battlefront mode capital ships pitch their nose too, so every unit keeps its pitch.
       const pitch = unit.pitch || 0;
-      if (!unit.isFighter && !pitch && !values[row + CURRENT_PITCH] && !values[row + PREVIOUS_PITCH]) continue;
       values[row + PREVIOUS_PITCH] = first ? pitch : values[row + CURRENT_PITCH];
       values[row + CURRENT_PITCH] = pitch;
-      if (unit.isFighter && unit.flip) {
-        // the fighter flew over the top: it is shown turning on from the mirrored pose
+      if (unit.isPlaced) {
+        // it was put there in one step (a mission script, the cut to a retreat): it is not shown on its way
+        unit.isPlaced = unit.flip = false;
+        values.copyWithin(row + PREVIOUS, row + CURRENT, row + CURRENT + ROLL + 1);
+        values[row + PREVIOUS_PITCH] = pitch;
+      }
+      const heading0 = values[row + PREVIOUS + HEADING], pitch0 = values[row + PREVIOUS_PITCH], roll0 = values[row + PREVIOUS + ROLL];
+      if (unit.flip || ((pitch || pitch0) && wentOverTop(heading0, pitch0, roll0, unit.heading, pitch, roll))) {
+        // it is shown turning on from the mirrored pose
         unit.flip = false;
-        values[row + PREVIOUS + HEADING] += values[row + PREVIOUS + HEADING] > 0 ? -Math.PI : Math.PI;
-        values[row + PREVIOUS_PITCH] = (values[row + PREVIOUS_PITCH] < 0 ? -Math.PI : Math.PI) - values[row + PREVIOUS_PITCH];
-        values[row + PREVIOUS + ROLL] += values[row + PREVIOUS + ROLL] > 0 ? -Math.PI : Math.PI;
+        [values[row + PREVIOUS + HEADING], values[row + PREVIOUS_PITCH], values[row + PREVIOUS + ROLL]] = mirrored(heading0, pitch0, roll0);
       }
     }
   }
@@ -163,11 +184,11 @@ export class UnitPoses {
         currentRoll = values[row + CURRENT + ROLL],
         previousX = values[row + PREVIOUS],
         previousY = values[row + PREVIOUS + 1],
-        previousZ = values[row + PREVIOUS + 2];
-      let previousHeading = values[row + PREVIOUS + HEADING],
+        previousZ = values[row + PREVIOUS + 2],
+        previousHeading = values[row + PREVIOUS + HEADING],
         previousRoll = values[row + PREVIOUS + ROLL],
-        previousPitch = values[row + PREVIOUS_PITCH];
-      const currentPitch = values[row + CURRENT_PITCH];
+        previousPitch = values[row + PREVIOUS_PITCH],
+        currentPitch = values[row + CURRENT_PITCH];
       if (
         previousX === currentX &&
         previousY === currentY &&
@@ -196,14 +217,6 @@ export class UnitPoses {
       values[row + TRUE + 2] = unit.z;
       values[row + TRUE + HEADING] = unit.heading;
       values[row + TRUE + ROLL] = kept(unit.roll);
-      // (over the top of a loop, or under its bottom, the same pose is written the other way round: heading and roll
-      // turned half round and the pitch mirrored past the vertical. Drawn between the two ways it would spin the craft
-      // through a wild half turn for a frame: the previous pose is put the same way round as the current first.)
-      if ((currentPitch || previousPitch) && poleFlipped(previousHeading, previousPitch, currentHeading, currentPitch)) {
-        previousHeading += Math.PI;
-        previousPitch = (previousPitch >= 0 ? Math.PI : -Math.PI) - previousPitch;
-        previousRoll += Math.PI;
-      }
       let turn = currentHeading - previousHeading;
       if (turn > Math.PI) turn -= 2 * Math.PI;
       else if (turn < -Math.PI) turn += 2 * Math.PI;

@@ -113,7 +113,7 @@ const bolt = T('Proj_Ship_Turbolaser_Green');
   beam.props.set('projectile_custom_render', ['1']);
   beam.props.set('space_model_name', ['Bolt_G.alo']);
   beam.props.set('projectile_laser_color', ['255, 0, 0, 255']);
-  assert.deepEqual(LaserBatch.lookOf(beam), { kite: false, u: 0, v: 0, size: 0.25, r: 1, g: 1, b: 1 });
+  assert.deepEqual(LaserBatch.lookOf(beam), { kite: false, u: 0, v: 0, size: 0.25, r: 1, g: 1, b: 1, a: 1 });
   const kite = new ObjType('Projectile', 'Test_Kite');
   kite.props.set('projectile_custom_render', ['2']);
   kite.props.set('projectile_texture_slot', ['3, 5']);
@@ -122,7 +122,7 @@ const bolt = T('Proj_Ship_Turbolaser_Green');
   variant.parent = kite;
   variant.props.set('projectile_width', ['2.5']);
   variant.props.set('projectile_length', ['12']);
-  assert.deepEqual(LaserBatch.lookOf(variant), { kite: true, u: 3 / 8, v: 5 / 8, size: 0.125, r: 0, g: 1, b: 0 });
+  assert.deepEqual(LaserBatch.lookOf(variant), { kite: true, u: 3 / 8, v: 5 / 8, size: 0.125, r: 0, g: 1, b: 0, a: 1 });
   const sky = { looks: new Map() };
   for (const [type, width, length] of [[beam, 1, 4], [kite, 1, 4], [variant, 2.5, 12]]) {
     world.launch(type, shooter, target, null, 0, 0, 0, 'Damage_Default', new Map());

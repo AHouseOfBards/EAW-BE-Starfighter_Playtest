@@ -17,11 +17,13 @@ import { sabotageStructure } from './galacticsabotage.js';
 import { completePurchase } from './blackmarket.js';
 import { locateRecord } from './galacticsell.js';
 import { isRaidForce } from './raid.js';
-import { setPopCaps, setBattlefront } from './campaignsettings.js';
+import { chooseBattleModes, setPopCaps, setBattlefront } from './campaignsettings.js';
 import { galacticCheat } from './cheats.js';
 import { raiseTech } from './galacticproduction.js';
 import { placeStartingForce } from './galaxy.js';
 import { announceAutosave } from './galacticautosave.js';
+import { shareOf } from './modshare.js';
+import { ownText } from '../ownlabels.js';
 
 export const GTICK = 1 / 30;
 const key = x => String(x || '').toUpperCase();
@@ -398,7 +400,7 @@ export function runCommand(game, faction, cmd) {
         // another player's save lands in one slot per player here, so a flood of saves can't fill this disk
         const slot = mine ? (cmd.slot != null ? String(cmd.slot) : null) : 'net-' + key(faction).replace(/[^A-Z0-9_]/g, '');
         putSave(snapshot(game, name), slot)
-          .then(() => game.message?.(`${db.t('TEXT_SAVE_GAME_TITLE') || 'Save Game'}: ${name}`, 'good'))
+          .then(() => game.message?.(`${db.t('TEXT_SAVE_GAME_TITLE') || ownText('Save Game')}: ${name}`, 'good'))
           .catch(error => console.error(error));
       } catch (error) {
         console.error(error);
@@ -439,13 +441,7 @@ export function runCommand(game, faction, cmd) {
       return {};
     case 'battleModes': {
       if (game.net && game.actingPid !== game.net.lock?.hostPlayer) return {};
-      const { land, space, orbital, rts } = cmd.modes || {};
-      g.battleModes = { land: !!land, space: !!space, orbital: !!orbital, rts: !orbital && !!rts };
-      setBattlefront(game.setup, {
-        land: !g.battleModes.rts && !!(land || orbital),
-        space: !g.battleModes.rts && !!(space || orbital),
-        craftScale: cmd.craftScale
-      });
+      g.battleModes = chooseBattleModes(game.setup, cmd.modes || {}, cmd.craftScale);
       return { ok: true };
     }
     case 'popcaps': {
@@ -470,6 +466,7 @@ export class GalacticNet {
     this.game = game;
     this.net = net;
     this.lock = new Lockstep(game, net);
+    this.lock.shareMods(shareOf(game));
     this.lock.campaignStream = this.host ? new CampaignAuthority(game, this.lock) : new CampaignReplica(game, this.lock);
     this.owed = 0;
     this.last = 0;
@@ -562,7 +559,7 @@ export class GalacticNet {
       if ((this.stalled += real) > 2 && !this.stallSaid) {
         this.stallSaid = true;
         const who = held ? [] : L.waitingFor();
-        g.message(who.length ? `Waiting for ${who.join(', ')}...` : 'Waiting...');
+        g.message(who.length ? ownText('Waiting for {who}...', { who: who.join(', ') }) : ownText('Waiting...'));
       }
     } else {
       this.stalled = 0;

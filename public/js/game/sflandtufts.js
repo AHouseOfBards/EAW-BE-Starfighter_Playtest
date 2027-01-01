@@ -214,7 +214,7 @@ function groundOf(name) {
   if (!grounds.has(name))
     grounds.set(
       name,
-      loadDDS(name)
+      loadDDS(name, true)
         .then(dds => {
           const job = forWork(dds),
             m = job?.mips.reduce((a, b) => (Math.min(b.width, b.height) >= 8 ? b : a));

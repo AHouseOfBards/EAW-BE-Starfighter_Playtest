@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadTexture } from '../dds.js';
+import { CLOUD_GLSL, lighting } from '../model.js';
 
 export class LaserBatch {
   // over: the bolts are painted over what is behind them instead of added to it, so they still read against a bright
@@ -26,12 +27,12 @@ export class LaserBatch {
     };
     this.attrs = [attr('center', this.a, 4), attr('dir', this.b, 4), attr('cell', this.c, 4), attr('tint', this.d, 3)];
     const head =
-      'attribute vec4 center; attribute vec4 dir; attribute vec4 cell; attribute vec3 tint; uniform float zScale; uniform vec2 depthSpan;';
+      'attribute vec4 center; attribute vec4 dir; attribute vec4 cell; attribute vec3 tint; uniform float zScale; uniform vec2 depthSpan;' + CLOUD_GLSL;
     // the original look (the RTS and land battles), and the sleek one of the Starfighter modes (setSleek)
     const plainVertex = kite
       ? head +
         `        varying vec2 vUv; varying vec3 vTint;
-        void main() { vTint = tint;
+        void main() { vTint = tint * throughCloud(center.xyz);
           vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = (viewMatrix * vec4(dir.xyz, 0.0)).xyz;
           float s = dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
           float fl = length(f.xy);
@@ -46,7 +47,7 @@ export class LaserBatch {
           gl_Position = projectionMatrix * vec4(h.xy + o, h.z, 1.0); }`
       : head +
         `        varying vec2 vUv; varying vec3 vTint;
-        void main() { vTint = tint;
+        void main() { vTint = tint * throughCloud(center.xyz);
           vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = normalize((viewMatrix * vec4(dir.xyz, 0.0)).xyz);
           float s = dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
           vec3 A = h.xyz + f * center.w * 0.5; vec3 B = h.xyz - f * center.w * 0.5;
@@ -101,7 +102,8 @@ export class LaserBatch {
     const uniforms = {
       map: { value: loadTexture(kite ? 'p_particle_master.tga' : 'W_LASER_PILL.tga', { repeat: false }) },
       zScale: { value: kite ? 1.2 : 8 },
-      depthSpan: { value: new THREE.Vector2(1 / 90000, 20 / 90000) }
+      depthSpan: { value: new THREE.Vector2(1 / 90000, 20 / 90000) },
+      cloudRange: lighting.cloudRange
     };
     const blend = {
       transparent: true,
@@ -120,7 +122,7 @@ export class LaserBatch {
         void main() { vec4 t = texture2D(map, vUv); vec3 c = t.rgb * vTint * t.a; float m = max(c.r, max(c.g, c.b));
           float a = clamp(m * 1.6, 0.0, 1.0); gl_FragColor = vec4(c / max(m, 1e-3) * a, a); }`
         : `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
-        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * vTint * t.a, 1.0); }`,
+        void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb * vTint, 1.0); }`,
       ...blend
     });
     const mat = new THREE.ShaderMaterial({
@@ -173,17 +175,18 @@ export class LaserBatch {
       const file = projectile.str('Space_Model_Name') || projectile.str('Land_Model_Name');
       column = projectile.has('Projectile_Laser_Color') ? 2 : /G\.ALO$/i.test(file) ? 3 : 0;
     }
-    // Beam colours come from the atlas. Only kites take the projectile tint.
+    // Beam colours come from the atlas. Only kites take the projectile tint. Bolts are light added to the picture, so
+    // the alpha of the tint and of the texture is left out, as in the original game.
     const [red, green, blue, alpha = 255] = kite ? projectile.vec('Projectile_Laser_Color', [255, 255, 255, 255]) : [255, 255, 255];
-    const intensity = alpha / (255 * 255);
     return (projectile._laser = {
       kite,
       u: (column || 0) * size,
       v: (row || 0) * size,
       size,
-      r: red * intensity,
-      g: green * intensity,
-      b: blue * intensity
+      r: red / 255,
+      g: green / 255,
+      b: blue / 255,
+      a: alpha / 255 // (only the sleek look takes it)
     });
   }
   begin() {
@@ -210,9 +213,10 @@ export class LaserBatch {
     c[k + 1] = L.v;
     c[k + 2] = L.size;
     c[k + 3] = 0;
-    d[k3] = L.r;
-    d[k3 + 1] = L.g;
-    d[k3 + 2] = L.b;
+    const k4 = this.sleek ? L.a : 1;
+    d[k3] = L.r * k4;
+    d[k3 + 1] = L.g * k4;
+    d[k3 + 2] = L.b * k4;
   }
   // only the shots of this frame go to the card (the whole pool of 4000 went every frame, even with none flying)
   end() {

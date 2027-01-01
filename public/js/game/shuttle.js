@@ -5,6 +5,7 @@ import { AnimState } from '../ala.js';
 import { APPROACH_SPEED, approachProgress } from './orbitdive.js';
 import { TroopBay, bayExit } from './troopbay.js';
 import { buildsFor, isHeroCompany } from './land.js';
+import { ownText } from '../ownlabels.js';
 
 // A shuttle's flight from under its capital ship to where its landing clip begins: speed (units/s), shortest and
 // longest flight (s)
@@ -347,7 +348,7 @@ export class ShuttleWaves {
   // The drops through a full space battle overhead (see orbitdrops.js), on the page that runs the battle (alone, or
   // a multiplayer Orbital Battlefront's host), else null.
   hostDrops() {
-    if (this.sh.link?.skirmish?.space) return null;
+    if (this.sh.link?.fronts.space && !this.sh.link.fronts.conquest) return null;
     const N = this.sh.game.shooterNet;
     return (!N || N.role === 'host') && !this.sh.netClient ? this.sh.sky?.space?.drops || null : null;
   }
@@ -525,7 +526,7 @@ export class ShuttleWaves {
     let q = null;
     try {
       if (e.who === 'bot') {
-        if (sh.conquest && !e.car && sh.popUsed(side) >= sh.fieldCap()) {
+        if (sh.conquest && !e.car && sh.popUsed(side) >= sh.fieldCap(side)) {
           this.settle(e, null);
           return null;
         }
@@ -586,7 +587,7 @@ export class ShuttleWaves {
       return;
     }
     const link = this.sh.link;
-    if (link?.companies && !link.transfersReady && !link.gc.space && F.side === link.gc.attacker) {
+    if (link?.companies && !link.transfersReady && !link.fronts.space && F.side === link.fronts.attacker) {
       F.waitingForOrbit = this.sh.world.time + hold;
       return;
     }
@@ -857,6 +858,12 @@ export class ShuttleWaves {
     return !!this.room;
   }
 
+  // Whether this is the shuttle the player stands in or just left, whose outside is not drawn.
+  hides(unit) {
+    const shuttle = this.room ? this.room.F?.t : this.hideCraft?.craft;
+    return !!shuttle && shuttle.craft === unit;
+  }
+
   inRoom() {
     return !!this.room;
   }
@@ -983,12 +990,12 @@ export class ShuttleWaves {
         launch = away ? away.launch : craft?.from ? 0 : this.netLaunch(R);
       bay.screen(
         landed
-          ? ['RAMP DOWN', 'GO GO GO', `TROOPS ${n}`]
+          ? [ownText('RAMP DOWN'), ownText('GO GO GO'), ownText('TROOPS {count}', { count: n })]
           : launch > 0
-            ? ['STANDBY', `LAUNCH IN ${launch}`, `TROOPS ${n} / ${WAVE.cap}`]
+            ? [ownText('STANDBY'), ownText('LAUNCH IN {launch}', { launch }), ownText('TROOPS {count}', { count: `${n} / ${WAVE.cap}` })]
             : away
-              ? ['IN ORBIT', 'RUNNING THE FLEET', `TROOPS ${n}`]
-              : ['DESCENT', `ALT ${Math.max(0, Math.round((floor - ground) / 4))}`, `LZ ${Math.round(Math.hypot(lz.x - c.x, lz.y - c.y) / 4)}`]
+              ? [ownText('IN ORBIT'), ownText('RUNNING THE FLEET'), ownText('TROOPS {count}', { count: n })]
+              : [ownText('DESCENT'), ownText('ALT {height}', { height: Math.max(0, Math.round((floor - ground) / 4)) }), ownText('LZ {distance}', { distance: Math.round(Math.hypot(lz.x - c.x, lz.y - c.y) / 4) })]
       );
     }
     this.sendPos(R);

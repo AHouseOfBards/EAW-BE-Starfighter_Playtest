@@ -23,8 +23,8 @@ assert.deepEqual(left.filter(file => has.has(file)), []);
 assert.match(read('js/deploy.js'), /^export const FFMPEG = "https:/m, 'the movie decoder comes from outside');
 assert.match(read('js/deploy.js'), /^export const LOBBY = 'https:/m, 'the rest of deploy.js is as it was');
 
-// Named as a folder, and only read by the campaigns, which have no way in here.
-const FOLDERS = new Set(['js/game/bonusmissions.js: bonus/']);
+// Named as a folder, and only read by the campaigns and the engine's own mods, which have no way in here.
+const FOLDERS = new Set(['js/game/bonusmissions.js: bonus/', 'js/embedded.js: mods/', 'js/embedded.js: example-mods/']);
 
 const missing = [];
 let named = 0;
