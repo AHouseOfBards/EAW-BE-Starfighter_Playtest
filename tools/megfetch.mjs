@@ -1,9 +1,17 @@
 // Headless `fetch` shim backed by a `megfs.mjs` archive, supporting `api/find?q=` and HTTP `Range` requests
 // (used by tools that load `.alo` / `.dds` / `.ted` / `.xml` assets directly from MEG archives and mod folders).
 
+import { existsSync, readFileSync } from 'node:fs';
+
 export function createMegFetch(archive) {
   return async (input, init) => {
     const p = String(input);
+    // (the maps of our own, which are no game files)
+    const own = /(?:^|\/)coruscant\/(SF_CO_[^/?]*)/.exec(p);
+    if (own) {
+      const at = new URL('../public/coruscant/' + own[1], import.meta.url);
+      return existsSync(at) ? new Response(readFileSync(at)) : new Response(null, { status: 404 });
+    }
     if (p.startsWith('api/find?q=')) {
       const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
       return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));

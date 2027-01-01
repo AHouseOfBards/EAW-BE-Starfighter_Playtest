@@ -15,6 +15,7 @@ import { BattleClock } from './sfpace.js';
 import { battleSnapshot } from './spaceprobe.js';
 import { SfCopyLink, wantsCopyWorker } from './sfcopylink.js';
 import { SF_MODES, sfModeKey } from './sfmodes.js';
+import { beat } from './sfalive.js';
 
 // How long a thread may take to send its battle (ms), and how long it may go without a word while the battle runs
 // (ms of the page's battle clock: a pause, or a hidden tab, does not count).
@@ -157,6 +158,7 @@ export class SfBattleLink {
   }
 
   hear(m) {
+    beat();
     if (m.k === 'ready') this.onReady?.(m.players);
     else if (m.k === 'message') this.game.message(m.text, m.tone);
     else if (m.k === 'report') {

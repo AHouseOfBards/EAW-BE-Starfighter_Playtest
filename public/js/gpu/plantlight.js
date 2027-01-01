@@ -54,7 +54,14 @@ export const PLANT_LIGHT_WGSL = `var over = vec4f(1.0, 0.5, 0.5, 0.0); var sky =
   let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
   let most = mix(mix(0.34, 0.44, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11)))), 0.5, D.deep.y);
   if (much > most) { c = mix(c, mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), i.vLeaf.w); }
+  c += bark * mix(vec3f(1.0), D.look.w * i.vOwn.rgb, i.vLeaf.w) * lamp * 2.0;
   if (wet > 0.0) { c += wetOf(n, v, above) * wet * mix(0.55 + 0.45 * smoothstep(0.1, 0.4, dot(bark, vec3f(1.0))), 0.4 * smoothstep(0.35, 0.8, dot(bark, vec3f(1.0)) * D.look.w), i.vLeaf.w); }
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   let to = i.vWorld.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
   return vec4f(mix(P.fogTint + D.hazeSun * side * side * side, c, clear * (1.0 - mist)), 1.0);`;
+
+// Twin of sflandplant.js TUFTS.
+export const TUFTS_WGSL = `fn tufts(p: vec3f) -> f32 {
+  let q = p * vec3f(1.25, 1.25, 0.5) + 1.4 * sin(p.yzx * 0.6 + vec3f(0.0, 2.1, 4.2)); let s = sin(q + 0.6 * q.zxy);
+  return clamp(smoothstep(-2.3, 2.3, s.x + s.y + s.z), 0.002, 0.998);
+}`;

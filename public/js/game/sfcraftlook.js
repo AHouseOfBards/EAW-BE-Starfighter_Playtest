@@ -2,6 +2,7 @@
 // above them: at a pilot's distance some lights are larger than the craft that carries them, and some hulls are lit to
 // plain white. A source (sffactions.js) says how much smaller an effect is drawn there (effectScale), and how a craft's
 // hull is toned and what color its engines burn (craftLooks: by model file, { tone, fill, glow, engine }).
+import { lighting } from '../model.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
 
 const model = type => type?.str('Space_Model_Name') || '';
@@ -63,16 +64,22 @@ export function craftLook(type) {
 
 // Tones a craft's hull: `tone` is the share of the light its plates return, `fill` the share of the map's softer fill
 // lights (as `tone` if not given), `glow` the share of their own light.
-// Materials are shared by the craft of a model, so each is marked as it is done. The craft's model, and the mod's own
+// A land map can say what share of its light a craft takes (sfatmosphere.js), on top of that.
+// Materials are shared by the craft of a model and outlive the battle, so each keeps what it was toned to. The craft's model, and the mod's own
 // shader on it, can come after the craft itself, so a craft is looked at again until the shader is there.
 const toned = new WeakSet();
+const tones = new WeakMap(); // a material's uniforms: what they are toned to
 const looks = new WeakMap();
 const TRIES = 600;
+let dimmed = false; // (whether a map has toned any, so the next one sets them back)
 export function toneCraft(u) {
   if (toned.has(u)) return;
-  const look = u.isFighter && craftLook(u.type);
+  const map = lighting.mapLights.value?.craft ?? 1;
+  if (map !== 1) dimmed = true;
+  const own = u.isFighter && craftLook(u.type),
+    look = u.isFighter && (own?.tone !== undefined || dimmed) ? { ...own, tone: (own?.tone ?? 1) * map, fill: (own?.fill ?? own?.tone ?? 1) * map } : null;
   const tries = (looks.get(u) || 0) + 1;
-  if (!look || look.tone === undefined || tries > TRIES) return void toned.add(u);
+  if (!look || tries > TRIES) return void toned.add(u);
   looks.set(u, tries);
   u.obj?.traverse(o => {
     for (const m of [o.material].flat()) {
@@ -80,16 +87,18 @@ export function toneCraft(u) {
       if (!U || m.userData.additive) continue;
       if (m.userData.modEffect && U.lightScale) toned.add(u);
       else if (!U.diffuse?.value?.isColor || !U.emissive) continue;
-      if (toned.has(U)) continue;
-      toned.add(U);
+      const was = tones.get(U);
+      if (was === look.tone) continue;
+      tones.set(U, look.tone);
       if (U.lightScale) {
         U.lightScale.value.set(look.tone, look.tone, look.tone, 1);
         // (its light scale is for the sun alone: the fill lights, all that reach a hull with the sun ahead of it, are toned apart)
-        U.sw_vc?.state?.toneFill(look.fill ?? look.tone);
+        U.sw_vc?.state?.toneFill(look.fill);
       } else {
-        U.diffuse.value.multiplyScalar(look.tone);
-        U.emissive.value.multiplyScalar(look.glow ?? 1);
-        U.specular?.value?.multiplyScalar(look.tone);
+        const k = look.tone / (was ?? 1);
+        U.diffuse.value.multiplyScalar(k);
+        if (was === undefined) U.emissive.value.multiplyScalar(look.glow ?? 1);
+        U.specular?.value?.multiplyScalar(k);
       }
     }
   });

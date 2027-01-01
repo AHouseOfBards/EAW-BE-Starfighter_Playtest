@@ -39,6 +39,9 @@ export const DIFFICULTY = {
     missileEvadeTurn: 0.72,
     clearSixRange: 450,
     // Thinking (the starfighter modes)
+    wayReach: 500, // how far behind a craft it still follows it into a tunnel (sflandways.js), how far its hand strays there
+    waySway: 20,
+    wayPace: 0.66, // and the share of the speed a bend allows that it flies at
     lowClear: 70, // units it keeps from all that is round it when it flies low over a land map, after a target or away from a pursuer
     foresight: 1, // seconds it sees something in its way over a land map before it has to turn (pilotai/foresight.js),
     lookEvery: 0.2, // how often it looks,
@@ -131,6 +134,9 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.62,
     missileEvadeTurn: 1.15,
     clearSixRange: 760,
+    wayReach: 800,
+    waySway: 12,
+    wayPace: 0.66,
     lowClear: 45,
     foresight: 1.3,
     lookEvery: 0.13,
@@ -216,6 +222,9 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.94,
     missileEvadeTurn: 1.48,
     clearSixRange: 1050,
+    wayReach: 1100,
+    waySway: 5,
+    wayPace: 0.68,
     lowClear: 28,
     foresight: 1.6,
     lookEvery: 0.07,
@@ -289,6 +298,9 @@ DIFFICULTY.hardcore = {
   missileEvadeTurn: 1.6,
   lowOften: 0.86,
   commandEvery: 1.5,
+  wayReach: 1300,
+  waySway: 4,
+  wayPace: 0.68,
   lowClear: 24,
   cover: 1,
   wayGap: 170

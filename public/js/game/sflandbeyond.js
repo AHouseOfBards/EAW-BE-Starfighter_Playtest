@@ -100,16 +100,34 @@ export function landBeyond(map, M, sample, salt) {
   };
   const first = M.floor ? [M.floor] : [],
     floors = { floor: ground([...first, ...FLOOR, ...WORN]), worn: ground([...first, ...WORN, ...FLOOR]) };
-  rock.faces = [0, 1, 2, 3].map(k => [1.45, 0.95].map((size, i) => lay(rock, l => ({ turn: k * TURN + 0.16 * i, tilt: 0.95 - 0.12 * i, tile: (l.tile || 215) * size }))));
-  for (const L of flats)
-    L.cells = L.cells || [
-      L.cell,
-      lay(L, l => ({ turn: (l.turn || 0) + 2.1, tile: (l.tile || 215) * 1.5, diffuse: l.diffuse.map(c => c * 0.94) })),
-      lay(L, l => ({ turn: (l.turn || 0) + 4, tile: (l.tile || 215) * 0.8 })),
-      lay(L, l => ({ turn: (l.turn || 0) + 5.3, tile: (l.tile || 215) * 2.1, diffuse: l.diffuse.map(c => c * 0.97) }))
-    ];
+  // Budget free layer slots by priority so maps with many raw layers (e.g. Rhen Var, Umbara) still get anti-tiling
+  // on dominant flats and rotated cliff faces instead of letting rock.faces exhaust every slot.
+  const free = Math.max(0, SLOTS - 1 - used.size);
+  if (free >= 28) {
+    rock.faces = [0, 1, 2, 3].map(k => [1.45, 0.95].map((size, i) => lay(rock, l => ({ turn: k * TURN + 0.16 * i, tilt: 0.95 - 0.12 * i, tile: (l.tile || 215) * size }))));
+  } else if (free >= 10) {
+    rock.faces = [0, 1, 2, 3].map(k => {
+      const c = lay(rock, l => ({ turn: k * TURN + 0.08, tilt: 0.9, tile: (l.tile || 215) * 1.2 }));
+      return [c, c];
+    });
+  } else {
+    const r0 = lay(rock, l => ({ turn: 0.08, tilt: 0.9, tile: (l.tile || 215) * 1.2 })),
+      r1 = lay(rock, l => ({ turn: TURN + 0.08, tilt: 0.9, tile: (l.tile || 215) * 1.2 }));
+    rock.faces = [[r0, r0], [r1, r1], [r0, r0], [r1, r1]];
+  }
+  const flatSpecs = [
+    l => ({ turn: (l.turn || 0) + 2.1, tile: (l.tile || 215) * 1.5, diffuse: l.diffuse.map(c => c * 0.94) }),
+    l => ({ turn: (l.turn || 0) + 4, tile: (l.tile || 215) * 0.8 }),
+    l => ({ turn: (l.turn || 0) + 5.3, tile: (l.tile || 215) * 2.1, diffuse: l.diffuse.map(c => c * 0.97) })
+  ];
+  for (const L of flats) L.cells = L.cells || [L.cell];
+  // Round-robin across flats so the top ground types always get rotated variants before secondary ones take 3 copies
+  for (const spec of flatSpecs) for (const L of flats) if (L.cells.length < 4) L.cells.push(lay(L, spec));
   // (the hills behind a lake are seen whole, from far off: rock three times as large, or it would show as wallpaper)
-  const vast = M.water !== null && t.water.on && under > many * 0.01 ? [0, 1, 2, 3].map(k => lay(rock, l => ({ turn: k * TURN + 0.3, tilt: 0.9, tile: (l.tile || 215) * 4.3 }))) : null;
+  const vast =
+    M.water !== null && t.water.on && under > many * 0.01
+      ? [0, 1, 2, 3].map(k => (used.size + more.length < SLOTS - 1 ? lay(rock, l => ({ turn: k * TURN + 0.3, tilt: 0.9, tile: (l.tile || 215) * 4.3 })) : rock.faces[k][0]))
+      : null;
   const terrain = {
     ...t,
     layers: [...t.layers, ...more],
@@ -242,8 +260,10 @@ export function landBeyond(map, M, sample, salt) {
         hills = (G.hills[0] + (G.hills[1] - G.hills[0]) * ss(-0.6, 0.6, noise(wx / 1700 + 5, wy / 1700 + L.id))) * (0.4 + 0.6 * f * f) + 110 * noise(x / 430, y / 430) + 45 * noise(x / 190, y / 190),
         bank = W + 16 + 26 * ss(1, 1.5, q) + 0.05 * R * (1 + noise(x / 700, y / 700)) * ss(1.05, 1.5, q),
         land = bank + back * hills * ss(1, 1.92, q),
-        lake = W - 70 + (land - W + 70) * ss(0.93, 1.04, q);
-      z += (lake - z) * (1 - ss(1.9, 2.8, q)) * ss(-40, 460, out);
+        lake = W - 70 + (land - W + 70) * ss(0.93, 1.04, q),
+        // Never let a beyond-lake's near bank lift already-underwater map edge terrain into a dry berm
+        target = z < W && L.v < 0 ? Math.min(lake, z) : lake;
+      z += (target - z) * (1 - ss(1.9, 2.8, q)) * ss(-40, 460, out);
     }
     return z;
   };

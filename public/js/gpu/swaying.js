@@ -24,7 +24,7 @@ fn swayed(at: vec2f, h: f32, phase: f32, loose: f32, give: f32) -> vec3f {
   var to = w * gust * far + vec2f(-w.y, w.x) * far * 0.3 * sin(t * 1.9 + phase * 6.3 + a * 0.02);
   let low = min(h, 13.0); var down = 0.0;
   for (var i = 0; i < ${PUSHES}; i++) {
-    let p = S.push[i]; let d = at - p.xy; let r = length(d);
+    let p = S.push[i]; if (p.z == 0.0) { break; } let d = at - p.xy; let r = length(d);
     let f = p.z * give * max(0.0, 1.0 - r / p.w) * (0.75 + 0.35 * sin(t * 21.0 + phase * 9.0));
     to += d / max(r, 1.0) * f * low; down += abs(f) * low;
   }

@@ -448,7 +448,7 @@ export const SENT = {
     'team', 'ticketDebt', 'tickets', 'tier', 'transports', 'waveZSeq'
   ]),
   pilot: new Set([
-    'assists', 'bp', 'capDmgAccum', 'deaths', 'hardpoints', 'kills', 'lastShipKey', 'needsPick', 'player',
+    'assists', 'bp', 'capDmgAccum', 'deaths', 'flewIn', 'hardpoints', 'kills', 'lastShipKey', 'needsPick', 'player',
     'queuedShip', 'rearmAccum', 'recentKills', 'respawnTimer', 'score', 'scoreAt', 'squad'
   ]),
   unit: new Set(['cannotDie', 'invulnerable', 'scale', ...marksSent(true)])

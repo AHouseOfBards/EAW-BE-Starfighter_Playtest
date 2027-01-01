@@ -62,7 +62,12 @@ Rules:
 9. No mark is drawn behind the banner. One that would be has its words just under the banner, with a point up to it.
 10. What a phase is about can be found from anywhere: an arrow at the screen's edge points to a cruiser to protect, a key
     system or the last target while it is out of view. Of several key systems out of view, only the nearest has one.
-11. On the small map in a Ground Base raid, the phase's targets have a bright ring and every other building is faint.
+11. Over land the minimap is the scope: one round instrument, lower left, in place of the small map and the round radar. It
+    turns with the craft and shows about ten seconds of flight ahead. Solid bronze is land as high as the craft, a quieter
+    tone is rising ground under it, and hatching is past the battle's edge. Gold is the objective, with a wedge on the rim
+    while it is out of range. With Hardcore, or with Minimap off, the round radar is there instead.
+12. The scale at its side is the craft's height. On a city map one word names the level: ROOFTOPS, STREETS, TUNNEL,
+    UNDERCITY or DEEP LEVEL, and blue arrowheads are the ways up and down. No other names, pictures or grid.
 
 ## Loading screens
 

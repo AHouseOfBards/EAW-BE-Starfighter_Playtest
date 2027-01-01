@@ -35,7 +35,7 @@ const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmo
 const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
-const { RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
+const { Arrivals, RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
 const { handAt, handOf, lengthOf } = await import('../public/js/game/sflandhand.js');
 const { ClearView, ownCraft } = await import('../public/js/game/sflandcam.js');
 const { ChaseView } = await import('../public/js/game/chaseview.js');
@@ -213,7 +213,8 @@ for (const [name, p] of Object.entries(pages)) {
     down = p.rows.findLast(r => r.fly).t,
     way = p.rows.filter(r => !r.sight?.held && r.t < down + 2 + STEP / 2),
     after = p.rows.filter(r => r.t > down + 5.5 && r.t < down + 11);
-  assert.ok(first.fly && down - way[0].t > 3, `${name}: the whole way in is seen (${(down - way[0].t).toFixed(1)} s)`);
+  const long = down - way[0].t;
+  assert.ok(first.fly && long > RAID.own.first - 0.15 && long < RAID.own.first + 0.1, `${name}: the first way in is as long as it should be (${long.toFixed(2)} s)`);
   assert.equal(Math.max(...p.rows.map(r => r.hyperFrac)), 0, `${name}: with no hyperspace`);
   assert.equal(first.sight.cloud, 1, `${name}: it starts in cloud`);
   // (from the first of it on, each craft has its own place in the squadron, all pointing one way)
@@ -270,6 +271,24 @@ for (const [name, p] of Object.entries(pages)) {
       assert.ok(Math.abs(A.at[0] - B.at[0]) + Math.abs(Math.abs(A.at[1]) - Math.abs(B.at[1])) + Math.abs(A.at[2] - B.at[2]) > L * 0.2, `${name}: wingmen ${b + 1} and ${a + 1} are no mirror of each other`);
     }
 }
+// A pilot waits no longer where they come in far inside the map's edge, and less each time after the first.
+{
+  const M = H.starfighterMode,
+    ps = M.playerState.get(H.players[0].id),
+    ways = [];
+  M.stagePoint = M.landLaunch = () => ({ x: 0, y: 0, z: 900, heading: 0 });
+  for (const first of [true, false]) {
+    for (const f of ps.squad.fighters) if (!f.dead) H.removeUnit(f);
+    Object.assign(ps, { squad: null, respawnTimer: 0, flewIn: !first });
+    assert.ok(spawn(H, H.players[0]).ok, 'the pilot picks another craft');
+    const lead = ps.squad.fighters[0];
+    assert.ok(Math.hypot(lead.hyper.tx, lead.hyper.ty) < 400, 'it comes in over the middle of the map');
+    let s = 0;
+    for (; lead.hyper && s < 20; s += STEP) H.update(STEP);
+    ways.push(s);
+  }
+  assert.ok(Math.abs(ways[0] - RAID.own.first) < 0.1 && Math.abs(ways[1] - RAID.own.again) < 0.1 && ways[1] < ways[0], `a pilot waits ${ways.map(v => v.toFixed(2))} s`);
+}
 // Nor do craft of any size, in a squadron of any, come near enough to touch, from the places they have (flyInstead).
 for (const n of [2, 3, 5, 6, 7, 12])
   for (const visualRadius of [7, 11, 16])
@@ -306,7 +325,7 @@ for (const hz of [60, 144]) {
   let f = 0,
     owed = 0,
     was = null;
-  for (let i = 0; i < 4 * hz; i++) {
+  for (let i = 0; i < 4.6 * hz; i++) {
     for (owed += 1 / hz; owed >= 1 / 30 - 1e-9; owed -= 1 / 30) f++;
     if (f < 2) continue;
     was = drawnTo(was, f, 1 / hz);
@@ -315,6 +334,33 @@ for (const hz of [60, 144]) {
   const step = seen.slice(1).map((k, i) => seen[i] - k),
     most = Math.max(...step);
   assert.ok(seen[0] === 1 && seen.at(-1) === 0 && step.every((d, i) => d >= 0 && (!i || Math.abs(d - step[i - 1]) < most * 0.2)), `the cloud thins evenly at ${hz} pictures a second`);
+}
+// Another pilot's craft does not appear out of nothing: first the cloud, then the craft in it, then the cloud is gone. One that
+// comes from far outside has none.
+{
+  const own = (u, lead) => {
+      const A = new Arrivals(),
+        seen = [];
+      for (let left = u.way, time = 5; left > 0; left -= 1 / 30, time += 1 / 30) {
+        u.hyper = { fly: 1, f: 150 - left * 30 };
+        seen.push(A.look(u, time, lead));
+      }
+      return seen;
+    },
+    far = own({ way: RAID.inside + RAID.outside });
+  assert.ok(far.every(s => !s), 'no cloud for one from outside');
+  // (a joined page's pilot is there up to three frames before the last of their squadron)
+  const squad = {};
+  assert.ok(own({ way: 0.1, squad }, { squad }).every(s => !s), "no wingman of the page's own pilot is hidden");
+  assert.ok(own({ way: 0.1, squad }, { squad: {} })[0].unseen, "another pilot's is");
+  for (const way of [RAID.own.first, RAID.own.again]) {
+    const seen = own({ way });
+    assert.ok(seen[0].unseen && seen[0].cloud === 0, 'nothing at first');
+    const out = seen.findIndex(s => !s.unseen);
+    assert.ok(out > 3 && out < 12 && seen[out].cloud > 0.65, `the craft is there once the cloud hides it (${seen[out].cloud.toFixed(2)})`);
+    assert.ok(seen.slice(out).every(s => !s.unseen) && seen.at(-1).cloud === 0, 'and the cloud goes');
+    assert.ok(seen.every((s, i) => !i || Math.abs(s.cloud - seen[i - 1].cloud) < 0.2), 'evenly');
+  }
 }
 console.log('land arrival ok: no hyperspace, each wingman in its own way, and no jump of a craft or a view on the way in, on the host and a joined page');
 process.exit(0);

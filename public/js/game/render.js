@@ -48,8 +48,10 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
+import { CraftShade } from './sfcraftshade.js';
 import { ENGINE_DROP, HIT_DROP, effectPoints, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
 import { EngineLight } from './sfenginelight.js';
+import { engineEffect } from './sfengines.js';
 import { drawWear } from './sfdamage.js';
 import { lightsOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
@@ -117,8 +119,9 @@ const NOZZLE_GLOW = /ENGINE|THRUST|EXHAUST|GLOW|LENS_?EFFECT|^PLANE\d/i;
 function hideGlow(u) {
   if (!u.model) return;
   u.sfGlowOff = [];
+  const glows = EngineLight.glowsOf(u);
   for (const [name, mesh] of u.model.meshByName || []) {
-    if (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name)) continue;
+    if (!glows.includes(name) && (!NOZZLE_GLOW.test(name) || /LIGHT|HANGAR|BRIDGE|WINDOW/i.test(name))) continue;
     let lit = false;
     mesh.traverse(o => {
       if (o.material?.userData?.additive) lit = true;
@@ -966,6 +969,11 @@ export class Renderer {
     this.dropSfBackdrop();
     this.disposed = true;
     this.instances?.jobs?.stop();
+    // (what is shared by all battles lets go of this one)
+    beginHyperFx(null, 0);
+    slipClouds(null);
+    this.sfLandView = null;
+    if (Object.hasOwn(this, 'updateShadows')) delete this.updateShadows;
     this.post.resize(1, 1);
     if (this.shadows) {
       this.shadows.target.depthTexture.dispose();
@@ -1065,7 +1073,9 @@ export class Renderer {
     });
   }
 
-  updateHaze(u, dt, modelOpacity = 1, inside = !!u.inNebula) {
+  // The tint of its own a unit is drawn with, and the hooks that give it to the parts that are not drawn with others' (sfcraftshade.js
+  // too).
+  hazeOf(u) {
     let h = u.haze;
     if (!h) {
       const c = db.constants.list('Nebula_Effect_Color').map(Number);
@@ -1077,29 +1087,35 @@ export class Renderer {
         inside: false
       };
     }
-    if ((inside && !h.inside) || (modelOpacity < 1 && !u.fogFading)) {
-      u.obj.traverse(o => {
-        const m = o.material;
-        if (!o.isMesh || !m || !m.uniforms || !m.uniforms.tint || o.userData.hazed) return;
-        o.userData.hazed = true;
-        const before = o.onBeforeRender,
-          after = o.onAfterRender;
-        o.onBeforeRender = function (...a) {
-          before.apply(this, a);
-          if (h.color.w !== 0) {
-            this.material.uniforms.tint.value = h.color;
-            this.material.uniformsNeedUpdate = true;
-          }
-        };
-        o.onAfterRender = function (...a) {
-          after.apply(this, a);
-          if (h.color.w !== 0) {
-            this.material.uniforms.tint.value = NO_TINT;
-            this.material.uniformsNeedUpdate = true;
-          }
-        };
-      });
-    }
+    return h;
+  }
+  hookHaze(root, h) {
+    root.traverse(o => {
+      const m = o.material;
+      if (!o.isMesh || !m || !m.uniforms || !m.uniforms.tint || o.userData.hazed) return;
+      o.userData.hazed = true;
+      const before = o.onBeforeRender,
+        after = o.onAfterRender;
+      o.onBeforeRender = function (...a) {
+        before.apply(this, a);
+        if (h.color.w !== 0) {
+          this.material.uniforms.tint.value = h.color;
+          this.material.uniformsNeedUpdate = true;
+        }
+      };
+      o.onAfterRender = function (...a) {
+        after.apply(this, a);
+        if (h.color.w !== 0) {
+          this.material.uniforms.tint.value = NO_TINT;
+          this.material.uniformsNeedUpdate = true;
+        }
+      };
+    });
+  }
+
+  updateHaze(u, dt, modelOpacity = 1, inside = !!u.inNebula) {
+    const h = this.hazeOf(u);
+    if ((inside && !h.inside) || (modelOpacity < 1 && !u.fogFading)) this.hookHaze(u.obj, h);
     u.fogFading = modelOpacity < 1;
     h.inside = inside;
     const target = inside ? 1 : 0,
@@ -1746,7 +1762,8 @@ export class Renderer {
         h.add(inst.root);
         return h;
       };
-      holder.at = { position: u.obj.position.clone(), quaternion: u.obj.quaternion.clone() };
+      const lit = this.litAs(u);
+      holder.at = { position: u.obj.position.clone(), quaternion: u.obj.quaternion.clone(), light: lit && (g => this.hookHaze(g, lit)) };
     }
     return { kind: deathKind(u.type.name, file), pieces: holder && { key: file + '|' + color + '|' + u.scale, holder }, load: bomber ? (u.fstate?.torpAmmo ?? 4) : 0 };
   }
@@ -1800,6 +1817,8 @@ export class Renderer {
     holder.add(inst.root);
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
     if (u.hyper) cutRemains(u, holder);
+    const lit = remains && this.litAs(u);
+    if (lit) this.hookHaze(holder, lit);
     this.scene.add(holder);
     if (remains && spin) this.sfFx.deaths.follow(holder, size || u.visualRadius || 14, remains.kind, this.fireSeat(u));
     const proxies = inst.proxies.filter(p => !/engine/i.test(p.name)).map(p => ({ name: p.name, bone: p.bone, on: false }));
@@ -2012,7 +2031,7 @@ export class Renderer {
 
   attachProxy(u, px) {
     // (the engines of craft and ships are lit by sfenginelight.js, in place of this effect)
-    if (EngineLight.lights(u) && (/engine/i.test(px.name) || /^pe_/i.test(px.name) || /(^|_)eng(_|\d|$)/i.test(px.name))) return true;
+    if (EngineLight.lights(u) && engineEffect(px.name) && !/blink/i.test(px.name)) return true;
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
@@ -2797,6 +2816,8 @@ export class Renderer {
       const tunnel = this.chase?.active ? this.chase.hyperFrac || 0 : 0;
       const ownSquad = tunnel > 0.01 ? world.units.find(x => x.id === world.possessedEntityId)?.squad || null : null;
       if (world.starfighterMode) beginHyperFx(world, dt || 0);
+      const craftShade = world.sfLand && world.starfighterMode ? (this.craftShade ||= new CraftShade()) : null;
+      craftShade?.begin(world, dt || 0, cam.position);
       engines?.begin(world.time, dt || 0, cam, this.height * this.renderer.getPixelRatio());
       for (const u of world.units) {
         if (u.dead) continue;
@@ -2815,6 +2836,7 @@ export class Renderer {
           seen = !(u._hidesBuilt ??= u.type.bool('Hides_When_Built_On', true)) ||
             (!!viewer && c.player.team !== viewer.team && !spaceModelVisible(c, viewer, this.scriptedCamera, fullSight));
         }
+        if (seen && this.sfLandView?.unseen(u)) seen = false;
         if (seen && this.chase?.inCockpit && u.id === world.possessedEntityId) {
           seen = false;
         }
@@ -2834,6 +2856,7 @@ export class Renderer {
         if (!world.starfighterMode) {
           if (u.inNebula || u.haze || opacity < 1) this.updateHaze(u, dt, opacity);
         } else if (u.cloaked || u.fogFading) this.updateHaze(u, dt, u.cloaked ? 0.28 : 1, false); // (a Hero hidden: its own side sees through it)
+        else if (craftShade && u.isFighter) this.shadeCraft(u);
         // (a Hero's abilities have looks of their own in the Starfighter modes: sfherofx.js)
         if (u.modeProxies && !(world.starfighterMode && u.isFighter))
           for (const px of u.modeProxies)

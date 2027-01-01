@@ -18,6 +18,7 @@ import { Ways, alongWay } from './sfways.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
+import { steerClear, followWays, trackWays } from './sflandways.js';
 import { weatherHides } from './sfweather.js';
 import * as AI from './pilotai/index.js';
 
@@ -339,6 +340,14 @@ class Bridge {
     r.fireAt = o.fireAt ? o.fireAt.ref : null;
     r.loopAllowed = o.loopAllowed;
     r.modeTag = o.modeTag;
+    // (a map of our own has tunnels)
+    if (this.world.sfLand?.opts.ways) {
+      const pair = c.fg?.pair,
+        mate = pair && pair[0] !== c && !pair[0].dead ? pair[0] : T.squad?.direct && T.lead !== c ? T.lead : null,
+        foe = c.partner || T.exactTarget || (T.tgt?.isFighter ? T.tgt : null);
+      followWays(this.world, u, foe && !foe.dead ? foe.ref : null, mate?.ref || null, T.top, r);
+      steerClear(this.world, u, T.top, r);
+    }
     return r;
   }
 
@@ -533,11 +542,16 @@ class Bridge {
     const land = this.world.sfLand;
     if (land) {
       const k = P.wing,
-        ray = (x, y, z, vx, vy, vz) => land.hit(x, y, z, x + vx, y + vy, z + vz, _landN);
+        ray = (x, y, z, vx, vy, vz) => {
+          const t = land.hit(x, y, z, x + vx, y + vy, z + vz, _landN);
+          return t < 0 && land.traffic ? land.traffic.lane(x, y, z, x + vx, y + vy, z + vz, _landN) : t;
+        };
       let t = ray(P.x, P.y, P.z, P.vx, P.vy, P.vz);
       if (t < 0) t = ray(P.x + P.rx, P.y + P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0) t = ray(P.x - P.rx, P.y - P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0 && P.goal) t = ray(P.x, P.y, P.z, P.gx, P.gy, P.gz);
+      // (the towers of a map of our own are steered between: sflandways.js steerClear)
+      if (t >= 0 && land.things?.towers.some(q => Math.hypot(P.x + P.vx * t - q.x, P.y + P.vy * t - q.y) < q.wide)) t = -1;
       if (t >= 0 && t < best) {
         P.nx = _landN.x;
         P.ny = _landN.y;
@@ -744,6 +758,7 @@ export function beginDecisions(world) {
   b.inPass = false;
   b.refresh();
   b.inPass = true;
+  trackWays(world);
   AI.beginStep(b.B);
 }
 
