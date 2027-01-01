@@ -48,7 +48,7 @@ export function betaOf(setup) {
   return b && b.file === String(o.landMap || '').toUpperCase() ? b : null;
 }
 
-// Each battle says which it is before its map is loaded (main.js, and layRaid in sflandraid.js, on the battle's thread too), so
+// Each battle says which it is as its map is loaded (main.js, and layRaid in sflandraid.js, on the battle's thread too), so
 // one beta battle leaves nothing on for the next.
 let now = null;
 export const setBeta = setup => void (now = betaOf(setup));
@@ -59,15 +59,25 @@ const toCome = new Map();
 export const setToCome = (b, bytes) => void toCome.set(b.file, Math.ceil(bytes / 1e6));
 export const downloadLine = b => (toCome.get(b?.file) ? `${toCome.get(b.file)} MB to download.` : '');
 
-// Those whose files this build has: [{ key, ...its row }].
+// Those whose files this build has, all of them: [{ key, ...its row }]. One the site gave no answer for is not among them, and
+// betaUnknown() is then true: asked again, it may be.
 // (a site that does not answer must not hold up the choice, ms)
-const LOOK = 8000;
-let looking = null;
-export const findBetaMaps = () => (looking ||= Promise.all(Object.entries(BETA_MAPS).map(look)).then(all => all.filter(Boolean)));
-async function look([key, b]) {
-  for (const path of b.at) {
-    const r = await fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD', signal: AbortSignal.timeout(LOOK) }).catch(() => null);
-    if (r?.ok && r.status !== 204) return { key, ...b };
-  }
-  return null;
+const LOOK = 8000,
+  there = new Map();
+export async function findBetaMaps() {
+  await Promise.all(Object.entries(BETA_MAPS).map(look));
+  return Object.entries(BETA_MAPS).flatMap(([key, b]) => (there.get(key) ? [{ key, ...b }] : []));
 }
+export const betaUnknown = () => Object.keys(BETA_MAPS).some(key => !there.has(key));
+async function look([key, b]) {
+  if (there.has(key)) return;
+  const all = await Promise.all(b.at.map(has));
+  if (all.includes(false)) there.set(key, false);
+  else if (!all.includes(null)) there.set(key, true);
+}
+// (null: no answer, or one that says nothing of the file)
+const has = path =>
+  fetch((globalThis.SWR_BASE || '') + path, { method: 'HEAD', signal: AbortSignal.timeout(LOOK) }).then(
+    r => (r.status === 204 || r.status === 404 || r.status === 410 ? false : r.ok || null),
+    () => null
+  );
