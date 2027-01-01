@@ -778,6 +778,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       target,
       targetHp,
       torpedoLock,
+      lockBlocked,
       torpAmmo,
       accelNorm = 0,
       cockpitBlend = 0,
@@ -1685,8 +1686,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     // The word LOCKED on a dark plate: over its ring, or under it where it would be on the pilot's own bars, a missile's
     // warning or an objective's words. Where neither is clear, the ring alone says it.
     let lockedAt = null;
-    const sayLocked = (x, above, under) => {
-      const wide = ctx.measureText('LOCKED').width + 8 * uiScale,
+    const sayLocked = (x, above, under, word = 'LOCKED', color = sideColour('#ff4b3e')) => {
+      const wide = ctx.measureText(word).width + 8 * uiScale,
         clear = y => {
           const at = { x: x - wide / 2, y: y - 10 * uiScale, w: wide, h: 13 * uiScale };
           return ![missileBox, ownBars, ...markWords].some(o => o && meet(o, at)) && !overPanel?.(x, y);
@@ -1694,10 +1695,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         y = clear(above) ? above : clear(under) ? under : null;
       if (y === null) return;
       ctx.textAlign = 'center';
-      ctx.fillStyle = sideColour('#ff4b3e');
+      ctx.fillStyle = color;
       lockedAt = { x: x - wide / 2, y: y - 10 * uiScale, w: wide, h: 13 * uiScale };
       darkPlate(ctx, lockedAt.x, lockedAt.y, lockedAt.w, lockedAt.h);
-      ctx.fillText('LOCKED', x, y);
+      ctx.fillText(word, x, y);
       ctx.textAlign = 'left';
     };
 
@@ -1971,6 +1972,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
             sayLocked(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale);
           }
+        }
+        // (why no ring closes: over a land map something stands between, sflandsight.js)
+        if (lockBlocked) {
+          ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
+          sayLocked(tp.x, tp.y - box - 12 * uiScale, tp.y + box + 26 * uiScale, 'BEHIND COVER', '#f2c96b');
         }
         ctx.restore();
       } else {

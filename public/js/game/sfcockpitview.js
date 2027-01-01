@@ -684,7 +684,9 @@ export class CockpitView {
               : (state?.torpAmmo ?? 0) > 0
                 ? dist > (state?.torpLockRange || 1850 + (target.hitRadius || 0))
                   ? 'OUT OF TORPEDO RANGE'
-                  : 'TORPEDO STANDBY'
+                  : state?.lockBlocked
+                    ? 'TARGET BEHIND COVER'
+                    : 'TORPEDO STANDBY'
                 : '';
       drawFit(g, torpLabel, 268, 173, 230, 12.5, MFD_FONT);
     } else {
