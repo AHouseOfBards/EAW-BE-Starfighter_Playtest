@@ -19,10 +19,10 @@ for (const next of [battle(), battle('ENDOR', {}, 'deep_strike'), battle('ENDOR'
 }
 assert.deepEqual(on(battle('CORUSCANT', { landMap: 'sf_co_coruscant.ted' })), [false, true]);
 
-// A build with one of them, packed.
+// A build with all files of one of them only.
 globalThis.fetch = async (path, { method }) => {
   assert.equal(method, 'HEAD', 'nothing of a map is read for the choice');
-  return path === BETA_MAPS.CORUSCANT.at[0] ? new Response(null) : new Response(null, { status: 404 });
+  return BETA_MAPS.CORUSCANT.at.includes(path) ? new Response(null) : new Response(null, { status: 404 });
 };
 assert.deepEqual((await findBetaMaps()).map(b => b.key), ['CORUSCANT']);
 assert.equal(downloadLine(BETA_MAPS.CORUSCANT), '');

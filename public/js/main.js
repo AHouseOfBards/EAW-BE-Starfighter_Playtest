@@ -471,6 +471,8 @@ class Game {
     const { mapFile, ground } = this.setup;
     // (before the map is read, which can have some of them on it)
     useMadeTypes([...(this.setup.campaign?.galaxy?.madeTypes || []), ...(spaceShooter ? await typeCopiesOf(this.setup) : [])]);
+    // (said here, so that it holds however the battle was started)
+    if (!this.setup.attract) setBeta(this.setup);
     let map =
       (betaMap(mapFile) && (await remakeOf(mapFile, loadMap))) ||
       (await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap }));
@@ -3313,7 +3315,6 @@ async function boot() {
       startGalaxyFrame(setup);
       return Promise.resolve();
     }
-    setBeta(setup);
     if (!setup.attract) stopQuietly(betaOf(setup)?.at);
     autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
     const game =

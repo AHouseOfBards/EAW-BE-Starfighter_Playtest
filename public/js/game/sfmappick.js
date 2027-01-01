@@ -84,7 +84,9 @@ export class MapPick {
     this.maps.unshift(...beta.map(b => ({ file: b.file, land: true, name: b.name, planet: '', ours: true, beta: b, id: 'beta ' + b.key })));
     this.sets = {};
     this.find = '';
-    this.chosen = this.maps.find(m => m.id === file) || this.maps[beta.length] || this.maps[0] || null;
+    const asked = this.maps.find(m => m.id === file);
+    this.chosen = asked || this.maps[beta.length] || this.maps[0] || null;
+    this.missing = !!file && !asked;
     this.box.querySelector('.pick-top').innerHTML = `<div class="row"><h2>Maps</h2><span class="dim" data-count></span><span class="sp"></span><input class="find" placeholder="Search by name" spellcheck="false" autocomplete="off"></div><div class="set" data-sets></div>`;
     const input = this.box.querySelector('.find');
     input.oninput = () => {
@@ -106,6 +108,14 @@ export class MapPick {
     this.filter();
     this.chosen?.el.scrollIntoView({ block: 'center' });
     this.load();
+  }
+
+  // Goes on as the list `old`, which this one takes the place of, was left: its search and its filters.
+  goOn(old) {
+    this.find = old.find;
+    this.sets = { ...old.sets };
+    this.box.querySelector('.find').value = old.find;
+    this.filter();
   }
 
   // Pictures and facts come in as they are read: those of the maps in view first.

@@ -117,6 +117,8 @@ export function openScreen({ id, html, acts, onClose, over = false }) {
     }
     const at = document.activeElement,
       typing = at?.tagName === 'INPUT' && el.contains(at);
+    // (held down, Enter would go on to press whatever the first press put the focus on)
+    if (e.repeat && /^(Numpad)?Enter$/.test(e.code)) return e.preventDefault();
     if (e.code === 'Escape') typing ? at.blur() : acts.back();
     else if (ARROWS[e.code] && !(typing && ARROWS[e.code][0])) {
       const seen = [...el.querySelectorAll('button,input')].filter(b => b.offsetWidth && !b.disabled),

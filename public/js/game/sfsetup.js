@@ -120,6 +120,8 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     own = f => db.text.get(String(db.faction(f)?.str('Text_ID') || '').toUpperCase()) || f,
     label = f => sfSideLabel(f, factions, own(f)),
     ground = () => st.mode === 'deep_strike' && st.dsVariant === 'ground';
+  // (kept from a game that has ground bases to attack, in one that has none)
+  if (st.dsVariant === 'ground' && !raidMapsKnown()?.length) st.dsVariant = '';
   lastMap[isRaidMap(st.mapFile) ? 'ground' : 'space'] = st.mapFile;
   let pick = null,
     changing = -1,
@@ -149,8 +151,9 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
   let starting = false;
   const acts = {
     async start() {
-      if (!st.mapFile || starting) return;
-      const m = pick.chosen,
+      const m = pick.chosen;
+      if (!m || starting) return;
+      const
         // (what this map does not have is not asked of it)
         asked = m?.read && ground() ? { ...st, dsTime: m.times?.includes(st.dsTime) ? st.dsTime : '', dsWeather: st.dsWeather === 'none' || m.weather?.includes(st.dsWeather) ? st.dsWeather : '' } : st;
       const setup = setupBattle(asked, factions, { credits: init.credits, popCap: init.popCap, colors });
@@ -305,6 +308,7 @@ export async function openSetup({ maps, factions, init, start, cancel, host = nu
     teams();
   }
   fill();
-  screen.$('[data-do="start"]').focus();
+  // (the first thing to choose, and not the button that starts the battle: a second press would)
+  screen.$(`[data-mode="${st.mode}"]`).focus();
   return true;
 }
