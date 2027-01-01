@@ -57,8 +57,8 @@ export function keepPositionsOnly(on = true) {
   positionsOnly = !!on;
 }
 
-function parseGeometry(r, c, posOnly = false) {
-  const g = { nVerts: 0, nPrims: 0, format: '', stride: 0, vertices: null, indices: null, boneMap: null };
+function parseGeometry(r, c, posOnly = false, dead = false) {
+  const g = { nVerts: 0, nPrims: 0, format: '', stride: 0, vertices: null, indices: null, indexCount: 0, boneMap: null };
   let at = -1;
   for (const k of r.chunks(c.start, c.end)) {
     switch (k.type) {
@@ -70,7 +70,8 @@ function parseGeometry(r, c, posOnly = false) {
         g.format = r.str(k.start, k.end);
         break;
       case 0x10004:
-        g.indices = new Uint16Array(r.buf.slice(k.start, k.end));
+        g.indexCount = (k.end - k.start) >> 1;
+        if (!dead) g.indices = new Uint16Array(r.buf.slice(k.start, k.end));
         break;
       case 0x10005:
         g.stride = 128;
@@ -85,7 +86,7 @@ function parseGeometry(r, c, posOnly = false) {
         break;
     }
   }
-  if (g.stride) {
+  if (g.stride && !dead) {
     try {
       g.vertices = posOnly || positionsOnly ? readPositions(r.buf, g, at) : readVertices(r.buf, g, at);
     } catch (e) {
@@ -96,8 +97,9 @@ function parseGeometry(r, c, posOnly = false) {
   return g;
 }
 
-// Shadow volume meshes are never drawn; only their positions are read (as hit shapes or a collision hull), so the
-// other vertex streams are not kept. They are most of a ship's vertex data, about half a large battle's model memory.
+// Shadow volume meshes are never drawn. Only those of a collision mesh are read, and only their positions (as hit
+// shapes or a collision hull); the others keep their counts but no arrays. The other vertex streams, most of a ship's
+// vertex data (about half a large battle's model memory), are never kept.
 function readPositions(buf, g, at) {
   const n = g.nVerts,
     stride = g.stride,
@@ -121,6 +123,8 @@ function readVertices(buf, g, at) {
     rigid = /RSkin/.test(g.format);
   const skinIndex = skinned ? new Float32Array(n * 4) : null,
     skinWeight = skinned ? new Float32Array(n * 4) : null;
+  // grass: the middle of the blade each vertex belongs to, which it turns about
+  const bladeRoot = /Grass/.test(g.format) && stride === 144 ? new Float32Array(n * 3) : null;
   const idxAt = stride === 144 ? 112 : 96,
     wAt = idxAt + 16;
   for (let i = 0; i < n; i++) {
@@ -133,6 +137,7 @@ function readVertices(buf, g, at) {
     }
     uv[i * 2] = src.getFloat32(o + 24, true);
     uv[i * 2 + 1] = src.getFloat32(o + 28, true);
+    if (bladeRoot) for (let k = 0; k < 3; k++) bladeRoot[i * 3 + k] = src.getFloat32(o + 128 + k * 4, true);
     if (col) for (let k = 0; k < 4; k++) col[i * 4 + k] = src.getFloat32(o + 80 + k * 4, true);
     if (skinned) {
       for (let k = 0; k < 4; k++) {
@@ -142,7 +147,7 @@ function readVertices(buf, g, at) {
       if (rigid) skinIndex[i * 4 + 1] = skinIndex[i * 4 + 2] = skinIndex[i * 4 + 3] = skinIndex[i * 4];
     }
   }
-  return { pos, nrm, uv, tan, bin, col, skinIndex, skinWeight };
+  return { pos, nrm, uv, tan, bin, col, skinIndex, skinWeight, ...(bladeRoot ? { bladeRoot } : {}) };
 }
 
 function parseMesh(r, c, outline) {
@@ -157,7 +162,10 @@ function parseMesh(r, c, outline) {
     } else if (outline) continue;
     else if (k.type === 0x10100) material = parseMaterial(r, k);
     else if (k.type === 0x10000) {
-      mesh.subs.push({ material, geometry: parseGeometry(r, k, /shadowvolume/i.test(material?.shader || '')) });
+      const shadow = /shadowvolume/i.test(material?.shader || '');
+      // without the mesh's info chunk before it, whether it collides is unknown: keep the arrays
+      const dead = shadow && mesh.bbox !== null && !mesh.collision;
+      mesh.subs.push({ material, geometry: parseGeometry(r, k, shadow, dead) });
     }
   }
   return mesh;
@@ -228,10 +236,30 @@ export function loadALO(name) {
   if (!p) {
     const read = () => fetchModelBytes(name).then(buf => (buf ? diag.task('model ' + name, () => parseALO(buf)) : null)),
       own = ownModel('Data/Art/Models/' + name, positionsOnly);
-    p = own ? own.then(m => m || read()) : read();
-    models.set(key, p);
-  }
+    p = (own ? own.then(m => m || read()) : read()).then(model => (p.model = model));
+  } else models.delete(key);
+  models.set(key, p); // the last one asked for goes last
   return p;
+}
+
+// Forgets the models asked for longest ago, so the vertex data of the rest fits in `budget` bytes. Returns the rest.
+export function forgetOldModels(budget) {
+  const rest = new Set(),
+    counted = new Set();
+  let bytes = 0;
+  for (const [key, { model }] of [...models].reverse()) {
+    if (!model) continue;
+    for (const { subs } of model.meshes)
+      for (const { geometry } of subs)
+        for (const array of [geometry.indices, ...Object.values(geometry.vertices || {})]) {
+          if (!array || counted.has(array)) continue;
+          counted.add(array);
+          bytes += array.byteLength;
+        }
+    if (bytes > budget) models.delete(key);
+    else rest.add(model);
+  }
+  return rest;
 }
 
 const OUTLINE_READ = 4096;

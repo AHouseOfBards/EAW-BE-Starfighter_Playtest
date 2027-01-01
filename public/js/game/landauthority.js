@@ -81,7 +81,7 @@ class LandAuthority {
     const queues = world.queues.map(queue => [queue.units.map(production), queue.upgrades.map(production)]);
     const snapshot = {
       orbit: this.orbit && !game.lock.spaceUnavailable ? this.orbit.capture() : null,
-      surfaceDone: !!game.orbitalRTS?.landFinished, orbitDone: !!game.orbitalRTS?.spaceFinished,
+      fronts: game.fronts?.state() ?? null,
       motion: { t: world.time, u: units, p: poses.pointsRec(), o: orientation, h: hidden },
       shots: world.shots.filter(shot => shot.w?.proj).map(shot => this.shot(shot)),
       squads, members, sites, queues, credits: world.credits.slice(),
@@ -92,6 +92,27 @@ class LandAuthority {
     };
     game.lock.tacticalStream.record(poses.events.splice(0));
     return snapshot;
+  }
+}
+
+// Which squads are in each vehicle or building, from where the host says every soldier is. The command bar, the
+// slot marks and the exit pointer all read it. A squad already inside keeps its place in the row.
+export function fillHolders(units) {
+  const riding = new Map();
+  for (const unit of units) {
+    const holder = unit.inside;
+    if (!holder?.holds || unit.dead || !unit.squad) continue;
+    if (!riding.has(holder)) riding.set(holder, new Set());
+    riding.get(holder).add(unit.squad);
+  }
+  for (const unit of units) {
+    if (!unit.holds || (!unit.holds.length && !riding.has(unit))) continue;
+    const squads = riding.get(unit) || new Set();
+    const stayed = unit.holds.filter(squad => squads.has(squad));
+    // (going in ends a squad's selection, as on the host)
+    for (const squad of squads)
+      if (!unit.holds.includes(squad) && squad.members.every(member => member.inside)) squad.selected = false;
+    unit.holds = [...new Set([...stayed, ...squads])];
   }
 }
 
@@ -146,10 +167,8 @@ class LandReplica {
     const world = game.world;
     if (state.orbit && this.orbit) {
       this.orbit.apply(state.orbit, events.filter(event => event[0] === 'orbit').map(event => event[1]));
-      if (state.surfaceDone && !state.orbitDone && !this.surfaceDone) game.orbitalRTS.show(true);
-      if ((state.orbitDone && !this.orbitDone) || state.winner !== null && game.orbitalRTS.inSpace) game.orbitalRTS.goSurface();
-      this.surfaceDone = state.surfaceDone;
-      this.orbitDone = state.orbitDone;
+      game.fronts.apply(state.fronts);
+      if (state.winner !== null && game.orbitalRTS.inSpace) game.orbitalRTS.goSurface();
     }
     const members = new Map(state.members.map(row => [row[0], row]));
     const motion = new Map(state.motion.u.map(row => [row[0], row]));
@@ -193,7 +212,8 @@ class LandReplica {
       }
     }
     for (const event of events) {
-      if (event[0] === 'die') {
+      if (event[0] === 'note') game.fronts?.show(event.slice(1));
+      else if (event[0] === 'die') {
         const unit = poses.byId.get(event[1]);
         if (unit && !unit.dead) {
           unit.hitBy = event[6];
@@ -203,7 +223,13 @@ class LandReplica {
       }
       else if (event[0] === 'launch') {
         const shot = this.shot(event[1]);
-        if (shot?.from) world.onShot?.(shot);
+        if (shot?.from) {
+          const { from, w: weapon } = shot,
+            muzzles = weapon.muzzles || [];
+          if (muzzles.length) weapon.turn = ((weapon.turn ?? -1) + 1) % muzzles.length;
+          world.recoilFrom(from, weapon, muzzles[weapon.turn]);
+          world.onShot?.(shot);
+        }
       } else if (event[0] === 'impact') {
         const shot = this.shot(event[1]);
         if (shot) world.onImpact?.(shot);
@@ -228,6 +254,7 @@ class LandReplica {
       unit.maxShield = member[7];
       unit.inside = poses.byId.get(member[8]) || null;
     }
+    fillHolders([...poses.byId.values()]);
     for (const [id, squad] of squads) if (!active.has(id) && squad.dead) squads.delete(id);
     // An item still in the works stays the same object, so what is ordered counts once.
     const same = (known, row) => known && row && known.type?.name === row[0] && known.side === row[3] && row[1] <= known.left;
@@ -276,7 +303,7 @@ class LandReplica {
     if (!game.invasionBook && state.winner === null && world.beaten.has(game.myTeam)) game.knockedOut();
     if (state.winner !== null && game.tacticalWinner === undefined) {
       world.winner = state.winner;
-      game.end(state.winner === game.myTeam);
+      game.end(game.fronts?.won ?? state.winner === game.myTeam);
     }
     if (state.finished && game.invasionVictory && !game.over) {
       game.over = true;

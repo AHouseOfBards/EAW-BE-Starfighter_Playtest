@@ -448,6 +448,11 @@ export class MirrorRenderer {
     });
   }
 
+  // (the renderer's own depth format, kept for the modes that ask for it: gpu/renderer.js reverseDepth)
+  reverseDepth(on) {
+    if (this.webgpu) this.ops.push(['reverseDepth', on]);
+  }
+
   gpuEnv(lighting, sources) {
     const ids = {};
     for (const k in lighting) ids[k] = this.uni(lighting[k]);
@@ -1268,6 +1273,7 @@ export class MirrorRenderer {
           width: t.width,
           height: t.height,
           depth: t.depth,
+          depthOnly: !!t.depthOnly,
           depthBuffer: t.depthBuffer,
           stencilBuffer: t.stencilBuffer,
           resolveDepthBuffer: t.resolveDepthBuffer,

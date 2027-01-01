@@ -3,6 +3,7 @@ import { Shooter } from '../public/js/game/shooter.js';
 import { GroundTactics } from '../public/js/game/groundtactics.js';
 import { db } from '../public/js/gamedata.js';
 import { CAT } from '../public/js/game/projflight.js';
+import { battlefrontModes } from './battlefront-lua.mjs';
 
 db.constants = { num: (key, fallback) => fallback };
 function fixture() {
@@ -216,7 +217,8 @@ function fixture() {
   assert.equal(calls.length, 2);
 }
 
-function scenario(count) {
+// Battles with the orders of the shipped Lua rules.
+async function scenario(count) {
   const match = fixture();
   const { world, shooter, spawn } = match;
   const base = { x: 150, y: 210, side: 0, reinforce: true };
@@ -230,53 +232,59 @@ function scenario(count) {
     const lead = spawn(true, { x: 200 + i * 40 });
     shooter.teams.push({ n: i + 1, side: 0, lead, mates: [lead] });
   }
-  return { ...match, base, near, far, command: shooter.tactics.command };
+  const { clean, host } = await battlefrontModes({ shooter });
+  const command = shooter.tactics.command;
+  const plan = () => {
+    command.update();
+    clean();
+  };
+  return { ...match, base, near, far, command, plan, host };
 }
 
 {
-  const { command, shooter, near, base } = scenario(6);
-  command.update();
-  const plan = command.plans.get(0);
-  assert.equal(plan.primary, near);
-  assert.equal(plan.reserve.post, base);
+  const { command, plan, shooter, near, base } = await scenario(6);
+  plan();
+  const reserve = shooter.teams.filter(team => team.role === 'defend');
+  assert.equal(command.priority.get(0), near);
+  assert.deepEqual(reserve.map(team => team.post), [base]);
   assert.ok(shooter.teams.filter(team => team.post === near).length >= 2);
   base.taker = 1;
-  command.update();
+  plan();
   assert.ok(shooter.teams.filter(team => team.post === base).length >= 3);
-  assert.equal(plan.reserve.role, 'defend');
-  assert.equal(command.plans.get(0).priority, base);
+  assert.equal(reserve[0].role, 'defend');
+  assert.equal(command.priority.get(0), base);
   base.taker = -1;
   shooter.tickets[0] = 15;
-  command.update();
-  assert.equal(command.plans.get(0).reserve, null);
+  plan();
   assert.ok(shooter.teams.every(team => team.post === near));
 }
 
 {
-  const { command, shooter, near, far, world } = scenario(6);
-  command.update();
+  const { command, plan, shooter, near, far, world } = await scenario(6);
+  plan();
   world.time += 13;
   for (let i = 0; i < 3; i++) command.lost({ x: near.x, y: near.y, side: 0 });
-  command.update();
-  const plan = command.plans.get(0);
-  assert.equal(plan.primary, far);
-  assert.equal(plan.regroup, true);
+  plan();
+  // one squad always stays behind, a second one while the side regroups
+  const defending = () => shooter.teams.filter(team => team.role === 'defend').length;
+  assert.equal(command.priority.get(0), far);
+  assert.equal(defending(), 2);
   assert.ok(shooter.teams.every(team => team.post !== near));
   shooter.respawns = [[24, 25, 26]];
-  command.update();
-  assert.equal(command.plans.get(0).regroup, false);
+  plan();
+  assert.equal(defending(), 1);
   world.planetary = { cutOff: () => true };
-  command.update();
-  assert.equal(command.plans.get(0).regroup, true);
+  plan();
+  assert.equal(defending(), 2);
   world.time += 20;
-  command.update();
-  assert.equal(command.plans.get(0).regroup, false);
+  plan();
+  assert.equal(defending(), 1);
 }
 
 {
-  const { command, shooter, spawn, near, orders, world } = scenario(2);
+  const { command, plan, shooter, spawn, near, orders, world } = await scenario(2);
   const vehicle = spawn(false, { x: 80 });
-  command.update();
+  plan();
   const group = command.vehicleGroups.get(vehicle);
   assert.equal(group.post, near);
   assert.equal(group.teams.length, 2);
@@ -285,24 +293,24 @@ function scenario(count) {
   assert.equal(orders[0].squad, vehicle.squad);
   assert.ok(orders[0].x < near.x);
   vehicle.squad.held = {};
-  command.update();
+  plan();
   assert.equal(command.groups.size, 0);
   world.time += 3;
   shooter.drivers();
   assert.equal(orders.length, 1);
   vehicle.squad.held = null;
-  command.update();
+  plan();
   assert.equal(command.groups.size, 2);
   vehicle.squad.crew.in.remote = {};
-  command.update();
+  plan();
   assert.equal(command.groups.size, 0);
 }
 
 {
-  const { command, shooter, spawn, world, near, base } = scenario(3);
+  const { command, plan, shooter, spawn, world, near, base } = await scenario(3);
   const walker = spawn(false, { x: 60, speed: 35, v: 30 });
   walker.type.str = key => key === 'MovementClass' ? 'Walker' : '';
-  command.update();
+  plan();
   const group = command.vehicleGroups.get(walker);
   const team = group.teams[0];
   const waypoint = { x: team.lead.x + 260, y: team.lead.y };
@@ -317,12 +325,13 @@ function scenario(count) {
   assert.equal(command.spawnPoint(0, [base, forward]), forward);
   near.side = 0;
   base.taker = 1;
-  command.update();
+  plan();
   assert.equal(command.spawnPoint(0, [base, forward]), base);
   shooter.netClient = true;
-  const previous = command.plans.get(0);
+  const orders = shooter.teams.map(team => team.post);
+  near.side = 1;
   command.update();
-  assert.equal(command.plans.get(0), previous);
+  assert.deepEqual(shooter.teams.map(team => team.post), orders);
 }
 
 {
@@ -355,7 +364,7 @@ function scenario(count) {
 }
 
 {
-  const { shooter, world, command, orders } = scenario(1);
+  const { shooter, world, command, orders } = await scenario(1);
   command.update();
   const team = shooter.teams[0];
   const leader = team.lead;
@@ -381,7 +390,7 @@ function scenario(count) {
 }
 
 {
-  const { command, spawn, world } = scenario(1);
+  const { command, spawn, world } = await scenario(1);
   const vehicle = spawn(false);
   command.update();
   assert.ok(command.vehicleGroups.has(vehicle));
@@ -394,6 +403,64 @@ function scenario(count) {
   world.reaches = () => true;
   command.update();
   assert.ok(command.vehicleGroups.has(vehicle));
+}
+
+// Galactic Conquest with a side out of reinforcements: every squad goes for the nearest post to take or the nearest foe,
+// whichever is closer, and nobody knows where a cloaked foe is.
+{
+  const { world, shooter, spawn, plan, host, base, near, far } = await scenario(4);
+  host.game.setup.campaign = {};
+  shooter.game.setup = { campaign: {} };
+  shooter.finalStand = true;
+  for (const post of world.points) post.taker = -1;
+  for (const team of shooter.teams) shooter.teamOf.set(team.lead, team);
+  const raider = spawn(true, { side: 1, x: 1400, y: 230 });
+  const goals = () => shooter.teams.map(team => shooter.goalOf(team));
+  plan();
+  assert.ok(shooter.teams.every(team => team.role === 'push'));
+  assert.ok(goals().every(goal => goal === near), 'the post is closer than the raider');
+  raider.x = 700;
+  assert.ok(goals().every(goal => goal.x === 700), 'the raider is closer than the post');
+  raider.cloaked = true;
+  assert.ok(goals().every(goal => goal === near), 'a cloaked raider is left out');
+  assert.equal(shooter.nearestFoe(shooter.teams[0].lead), null);
+  raider.cloaked = false;
+  assert.ok(goals().every(goal => goal.x === 700), 'and hunted again once it shows itself');
+  raider.cloaked = true;
+
+  // a post of its own that the raider is taking counts, a safe one does not
+  base.taker = 1;
+  assert.ok(goals().every(goal => goal === base));
+  base.taker = -1;
+
+  // a post a squad cannot reach is left alone for a while
+  const [team] = shooter.teams;
+  shooter.giveUp(team);
+  plan();
+  assert.equal(shooter.goalOf(team), far);
+
+  // nothing to take and nobody in sight: the squads walk from post to post, wherever the raider is
+  near.side = far.side = 0;
+  const posts = goals();
+  assert.ok(posts.every(post => world.points.includes(post)) && new Set(posts).size === 3);
+  raider.x = 100;
+  assert.deepEqual(goals(), posts);
+  world.time += 40;
+  assert.ok(goals().every((post, index) => post !== posts[index]));
+
+  // where it was last seen is searched as long as the report lasts
+  raider.cloaked = false;
+  shooter.tactics.observe(team.lead, raider, world.time);
+  raider.cloaked = true;
+  raider.x = 900;
+  assert.equal(shooter.goalOf(team).x, 100);
+
+  // a skirmish still goes for the nearest foe alone
+  shooter.game.setup = {};
+  near.side = 1;
+  raider.cloaked = false;
+  raider.x = 1400;
+  assert.equal(shooter.objective(team.lead).x, 1400);
 }
 
 console.log('Blocked routes, delayed exits, escort retries and player control passed');

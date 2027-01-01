@@ -355,7 +355,7 @@ export class FlightFeel {
       this.heard.set(u.id, now);
       this.nextFlyBy = now + 0.5;
       this.audio.boostNext = 1.2;
-      this.audio.playFrom(u, name, u.x, u.y, u.z);
+      this.audio.playFrom(u, name, u.x, u.y);
       return;
     }
   }

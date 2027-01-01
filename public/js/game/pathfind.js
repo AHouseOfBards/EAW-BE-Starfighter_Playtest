@@ -1,7 +1,7 @@
 import { diag } from '../diag.js';
 import { db } from '../gamedata.js';
-import { PathCore, MOVING, STILL, SCELL, loadPathWasm, searchBudget, speedTime } from './pathcore.js';
-import { continueFrom, poseAhead, regainSpeed } from './spaceflight.js';
+import { PathCore, MOVING, STILL, SCELL, loadPathWasm, searchBudget } from './pathcore.js';
+import { atPlannedStart, joinCourse, poseAhead, resumeCourse } from './spaceflight.js';
 import { unitHash } from './desyncreport.js';
 
 const LAYER_BITS = { CORVETTE: 1, FRIGATE: 2, CAPITAL: 4, SUPERCAPITAL: 8 };
@@ -30,6 +30,11 @@ const LATE_MS = 3000;
 // A ship can still have a flight ahead while turning on the spot.
 function hasCourse(unit) {
   return unit.speed >= 2 || (unit.flightStop != null && unit.going && unit.route && unit.route.pts?.length !== 0);
+}
+// The answer "straight ahead" as the points of a route, for a ship that is not where it was asked from.
+function straightTo({ gx, gy, face, at, from }, idleSpeed) {
+  const x = gx - from.x, y = gy - from.y;
+  return [{ x: gx, y: gy, h: face ?? Math.atan2(y, x), speed: idleSpeed, t: (from.time ?? at) + Math.hypot(x, y) / Math.max(1, from.speed) }];
 }
 // The battle thread has the page start its route threads (SWR_SPAWN_ROUTE). A worker started inside a worker does not
 // start in the desktop app's WebView2, and it fails only later, with an error event rather than an exception, so the
@@ -130,6 +135,8 @@ export class Pathfinder extends PathCore {
     this.due = new Map();
     this.arrived = new Map();
     this.sent = new Map();
+    // Every answer comes this many frames after the question.
+    this.lead = BATCH_DELAY + 1;
     await this.wasmReady;
     if (!this.worker) {
       this.expBudget = searchBudget(this.K);
@@ -233,6 +240,7 @@ export class Pathfinder extends PathCore {
       max: { x: w.max.x, y: w.max.y },
       scell: SCELL,
       fields: w.fields.map(f => ({ x: f.x, y: f.y, r: f.r, asteroid: !!f.asteroid, ion: !!f.ion })),
+      wrecks: w.wreckCircles,
       still: this.still.map(e => ({ id: e.o.id, x: e.x, y: e.y, dx: e.dx, dy: e.dy, ext: e.ext, layer: e.layer, structure: e.structure })),
       tracks: this.tracking().map(r => ({
         id: r.o.id,
@@ -311,8 +319,8 @@ export class Pathfinder extends PathCore {
       if (u.route) u.route.check = u.route.again = t;
       return;
     }
-    if ((m.time ?? a.at) > t + 1e-6) this.coming.set(u.id, { a, m, instead: u.route });
-    else this.takeRoute(a, m);
+    // It takes the route up when it next flies (see untilNext). In a jump or under a pilot that is later, from another place.
+    this.coming.set(u.id, { a, m, instead: u.route });
   }
 
   // True while the ship keeps flying as it does until its next route begins. When that moment is there it gets the route.
@@ -320,7 +328,7 @@ export class Pathfinder extends PathCore {
     const next = this.coming.get(u.id);
     if (!next) return false;
     const wanted = next.a.order === u.order && next.instead === u.route,
-      due = next.m.time <= t + 1e-6;
+      due = (next.m.time ?? next.a.at) <= t + 1e-6;
     if (wanted && !due) return true;
     this.coming.delete(u.id);
     if (wanted) this.takeRoute(next.a, next.m);
@@ -343,11 +351,13 @@ export class Pathfinder extends PathCore {
     const u = a.u,
       t = this.world.time;
     const failed = !!m.pts && !m.pts.length,
-      planned = { ...a.from, time: m.time ?? a.at },
-      late = m.pts && !failed ? continueFrom(m.pts, planned, u) : m.pts;
-    if ((failed || (m.pts && !late)) && this.holdOld(u, t)) return;
-    let pts = late || m.pts;
-    if (pts?.length) pts = regainSpeed(pts, planned, u);
+      onTime = failed || atPlannedStart(a.from, u),
+      course = m.pts || (onTime ? null : straightTo(a, this.K.idleSpeed || 0)),
+      pts = onTime ? course : joinCourse(course, a.from, a.from.speed, u, t, this.K.idleSpeed || 0, a.face === undefined);
+    if ((failed || (course && !pts)) && this.holdOld(u, t)) return;
+    // It cannot go over to this route from where it is by now: next asks for another one.
+    if (course && !pts) return;
+    if (!onTime) pts[0].turnStep = course[0].turnStep;
     u.route = {
       gx: a.gx,
       gy: a.gy,
@@ -356,7 +366,8 @@ export class Pathfinder extends PathCore {
       order: a.order,
       pts,
       i: 0,
-      plannedAt: m.time ?? a.at,
+      plannedAt: onTime ? (m.time ?? a.at) : t,
+      enteredAt: a.from.speed,
       check: t + (failed ? RETRY : 1 + (u.id % 7) * 0.05),
       again: t + (failed ? RETRY : 0.5)
     };
@@ -557,8 +568,7 @@ export class Pathfinder extends PathCore {
     r = u.route;
     if (r && r.order !== u.order && (r.gx !== goal.x || r.gy !== goal.y || r.face !== face)) r = u.route = null;
     if (r?.paused) {
-      if (r.order !== u.order || !r.pts?.length || !this.stillGood(u, r, goal)) r = u.route = null;
-      else this.resume(u, r, t);
+      if (r.order !== u.order || !r.pts?.length || !this.resume(u, r, t) || !this.stillGood(u, r, goal)) r = u.route = null;
     }
     const replanDistance = Math.max(MOVING_GOAL_REPLAN, chaseDistance),
       moved = r && ((r.gx - goal.x) ** 2 + (r.gy - goal.y) ** 2 > replanDistance * replanDistance || r.face !== face);
@@ -596,7 +606,8 @@ export class Pathfinder extends PathCore {
               order: u.order,
               pts,
               i: 0,
-              plannedAt: t
+              plannedAt: t,
+              enteredAt: u.speed
             };
         }
         if (!held) {
@@ -609,21 +620,18 @@ export class Pathfinder extends PathCore {
     return r;
   }
 
+  // Goes on with a course that was held up. False when the ship needs a new one.
   resume(unit, route, now) {
-    const points = route.pts.slice(route.i);
-    const first = points[0];
-    const distance = Math.hypot(first.x - unit.x, first.y - unit.y);
-    const angle = first.h - unit.heading;
-    const duration = first.turn ? Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) / unit.turnRate :
-      speedTime(unit.speed, first.speed, distance, unit.accel, unit.deceleration);
-    const shift = now + duration - first.t;
-    for (const point of points) point.t += shift;
-    first.turnStep = route.pts[0].turnStep;
+    const points = resumeCourse(route, unit, now, this.K.idleSpeed || 0);
+    if (!points) return false;
+    points[0].turnStep = route.pts[0].turnStep;
     route.pts = points;
     route.i = 0;
     route.plannedAt = now;
     route.flight = null;
     route.paused = false;
+    route.heldAt = null;
+    return true;
   }
 
   finishPartial(route) {

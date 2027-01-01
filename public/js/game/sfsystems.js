@@ -82,7 +82,7 @@ export function fitEngines(u) {
   const def = db.hardpoint(SF_SOURCES[sfSource()]?.raidEngines?.[u.type?.name]);
   if (!def || !u.model || !u.hardpoints?.length || u.hardpoints.some(h => /ENGINE/i.test(kindOf(h)))) return;
   const h = new u.hardpoints[0].constructor(u, def);
-  u.stillModel(() => u.attachHardpoint(h));
+  u.withModelHeld(() => u.attachHardpoint(h));
   u.hardpoints.push(h);
 }
 

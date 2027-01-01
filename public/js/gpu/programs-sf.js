@@ -325,6 +325,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 const solidOf = m => m?.uniforms?.look?.value.x < 0;
 const sfPlant = swaying({
   name: 'sfPlant',
+  depthFragment: m => !solidOf(m),
   // (leaves stand before leaves many times over, and each was lit: twiceOf)
   twice: true,
   // (wood and stone have no holes: sflandplant.js FRAG)
@@ -1453,9 +1454,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
 });
 
 // game/sfwaterwake.js
-const waterWake = simple({
-  name: 'waterWake',
-  match: m => m.isShaderMaterial && m.name === 'waterWake',
+const sfWaterWake = simple({
+  name: 'sfWaterWake',
+  match: m => m.isShaderMaterial && m.name === 'sfWaterWake',
   vertex: () => [['position', 3, 0]],
   perInstance: ['from', 'to', 'fromThrow', 'toThrow', 'look', 'fromTurn', 'toTurn'].map((field, i) => [field, 4, i + 1]),
   params: [
@@ -1778,6 +1779,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 // map while that is drawn.)
 const sfShadeCopy = simple({
   name: 'sfShadeCopy',
+  depthFragment: () => true,
   match: m => m.isShaderMaterial && m.name === 'sfShadeCopy',
   vertex: () => [['position', 3, 0]],
   code: () => `
@@ -1795,8 +1797,12 @@ for (const name of ['decals', 'coloredDecals']) {
     match: m => !!m.userData?.hazed && f.match(m),
     key: (m, instanced) => f.key(m, instanced) + '|hazed',
     code: (m, instanced) =>
-      f.code(m, instanced).replace('o.vLook = i.look;', `o.vLook = i.look; let hz = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, (D.model * im0Of(i) * vec4f(i.position, 1.0)).xyz)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); o.vLook.x *= hz * hz;`)
-        .replace('@vertex fn vs', 'fn im0Of(i: VIn) -> mat4x4f { return mat4x4f(i.im0, i.im1, i.im2, i.im3); }\n@vertex fn vs')
+      f.code(m, instanced).replace('throughCloud(place.xyz)', 'throughHaze(place.xyz)')
+        .replace('@vertex fn vs', `fn throughHaze(at: vec3f) -> f32 {
+  let hz = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  return hz * hz * throughCloud(at);
+}
+@vertex fn vs`)
   });
 }
 // game/sfsystems.js laySoot: the soot round a Deep Strike target's lost engines.
@@ -2127,10 +2133,11 @@ const sfWorn = {
   ...land,
   name: 'sfWorn',
   match: m => m.isShaderMaterial && m.name === 'sfWorn',
-  key: (m, instanced) => land.key(m, instanced) + '|worn',
-  code(m, instanced) {
+  key: (m, instanced, opts) => land.key(m, instanced, opts) + '|worn',
+  code(m, instanced, opts) {
+    if (opts === true || opts?.depthOnly) return land.code(m, instanced, opts);
     const paint = !!m.defines.COLORIZE;
-    let code = swapped(land.code(m, instanced), /\{\n {4}let q = v\.vObjPos[^]*?dNoise\(q \* 0\.35\)\);\n {2}\}/, 'gloss *= wornShine;');
+    let code = swapped(land.code(m, instanced, opts), /\{\n {4}let q = v\.vObjPos[^]*?dNoise\(q \* 0\.35\)\);\n {2}\}/, 'gloss *= wornShine;');
     code = swapped(code, 'let gn = n;', 'let gn = normalize(v.vNormal) * select(-1.0, 1.0, front);');
     if (paint) code = swapped(code, 'albedo = mix(albedo, albedo * D.colorization.rgb, base.a);', '');
     code = swapped(code, 'var albedo = base.rgb;', 'var albedo = worn(base, v, front);');
@@ -2186,6 +2193,6 @@ families.push(
   sfCrown,
   sfFarWoods,
   sfCarpet,
-  waterWake,
+  sfWaterWake,
   sfWorn
 );

@@ -50,7 +50,7 @@ export class ShotStore {
       this[name] = column;
     };
     // (gen: how many shots the row has been given to)
-    for (const name of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'flown', 'speed', 'reach', 'life', 'gen']) numbers(name);
+    for (const name of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'flown', 'speed', 'reach', 'life', 'ahead', 'gen']) numbers(name);
     for (const name of ['kind', 'dead', 'hidden', 'homingFlag', 'lane', 'sought']) {
       const column = new Uint8Array(capacity);
       if (this[name]) column.set(this[name]);
@@ -126,6 +126,7 @@ export class Shot {
     this.sx = made.sx;
     this.sy = made.sy;
     this.sz = made.sz;
+    this.shownFrom = made.shownFrom || null; // where it is first seen, when that is told apart from where it starts
     this.aim = made.aim;
     this.point = made.point;
     this.fuse = made.fuse;
@@ -148,6 +149,7 @@ export class Shot {
     this.homing = made.homing;
     this.turn = made.turn;
     this.scan = made.scan;
+    this.sight = made.sight || null; // what a missile can follow (missilesights.js)
     this.width = made.width;
     this.length = made.length;
     this.fx = made.fx;
@@ -178,6 +180,10 @@ export class Shot {
     this.end = made.end;
     this.fxs = null;
     this.fxSeen = 0;
+    // how a mod's row draws it, what is drawn after it, and the kind of shot it looks like (shotstyles.js)
+    this.style = null;
+    this.track = null;
+    this.look = null;
     this.hitDone = false;
     store.id[row] = made.id;
     store.x[row] = made.x;
@@ -191,6 +197,7 @@ export class Shot {
     store.speed[row] = made.speed;
     store.reach[row] = made.reach;
     store.life[row] = made.life > 0 ? made.life : 0;
+    store.ahead[row] = made.ahead || 0;
     store.kind[row] = kind;
     store.dead[row] = 0;
     store.hidden[row] = 0;

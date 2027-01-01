@@ -152,18 +152,6 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
     u.sfIonSafe = Math.max(u.sfIonSafe || 0, until + ahead + SF_ION_IMMUNE);
   },
 
-  // Whether `u` is inside field `f`.
-  inField(f, u) {
-    const dx = u.x - f.x,
-      dy = u.y - f.y,
-      d2 = dx * dx + dy * dy,
-      r2 = f.r * f.r;
-    if (d2 > r2) return false;
-    if (!this.starfighterMode || !(f.h > 0)) return true;
-    const dz = ((u.z || 0) - f.z) / f.h;
-    return d2 / r2 + dz * dz <= 1;
-  },
-
   // A starfighter's missile (sfordnance.js TRACK): it steers at the one craft or ship it is tracking while that stays in
   // its small cone, and with none looks for one ahead of it now and then.
   trackStep(p, dt) {

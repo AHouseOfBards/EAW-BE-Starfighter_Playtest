@@ -1,6 +1,9 @@
 import { db } from '../gamedata.js';
 import { unlockBelowTech } from './galacticproduction.js';
 import { expansion } from '../edition.js';
+import { embeddedOn } from '../embedded.js';
+import { ownText } from '../ownlabels.js';
+import { pilotSettings } from './battlefrontsettings.js';
 
 const key = s =>
   String(s || '')
@@ -74,7 +77,7 @@ const popValue = (r, v) => {
   const n = Math.round(+v / r.step) * r.step;
   return Number.isFinite(n) ? Math.max(0, Math.min(r.max, n)) : 0;
 };
-export const popCapText = (v, defaultText = 'Default') => (v ? v.toLocaleString() : defaultText);
+export const popCapText = (v, defaultText = ownText('Default')) => (v ? v.toLocaleString() : defaultText);
 
 export function setPopCaps(g, o) {
   if (!g || !o) return;
@@ -84,11 +87,7 @@ export function setPopCaps(g, o) {
 // The space Battlefront Fighter size (Options, Tweaks) of this machine. The host sends theirs with a campaign or
 // battle setup so every player's craft are the size the host deals hits at.
 export function localCraftScale() {
-  try {
-    return clampCraftScale(JSON.parse(localStorage.getItem('swr-space-shooter-settings') || '{}').size);
-  } catch {
-    return 1;
-  }
+  return clampCraftScale(pilotSettings().size);
 }
 
 const clampCraftScale = value => Math.max(1, Math.min(4, +value || 1));
@@ -116,17 +115,26 @@ export function setBattlefront(setup, { land, space, craftScale }) {
   }
 }
 
+// The way a conquest fights its battles, in its setup too. Returns the choice as the galaxy keeps it.
+export function chooseBattleModes(setup, { land, space, orbital, rts }, craftScale) {
+  const modes = { land: !!land, space: !!space, orbital: !!orbital, rts: !orbital && !!rts };
+  setBattlefront(setup, { land: !modes.rts && (modes.land || modes.orbital), space: !modes.rts && (modes.space || modes.orbital), craftScale });
+  return modes;
+}
+
 const battleChoices = [
   ['land', 'Battlefront land'],
   ['space', 'Battlefront space'],
   ['orbital', 'Battlefront Planetary'],
   ['rts', 'Planetary']
 ];
+const offeredBattles = () =>
+  battleChoices.filter(([key]) => (key === 'rts' || embeddedOn('battlefront')) && ((key !== 'rts' && key !== 'orbital') || embeddedOn('planetary')));
 const battleId = key => 'IDC_SWR_BATTLE_' + key.toUpperCase();
 
 export function battleRows(width, top, step) {
-  return battleChoices.map(([key, text], index) => ({
-    id: battleId(key), text, kind: 'CONTROL', cls: 'Button', style: 'BS_AUTOCHECKBOX | WS_TABSTOP',
+  return offeredBattles().map(([key, text], index) => ({
+    id: battleId(key), text: ownText(text), kind: 'CONTROL', cls: 'Button', style: 'BS_AUTOCHECKBOX | WS_TABSTOP',
     x: 24, y: top + step * index, w: width - 48, h: Math.min(24, step)
   }));
 }
@@ -140,7 +148,7 @@ export function battleChecks(dialog, settings, change = () => {}, enabled = true
       if (!dialog.ctl(id)) continue;
       const individual = key === 'land' || key === 'space';
       const allowed = enabled && !(individual && (modes.orbital || modes.rts));
-      dialog.setText(id, label);
+      dialog.setText(id, () => ownText(label));
       dialog.check(id, !!modes[key], checked => {
         if (!allowed) return refresh();
         modes[key] = checked;
@@ -212,7 +220,7 @@ export function popCapRowsLayout(def) {
     below = Math.max(0, ...spans.filter(c => !grows.has(c)).map(c => c.y + c.h + 8));
   const top = Math.min(0, ...parts.map(c => c.dy)),
     first = Math.max(lowest.y + step, line + 6, below - top),
-    grow = first - lowest.y + step * (POP_ROWS.length + battleChoices.length - 1);
+    grow = first - lowest.y + step * (POP_ROWS.length + offeredBattles().length - 1);
   const extra = POP_ROWS.flatMap((r, i) =>
     parts.map(({ dy, ...c }, k) => ({ ...c, id: r.id + ['_TEXT', '', '_VALUE'][k], text: '', y: first + step * i + dy }))
   );
@@ -233,11 +241,11 @@ export function popCapRowsLayout(def) {
 }
 
 export function popCapSliders(dlg, st, { mark = () => {}, enabled = true } = {}) {
-  const fallback = db.text.get('TEXT_DEFAULT') ?? 'Default';
+  const fallback = db.text.get('TEXT_DEFAULT') ?? ownText('Default');
   for (const r of POP_ROWS) {
     if (!dlg.ctl(r.id)) continue;
     st[r.key] = popValue(r, st[r.key] || 0);
-    dlg.setText(r.id + '_TEXT', r.label);
+    dlg.setText(r.id + '_TEXT', () => ownText(r.label));
     const show = () => dlg.setText(r.id + '_VALUE', popCapText(st[r.key], fallback));
     dlg.slider(
       r.id,

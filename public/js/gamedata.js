@@ -1,6 +1,20 @@
-import { fetchText, fetchBinary } from './vfs.js';
+import { fetchText, fetchBinary, fetchBaseFile } from './vfs.js';
+import { readOwnLabels, useOwnLabels } from './ownlabels.js';
 import { parseXML } from './xml.js';
-import { languageId, resolveLanguageText, setActiveLanguage, activeLanguage, refreshLanguageViews } from './language.js';
+import {
+  LANGUAGES,
+  languageId,
+  resolveLanguageText,
+  setActiveLanguage,
+  activeLanguage,
+  installedLanguage,
+  setInstalledLanguage,
+  storedLanguage,
+  textFile,
+  refreshLanguageViews
+} from './language.js';
+import { fillFromEnglish } from './languagefallback.js';
+import { settleTypes } from './typeorder.js';
 import { loadUnitNames } from './game/unitnames.js';
 
 const XML = 'Data/XML/';
@@ -363,6 +377,7 @@ export function skirmishFactions() {
 
 export const db = {
   types: new Map(),
+  made: new Set(), // the names of the types made while the game runs, which are in none of its files
   typesByCrc: new Map(),
   hardpoints: new Map(),
   factions: new Map(),
@@ -379,6 +394,15 @@ export const db = {
   addType(t) {
     const key = t.name.toUpperCase();
     this.types.set(key, t);
+    this.typesByCrc.set(crc32(key), t);
+    this.made.add(key);
+    for (const n of typeNames.keys()) if (n.trim().toUpperCase() === key) typeNames.delete(n);
+  },
+  removeType(name) {
+    const key = name.toUpperCase();
+    this.types.delete(key);
+    this.typesByCrc.delete(crc32(key));
+    this.made.delete(key);
     for (const n of typeNames.keys()) if (n.trim().toUpperCase() === key) typeNames.delete(n);
   },
   hardpoint(name) {
@@ -394,12 +418,8 @@ export const db = {
     if (this.types.has(key)) return this.types.get(key);
     const t = new ObjType(base.tag, name);
     t.parent = base;
-    t.made = true; // (not game data: left out of what players' games are compared by, dataFingerprint)
     for (const [k, v] of Object.entries(props)) t.props.set(k.toLowerCase(), [String(v)]);
-    this.types.set(key, t);
-    this.typesByCrc.set(crc32(key), t);
-    // (a name looked up before it was made is remembered as missing)
-    for (const n of typeNames.keys()) if (n.trim().toUpperCase() === key) typeNames.delete(n);
+    this.addType(t);
     return t;
   },
   t(id) {
@@ -417,7 +437,8 @@ export const db = {
 // from Variant_Of_Existing_Type, stays. A value of TBD counts as empty.
 const setsNothing = text => text === '' || text === 'TBD';
 
-function readObjects(root, into, pendingVariants) {
+// (with `inOrder` the objects go there as they come, also those whose name was read before)
+function readObjects(root, into, pendingVariants, inOrder) {
   for (const top of root.children) {
     for (const node of top.children) {
       const name = node.attrs.Name;
@@ -447,6 +468,10 @@ function readObjects(root, into, pendingVariants) {
           arr.push(text);
         }
       }
+      if (inOrder) {
+        inOrder.push(t);
+        continue;
+      }
       into.set(name.toUpperCase(), t);
       if (pendingVariants && t.props.has('variant_of_existing_type')) pendingVariants.push(t);
     }
@@ -468,9 +493,40 @@ export async function loadFileList(manifest) {
 }
 
 async function loadText(language) {
-  if (language === undefined) language = new URLSearchParams(globalThis.location?.search || '').get('language');
-  const resolved = await resolveLanguageText(fetchBinary, language);
-  applyText(resolved);
+  language ??= new URLSearchParams(globalThis.location?.search || '').get('language');
+  await findInstalledLanguage();
+  applyText(await readText(languageId(language) ?? storedLanguage()));
+}
+
+// The game's own text tells which language is installed; a mod may bring text in others.
+async function findInstalledLanguage() {
+  for (let id = 0; id < LANGUAGES.length; id++)
+    if (await fetchBaseFile(textFile(id)).catch(() => null)) {
+      setInstalledLanguage(id);
+      return;
+    }
+}
+
+async function readText(requested) {
+  const { language, bytes } = await resolveLanguageText(fetchBinary, requested, installedLanguage),
+    labels = await readOwnLabels(language);
+  const text = parseText(bytes);
+  if (language === 0 || !bytes) return { language, text, labels };
+  const [english, gameEnglish, gameBytes] = await Promise.all([
+    fetchBinary(textFile(0)),
+    fetchBaseFile(textFile(0)).catch(() => null),
+    fetchBaseFile(textFile(language)).catch(() => null)
+  ]);
+  // Text the mod wrote itself is right as it is; the game's own knows nothing of what the mod renamed.
+  const fromGame = sameBytes(bytes, gameBytes) && !sameBytes(english, gameEnglish);
+  return { language, labels, text: fillFromEnglish(text, parseText(english), fromGame ? parseText(gameEnglish) : null) };
+}
+
+function sameBytes(left, right) {
+  if (!left || !right || left.byteLength !== right.byteLength) return false;
+  const leftBytes = new Uint8Array(left),
+    rightBytes = new Uint8Array(right);
+  return leftBytes.every((byte, index) => byte === rightBytes[index]);
 }
 
 function parseText(buf) {
@@ -498,9 +554,9 @@ function parseText(buf) {
   }
   return text;
 }
-function applyText(resolved) {
-  const text = parseText(resolved.bytes);
-  setActiveLanguage(resolved.language);
+function applyText({ language, text, labels }) {
+  setActiveLanguage(language);
+  useOwnLabels(labels);
   db.text.clear();
   for (const [key, value] of text) db.text.set(key, value);
 }
@@ -510,9 +566,9 @@ export function switchLanguage(value) {
   const requested = languageId(value);
   if (requested === null) return Promise.reject(new RangeError('Unknown language: ' + value));
   const work = languageQueue.then(async () => {
-    const resolved = await resolveLanguageText(fetchBinary, requested),
+    const read = await readText(requested),
       previous = activeLanguage;
-    applyText(resolved);
+    applyText(read);
     await refreshLanguageViews({ previous, language: activeLanguage, requested });
     return activeLanguage;
   });
@@ -534,14 +590,19 @@ export async function loadGameData(onProgress = () => {}, { language } = {}) {
     loadFileList('HardPointDataFiles.xml'),
     loadFileList('SFXEventFiles.xml')
   ]);
-  const variants = [];
   let done = 0;
   const total = objFiles.length + hpFiles.length + sfxFiles.length + 4;
   const tick = label => onProgress(`${label} (${++done}/${total})`, done / total);
 
   const objTexts = await Promise.all(objFiles.map(f => fetchText(XML + f).then(t => (tick('Units'), t))));
-  for (const txt of objTexts) if (txt) readObjects(parseXML(txt), db.types, variants);
-  for (const t of variants) t.parent = acyclic(t, db.type(t.str('Variant_Of_Existing_Type')));
+  const objectsOfFiles = objTexts.map(txt => {
+    const objects = [];
+    if (txt) readObjects(parseXML(txt), db.types, null, objects);
+    return objects;
+  });
+  for (const [key, t] of settleTypes(objectsOfFiles)) db.types.set(key, t);
+  for (const t of db.types.values())
+    if (t.props.has('variant_of_existing_type')) t.parent = acyclic(t, db.type(t.str('Variant_Of_Existing_Type')));
   for (const t of db.types.values()) db.typesByCrc.set(crc32(t.name.toUpperCase()), t);
 
   const hpTexts = await Promise.all(hpFiles.map(f => fetchText(XML + f).then(t => (tick('Hardpoints'), t))));

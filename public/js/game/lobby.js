@@ -10,9 +10,15 @@ import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './sfmodes
 import { escapeLeaves, setTitle, sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { sfFactionsOf, sfPicks, sfSideLabel } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
+import { embeddedOn } from '../embedded.js';
+import { watchGrounds } from './battlegrounds.js';
+import { controlModes, frontModes, modeSetup, offeredModes } from './gamemodes.js';
+import { limitsMaps, loadMapSizes, mapFits } from './mapsizes.js';
+import { openSetupScreen } from './setupscreen.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
+import { ownLine, ownText } from '../ownlabels.js';
 
-const T = (id, fallback) => db.t(id) || fallback;
+const T = (id, fallback) => db.t(id) || ownText(fallback);
 
 // Skirmish starting credits range: GameConstants Min_/Max_Skirmish_Credits, with the maximum never below 15,000.
 export function skirmishCreditRange() {
@@ -32,12 +38,16 @@ export const SPECTATOR_TEAM = -1;
 // the lobby service tells the host when its game could not go on the public list (or is back on it)
 export const listingNote = (ok, why) =>
   ok
-    ? 'The game is on the game list again.'
-    : `The game could not be put on the game list${why ? ' (' + why.replace(/\.$/, '') + ')' : ''}. Players can still join with the invite link or the join code.`;
+    ? ownText('The game is on the game list again.')
+    : why
+      ? ownText('The game could not be put on the game list ({why}). Players can still join with the invite link or the join code.', { why: ownLine(why).replace(/\.$/, '') })
+      : ownText('The game could not be put on the game list. Players can still join with the invite link or the join code.');
 
-export const loadSetup = sf => {
+// (our modes keep a setup of their own, and so do the modes behind a button of the main menu, by the name of the button)
+const setupKey = (menu, sf) => (sf ? SF_SETUP_KEY : menu ? `${SETUP_KEY} ${menu}` : SETUP_KEY);
+export const loadSetup = (sf, menu) => {
   try {
-    return JSON.parse((sf && localStorage.getItem(SF_SETUP_KEY)) || localStorage.getItem(SETUP_KEY) || 'null');
+    return JSON.parse((sf && localStorage.getItem(SF_SETUP_KEY)) || localStorage.getItem(setupKey(menu)) || 'null');
   } catch {
     return null;
   }
@@ -58,9 +68,9 @@ export const loadSpaceBfPref = () => {
   } catch {}
   return false;
 };
-export const saveSetup = (setup, sf) => {
+export const saveSetup = (setup, sf, menu) => {
   try {
-    localStorage.setItem(sf ? SF_SETUP_KEY : SETUP_KEY, JSON.stringify(setup));
+    localStorage.setItem(setupKey(menu, sf), JSON.stringify(setup));
   } catch {}
 };
 
@@ -130,7 +140,12 @@ export async function openLobby({
   start,
   audio,
   cancel = null,
-  only = null
+  only = null,
+  // the button of the main menu whose modes are offered, and which of them comes first
+  menu = '',
+  first = null,
+  // starts the battle with what the screen would offer, and shows the screen only if that is not possible
+  atOnce = false
 }) {
   // `only`: a Starfighter mode's key when Starfighter Command opens this screen for that mode; otherwise Skirmish's own
   // game types.
@@ -143,7 +158,8 @@ export async function openLobby({
     setTitle(dlg, `${SF_MODES[only].label} Setup`);
     escapeLeaves(dlg, 'IDC_CANCEL_BUTTON');
   }
-  const saved = loadSetup(only) || {};
+  if (atOnce) dlg.veil.style.display = 'none';
+  const saved = (!atOnce && loadSetup(only, menu)) || {};
   const dynamic = maps.filter(isDynamic),
     official = { space: maps.filter(m => !isDynamic(m)), land: landMaps };
   const listFor = (custom, mode) =>
@@ -164,7 +180,10 @@ export async function openLobby({
     variant: only || 'space',
     spaceBattlefront: loadSpaceBfPref(),
     dsRole: saved.dsRole === 'defend' ? 'defend' : 'attack',
-    ...sfOptionsIn(saved)
+    ...sfOptionsIn(saved),
+    modes: Array.isArray(saved.modes) ? saved.modes : [],
+    rules: saved.rules,
+    control: saved.control
   };
   const mapKind = m => (m === 'land' ? 'land' : 'space');
   const lastMap = { space: init.mapFile, land: landMaps.find(m => /TATOOINE/i.test(m)) || landMaps[0] };
@@ -212,7 +231,7 @@ export async function openLobby({
   }
   for (let t = 0; t < MAX_TEAMS; t++) if (!factions.includes(st.teamFactions[t])) st.teamFactions[t] = factions[t % factions.length];
   // The factions to choose from in this mode, and each team's: the Starfighter modes offer only some.
-  const offered = () => (isSfMode(st.mode) ? sfFactionsOf(factions) : factions);
+  const factionsNow = () => (isSfMode(st.mode) ? sfFactionsOf(factions) : factions);
   const picks = () => (isSfMode(st.mode) ? sfPicks(st.teamFactions, factions) : st.teamFactions);
   const ownLabel = f => T(db.faction(f).str('Text_ID'), f);
   const fLabel = f => (isSfMode(st.mode) ? sfSideLabel(f, factions, ownLabel(f)) : ownLabel(f));
@@ -254,7 +273,7 @@ export async function openLobby({
     }
   }
   const previews = new Map();
-  const starts = startMarks(dlg, team => `${T('TEXT_TEAM', 'Team')} ${team + 1}`);
+  const starts = startMarks(dlg, team => `${T('TEXT_MP_TEAM_NUMBER', 'Team')} ${team + 1}`);
   const markStarts = () => {
     const m = st.mapFile,
       used = teamsUsed();
@@ -297,9 +316,15 @@ export async function openLobby({
   const forceDynamic = () => {
     if (st.mode !== 'space' || teamsUsed().length <= 2 || isDynamic(st.mapFile)) return false;
     st.mapFile = lastMap[lastKey()] = mapsOf().find(isDynamic) || resizeDynamic('medium');
-    if (note) note.textContent = 'Battles with more than two teams are played on a Dynamic Map.';
+    if (note) note.textContent = ownText('Battles with more than two teams are played on a Dynamic Map.');
     return true;
   };
+  // the maps on the lists now, and what chooses one of them
+  let offered = [],
+    pick = null;
+  // the land maps the chosen mode fights over in space as it is set now, or null
+  let groundMaps = null,
+    stopWatching = () => {};
   const fillMaps = () => {
     const officialAvailable = st.kind === 'orbitalRTS' ? officialPairs.size :
       st.kind === 'battlefront' ? official.land.length || official.space.length : official[mapKind(st.mode)].length;
@@ -307,7 +332,8 @@ export async function openLobby({
     dlg.enable('IDC_SELECT_CUSTOM_MAPS', st.kind !== 'orbitalRTS' || !!customPairs.size);
     if (!officialAvailable) st.custom = true;
     dlg.enable('IDC_SELECT_OFFICIAL_MAPS', !!officialAvailable);
-    const split = st.kind === 'battlefront';
+    const split = st.kind === 'battlefront',
+      room = split ? controlling() : null;
     dlg.show('IDC_STAGING_MAP_LIST', !split);
     for (const { id } of skirmishLists) dlg.show(id, split);
     // (a Starfighter mode's rows are the space maps it fits, under its own key)
@@ -315,8 +341,8 @@ export async function openLobby({
       ? skirmishMapRows('space', { space: mapsOf() }).map(row => ({ ...row, key: st.kind + ':' + row.file, variant: st.kind, mode: st.kind }))
       : skirmishMapRows(st.kind, {
           land: listFor(st.custom, 'land'),
-          space: listFor(st.custom, 'space')
-        }, st.custom ? customPairs : officialPairs);
+          space: (split && groundMaps) || listFor(st.custom, 'space').filter(map => mapFits(map, room))
+        }, st.custom ? customPairs : officialPairs, split ? controlling()?.battles : undefined);
     const choose = row => {
       st.mode = row.mode;
       st.variant = row.variant;
@@ -333,7 +359,8 @@ export async function openLobby({
       dlg.setImage('IDC_IMAGE', '');
     }
     const lists = split ? skirmishLists : [{ id: 'IDC_STAGING_MAP_LIST', variant: st.variant }];
-    fillMapLists(dlg, lists, rows, st.variant + ':' + st.mapFile, row => {
+    offered = rows;
+    pick = row => {
       const changedMode = st.mode !== row.mode;
       choose(row);
       if (changedMode) refresh();
@@ -343,28 +370,49 @@ export async function openLobby({
       }
       if (note && !isDynamic(row.file)) note.textContent = '';
       freshPreview();
-    });
+    };
+    fillMapLists(dlg, lists, rows, st.variant + ':' + st.mapFile, pick);
     shown = null;
     freshPreview();
   };
-  const kinds = only ? [{ key: only, label: SF_MODES[only].label }] : [{ key: 'space', label: T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space') }];
-  if (!only) {
-    if (landMaps.length || customMaps.land.length) kinds.push({ key: 'land', label: T('TEXT_GAME_TYPE_TEAM_LAND', 'Land') });
-    kinds.push({ key: 'battlefront', label: 'Battlefront' });
-    if (officialPairs.size || customPairs.size) kinds.push({ key: 'orbitalRTS', label: 'Planetary' });
-    else if (st.kind === 'orbitalRTS') st.kind = st.variant = st.mode;
+  const kinds = only ? [{ key: only, label: SF_MODES[only].label }] : menu ? [] : [{ key: 'space', label: T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space') }];
+  if (!only && !menu && (landMaps.length || customMaps.land.length)) kinds.push({ key: 'land', label: T('TEXT_GAME_TYPE_TEAM_LAND', 'Land') });
+  // every mode fought as one of the units has a row, and so has every mode on two fronts
+  const controlled = only ? [] : await controlModes(menu).catch(() => []);
+  if (controlled.some(limitsMaps)) await loadMapSizes([...official.space, ...customMaps.space]);
+  for (const mode of controlled) kinds.push({ key: 'battlefront', label: ownText(mode.name), rules: mode.id });
+  if (menu && controlled.length) {
+    if (st.kind !== 'battlefront') st.variant = 'orbital';
+    st.kind = 'battlefront';
+    st.control = first || st.control;
   }
+  if (!controlled.length && st.kind === 'battlefront') st.kind = st.variant = st.mode;
+  const paired = !only && !menu && (officialPairs.size || customPairs.size) ? await frontModes().catch(() => []) : [];
+  for (const mode of paired) kinds.push({ key: 'orbitalRTS', label: ownText(mode.name), rules: mode.id });
+  if (!paired.length && st.kind === 'orbitalRTS') st.kind = st.variant = st.mode;
+  st.rules = (paired.find(mode => mode.id === st.rules) || paired[0])?.id;
+  const controlling = () => controlled.find(mode => mode.id === st.control) || controlled[0];
+  st.control = controlling()?.id;
+  if (controlled.some(mode => mode.ground))
+    stopWatching = watchGrounds(() => (st.kind === 'battlefront' ? controlling() : null), maps => {
+      groundMaps = maps;
+      fillMaps();
+    });
+  const kindRow = row => (row.rules ? row.key + ':' + row.rules : row.key);
   dlg
-    .list('IDC_GAME_TYPE_LIST', kinds, row => {
-      if (st.kind !== row.key) {
-        st.kind = row.key;
-        st.variant = row.key === 'orbitalRTS' || row.key === 'battlefront' ? 'orbital' : row.key;
+    .list('IDC_GAME_TYPE_LIST', kinds.map(row => ({ ...row, key: kindRow(row), kind: row.key })), row => {
+      const chosen = row.kind === 'battlefront' ? 'control' : 'rules',
+        other = !!row.rules && st[chosen] !== row.rules;
+      if (row.rules) st[chosen] = row.rules;
+      if (st.kind !== row.kind || (other && chosen === 'control')) {
+        st.kind = row.kind;
+        st.variant = row.kind === 'orbitalRTS' || row.kind === 'battlefront' ? 'orbital' : row.kind;
         st.mode = st.variant === 'space' ? 'space' : 'land';
         fillMaps();
         refresh();
       }
     })
-    .select(st.kind);
+    .select(kindRow({ key: st.kind, rules: { orbitalRTS: st.rules, battlefront: st.control }[st.kind] }));
   const showCustom = on => {
     if (st.custom !== on) {
       st.custom = on;
@@ -375,7 +423,7 @@ export async function openLobby({
   dlg.on('IDC_SELECT_CUSTOM_MAPS', () => showCustom(true));
 
   const who = [
-    ['closed', T('TEXT_CLOSED', 'Closed')],
+    ['closed', T('TEXT_NO_PLAYER', 'Closed')],
     ['easy', T('TEXT_EASY_AI_PLAYER', 'Easy AI')],
     ['medium', T('TEXT_MEDIUM_AI_PLAYER', 'Medium AI')],
     ['hard', T('TEXT_HARD_AI_PLAYER', 'Hard AI')]
@@ -404,7 +452,7 @@ export async function openLobby({
     const watching = !sf && s.team === SPECTATOR_TEAM;
     const teamOptions = [
       ...(!sf && s.kind === 'you' ? [{ value: SPECTATOR_TEAM, label: T('TEXT_SPECTATOR', 'Spectator') }] : []),
-      ...[...Array(st.mode === 'space' ? MAX_TEAMS : 2).keys()].map(t => ({ value: t, label: `${T('TEXT_TEAM', 'Team')} ${t + 1}` }))
+      ...[...Array(st.mode === 'space' ? MAX_TEAMS : 2).keys()].map(t => ({ value: t, label: `${T('TEXT_MP_TEAM_NUMBER', 'Team')} ${t + 1}` }))
     ];
     // (a Starfighter battle also has Hardcore: sfhardcore.js)
     const aiOpts = sf ? [...who.filter(([v]) => v !== 'closed'), ['hardcore', hardcoreLabel()]] : who;
@@ -422,7 +470,7 @@ export async function openLobby({
     if (!watching) {
       dlg.combo(
         `IDC_PLAYER_FACTION_${r}`,
-        offered().map(f => ({ value: f, label: fLabel(f) })),
+        factionsNow().map(f => ({ value: f, label: fLabel(f) })),
         picks()[s.team],
         v => {
           st.teamFactions[s.team] = v;
@@ -533,11 +581,14 @@ export async function openLobby({
       credits: st.credits,
       popCap: st.popCap,
       fog: st.fog,
+      modes: st.modes,
+      rules: st.rules,
+      control: st.control,
       teamFactions: st.teamFactions,
       dsRole: st.dsRole,
       ...sfOptionsIn(st),
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
-    }, only);
+    }, only, menu);
   dlg.on('IDC_SELECT_OPTIONS', async () => {
     if (await advancedOptions(st)) {
       remember();
@@ -545,25 +596,28 @@ export async function openLobby({
       if (isSfMode(st.mode)) fillMaps();
     }
   });
-  dlg.on('IDC_CANCEL_BUTTON', () => {
+  const leave = () => {
     remember();
     if (cancel) {
+      stopWatching();
       dlg.close();
       cancel();
-    } else leaveTo('index.html');
-  });
-  dlg.on('IDC_SKIRMISH_START_GAME_BUTTON', () => {
+    } else leaveTo(hostMenu() ? 'index.html' : './');
+  };
+  dlg.on('IDC_CANCEL_BUTTON', leave);
+  let begun = false;
+  const begin = async () => {
     const isSf = sfMode();
     const spectate = !isSf && slots.some(s => s.kind === 'you' && s.team === SPECTATOR_TEAM);
     const activeSlots = isSf ? slots.slice(0, 2) : slots.filter(playing);
-    const players = activeSlots.map((s, idx) =>
+    const players = activeSlots.map(s =>
       s.kind === 'you'
         ? { human: true, team: isSf ? 0 : s.team, color: s.color, auto: false }
         : { human: false, team: isSf ? 1 : s.team, difficulty: s.kind === 'closed' ? 'medium' : s.kind, color: s.color, auto: false }
     );
     const used = [...new Set(players.map(p => p.team))].sort((a, b) => a - b);
     if (used.length < 2) {
-      note.textContent = 'At least two teams need a player.';
+      note.textContent = ownText('At least two teams need a player.');
       return;
     }
     if (forceDynamic()) {
@@ -572,17 +626,22 @@ export async function openLobby({
     }
     if (!st.mapFile || (orbital() && !st.spaceMap)) return;
     if (spectate && st.kind === 'battlefront') {
-      note.textContent = 'Choose a team to play Battlefront.';
+      note.textContent = ownText('Choose a team to play Battlefront.');
       return;
     }
     for (const p of players) p.team = used.indexOf(p.team);
-    remember();
+    begun = true;
+    if (!atOnce) remember();
+    const modes = await chosenModes(st);
+    stopWatching();
     dlg.close();
     const sfOptions = isSf && sfSetupOptions(st, st.mode, st.dsRole === 'defend' ? 1 : 0);
     start({
+      ...(modes.length ? { modes } : {}),
       mode: isSf ? 'space' : st.mode,
+      ...(st.kind === 'battlefront' ? { controlRules: st.control } : {}),
       ...(st.kind === 'battlefront' ? (st.mode === 'land' ? { shooter: true } : { spaceShooter: true }) : {}),
-      ...(orbital() ? { orbital: true, spaceMap: st.spaceMap, orbitalRTS: st.kind === 'orbitalRTS' } : {}),
+      ...(orbital() ? { orbital: true, spaceMap: st.spaceMap, orbitalRTS: st.kind === 'orbitalRTS', ...(st.kind === 'orbitalRTS' ? { frontRules: st.rules } : {}) } : {}),
       preBuilt: st.preBuilt,
       mapFile: st.mapFile,
       credits: st.credits,
@@ -594,7 +653,40 @@ export async function openLobby({
       ...(sfOptions ? { sfOptions } : {}),
       ...(spectate ? { spectate: true } : {})
     });
-  });
+  };
+  dlg.on('IDC_SKIRMISH_START_GAME_BUTTON', begin);
+  if (atOnce) {
+    await begin();
+    if (!begun) dlg.veil.style.display = '';
+    atOnce = false;
+  }
+  // a mode with a setup screen of its own draws it over this one
+  if (menu && !begun)
+    await openSetupScreen(st.control, {
+      dialog: dlg,
+      isHost: true,
+      isShared: false,
+      isReady: () => false,
+      problem: () => note.textContent,
+      maps: () => offered,
+      map: () => st.mapFile,
+      chooseMap: row => {
+        pick(row);
+        fillMaps();
+      },
+      factions: factions.map(name => ({ name, label: fLabel(name) })),
+      seats: () => slots.map(({ kind, team }) => ({ kind, team, faction: st.teamFactions[team], isYou: kind === 'you', canChange: true })),
+      changeSeat: (index, what, value) => {
+        const slot = slots[index];
+        if (what === 'kind' && slot.kind !== 'you' && value !== 'you' && KINDS.includes(value)) slot.kind = value;
+        else if (what === 'team' && value < (st.mode === 'space' ? MAX_TEAMS : 2) && (value >= 0 || slot.kind === 'you')) slot.team = value;
+        else if (what === 'faction' && slot.team >= 0) st.teamFactions[slot.team] = value;
+        refresh();
+      },
+      changed: () => {},
+      start: begin,
+      leave
+    });
   return true;
 }
 
@@ -614,12 +706,14 @@ export function planetaryPairs(catalog, other) {
   return pairs;
 }
 
-export function skirmishMapRows(kind, catalog, pairs) {
-  const variants = kind === 'battlefront' ? ['orbital', 'land', 'space'] : [kind === 'orbitalRTS' ? 'orbital' : kind];
+export function skirmishMapRows(kind, catalog, pairs, battles = ['land', 'space']) {
+  // Battlefront on two fronts follows the rules of Planetary, so it needs that mod too.
+  const battlefront = [...(embeddedOn('planetary') && battles.length > 1 ? ['orbital'] : []), ...['land', 'space'].filter(battle => battles.includes(battle))];
+  const variants = kind === 'battlefront' ? battlefront : [kind === 'orbitalRTS' ? 'orbital' : kind];
   return variants.flatMap(variant => {
     const mode = variant === 'orbital' ? 'land' : variant;
     const files = variant === 'orbital' ? [...pairs.keys()] : catalog[mode];
-    const note = kind === 'battlefront' ? { land: 'Land', space: 'Space', orbital: 'Planetary' }[variant] : '';
+    const note = kind === 'battlefront' ? { land: ownText('Land'), space: ownText('Space'), orbital: ownText('Planetary') }[variant] : '';
     return files.map(file => {
       const name = mapTitle(file);
       const players = mapHeader(file)?.players;
@@ -634,6 +728,14 @@ export function skirmishMapRows(kind, catalog, pairs) {
     );
   });
 }
+
+// The mods' own game modes a setup can be fought with. They change the RTS battle; Battlefront and Planetary have rules
+// of their own.
+async function scriptedModes(st) {
+  if (st.kind === 'battlefront' || st.kind === 'orbitalRTS') return [];
+  return (await offeredModes().catch(() => [])).filter(mode => mode.script && !mode.fronts && !mode.control && !mode.ownMenu && mode.battles.includes(st.mode));
+}
+const chosenModes = async st => (await scriptedModes(st)).filter(mode => st.modes?.includes(mode.id)).map(modeSetup);
 
 export async function advancedOptions(st, { multiplayer = false } = {}) {
   const sf = multiplayer ? st.type : st.mode;
@@ -689,7 +791,7 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
   fog.classList.remove('off', 'on');
   fog.style.left = like.x + 300 * dlg.kx + 'px';
   fog.style.width = 220 * dlg.kx + 'px';
-  fog.lastChild.textContent = 'Fog of War';
+  fog.lastChild.textContent = ownText('Fog of War');
   fog.onclick = () => {
     st.fog = !st.fog;
     fog.classList.toggle('on', st.fog);
@@ -697,7 +799,7 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
   dlg.el.appendChild(fog);
   const gun = fog.cloneNode(true);
   gun.style.top = parseFloat(fog.style.top || like.y) + 30 + 'px';
-  gun.lastChild.textContent = 'Battlefront mode';
+  gun.lastChild.textContent = ownText('Battlefront mode');
   gun.classList.toggle('on', !!st.shooter);
   // multiplayer: the host may keep the game listed and open while the battle runs
   const hot = multiplayer ? fog.cloneNode(true) : null;
@@ -711,14 +813,15 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
     showHot();
   };
   if (multiplayer && st.type === 'planetary') {
-    gun.lastChild.textContent = 'Battlefront';
+    gun.lastChild.textContent = ownText('Battlefront');
     gun.onclick = null;
     gun.style.pointerEvents = 'none';
   }
-  if (multiplayer && st.type !== 'planetaryRTS') dlg.el.appendChild(gun);
+  if (!embeddedOn('battlefront') && st.type !== 'planetary') st.shooter = false;
+  else if (multiplayer && st.type !== 'planetaryRTS') dlg.el.appendChild(gun);
   const sbf = fog.cloneNode(true);
   sbf.style.top = parseFloat(fog.style.top || like.y) + (multiplayer ? 60 : 30) + 'px';
-  sbf.lastChild.textContent = 'Squadron piloting';
+  sbf.lastChild.textContent = ownText('Squadron piloting');
   sbf.classList.toggle('on', !!st.spaceBattlefront);
   sbf.onclick = () => {
     st.spaceBattlefront = !st.spaceBattlefront;
@@ -727,8 +830,8 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
   if (!['planetary', 'planetaryRTS'].includes(st.type)) dlg.el.appendChild(sbf);
   if (hot) {
     hot.style.top = parseFloat(gun.style.top) + 60 + 'px';
-    hot.lastChild.textContent = 'Hot join';
-    hot.title = 'Keep the game listed during the battle: players take the open slots and load straight into it';
+    hot.lastChild.textContent = ownText('Hot join');
+    hot.title = ownText('Keep the game listed during the battle: players take the open slots and load straight into it');
     hot.onclick = () => {
       st.hotjoin = !st.hotjoin;
       showHot();
@@ -740,14 +843,34 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
   const cheats = multiplayer ? fog.cloneNode(true) : null;
   if (cheats) {
     cheats.style.top = parseFloat(hot.style.top) + 30 + 'px';
-    cheats.lastChild.textContent = 'Cheats';
-    cheats.title = 'Every player may use the console cheats (` opens the console, "cheats" lists them)';
+    cheats.lastChild.textContent = ownText('Cheats');
+    cheats.title = ownText('Every player may use the console cheats (` opens the console, "cheats" lists them)');
     cheats.classList.toggle('on', !!st.cheats);
     cheats.onclick = () => {
       st.cheats = !st.cheats;
       cheats.classList.toggle('on', st.cheats);
     };
     dlg.el.appendChild(cheats);
+  }
+  // the game modes mods add with a script of their own
+  const chosen = new Set(st.modes || []);
+  let below = parseFloat((sbf.parentNode ? sbf : fog).style.top);
+  const modeRows = [],
+    scripted = multiplayer ? [] : await scriptedModes(st),
+    pitch = Math.min(30, 90 / scripted.length);
+  for (const mode of scripted) {
+    const row = fog.cloneNode(true);
+    row.style.top = (below += pitch) + 'px';
+    row.lastChild.textContent = ownText(mode.name);
+    row.title = ownText(mode.description);
+    row.classList.toggle('on', chosen.has(mode.id));
+    row.onclick = () => {
+      if (!chosen.delete(mode.id)) chosen.add(mode.id);
+      row.classList.toggle('on', chosen.has(mode.id));
+      st.modes = [...chosen];
+    };
+    modeRows.push(row);
+    dlg.el.appendChild(row);
   }
   show();
   return new Promise(done => {
@@ -771,6 +894,9 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
       st.cheats = false;
       gun.classList.toggle('on', st.shooter);
       sbf.classList.toggle('on', false);
+      chosen.clear();
+      st.modes = [];
+      for (const row of modeRows) row.classList.remove('on');
       cheats?.classList.toggle('on', false);
       showHot();
       show();

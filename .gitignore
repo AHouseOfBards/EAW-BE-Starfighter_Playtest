@@ -7,9 +7,11 @@ src-tauri/target/
 src-tauri/gen/schemas/
 dist-app/
 dist-release/
+dist-server/
 
 tools/baselines/
 /sf-guns/
 
 /public/SFMAPS/*
 !/public/SFMAPS/ENDOR/
+dedicated-data/

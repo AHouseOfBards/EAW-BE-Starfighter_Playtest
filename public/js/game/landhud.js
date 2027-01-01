@@ -21,6 +21,7 @@ import { BeaconView } from './beacons.js';
 import { DoubleClick } from './doubleclick.js';
 import { PICKS_UNIT, SILENT, bribeCost } from './landabilities.js';
 import { ControlGroups } from './controlgroups.js';
+import { ownText } from '../ownlabels.js';
 
 const $ = id => document.getElementById(id);
 const up = n => String(n).toUpperCase();
@@ -107,11 +108,13 @@ export function sidePlayersOf(game) {
 }
 
 const NONE = new Map();
+// how far a pad's own model reaches from its middle, 0 without a model
 const padReach = s => {
-  const b = s.point?.inst?.box || s.inst?.box;
+  const b = s.point?.inst?.box || s.padBox;
   if (!b || b.isEmpty()) return 0;
-  return Math.max(-b.min.x, b.max.x, -b.min.y, b.max.y) * (s.scale || 1);
+  return Math.max(-b.min.x, b.max.x, -b.min.y, b.max.y) * (s.padHolder ? s.padHolder.scale.x : s.scale || 1);
 };
+const padClickReach = s => Math.max(s.base ? 60 : 45, padReach(s));
 class PadPick {
   constructor(site, world, index) {
     this.site = site;
@@ -199,6 +202,7 @@ export class LandUI {
       return best;
     };
     const view = {
+      battle: w,
       get units() {
         return w.squads.filter(q => q.members.length && !q.arriving && !q.craft);
       },
@@ -230,17 +234,17 @@ export class LandUI {
       },
       cantBuild: (b, t) => {
         const own = this.siteOf(b);
-        if (own && own.building) return 'Already building';
-        if (siteFor(b, t)) return w.credits[this.me] < costOf(t) ? 'Not enough credits' : null;
-        if (own) return 'Cannot be built there';
+        if (own && own.building) return ownText('Already building');
+        if (siteFor(b, t)) return w.credits[this.me] < costOf(t) ? ownText('Not enough credits') : null;
+        if (own) return ownText('Cannot be built there');
         const u = b.members[0];
-        return u ? w.cantBuy(u, t, this.me) : 'Cannot be built there';
+        return u ? w.cantBuy(u, t, this.me) : ownText('Cannot be built there');
       },
       startBuild: (b, t) => {
         const s = siteFor(b, t);
         if (s) return w.startSite(s, t, this.me);
         const u = b.members[0];
-        return u ? w.buy(u, t, this.me, true) : 'Cannot be built there';
+        return u ? w.buy(u, t, this.me, true) : ownText('Cannot be built there');
       },
       queuesOf: b => {
         if (b.isPad) return b.buildQueues;
@@ -302,7 +306,8 @@ export class LandUI {
         .join(' ')
         .split(/\s+/)
         .filter(Boolean);
-      this.bar.bWeapon.title = (tips[3] && db.t(tips[3])) || 'Bombing run';
+      this.bar.bWeapon._tip = () => (tips[3] && db.t(tips[3])) || ownText('Bombing run');
+      this.bar.bWeapon.title = this.bar.bWeapon._tip();
       this.bar.setButtonImage(this.bar.bWeapon, 'icon', this.bar.textureName('b_special_weapon', 'Icon_Alternate_Texture_Name', 3));
     }
     this.bar.bWeapon.onclick = () => {
@@ -410,7 +415,7 @@ export class LandUI {
     const own = this.mine().filter(s => !s.isPad);
     if (own.length) this.groups.set(n, own);
     else this.groups.delete(n);
-    this.game.message(own.length ? `Group ${n} set` : `Group ${n} cleared`);
+    this.game.message(own.length ? ownText('Group {n} set', { n }) : ownText('Group {n} cleared', { n }));
   }
   // the digit: selects group n's living squads; pressed again on the same selection, the camera goes to them
   recallGroup(n) {
@@ -541,7 +546,7 @@ export class LandUI {
     this.game.command({ c: 'bomb', x: g.x, y: g.y });
   }
   orbitalWhy(g) {
-    return !g ? 'Not on the map' : bombardTargetWhy(this.world, this.me, g.x, g.y);
+    return !g ? ownText('Not on the map') : bombardTargetWhy(this.world, this.me, g.x, g.y);
   }
   orbitalAt(g) {
     const why = this.orbitalWhy(g);
@@ -602,12 +607,41 @@ export class LandUI {
       const owner = s.base ? (s.structure ? -1 : s.side) : s.point.side;
       if (!(owner >= 0 && w.ally(owner, this.me))) continue;
       const d = Math.hypot(s.x - x, s.y - y);
-      if (d <= Math.max(s.base ? 60 : 45, padReach(s)) && d < bestD) {
+      if (d <= padClickReach(s) && d < bestD) {
         best = i;
         bestD = d;
       }
     }
     return best >= 0 ? this.padPick(best) : null;
+  }
+
+  canBuildAt(site) {
+    return !!site && this.world.siteOptions(site, this.me).length > 0;
+  }
+
+  // The empty pad on the ground whose own model is under the mouse. A click takes a pad from a little further out
+  // (padAt).
+  openPadAt(x, y) {
+    const at = this.world.sites.length ? this.game.groundAt(x, y) : null,
+      site = at && this.padAt(at.x, at.y)?.site;
+    return site && Math.hypot(site.x - at.x, site.y - at.y) <= (padReach(site) || padClickReach(site)) && this.canBuildAt(site)
+      ? site
+      : null;
+  }
+
+  // Whether the mouse is on a pad that something can be built on now: a unit that builds where it stands (hover is
+  // the squad under the mouse), or else a pad on the ground.
+  openPadUnder(hover, x, y) {
+    return hover ? this.canBuildAt(this.padOf(hover)) : !!this.openPadAt(x, y);
+  }
+
+  // Whether the mouse is on an empty pad drawn in front of this building. Buildings are picked by the box around
+  // them, which reaches over such pads.
+  padBefore(building, x, y) {
+    const site = this.openPadAt(x, y),
+      eye = this.game.camera.position,
+      far = o => Math.hypot(o.x - eye.x, o.y - eye.y, (o.z || 0) - eye.z);
+    return !!site && far(site) < far(building);
   }
 
   // where a thing stands on the screen, for the build menu that floats beside a pad

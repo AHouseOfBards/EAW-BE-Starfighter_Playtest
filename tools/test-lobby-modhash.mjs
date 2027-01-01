@@ -154,7 +154,7 @@ assert.notEqual(C.contentHash('1', '2x'), C.contentHash('12', 'x'), 'the pair is
   assert.match(lines[0], /FoC \+ mods \(4\)/);
   assert.match(lines[0], /you can join/);
   assert.ok(lines.some(x => /workshop 1125571106/.test(x)));
-  assert.ok(lines.some(x => /2 local mods \(names not shared/.test(x)));
+  assert.ok(lines.some(x => /Local mods: 2 \(names not shared/.test(x)));
   assert.ok(!lines.join('\n').includes('secret'));
   assert.match(C.describeListing({ version: 'v', mod: 'm' }).label, /unknown/, 'an old host without content is still listed');
 }
@@ -213,16 +213,18 @@ assert.notEqual(C.contentHash('1', '2x'), C.contentHash('12', 'x'), 'the pair is
   await host.meta({ name: 'mine', version: 'v1', mod: 'aa:5', content: huge });
   const [g] = await host.list();
   assert.equal(g.content.mods.length, 32);
+  assert.equal(g.dedicated, false);
   assert.ok(JSON.stringify(g.content).length < 4000, 'a listing stays small: ' + JSON.stringify(g.content).length);
   assert.equal(g.content.local, 64);
   assert.ok(g.content.names.length <= 3 && g.content.names.every(n => n.length <= 48));
 }
 {
   const host = await hostIn('abcdefj', '3.3.3.3');
-  await host.meta({ name: 'mine', content: 'junk' });
+  await host.meta({ name: 'mine', content: 'junk', dedicated: 1 });
   const [g] = await host.list();
   assert.equal(g.content, null, 'junk content is dropped, the listing stays');
   assert.equal(g.name, 'mine');
+  assert.equal(g.dedicated, true, 'a dedicated server is listed as one');
 }
 {
   const host = await hostIn('abcdefh', '2.2.2.2');

@@ -1,4 +1,5 @@
 import { db } from '../gamedata.js';
+import { baseOf } from './madetypes.js';
 import { fetchText } from '../vfs.js';
 import { parseXML } from '../xml.js';
 import { aiPlayerType, aiPlayerTypes, difficultyAdjustment, readBrain, Reason, loadHintSets } from './landbrain.js';
@@ -11,6 +12,7 @@ import { GalacticForces, strategicPower } from './galacticforces.js';
 import { GalacticFreeStore } from './galacticfreestore.js';
 import { groundLevel, aiProductionBlock, strategicPrerequisite } from './galacticproduction.js';
 import { planetIncome, playerIncome, fiscalCycleSeconds, orbitFleets } from './galacticeconomy.js';
+import { statusOf } from './airoute.js';
 import { relation, allied } from './galacticrelation.js';
 import { blackMarketItems } from './blackmarket.js';
 import { antiStealth } from './galacticdetect.js';
@@ -676,7 +678,7 @@ export class GalacticMind extends Reason {
             }
       let mask = 0;
       for (const t of units) {
-        const i = types.indexOf(key(t.name));
+        const i = types.indexOf(key(baseOf(t).name));
         if (i >= 0) mask |= 1 << i;
         const cats = t.categories();
         entries.forEach((e, j) => {
@@ -1516,7 +1518,7 @@ export class GalacticAI {
       if (
         !galacticTargetMatches(this.game, c.player, p, mask) ||
         (origin && range !== 0 && p.pos.reduce((n, x, i) => n + (x - origin.pos[i]) ** 2, 0) > range * range) ||
-        (origin && !this.plans.reach(c, p, key(reach)).includes(origin))
+        (origin && !this.plans.network.reachable(c, origin, p, statusOf(reach)))
       )
         continue;
       const value = mind.fn(key(equation), { key: p.index, planet: p, type: p.type });

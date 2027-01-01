@@ -2,7 +2,8 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { env } from './env.js';
 import { MAX_TEXTURES } from '../d3d9/limits.js';
 import { CITY_FAR, CITY_WGSL } from '../citysurface.js';
-import { MIST_WGSL } from '../game/grounddepths.js';
+import { DEPTHS_WGSL, MIST_WGSL } from '../game/grounddepths.js';
+import { DETAILED_LAYER_WGSL } from '../game/grounddetail.js';
 
 export const PASS_WGSL = `
 struct Pass {
@@ -21,10 +22,13 @@ struct Pass {
   boltAt: array<vec4f, 16>,
   boltTint: array<vec4f, 16>,
   shadowTint: vec3f, revNear: f32,
-  depths: vec4f, deepHaze: vec4f, deepShade: vec4f, hazeWarm: vec4f, lamps: vec4f,
+  depths: vec4f, deepHaze: vec4f, deepShade: vec4f, hazeWarm: vec4f, cityLit: vec4f,
   mistAt: vec4f, mistWide: vec4f, mistThick: vec4f, mistTint: mat4x4f,
+  cloudRange: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: Pass;
+// (the share of a place's look that comes through cloud round the eye: throughCloud in model.js)
+fn throughCloud(at: vec3f) -> f32 { return select(1.0, clamp((P.cloudRange.y - distance(P.cameraPosition, at)) / max(1.0, P.cloudRange.y - P.cloudRange.x), 0.0, 1.0), P.cloudRange.y > 0.0); }
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
 @group(0) @binding(2) var shadowS: sampler_comparison;
 @group(0) @binding(3) var fowMap: texture_2d<f32>;
@@ -34,12 +38,8 @@ struct Pass {
 fn glDepth(p: vec4f) -> vec4f { return select(vec4f(p.x, -p.y, (p.z + p.w) * 0.5, p.w), vec4f(p.x, -p.y, P.revNear, p.w), P.revNear > 0.0); }
 // A quad given straight in clip space (z 0, w 1), drawn at the middle of the depth range in either kind of pass.
 fn glScreen(p: vec4f) -> vec4f { return vec4f(p.x, -p.y, 0.5, p.w); }
+${DEPTHS_WGSL}
 fn glMod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
-// the haze and shade further down (DEPTHS_GLSL in game/grounddepths.js)
-fn deepAt(place: vec3f) -> f32 { return clamp((P.depths.x - place.z) * P.depths.y, 0.0, 1.0); }
-fn deepAir(place: vec3f) -> f32 { return deepAt(place) * min(1.0, (P.depths.x - place.z) / max(1.0, max(P.cameraPosition.z, P.depths.x) - place.z)); }
-fn hazeAt(place: vec3f) -> vec3f { return mix(P.fogTint, P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.0, 0.75, deepAir(place))); }
-fn shadeShare(place: vec3f) -> f32 { return P.deepShade.a * deepAt(place); }
 fn fillTerm(n: vec3f, d: vec3f) -> f32 {
   let x = dot(n, d);
   return select(max(x, 0.0), max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5)), P.fillWrap > 0.5);
@@ -50,7 +50,7 @@ export const PARAMS = 32;
 export const SOFT_WGSL = `
 fn softFade(pos: vec4f, view: vec2f) -> f32 {
   if (P.soft < 0.5) { return 1.0; }
-  let d = textureLoad(sceneD, min(vec2i(pos.xy), vec2i(textureDimensions(sceneD)) - 1), 0).r;
+  let d = textureLoad(sceneD, min(vec2i(pos.xy * 0.5), vec2i(textureDimensions(sceneD)) - 1), 0).r;
   if (d <= 0.0 || d >= 1.0) { return 1.0; }
   let n = d * 2.0 - 1.0;
   let a = P.proj[2][2]; let b = P.proj[3][2];
@@ -83,7 +83,9 @@ const MODEL_DEFINES = [
   'INSTSKIN',
   'REFLECT',
   'SELF_SHADOW',
-  'SKYDOME'
+  'SKYDOME',
+  'WIND_TREE',
+  'WIND_GRASS'
 ];
 const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { if (k <= 0.0) { return vec3f(0.0); } return select(vec3f(0.0), P.hazeWarm.rgb * k * pow(clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0), 3.0), P.lowFog.x > 0.0); }`;
 const LIGHTING_KEYS = [
@@ -108,7 +110,7 @@ const LIGHTING_KEYS = [
   'deepHaze',
   'deepShade',
   'hazeWarm',
-  'lamps',
+  'cityLit',
   'mistAt',
   'mistWide',
   'mistThick',
@@ -131,6 +133,28 @@ struct Draw {
 @group(2) @binding(0) var<uniform> D: Draw;
 `;
 
+// The rock noise's random values (dHash in model.js) at whole coordinates, worked out once and repeating every ROCK_CELLS.
+// A pixel of an asteroid needs 28 of these blends of eight corners: each is one texture read, not eight hashes.
+export const ROCK_CELLS = 64;
+let rockCells = null;
+export function rockNoise() {
+  if (rockCells) return rockCells;
+  const n = ROCK_CELLS,
+    f = Math.fround,
+    fract = x => f(x - Math.floor(x)),
+    axis = Array.from({ length: n }, (_, i) => f(fract(f((i < n * 0.75 ? i : i - n) * f(0.3183099) + f(0.1))) * 17)),
+    data = new Uint8Array(n * n * n);
+  let at = 0;
+  for (const z of axis)
+    for (const y of axis) for (const x of axis) data[at++] = Math.round(fract(f(f(f(x * y) * z) * f(f(x + y) + z))) * 255);
+  rockCells = new THREE.Data3DTexture(data, n, n, n);
+  rockCells.format = THREE.RedFormat;
+  rockCells.minFilter = rockCells.magFilter = THREE.LinearFilter;
+  rockCells.wrapS = rockCells.wrapT = rockCells.wrapR = THREE.RepeatWrapping;
+  rockCells.needsUpdate = true;
+  return rockCells;
+}
+
 // Skydome.fx as the original game draws it (SKYDOME_GLSL in model.js); the cloud texture takes the gloss slot and
 // CloudScrollRate and CloudScale the uvScrollRate one.
 const SKYDOME_WGSL = `
@@ -146,15 +170,38 @@ fn skydomeColour(base: vec3f, cloud: vec4f, vertexColor: vec4f, normal: vec3f) -
   return clamp(mix(base, cloud.rgb, cloud.a * vertexColor.a) * light * 2.0, vec3f(0.0), vec3f(1.0));
 }`;
 
+// Trees and grass in the wind (WIND_GLSL in model.js); the wind takes the uvScrollRate slot, BendScale the detailScale one.
+const WIND_TREE_WGSL = `
+fn windPush(local: vec3f, root: vec2f, windBend: f32) -> vec2f {
+  let place = sin(root * 0.0062831853);
+  return D.uvScrollRate * windBend * D.detailScale * 0.5 * (sin(D.time * 2.0943951 + place.x * 6.2831853 * place.y) + 1.0);
+}`;
+const WIND_GRASS_WGSL = `
+fn windPush(local: vec3f, root: vec2f, windBend: f32) -> vec2f {
+  let speed = length(D.uvScrollRate); let bend = speed * D.detailScale;
+  if (speed <= 0.0) { return vec2f(0.0); }
+  let wave = 0.5 + 0.5 * sin(6.2831853 * fract(0.05 * (local.x + local.y) + (0.125 + 0.0875 * bend) * D.time));
+  return D.uvScrollRate / speed * windBend * (bend + (10.0 + 1.05 * bend) * wave);
+}
+fn turnBlade(local: vec3f, bladeRoot: vec4f, toWorld: mat3x3f) -> vec3f {
+  var facing = (vec3f(P.view[0].z, P.view[1].z, P.view[2].z) * toWorld).xy;
+  let size = length(facing);
+  if (bladeRoot.w >= 0.0 || size < 1e-5) { return local; }
+  facing /= size;
+  let arm = local.xy - bladeRoot.xy;
+  return vec3f(bladeRoot.x - arm.x * facing.y - arm.y * facing.x, bladeRoot.y - arm.y * facing.y + arm.x * facing.x, local.z);
+}`;
+
 // (a city's wall that faces away from the sun stands in its own shadow: no need to look it up)
 const CITY_AWAY = 'if (dot(n, P.sunDir) < -0.05) { let e = min(p.xy, 1.0 - p.xy); return 1.0 - smoothstep(0.0, 0.06, min(e.x, e.y)); }\n  let d = p.z';
 
-function modelCode(D, instanced, depth, turned = false) {
+function modelCode(D, instanced, depth, turned = false, fades = true, depthOnly = false) {
   const L = [];
   const on = k => !!D[k];
   // (a city is never cut, faded or cloaked. A shader that may leave a dot out makes the card work out every wall behind
   // another before it knows which is in front, and that was a third of the whole picture's time)
   const whole = on('CITY');
+  const windy = on('WIND_TREE') || on('WIND_GRASS');
   L.push(
     PASS_WGSL,
     MODEL_DRAW_WGSL,
@@ -188,10 +235,13 @@ fn skyAt(r: vec3f) -> vec3f {
 fn arenaAt(at: u32, n: u32) -> u32 { return min(at, arrayLength(&arena) - n); }
 fn boneAt(b: f32, inst: u32) -> mat4x4f { let at = arenaAt(D.boneBase + inst * 96u + u32(clamp(i32(b), 0, 23)) * 4u, 4u); return mat4x4f(arena[at], arena[at + 1u], arena[at + 2u], arena[at + 3u]); }
 `);
+  if (windy) L.push(on('WIND_TREE') ? WIND_TREE_WGSL : WIND_GRASS_WGSL);
   L.push(`
 struct VIn {
   @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
   @location(3) tangent: vec3f, @location(4) binormal: vec3f,
+  ${windy ? '@location(8) windBend: f32,' : ''}
+  ${on('WIND_GRASS') ? '@location(9) bladeRoot: vec4f,' : ''}
   ${on('USE_VCOLOR') ? '@location(5) color: vec4f,' : ''}
   ${on('SKINNED') ? '@location(6) skinIndex: vec4f, @location(7) skinWeight: vec4f,' : ''}
   @builtin(instance_index) ii: u32,
@@ -233,12 +283,13 @@ struct VOut {
   let vn = normalize(mat3x3f(P.view[0].xyz, P.view[1].xyz, P.view[2].xyz) * (mat3x3f(mm[0].xyz, mm[1].xyz, mm[2].xyz) * i.normal));
   var facing = vn.z * vn.z; facing *= facing; facing *= facing;
   o.vShade = ${on('NEBULA_RAY') ? (on('USE_VCOLOR') ? 'i.color.rgb' : 'vec3f(1.0)') : `clamp(${on('USE_VCOLOR') ? 'i.color.rgb' : 'vec3f(1.0)'} * (2.0 * facing + 0.1), vec3f(0.0), vec3f(1.0))`};`
-      : 'let wp = mm * vec4f(i.position, 1.0);'
+      : `var wp = mm * vec4f(${on('WIND_GRASS') ? 'turnBlade(i.position, i.bladeRoot, mat3x3f(mm[0].xyz, mm[1].xyz, mm[2].xyz))' : 'i.position'}, 1.0);`
   }
+  ${windy ? 'wp = vec4f(wp.xy + windPush(i.position, mm[3].xy, i.windBend), wp.zw);' : ''}
   o.vWorldPos = wp.xyz;
   ${on('DETAIL') ? 'o.vObjPos = i.position;' : ''}
   let nm = mat3x3f(mm[0].xyz, mm[1].xyz, mm[2].xyz);
-  o.vNormal = nm * i.normal;
+  o.vNormal = ${on('WIND_GRASS') ? 'nm[2]' : 'nm * i.normal'};
   o.vTangent = nm * i.tangent;
   o.vBinormal = nm * i.binormal;
   ${on('USE_VCOLOR') ? 'o.vColor = i.color;' : ''}
@@ -257,7 +308,7 @@ fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.
 // (far off all of it is one haze, that of the sky's foot, also down in a street)
 // (what lies deep under the streets keeps the haze it has down there, or its openings would show the sky)
 fn underAll(at: vec3f) -> f32 { return smoothstep(0.35, 0.75, deepAir(at)); }
-fn hazeOff(at: vec3f) -> vec3f { return mix(P.fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
+fn hazeOff(at: vec3f) -> vec3f { if (P.depths.z < 0.5) { return hazeAt(at); } return mix(P.fogTint, hazeAt(at), max(underAll(at), 0.3 + 0.7 * haze(at))); }
 // (a map with a low haze has the haze far off light up toward its sun)
 ${SUN_HAZE}
 // (a haze that lies low: lighting.lowFog)
@@ -267,14 +318,31 @@ fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
   let dz = at.z - P.cameraPosition.z;
   let e = exp(-P.cameraPosition.z / P.lowFog.y);
   let t = P.lowFog.x * distance(P.cameraPosition, at) * select(e, P.lowFog.y * (e - exp(-at.z / P.lowFog.y)) / dz, abs(dz) > 0.5);
-  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, P.deepHaze.a * smoothstep(0.0, 0.75, deepAir(at))), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - underAll(at)));
+  return mix(c, mix(hazeOff(at), mix(vec3f(P.lowR, P.lowG, P.lowB), P.deepHaze.rgb, hazeShare(at)), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, (1.0 - haze(at)) * (1.0 - underAll(at)));
 }
 `);
+  if (depthOnly) {
+    if (!on('UNLIT')) {
+      L.push(`
+@fragment fn fs(v: VOut) {
+  ${!depth && on('ALPHA') ? 'let base = textureSample(mapT, mapS, v.vUv);' : ''}
+  ${
+    fades
+      ? `let fc = v.pos.xy;
+  if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
+  if (D.dissolve > 0.0 && bayer4(fc) < D.dissolve) { discard; }`
+      : ''
+  }
+  ${!depth && on('ALPHA') ? 'if (base.a * D.opacity <= D.alphaRef) { discard; }' : ''}
+}`);
+    }
+    return L.join('');
+  }
   if (depth) {
     L.push(`
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   ${
-    on('UNLIT') || on('CITY')
+    on('UNLIT') || on('CITY') || !fades
       ? ''
       : `let fc = v.pos.xy;
   if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
@@ -290,13 +358,18 @@ fn sunlit(wp: vec3f, n: vec3f) -> f32 {
   if (P.shadowOn < 0.5) { return 1.0; }
   let p = (P.shadowMatrix * vec4f(wp + n * 3.0, 1.0)).xyz;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
-  let d = p.z - 0.0012; let o = P.shadowTexel * 1.4;
+  let d = p.z - 0.0012;
+  ${
+    on('ALPHA')
+      ? 'let s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);'
+      : `let o = P.shadowTexel * 1.4;
   var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d) * 2.0;
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
-  s /= 6.0;
+  s /= 6.0;`
+  }
   let e = min(p.xy, 1.0 - p.xy);
   return mix(1.0, s, smoothstep(0.0, 0.06, min(e.x, e.y)));
 }`.replace('let d = p.z', on('CITY') ? CITY_AWAY : 'let d = p.z'));
@@ -304,12 +377,11 @@ fn sunlit(wp: vec3f, n: vec3f) -> f32 {
   if (on('SKYDOME')) L.push(SKYDOME_WGSL);
   if (on('DETAIL'))
     L.push(`
-fn dHash(p0: vec3f) -> f32 { var p = fract(fma(p0, vec3f(0.3183099), vec3f(0.1))); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+@group(1) @binding(8) var rockT: texture_3d<f32>;
+@group(1) @binding(9) var rockS: sampler;
 fn dNoise(x: vec3f) -> f32 {
-  let i = floor(x); var f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(dHash(i), dHash(i + vec3f(1, 0, 0)), f.x), mix(dHash(i + vec3f(0, 1, 0)), dHash(i + vec3f(1, 1, 0)), f.x), f.y),
-             mix(mix(dHash(i + vec3f(0, 0, 1)), dHash(i + vec3f(1, 0, 1)), f.x), mix(dHash(i + vec3f(0, 1, 1)), dHash(i + vec3f(1, 1, 1)), f.x), f.y), f.z);
+  let i = floor(x); let f = x - i;
+  return textureSampleLevel(rockT, rockS, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / ${ROCK_CELLS}.0, 0.0).r;
 }
 fn dFbm(p0: vec3f) -> f32 {
   var a = 0.5; var s = 0.0; var p = p0;
@@ -323,8 +395,7 @@ fn rock(p: vec3f) -> f32 {
   L.push(`
 @fragment fn fs(v: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4f {
   let front = ${turned ? '!facing' : 'facing'};
-  let fc = v.pos.xy;
-  ${whole ? '' : 'if (cutAway(D.tint, v.vWorldPos) || cutAway(v.vTint, v.vWorldPos)) { discard; }'}
+  ${fades && !whole ? 'let fc = v.pos.xy;\n  if (cutAway(D.tint, v.vWorldPos)) { discard; }' : ''}
   var base = textureSample(mapT, mapS, v.vUv);
   ${on('REFLECT') && on('UNLIT') ? 'let skyR = skyAt(reflect(normalize(v.vWorldPos - P.cameraPosition), normalize(v.vNormal) * select(-1.0, 1.0, front)));' : ''}
   ${on('REFLECT') && on('UNLIT') ? 'base = vec4f(skyR, 1.0);' : ''}
@@ -359,12 +430,19 @@ fn rock(p: vec3f) -> f32 {
 }`);
     return L.join('');
   }
+  // A cut-out pixel leaves before the shadows and lights: discard alone still runs the rest of the shader. WGSL allows no
+  // textureSample after the return, so every texture is read above it; a reflection's lookup needs the lit normal.
+  const cut = 'if (base.a * D.opacity <= D.alphaRef) { discard; return vec4f(0.0); }',
+    cutEarly = on('ALPHA') && !on('REFLECT');
   L.push(`
   var n = normalize(v.vNormal);
   var gloss = 0.25;
   ${
     on('BUMP') || on('SPECGLOW') || on('REFLECT') ? 'var nt = textureSample(normalT, normalS, v.vUv);' : ''
   }
+  ${on('SPECGLOW') || on('GLOSSMAP') ? 'let st = textureSample(glossT, glossS, v.vUv);' : ''}
+  ${on('FOW_DIM') ? 'var seen = 1.0;\n  if (P.fowSide > 0.0) { seen = mix(0.3, 1.0, textureSample(fowMap, fowS, v.vWorldPos.xy / P.fowSide).r); }' : ''}
+  ${cutEarly ? cut : ''}
   ${
     on('BUMP')
       ? `let tn = nt.xyz * 2.0 - 1.0;
@@ -373,7 +451,7 @@ fn rock(p: vec3f) -> f32 {
       : ''
   }
   ${on('GLOSS') ? 'gloss = base.a;' : ''}
-  ${on('GLOSSMAP') ? 'gloss = textureSample(glossT, glossS, v.vUv).r;' : ''}
+  ${on('GLOSSMAP') ? 'gloss = st.r;' : ''}
   ${
     on('DETAIL')
       ? `{
@@ -413,8 +491,7 @@ fn rock(p: vec3f) -> f32 {
     on('NATIVE_MESH_GLOSS_EMISSIVE')
       ? 'var col = albedo * D.emissive * 2.0;'
       : on('SPECGLOW')
-        ? `let st = textureSample(glossT, glossS, v.vUv);
-  ${
+        ? `${
           on('CITY')
             ? `let cityFar = distance(v.vWorldPos, P.cameraPosition);
   var col: vec3f;
@@ -433,17 +510,18 @@ fn rock(p: vec3f) -> f32 {
   col = tinted(col, D.tint);
   col = tinted(col, v.vTint);
   ${
-    whole
-      ? ''
-      : `if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
+    fades && !whole
+      ? `if (D.ghost > 0.5 && glMod(floor(fc.x) + floor(fc.y), 2.0) < 1.0) { discard; }
   if (D.dissolve > 0.0 && bayer4(fc) < D.dissolve) { discard; }`
+      : ''
   }
-  ${on('FOW_DIM') ? 'if (P.fowSide > 0.0) { col *= mix(0.3, 1.0, textureSample(fowMap, fowS, v.vWorldPos.xy / P.fowSide).r); }' : ''}
+  ${on('FOW_DIM') ? 'col *= seen;' : ''}
   ${on('CITY') && on('USE_VCOLOR') ? 'if (tunnel) { col = mix(cityInsideAir(v.vColor.x), col, exp(-cityFar / 2600.0)); } else {' : '{'}
     col = lowHaze(mix(hazeOff(v.vWorldPos), inMist(col, v.vWorldPos), haze(v.vWorldPos)), v.vWorldPos);
   }
-  if (mapShadow && own.w < 0.5) { col *= mix(P.shadowTint, vec3f(1.0), shadowLit); }
-  ${on('ALPHA') ? 'if (base.a * D.opacity <= D.alphaRef) { discard; }\n  return vec4f(col, base.a * D.opacity * ls.a);' : 'return vec4f(col, D.opacity * ls.a);'}
+  if (mapShadow && own.w < 0.5) { col *= mix(vec3f(1.0), mix(P.shadowTint, vec3f(1.0), shadowLit), throughCloud(v.vWorldPos)); }
+  ${on('ALPHA') && !cutEarly ? cut : ''}
+  return vec4f(col, ${on('ALPHA') ? 'base.a * ' : ''}D.opacity * ls.a);
 }`);
   return L.join('');
 }
@@ -469,6 +547,17 @@ export const vec4 = (f, o, v) => {
   } else f[o] = f[o + 1] = f[o + 2] = f[o + 3] = 0;
 };
 export const num = u => (u ? +u.value || 0 : 0);
+// (a portal cuts what glows as well: portalview.js)
+const hasFades = m =>
+  !!m.uniforms &&
+  (m.uniforms.tint?.value?.w < -4 || (!(m.defines && m.defines.UNLIT) && (num(m.uniforms.ghost) > 0.5 || num(m.uniforms.dissolve) > 0)));
+// What a material's code is asked for: { fades, depthOnly }, or true for depth alone. Left out, the material's own state says
+// whether it fades.
+const codeOptions = (m, opts) => ({ fades: opts?.fades ?? hasFades(m), depthOnly: opts === true || !!opts?.depthOnly });
+const D3D9_FADE_LINES =
+  /[ \t]*if \(D\.ghost > 0\.5 && glMod\(floor\(v\.pos\.xy\.x\) \+ floor\(v\.pos\.xy\.y\), 2\.0\) < 1\.0\) \{ discard; \}\s*if \(D\.dissolve > 0\.0 && bayer4\(v\.pos\.xy\) < D\.dissolve\) \{ discard; \}\n?/;
+
+const D3D9_CUT_LINE = /[ \t]*if \(cutAway\(D\.tint, v\.worldPos\)\) \{ discard; \}\n?/;
 
 let turnedSrc = null;
 const turnedFrag = () => (turnedSrc ||= env.programSources.FRAG.replace(/\bgl_FrontFacing\b/g, '(!gl_FrontFacing)'));
@@ -480,22 +569,38 @@ const model = {
   name: 'model',
   match(m) {
     const P = env.programSources;
-    if (!m.isShaderMaterial || m.vertexShader !== P.VERT || (m.defines && m.defines.REFLECT) || isCity(m)) return false;
+    if (!m.isShaderMaterial || m.vertexShader !== P.VERT || (m.defines && (m.defines.REFLECT || m.defines.DETAIL)) || isCity(m)) return false;
     return m.fragmentShader === P.FRAG || m.fragmentShader === P.DEPTH_FRAG || m.fragmentShader === turnedFrag();
   },
   light: m => (LIGHTING_KEYS.every(k => !m.uniforms[k] || m.uniforms[k] === env.lighting[k]) ? null : m.uniforms),
-  key(m, instanced) {
+  fades: hasFades,
+  depthFragment(m) {
     const D = m.defines || {};
+    return !D.UNLIT;
+  },
+  key(m, instanced, opts) {
+    const D = m.defines || {},
+      { fades, depthOnly } = codeOptions(m, opts);
     return (
       'model|' +
       MODEL_DEFINES.filter(k => D[k]).join(',') +
       (instanced ? '|I' : '') +
       (m.fragmentShader === env.programSources.DEPTH_FRAG ? '|Z' : '') +
-      (m.fragmentShader === turnedFrag() ? '|T' : '')
+      (m.fragmentShader === turnedFrag() ? '|T' : '') +
+      (fades ? '|F' : '') +
+      (depthOnly ? '|DO' : '')
     );
   },
-  code(m, instanced) {
-    return modelCode(m.defines || {}, instanced, m.fragmentShader === env.programSources.DEPTH_FRAG, m.fragmentShader === turnedFrag());
+  code(m, instanced, opts) {
+    const { fades, depthOnly } = codeOptions(m, opts);
+    return modelCode(
+      m.defines || {},
+      instanced,
+      m.fragmentShader === env.programSources.DEPTH_FRAG,
+      m.fragmentShader === turnedFrag(),
+      fades,
+      depthOnly
+    );
   },
   attributes(m, instanced) {
     const D = m.defines || {},
@@ -508,6 +613,8 @@ const model = {
       ];
     if (D.USE_VCOLOR) a.push(['color', 4, 5]);
     if (D.SKINNED) a.push(['skinIndex', 4, 6], ['skinWeight', 4, 7]);
+    if (D.WIND_TREE || D.WIND_GRASS) a.push(['windBend', 1, 8]);
+    if (D.WIND_GRASS) a.push(['bladeRoot', 4, 9]);
     return { vertex: a, instance: [] };
   },
   storage: true,
@@ -530,7 +637,7 @@ const model = {
     col3(f, o + 16, U.nebulaWave ? U.nebulaWave.value : U.specular && U.specular.value);
     f[o + 19] = num(U.glow);
     const s = U.uvScroll && U.uvScroll.value,
-      scrollRate = U.uvScrollRate || U.skyCloudScroll,
+      scrollRate = U.uvScrollRate || U.skyCloudScroll || (U.bendScale && U.wind),
       r = scrollRate && scrollRate.value;
     f[o + 20] = s ? s.x : 0;
     f[o + 21] = s ? s.y : 0;
@@ -539,7 +646,7 @@ const model = {
     f[o + 24] = num(U.ghost);
     f[o + 25] = num(U.dissolve);
     f[o + 26] = num(U.time);
-    f[o + 27] = num(U.detailScale);
+    f[o + 27] = num(U.detailScale || U.bendScale);
     f[o + 31] = U.alphaRef ? U.alphaRef.value : -1;
   },
   boneSource(m) {
@@ -549,6 +656,30 @@ const model = {
   }
 };
 
+function depthOnlyWgsl(src) {
+  const m = /@fragment\s+fn\s+fs\(/.exec(src);
+  if (!m) return src;
+  let paren = 1,
+    p = m.index + m[0].length;
+  while (p < src.length && paren > 0) {
+    if (src[p] === '(') paren++;
+    else if (src[p] === ')') paren--;
+    p++;
+  }
+  const ret = /^\s*->\s*@location\(0\)\s+vec4f\s*\{/.exec(src.slice(p));
+  if (!ret) return src;
+  const openBrace = p + ret[0].length;
+  let depth = 1,
+    i = openBrace;
+  while (i < src.length && depth > 0) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') depth--;
+    i++;
+  }
+  const body = src.slice(openBrace, i).replace(/\breturn\s+[^;]+;/g, 'return;');
+  return src.slice(0, p) + ' {' + body + src.slice(i);
+}
+
 // A mod's own compiled effect, translated (d3d9/material.js). The material carries all of it (its WGSL, constant
 // registers and textures as uniforms), so a renderer in a worker draws it as well: the model's draw block and
 // instances, the registers in a block of their own.
@@ -557,8 +688,19 @@ const d3d9Effect = {
   match: m => !!(m.isShaderMaterial && m.defines && m.defines.D3D9_EFFECT && m.uniforms && m.uniforms.sw_wgsl),
   // (the pass lighting: the material's own light directions are in its block)
   light: () => null,
-  key: (m, instanced) => 'd3d9|' + m.defines.D3D9_EFFECT + (instanced ? '|I' : ''),
-  code: (m, instanced) => (instanced ? m.uniforms.sw_wgslInstanced : m.uniforms.sw_wgsl).value,
+  fades: hasFades,
+  depthFragment: (m, instanced = false) =>
+    /\bdiscard\b/.test(((instanced ? m.uniforms.sw_wgslInstanced : m.uniforms.sw_wgsl) || {}).value || ''),
+  key: (m, instanced, opts) => {
+    const { fades, depthOnly } = codeOptions(m, opts);
+    return 'd3d9|' + m.defines.D3D9_EFFECT + (instanced ? '|I' : '') + (fades ? '|F' : '') + (depthOnly ? '|DO' : '');
+  },
+  code: (m, instanced, opts) => {
+    const { fades, depthOnly } = codeOptions(m, opts),
+      whole = (instanced ? m.uniforms.sw_wgslInstanced : m.uniforms.sw_wgsl).value,
+      src = fades ? whole : whole.replace(D3D9_FADE_LINES, '').replace(D3D9_CUT_LINE, '');
+    return depthOnly ? depthOnlyWgsl(src) : src;
+  },
   attributes(m) {
     const vertex = [
       ['position', 3, 0],
@@ -600,49 +742,23 @@ const d3d9Effect = {
   params: model.params
 };
 
+// The same drawn on particles (particleEffect in d3d9/material.js): quads laid out in the vertex shader from the
+// values per particle the batches of particles.js have, and the systems' frames they read for them.
+const d3d9Particle = {
+  ...d3d9Effect,
+  name: 'd3d9Particle',
+  dims: null,
+  match: m => d3d9Effect.match(m) && !!m.defines.D3D9_PARTICLES && !!m.uniforms.sw_frames,
+  key: m => 'd3d9p|' + m.defines.D3D9_EFFECT,
+  code: m => m.uniforms.sw_wgsl.value,
+  attributes: () => particles.attributes(),
+  bones: () => false,
+  layout: [...d3d9Effect.layout, { binding: MAX_TEXTURES * 2 + 1, visibility: 1, texture: { sampleType: 'unfilterable-float' } }],
+  textures: m => [...d3d9Effect.textures(m), m.uniforms.sw_frames.value]
+};
+
 const TERRAIN_SLOTS = 64;
-const terrainCode = () =>
-  PASS_WGSL +
-  `
-struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Terrain { texU: array<vec4f, ${TERRAIN_SLOTS}>, texV: array<vec4f, ${TERRAIN_SLOTS}>, matDiffuse: array<vec4f, ${TERRAIN_SLOTS}>, matSpecular: array<vec4f, ${TERRAIN_SLOTS}>, cloudAt: vec4f, side: vec4f, glowAt: array<vec4f, 8>, glowTint: array<vec4f, 8>, occAt: array<vec4f, 16> }
-@group(1) @binding(0) var mapT: texture_2d_array<f32>;
-@group(1) @binding(1) var mapS: sampler;
-@group(1) @binding(2) var bumpT: texture_2d_array<f32>;
-@group(1) @binding(3) var bumpS: sampler;
-@group(1) @binding(4) var cloudsT: texture_2d<f32>;
-@group(1) @binding(5) var cloudsS: sampler;
-@group(1) @binding(6) var fogT: texture_2d<f32>;
-@group(1) @binding(7) var fogS: sampler;
-@group(1) @binding(8) var<uniform> T: Terrain;
-@group(2) @binding(0) var<uniform> D: Draw;
-struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: f32 }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: f32, @location(4) @interpolate(flat) vLayers: vec4f }
-@vertex fn vs(i: VIn) -> VOut {
-  var o: VOut;
-  o.vCorner = i.corner; o.vLayers = i.layers; o.vShade = i.shade;
-  o.vNormal = i.normal; o.vWorld = i.position;
-  o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0));
-  return o;
-}
-fn sunlit(wp: vec3f) -> f32 {
-  if (P.shadowOn < 0.5) { return 1.0; }
-  let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 1.5), 1.0)).xyz;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
-  let d = p.z - 0.0015; let o = P.shadowTexel * 1.3;
-  var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
-  s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
-  let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(0.5 * P.shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
-}
-var<private> n: vec3f;
-var<private> toEye: vec3f;
-var<private> dPx: vec3f;
-var<private> dPy: vec3f;
-var<private> soft: vec3f;
-var<private> vWorld: vec3f;
-var<private> nearK: f32;
-fn layer(slot: f32) -> vec3f {
+const TERRAIN_LAYER = `fn layer(slot: f32) -> vec3f {
   let i = clamp(i32(slot + 0.5), 0, ${TERRAIN_SLOTS - 1});
   let U = T.texU[i].xyz; let V = T.texV[i].xyz;
   let at = vec2f(dot(U, vWorld), dot(V, vWorld));
@@ -662,16 +778,60 @@ fn layer(slot: f32) -> vec3f {
   let h = normalize(toEye + P.sunDir); let H = normalize(vec3f(dot(h, Tv), dot(h, Bv), dot(h, n)));
   var shine = clamp(dot(b, H), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   return t.rgb * (P.sunColor * clamp(dot(b, L), 0.0, 1.0) + soft) * T.matDiffuse[i].xyz + t.a * shine * 0.5 * P.sunColor * T.matSpecular[i].xyz;
+}`;
+// finish: what a battle flown over the land has laid over its ground (programs-ground.js), or null
+const terrainCode = (isDetailed, finish = null) =>
+  PASS_WGSL +
+  `
+struct Draw { model: mat4x4f, modelView: mat4x4f }
+struct Terrain { texU: array<vec4f, ${TERRAIN_SLOTS}>, texV: array<vec4f, ${TERRAIN_SLOTS}>, matDiffuse: array<vec4f, ${TERRAIN_SLOTS}>, matSpecular: array<vec4f, ${TERRAIN_SLOTS}>, cloudAt: vec4f, side: vec4f, glowAt: array<vec4f, 8>, glowTint: array<vec4f, 8>, occAt: array<vec4f, 16>, lit: vec4f${finish ? ', finish: vec4f, strata: vec4f, rocky: vec4f' : ''} }
+@group(1) @binding(0) var mapT: texture_2d_array<f32>;
+@group(1) @binding(1) var mapS: sampler;
+@group(1) @binding(2) var bumpT: texture_2d_array<f32>;
+@group(1) @binding(3) var bumpS: sampler;
+@group(1) @binding(4) var cloudsT: texture_2d<f32>;
+@group(1) @binding(5) var cloudsS: sampler;
+@group(1) @binding(6) var fogT: texture_2d<f32>;
+@group(1) @binding(7) var fogS: sampler;
+@group(1) @binding(8) var<uniform> T: Terrain;${finish ? `\n${finish.declared}` : ''}
+@group(2) @binding(0) var<uniform> D: Draw;
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: f32 }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: f32, @location(4) @interpolate(flat) vLayers: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vCorner = i.corner; o.vLayers = i.layers; o.vShade = i.shade;
+  o.vNormal = i.normal; o.vWorld = i.position;
+  o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0));
+  return o;
 }
+fn sunlit(wp: vec3f) -> f32 {
+  if (P.shadowOn < 0.5) { return 1.0; }
+  let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 1.5), 1.0)).xyz;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
+  let d = p.z - 0.0015; let o = P.shadowTexel * 1.3;
+  var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
+  s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
+  let e = min(p.xy, 1.0 - p.xy);
+  return mix(1.0, s / 5.0, smoothstep(0.0, 0.05, min(e.x, e.y)));
+}
+var<private> n: vec3f;
+var<private> toEye: vec3f;
+var<private> dPx: vec3f;
+var<private> dPy: vec3f;
+var<private> soft: vec3f;
+var<private> vWorld: vec3f;
+var<private> nearK: f32;
+${isDetailed ? DETAILED_LAYER_WGSL : TERRAIN_LAYER}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld;
   n = normalize(v.vNormal); toEye = normalize(P.cameraPosition - vWorld);
   dPx = dpdx(vWorld); dPy = dpdy(vWorld);
   nearK = T.side.y * (1.0 - smoothstep(25.0, 260.0, distance(P.cameraPosition, vWorld)));
-  soft = P.ambient + P.fillColor * max(dot(n, P.fillDir), 0.0) + P.fillColor2 * max(dot(n, P.fillDir2), 0.0);
+  let deepShare = shadeShare(vWorld);
+  soft = mix(P.ambient, P.deepShade.rgb, deepShare) + (P.fillColor * max(dot(n, P.fillDir), 0.0) + P.fillColor2 * max(dot(n, P.fillDir2), 0.0)) * (1.0 - deepShare);
   let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + T.cloudAt.xy) / T.cloudAt.z).rgb;
   let seen = textureSample(fogT, fogS, vWorld.xy / T.side.x).r;
-  let Ly = v.vLayers;
+  let Ly = v.vLayers;${finish ? `\n  ${finish.read}` : ''}
   var c: vec3f;
   if (Ly.x == Ly.y && Ly.x == Ly.z && Ly.x == Ly.w) { c = layer(Ly.x); }
   else {
@@ -685,27 +845,34 @@ fn layer(slot: f32) -> vec3f {
     if (w.z > 0.004) { c += layer(Ly.z) * w.z; }
     if (w.w > 0.004) { c += layer(Ly.w) * w.w; }
   }
-  c *= cl * sunlit(vWorld);
+  c *= cl * mix(max(P.shadowTint, vec3f(0.0)), vec3f(1.0), sunlit(vWorld));${finish?.applied || ''}
   var glow = vec3f(0.0);
-  for (var i = 0; i < 8; i++) {
-    let G = T.glowAt[i];
-    if (G.w > 0.0) { let d = distance(vWorld, G.xyz) / G.w; if (d < 1.0) { glow += T.glowTint[i].rgb * T.glowTint[i].a * (1.0 - d) * (1.0 - d); } }
+  let glowN = i32(T.lit.x);
+  if (glowN > 0) {
+    for (var i = 0; i < glowN; i++) {
+      let G = T.glowAt[i];
+      if (G.w > 0.0) { let d = distance(vWorld, G.xyz) / G.w; if (d < 1.0) { glow += T.glowTint[i].rgb * T.glowTint[i].a * (1.0 - d) * (1.0 - d); } }
+    }
   }
   var occ = 1.0;
-  for (var i = 0; i < 16; i++) {
-    let O = T.occAt[i];
-    if (O.z > 0.0) { let d = distance(vWorld.xy, O.xy) / O.z; if (d < 1.0) { occ *= 1.0 - O.w * (1.0 - d) * (1.0 - d); } }
+  let occN = i32(T.lit.y);
+  if (occN > 0) {
+    for (var i = 0; i < occN; i++) {
+      let O = T.occAt[i];
+      if (O.z > 0.0) { let d = distance(vWorld.xy, O.xy) / O.z; if (d < 1.0) { occ *= 1.0 - O.w * (1.0 - d) * (1.0 - d); } }
+    }
   }
   c = c * occ + glow * (vec3f(0.35) + c);
   let clear = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, vWorld)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return vec4f(mix(hazeAt(vWorld), c * v.vShade * mix(0.3, 1.0, seen), clear), 1.0);
 }`;
 
+const isGround = m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.texU && !!m.uniforms.bump && !!m.uniforms.cloudAt;
 const terrain = {
   name: 'terrain',
-  match: m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.texU && !!m.uniforms.bump && !!m.uniforms.cloudAt,
-  key: () => 'terrain',
-  code: terrainCode,
+  match: m => isGround(m) && !m.uniforms.finish,
+  key: m => (m.uniforms.detailed ? 'terrain|detailed' : 'terrain'),
+  code: m => terrainCode(!!m.uniforms.detailed),
   attributes: () => ({
     vertex: [
       ['position', 3, 0],
@@ -725,7 +892,7 @@ const terrain = {
   ],
   textures: m => [m.uniforms.map.value, m.uniforms.bump.value, m.uniforms.clouds.value, m.uniforms.fog.value],
   block: {
-    size: (TERRAIN_SLOTS * 4 + 2 + 32) * 16,
+    size: (TERRAIN_SLOTS * 4 + 2 + 32 + 1) * 16,
     fill(m, f) {
       const U = m.uniforms,
         S = TERRAIN_SLOTS * 4;
@@ -745,22 +912,45 @@ const terrain = {
       f[4 * S + 2] = c.z;
       f[4 * S + 4] = num(U.side);
       f[4 * S + 5] = num(U.detail);
-      const lights = (list, at, n) => {
+      f[4 * S + 6] = U.detailed ? U.detailed.value.x : 0;
+      f[4 * S + 7] = U.detailed ? U.detailed.value.y : 0;
+      const lights = (list, at, n, gate) => {
+        let last = 0;
         for (let k = 0; k < n; k++) {
           const v = list && list[k];
           f[at + k * 4] = v ? v.x : 0;
           f[at + k * 4 + 1] = v ? v.y : 0;
           f[at + k * 4 + 2] = v ? v.z : 0;
           f[at + k * 4 + 3] = v ? v.w : 0;
+          if (gate && v && v[gate] > 0) last = k + 1;
         }
+        return last;
       };
-      lights(U.glowAt && U.glowAt.value, 4 * S + 8, 8);
-      lights(U.glowTint && U.glowTint.value, 4 * S + 40, 8);
-      lights(U.occAt && U.occAt.value, 4 * S + 72, 16);
+      f[4 * S + 136] = lights(U.glowAt && U.glowAt.value, 4 * S + 8, 8, 'w');
+      lights(U.glowTint && U.glowTint.value, 4 * S + 40, 8, null);
+      f[4 * S + 137] = lights(U.occAt && U.occAt.value, 4 * S + 72, 16, 'z');
     }
   },
   params() {}
 };
+
+// The ground with a finish: { declared, read, applied } in WGSL, one more texture and twelve more numbers.
+export const finishedTerrain = finish => ({
+  ...terrain,
+  name: 'finished terrain',
+  match: m => isGround(m) && !!m.uniforms.finish,
+  key: m => (m.uniforms.detailed ? 'terrain|finished|detailed' : 'terrain|finished'),
+  code: m => terrainCode(!!m.uniforms.detailed, finish),
+  layout: [...terrain.layout.slice(0, 8), ...texBinding(9), terrain.layout[8]],
+  textures: m => [...terrain.textures(m), m.uniforms.foot.value],
+  block: {
+    size: terrain.block.size + 48,
+    fill(m, f) {
+      terrain.block.fill(m, f);
+      ['finish', 'strata', 'rocky'].forEach((name, i) => vec4(f, terrain.block.size / 4 + 4 * i, m.uniforms[name].value));
+    }
+  }
+});
 
 const particleCode = kind =>
   PASS_WGSL +
@@ -770,14 +960,15 @@ struct Draw { model: mat4x4f, modelView: mat4x4f }
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var framesT: texture_2d<f32>;
 @group(1) @binding(3) var sceneD: texture_2d<f32>;
+${kind === 'lit' ? '@group(1) @binding(4) var normalsT: texture_2d<f32>;\n@group(1) @binding(5) var normalsS: sampler;' : ''}
 @group(2) @binding(0) var<uniform> D: Draw;
 struct VIn { @location(0) position: vec3f, @location(1) center: vec4f, @location(2) tint: vec4f, @location(3) cell: vec4f, @location(4) slot: f32, @location(5) dir: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec4f, @location(2) vView: vec2f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec4f, @location(2) vView: vec2f${kind === 'lit' ? ', @location(3) vToSun: vec3f, @location(4) vHalfway: vec3f, @location(5) vAround: vec3f' : ''} }
 ${SOFT_WGSL}
+fn reach(facing: vec3f, way: vec3f) -> f32 { let x = dot(facing, way); return 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5); }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vTint = i.tint;
- 
+
   o.vUv = (i.cell.xy + vec2f(i.position.x * 0.5 + 0.5, 0.5 - i.position.y * 0.5)) * i.cell.z;
   let c = cos(i.cell.w); let s = sin(i.cell.w);
   var corner = vec2f(i.position.x * c - i.position.y * s, i.position.x * s + i.position.y * c) * i.center.w;
@@ -790,6 +981,18 @@ ${SOFT_WGSL}
     let ly = at.y * cq + rz * sq; let lz = rz * cq - at.y * sq;
     at = vec3f(fa.x + cr * lx - sr * ly, fa.y + sr * lx + cr * ly, fa.z + lz);
   }
+  ${
+    kind === 'lit'
+      ? `let axes = transpose(mat3x3f(P.view[0].xyz, P.view[1].xyz, P.view[2].xyz));
+  let facing = axes[2];
+  let along = axes[0] * cos(i.cell.w) + axes[1] * sin(i.cell.w); let across = cross(facing, along);
+  let halfway = normalize(normalize(P.cameraPosition - at) + P.sunDir);
+  o.vToSun = vec3f(dot(P.sunDir, along), dot(P.sunDir, across), dot(P.sunDir, facing));
+  o.vHalfway = vec3f(dot(halfway, along), dot(halfway, across), dot(halfway, facing));
+  o.vAround = P.fillColor * reach(facing, P.fillDir) + P.fillColor2 * reach(facing, P.fillDir2) + P.ambient;`
+      : ''
+  }
+  o.vTint = i.tint * ${kind === 'add' ? 'throughCloud(at)' : 'vec4f(1.0, 1.0, 1.0, throughCloud(at))'};
   var mv = P.view * vec4f(at, 1.0);
   if (i.dir.w > 0.0) {
     let v = (P.view * vec4f(i.dir.xyz, 0.0)).xyz;
@@ -817,7 +1020,13 @@ ${SOFT_WGSL}
       ? 'let t = textureSample(mapT, mapS, v.vUv); return vec4f(t.rg, 0.0, t.a * v.vTint.a);'
       : kind === 'add'
         ? 'let t = textureSample(mapT, mapS, v.vUv); return vec4f(t.rgb * v.vTint.rgb * softFade(v.pos, v.vView), 1.0);'
-        : 'let t = textureSample(mapT, mapS, v.vUv) * v.vTint; return vec4f(t.rgb, t.a * softFade(v.pos, v.vView));'
+        : kind === 'lit'
+          ? `let t = textureSample(mapT, mapS, v.vUv); let n = textureSample(normalsT, normalsS, v.vUv);
+  let bump = n.xyz * 2.0 - 1.0;
+  let shine = clamp(dot(bump, v.vHalfway), 0.0, 1.0); let shine2 = shine * shine;
+  let lit = t.rgb * (P.sunColor * clamp(dot(bump, v.vToSun), 0.0, 1.0) + v.vAround) + 0.5 * P.sunSpecular * n.a * shine * shine2 * shine2;
+  return vec4f(lit, t.a * v.vTint.a * softFade(v.pos, v.vView));`
+          : 'let t = textureSample(mapT, mapS, v.vUv) * v.vTint; return vec4f(t.rgb, t.a * softFade(v.pos, v.vView));'
   }
 }`;
 const particleKind = m =>
@@ -828,6 +1037,7 @@ const particles = {
     m.isShaderMaterial &&
     !!m.uniforms &&
     !!m.uniforms.frames &&
+    !m.uniforms.normals &&
     m.vertexShader.startsWith('attribute vec4 center; attribute vec4 tint; attribute vec4 cell; attribute float slot;'),
   key: m => 'particles|' + particleKind(m),
   code: m => particleCode(particleKind(m)),
@@ -851,19 +1061,31 @@ const particles = {
   params() {}
 };
 
-const basicCode = (map, vc, instanced, opaque) =>
+// Particles with a normal map, lit by the sun (LIT_FRAGMENT in particles.js).
+const litParticles = {
+  ...particles,
+  name: 'litParticles',
+  match: m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.frames && !!m.uniforms.normals,
+  key: () => 'litParticles',
+  code: () => particleCode('lit'),
+  layout: [...particles.layout, ...texBinding(4)],
+  textures: m => [m.uniforms.map.value, m.uniforms.frames.value, env.softDepth, m.uniforms.normals.value],
+  soft: () => true
+};
+
+const basicCode = (map, instanced, opaque, colors) =>
   PASS_WGSL +
   `
 struct Draw { model: mat4x4f, modelView: mat4x4f, diffuse: vec4f, uv0: vec4f, uv1: vec4f, uv2: vec4f }
 @group(1) @binding(0) var mapT: texture_2d<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(2) @binding(0) var<uniform> D: Draw;
-struct VIn { @location(0) position: vec3f, ${map ? '@location(1) uv: vec2f,' : ''} ${vc ? '@location(2) color: vec3f,' : ''} ${instanced ? '@location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f,' : ''} }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f${vc ? ', @location(1) vCol: vec3f' : ''} }
+struct VIn { @location(0) position: vec3f, ${map ? '@location(1) uv: vec2f,' : ''} ${colors ? '@location(2) color: vec4f,' : ''} ${instanced ? '@location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f,' : ''} }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f ${colors ? ', @location(1) color: vec4f' : ''} }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
+  ${colors ? 'o.color = i.color;' : ''}
   ${map ? 'o.vUv = (mat3x3f(D.uv0.xyz, D.uv1.xyz, D.uv2.xyz) * vec3f(i.uv, 1.0)).xy;' : 'o.vUv = vec2f(0.0);'}
-  ${vc ? 'o.vCol = i.color;' : ''}
   var mv = vec4f(i.position, 1.0);
   ${instanced ? 'mv = mat4x4f(i.im0, i.im1, i.im2, i.im3) * mv;' : ''}
   mv = D.modelView * mv;
@@ -873,7 +1095,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f${vc ? ', @l
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   var c = D.diffuse;
   ${map ? 'c *= textureSample(mapT, mapS, v.vUv);' : ''}
-  ${vc ? 'c = vec4f(c.rgb * v.vCol, c.a);' : ''}
+  ${colors ? 'c *= v.color;' : ''}
   ${opaque ? 'c.a = 1.0;' : ''}
   return c;
 }`;
@@ -882,6 +1104,8 @@ const basic = {
   name: 'basic',
   match: m =>
     m.isMeshBasicMaterial &&
+    // (the rooms inside ships have a program of their own, programs-space.js)
+    !m.userData.compartment &&
     !m.alphaMap &&
     !m.envMap &&
     !m.lightMap &&
@@ -889,17 +1113,12 @@ const basic = {
     !m.specularMap &&
     !m.alphaTest &&
     !m.wireframe,
-  key: (m, instanced) => 'basic|' + (m.map ? 'M' : '') + (m.vertexColors ? 'C' : '') + (instanced ? 'I' : '') + (basicOpaque(m) ? 'O' : ''),
-  code: (m, instanced) => basicCode(!!m.map, !!m.vertexColors, instanced, basicOpaque(m)),
-  attributes: (m, instanced) => {
-    const vertex = [['position', 3, 0]];
-    if (m.map) vertex.push(['uv', 2, 1]);
-    if (m.vertexColors) vertex.push(['color', 3, 2]);
-    return {
-      vertex,
-      instance: instanced ? [['instanceMatrix', 16, 8]] : []
-    };
-  },
+  key: (m, instanced) => 'basic|' + (m.map ? 'M' : '') + (instanced ? 'I' : '') + (basicOpaque(m) ? 'O' : '') + (m.vertexColors ? 'C' : ''),
+  code: (m, instanced) => basicCode(!!m.map, instanced, basicOpaque(m), m.vertexColors),
+  attributes: (m, instanced) => ({
+    vertex: [['position', 3, 0], ...(m.map ? [['uv', 2, 1]] : []), ...(m.vertexColors ? [['color', 4, 2]] : [])],
+    instance: instanced ? [['instanceMatrix', 16, 8]] : []
+  }),
   layout: texBinding(0),
   textures: m => [m.map],
   params(m, f, o) {
@@ -961,6 +1180,7 @@ export function simple(spec) {
   return {
     name: spec.name,
     twice: spec.twice,
+    depthFragment: spec.depthFragment, // (what cuts or sets its own depth, drawn for the depth alone)
     match: spec.match,
     key: (m, instanced) => spec.name + (instanced ? '|I' : '') + (spec.variant ? '|' + spec.variant(m) : ''),
     code: (m, instanced) => head + spec.code(m, instanced),
@@ -976,6 +1196,7 @@ export function simple(spec) {
     soft: spec.soft ? () => true : undefined,
     // (false: it has no use for a thing's place before the camera, which is another in every frame)
     modelView: spec.modelView,
+    copiesScene: spec.copiesScene, // (scenepicture.js)
     params(m, f, base) {
       const U = m.uniforms;
       for (const [name, kind, k] of at) {
@@ -1010,11 +1231,12 @@ struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f, @location(2) 
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vLook: vec3f, @location(2) vT: vec3f, @location(3) vB: vec3f, @location(4) vN: vec3f, @location(5) vFlip: f32 }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vUv = i.uvRect.xy + i.uv * i.uvRect.zw; o.vLook = i.look; o.vFlip = sign(i.uvRect.w);
+  let place = D.model * mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0);
+  o.vUv = i.uvRect.xy + i.uv * i.uvRect.zw; o.vLook = vec3f(i.look.x * throughCloud(place.xyz), i.look.yz); o.vFlip = sign(i.uvRect.w);
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3);
   let m = mat3x3f(im[0].xyz, im[1].xyz, im[2].xyz);
   o.vT = normalize(m[0]); o.vB = normalize(m[1]); o.vN = normalize(cross(m[0], m[1]));
-  o.pos = glDepth(P.proj * P.view * D.model * im * vec4f(i.position, 1.0));
+  o.pos = glDepth(P.proj * P.view * place);
   return o;
 }`;
 
@@ -1092,12 +1314,13 @@ const shield = simple({
     const C = !!(m.defines && m.defines.USE_VCOLOR);
     return `
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, ${C ? '@location(3) color: vec4f,' : ''} }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(4) vNz: f32, ${C ? '@location(3) vColor: vec4f,' : ''} }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(4) vNz: f32, @location(5) vThrough: f32, ${C ? '@location(3) vColor: vec4f,' : ''} }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   o.vUv = i.uv;
   o.vNz = i.normal.z;
   let wp = D.model * vec4f(i.position, 1.0);
+  o.vThrough = throughCloud(wp.xyz);
   ${C ? 'o.vColor = i.color;' : ''}
   o.pos = glDepth(P.proj * P.view * wp);
   return o;
@@ -1108,7 +1331,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let sw = textureSample(waveMapT, waveMapS, vec2f(v.vUv.x * D.distortScale, v.vUv.y * D.distortScale + D.time * D.distortScroll));
   var sc = sb.rgb * sw.rgb * D.shieldColor * clamp(v.vNz + D.edgeBrightness, 0.0, 1.0);
   ${C ? 'sc *= v.vColor.rgb;' : ''}
-  return vec4f(sc * D.opacity, 1.0);
+  return vec4f(sc * D.opacity * v.vThrough, 1.0);
 }`;
   }
 });
@@ -1117,24 +1340,39 @@ const skydome = simple({
   name: 'skydome',
   match: m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.clouds && !!m.uniforms.cloudScale && !!m.uniforms.cloudRate,
   params: [
+    ['skyLights', 'm4'],
+    ['skyLightsY', 'c3'],
     ['cloudScale', 'f'],
+    ['skyLightsZ', 'c3'],
     ['cloudRate', 'f'],
-    ['time', 'f']
+    ['emissive', 'c3'],
+    ['time', 'f'],
+    ['cover', 'v4']
   ],
   textures: ['map', 'clouds'],
   vertex: () => [
     ['position', 3, 0],
-    ['uv', 2, 1]
+    ['uv', 2, 1],
+    ['normal', 3, 2],
+    ['color', 4, 3]
   ],
   code: () => `
-struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vDir: vec3f }
-@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.vDir = (D.model * vec4f(i.position, 1.0)).xyz - P.cameraPosition; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f, @location(2) normal: vec3f, @location(3) color: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vDir: vec3f, @location(2) vNormal: vec3f, @location(3) vColor: vec4f }
+@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.vColor = i.color; o.vNormal = (D.model * vec4f(i.normal, 0.0)).xyz; o.vDir = (D.model * vec4f(i.position, 1.0)).xyz - P.cameraPosition; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
 ${SUN_HAZE}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let base = textureSample(mapT, mapS, v.vUv).rgb;
-  let c = textureSample(cloudsT, cloudsS, v.vUv * D.cloudScale + vec2f(D.time * D.cloudRate, 0.0));
-  var col = base + c.rgb * c.a * 0.35;
+  let c = textureSample(cloudsT, cloudsS, vec2f(v.vUv.x + D.time * D.cloudRate, v.vUv.y) * D.cloudScale);
+  let inward = -normalize(v.vNormal);
+  let ways = transpose(mat3x3f(vec3f(D.skyLights[0].w, D.skyLights[1].w, D.skyLights[2].w), D.skyLightsY, D.skyLightsZ));
+  let x = inward * ways;
+  let reach = 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5);
+  let summed = D.skyLights[0].rgb * reach.x + D.skyLights[1].rgb * reach.y + D.skyLights[2].rgb * reach.z + D.skyLights[3].rgb;
+  let light = clamp(summed * v.vColor.rgb + D.emissive, vec3f(0.0), vec3f(1.0));
+  var col = clamp(mix(base, c.rgb, c.a * v.vColor.a) * light * 2.0, vec3f(0.0), vec3f(1.0));
+  // a closed cloud over all of it, as in terrain.js
+  col = mix(col, D.cover.rgb * (0.78 + 0.34 * dot(c.rgb, vec3f(0.333)) * c.a), D.cover.a);
   // the map's fog toward the horizon (see SKY_HAZE in terrain.js)
   if (P.fogRange.y > 0.0) {
     let k = 1.0 - smoothstep(-0.02, 0.2, normalize(v.vDir).z);
@@ -1227,63 +1465,45 @@ const sheetVertex = () => [
   ['depth', 1, 1]
 ];
 
-const waterUnder = simple({
-  name: 'waterUnder',
-
-  match: m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.under && !!m.uniforms.shore,
-
-  params: [
-    ['under', 'c3'],
-    ['time', 'f'],
-    ['shore', 'v2']
-  ],
-
-  vertex: sheetVertex,
-
-  code: () =>
-    SHEET_WGSL +
-    SHORE_WGSL +
-    sheetVS(false) +
-    `
-
-@fragment fn fs(v: VOut) -> @location(0) vec4f { let a = shoreAlpha(v.vDepth) * sheetHaze(v.vWorld); return vec4f(vec3f(1.0 - a) + a * D.under, 1.0); }`
-});
-
-const waterOver = simple({
-  name: 'waterOver',
-
-  match: m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.over && !!m.uniforms.ripple,
-
+const water = simple({
+  name: 'water',
+  copiesScene: true,
+  match: m => m.isShaderMaterial && !!m.uniforms && !!m.uniforms.refraction && !!m.uniforms.under && !!m.uniforms.ripple,
   params: [
     ['mirror', 'm4'],
     ['over', 'c3'],
     ['bend', 'f'],
+    ['under', 'c3'],
+    ['bendUnder', 'f'],
     ['ripple', 'v4'],
+    ['shore', 'v2'],
     ['side', 'f'],
-    ['time', 'f'],
-    ['shore', 'v2']
+    ['time', 'f']
   ],
-
-  textures: ['bump', 'reflection', 'fog'],
-
+  textures: ['bump', 'reflection', 'refraction', 'fog', 'skyMap'],
   vertex: sheetVertex,
-
   code: () =>
     SHEET_WGSL +
     SHORE_WGSL +
     sheetVS(true) +
     `
-
+fn skyToward(way: vec3f) -> vec3f {
+  let a = abs(way);
+  var face = 0.0; var forward = vec3f(0.0); var up = vec3f(0.0, 0.0, 1.0);
+  if (a.x >= a.y && a.x >= a.z) { face = select(1.0, 0.0, way.x > 0.0); forward = vec3f(sign(way.x), 0.0, 0.0); }
+  else if (a.y >= a.z) { face = select(3.0, 2.0, way.y > 0.0); forward = vec3f(0.0, sign(way.y), 0.0); }
+  else { face = select(5.0, 4.0, way.z > 0.0); forward = vec3f(0.0, 0.0, sign(way.z)); up = vec3f(0.0, 1.0, 0.0); }
+  let at = clamp(vec2f(dot(way, cross(forward, up)), dot(way, up)) / max(dot(way, forward), 1e-4) * 0.5 + 0.5, vec2f(0.004), vec2f(0.996));
+  return textureSampleLevel(skyMapT, skyMapS, vec2f((face + at.x) / 6.0, at.y), 0.0).rgb;
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-
-  let d = (textureSample(bumpT, bumpS, slide(v.vWorld, D.ripple, -0.7853982)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, D.ripple, 0.7853982)).xy - 0.5) * 2.0;
-
-  let r = textureSample(reflectionT, reflectionS, clamp((v.vMirror.xy + d * D.bend * 200.0) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
-
+  let d = (textureSample(bumpT, bumpS, slide(v.vWorld, D.ripple, -0.7853982)).xyz - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, D.ripple, 0.7853982)).xyz - 0.5) * 2.0;
+  let push = d.xy * 200.0 / v.vMirror.w;
+  let mirrored = textureSample(reflectionT, reflectionS, clamp(v.vMirror.xy / v.vMirror.w + push * D.bend, vec2f(0.002), vec2f(0.998))).rgb;
+  let below = textureSampleLevel(refractionT, refractionS, clamp(v.pos.xy / vec2f(textureDimensions(refractionT)) + push * D.bendUnder, vec2f(0.002), vec2f(0.998)), 0.0).rgb;
+  let sky = skyToward(reflect(normalize(v.vWorld - P.cameraPosition), normalize(d * vec3f(1.0, 1.0, 15.0))));
   let seen = mix(0.3, 1.0, textureSample(fogT, fogS, v.vWorld.xy / D.side).r);
-
-  return vec4f(r * D.over * shoreAlpha(v.vDepth) * seen * sheetHaze(v.vWorld), 1.0);
-
+  return vec4f((mirrored * D.over * seen + below * D.under) * sky, shoreAlpha(v.vDepth) * sheetHaze(v.vWorld));
 }`
 });
 
@@ -1372,7 +1592,7 @@ const ice = simple({
 });
 
 const onlyLaser = m =>
-  !!m.uniforms && Object.keys(m.uniforms).length === 3 && 'map' in m.uniforms && 'zScale' in m.uniforms && 'depthSpan' in m.uniforms;
+  !!m.uniforms && Object.keys(m.uniforms).length === 4 && 'cloudRange' in m.uniforms && 'map' in m.uniforms && 'zScale' in m.uniforms && 'depthSpan' in m.uniforms;
 const LASER_HEAD =
   'attribute vec4 center; attribute vec4 dir; attribute vec4 cell; attribute vec3 tint; uniform float zScale; uniform vec2 depthSpan;';
 const laserIn = `
@@ -1380,9 +1600,10 @@ struct VIn { @location(0) position: vec3f, @location(1) center: vec4f, @location
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec3f }`;
 const laserOut = `
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let t = textureSample(mapT, mapS, v.vUv);
-  return vec4f(t.rgb * v.vTint * t.a, 1.0);
+  return vec4f(textureSample(mapT, mapS, v.vUv).rgb * v.vTint, 1.0);
 }`;
+// (the sleek look dims a bolt by its picture's alpha)
+const sleekOut = laserOut.replace('* v.vTint', '* v.vTint * textureSample(mapT, mapS, v.vUv).a');
 const laserOverOut = `
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
@@ -1457,7 +1678,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
     `
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vTint = i.tint;
+  o.vTint = i.tint * throughCloud(i.center.xyz);
   let h = P.view * vec4f(i.center.xyz, 1.0); let f = normalize((P.view * vec4f(i.dir.xyz, 0.0)).xyz);
   let s = i.dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * D.depthSpan.x - D.depthSpan.y) * D.zScale);
   let A = h.xyz + f * i.center.w * 0.5; let B = h.xyz - f * i.center.w * 0.5;
@@ -1523,12 +1744,12 @@ const kiteSpec = {
   o.pos = glDepth(P.proj * vec4f(h.xy + off, h.z, 1.0));
   return o;
 }` +
-    laserOut
+    sleekOut
       : laserIn +
     `
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vTint = i.tint;
+  o.vTint = i.tint * throughCloud(i.center.xyz);
   let h = P.view * vec4f(i.center.xyz, 1.0); let f = (P.view * vec4f(i.dir.xyz, 0.0)).xyz;
   let s = i.dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * D.depthSpan.x - D.depthSpan.y) * D.zScale);
   let fl = length(f.xy);
@@ -1576,6 +1797,15 @@ const modelCity = {
   textures: m => [...model.textures(m), m.uniforms.cityGrain.value]
 };
 
+// Asteroids: any of the model's programs with the rock noise on top
+const modelRock = {
+  ...modelReflect,
+  name: 'modelRock',
+  match: m => !!(m.isShaderMaterial && m.defines && m.defines.DETAIL && m.vertexShader === env.programSources.VERT),
+  layout: [...modelReflect.layout, ...texBinding(8, 'float', '3d')],
+  textures: m => [...modelReflect.textures(m), rockNoise()]
+};
+
 const baySurface = simple({
   name: 'baySurface',
   textures: ['map'],
@@ -1615,17 +1845,20 @@ fn bayLit(wp: vec3f, n: vec3f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  return vec4f(t.rgb * D.tint * bayLit(v.wp, normalize(v.n)), 1.0);
+  return vec4f(mix(P.fogTint, t.rgb * D.tint * bayLit(v.wp, normalize(v.n)), throughCloud(v.wp)), 1.0);
 }`
 });
 
 export const families = [
+  d3d9Particle,
   d3d9Effect,
   model,
+  modelRock,
   modelReflect,
   modelCity,
   terrain,
   particles,
+  litParticles,
   basic,
   baySurface,
   decals,
@@ -1635,8 +1868,7 @@ export const families = [
   pills,
   bolts,
   ghost,
-  waterUnder,
-  waterOver,
+  water,
   lava,
   ice,
   laserBeam,

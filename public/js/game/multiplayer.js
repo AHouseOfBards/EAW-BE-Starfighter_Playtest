@@ -13,29 +13,37 @@ import { advancedOptions, battlefrontLayout, battlefrontLists, fillMapLists, pla
 import { seatsFor } from './hotjoin.js';
 import { escapeLeaves, setTitle, sfMapSummary, sfOptionGroups, sfSetupOptions } from './sfoptions.js';
 import { weatherLabel } from './sfweather.js';
+import { battleMatch, battleSides, campaignMatch, campaignVariant, chooseSeat, savedMatch, savedSides, savedSlots } from './matchsetup.js';
 import { openInstantBattle } from './instantmenu.js';
 import { dynamicMaps, isDynamic, parseDynamic, adoptDynamic, seedBar, dockSeedBar, shareDynamicMap } from './dynamicmap.js';
 import { startMarks } from './mapstarts.js';
 import { loadCampaignData } from './galaxy.js';
 import { contentNow } from '../content.js';
-import { listingContent, listLocalPref, setListLocalPref, describeListing, detailLines } from './lobbycontent.js';
+import { controlModes, frontModes, runningMods } from './gamemodes.js';
+import { decideGround, watchGrounds } from './battlegrounds.js';
+import { battleValues, openSetupScreen } from './setupscreen.js';
+import { tellPiloting } from './squadronpiloting.js';
+import { limitsMaps, loadMapSizes, mapFits } from './mapsizes.js';
+import { serverGuide } from '../serveroffer.js';
+import { listedBehind, listingContent, listLocalPref, setListLocalPref, describeListing, detailLines } from './lobbycontent.js';
 import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unpackMatchSave } from './savegame.js';
 import { inApp } from '../platform.js';
 import { browserMath, helloRefusal } from './mathcheck.js';
+import { openServerConsole } from '../serverconsole.js';
+import { dataFingerprint } from './datafingerprint.js';
+import { hostBattlefront } from './battlefrontsettings.js';
 import { battleChecks, optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText, localCraftScale } from './campaignsettings.js';
 import { sfFactionsOf, sfSideLabel } from './sffactions.js';
 import { sfMapName } from './sfmapnames.js';
 import { hardcoreLabel } from './sfhardcore.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide, sfSquadsPerSide, DS_VARIANTS, SF_NET_FORMAT } from './sfmodes.js';
+import { ownLine, ownText } from '../ownlabels.js';
 
 // The AI difficulty a Starfighter battle's listing names (`ai`), as its AI list shows it.
 const AI_NAMES = { easy: ['TEXT_EASY_AI_PLAYER', 'Easy AI'], medium: ['TEXT_MEDIUM_AI_PLAYER', 'Medium AI'], hard: ['TEXT_HARD_AI_PLAYER', 'Hard AI'] };
 const aiName = ai => (ai === 'hardcore' ? hardcoreLabel() : AI_NAMES[ai] ? T(...AI_NAMES[ai]) : '');
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide, sfSquadsPerSide, DS_VARIANTS, SF_NET_FORMAT } from './sfmodes.js';
 
-const T = (id, fallback) => {
-  const s = db.text.get(id);
-  return s ?? fallback;
-};
+const T = (id, fallback) => db.text.get(id) ?? ownText(fallback);
 const NAME_KEY = 'swr.mpname';
 const MAX_TEAMS = 10;
 
@@ -52,30 +60,7 @@ export const storeName = n => {
   } catch {}
 };
 
-export function dataFingerprint() {
-  let h = 0x811c9dc5;
-  const mix = s => {
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 0x01000193);
-    }
-  };
-  let made = 0; // (types a Starfighter battle played earlier on this page has made: a player without them has the same data)
-  for (const [name, t] of db.types) {
-    if (t.made) {
-      made++;
-      continue;
-    }
-    mix(name);
-    for (const [k, v] of t.props) {
-      mix(k);
-      for (const x of v) mix(x);
-    }
-  }
-  return (h >>> 0).toString(16) + ':' + (db.types.size - made);
-}
-
-export { browserMath, helloRefusal };
+export { browserMath, campaignVariant, dataFingerprint, helloRefusal };
 
 export function inviteLink(gameId, kind = 'internet') {
   const u = inApp() ? new URL('play.html', SITE + '/') : new URL(location.pathname, location.origin);
@@ -88,11 +73,13 @@ export function inviteLink(gameId, kind = 'internet') {
 export function inviteLines(gameId, kind = 'internet') {
   const lines = [];
   lines.push({
-    text: 'Invite link (click to copy, send it to whoever you want to play): ' + inviteLink(gameId, kind),
+    text: ownText('Invite link (click to copy, send it to whoever you want to play): ') + inviteLink(gameId, kind),
     copy: inviteLink(gameId, kind)
   });
   lines.push({
-    text: `Join code (click to copy, players enter it at Join by Code in the ${kind === 'lan' ? 'LAN' : 'internet'} lobby): ${gameId}`,
+    text: (kind === 'lan'
+      ? ownText('Join code (click to copy, players enter it at Join by Code in the LAN lobby): ')
+      : ownText('Join code (click to copy, players enter it at Join by Code in the internet lobby): ')) + gameId,
     copy: gameId
   });
   return lines;
@@ -113,7 +100,7 @@ export function parseJoinCode(text) {
 async function askJoinCode() {
   const dlg = await openDialog('IDD_ENTER_GAME_PASSWORD_DIALOG', lobbyScreen);
   if (!dlg) {
-    const p = prompt('Enter the join code or invite link:');
+    const p = prompt(ownText('Enter the join code or invite link:'));
     return p === null ? null : p;
   }
   const labels = [...dlg.el.querySelectorAll('[data-id="IDC_STATIC"]')];
@@ -122,8 +109,8 @@ async function askJoinCode() {
     if (el._setText) el._setText(text);
     else el.textContent = text;
   };
-  paint(labels[0], 'Join by Code');
-  paint(labels[1], 'Code');
+  paint(labels[0], ownText('Join by Code'));
+  paint(labels[1], ownText('Code'));
   const box = dlg.edit('IDC_INTERNET_GAME_PASSWORD_EDIT');
   if (box) {
     box.maxLength = 300;
@@ -131,13 +118,13 @@ async function askJoinCode() {
     box.spellcheck = false;
     box.focus();
   }
-  dlg.setText('IDC_OK', 'Join');
+  dlg.setText('IDC_OK', () => ownText('Join'));
   const cancel = dlg.def.controls.find(c => c.id === 'IDC_CANCEL_BUTTON'),
     ok = dlg.def.controls.find(c => c.id === 'IDC_OK');
   const paste = cancel && ok && dlg.clone('IDC_CANCEL_BUTTON', 'IDC_SWR_PASTE_CODE', parseFloat(dlg.ctl('IDC_CANCEL_BUTTON').style.left) + (parseFloat(dlg.ctl('IDC_OK').style.left) - parseFloat(dlg.ctl('IDC_CANCEL_BUTTON').style.left)) / 2, null);
   if (paste) {
     paste.classList.remove('off');
-    dlg.setText('IDC_SWR_PASTE_CODE', 'Paste');
+    dlg.setText('IDC_SWR_PASTE_CODE', () => ownText('Paste'));
   }
   return new Promise(done => {
     const finish = v => {
@@ -147,7 +134,7 @@ async function askJoinCode() {
     const hint = () => {
       if (!box) return;
       box.value = '';
-      box.placeholder = 'Press Ctrl+V to paste';
+      box.placeholder = ownText('Press Ctrl+V to paste');
       box.focus();
     };
     dlg.on('IDC_SWR_PASTE_CODE', () => {
@@ -259,9 +246,13 @@ export const GAME_TYPES = [
 export function planetaryMapPicker(dialog, settings, official, custom, changed) {
   const battlefront = settings.type === 'planetary';
   const kind = battlefront ? 'battlefront' : 'orbitalRTS';
-  const rowsFor = (catalog, other) => skirmishMapRows(kind, catalog, planetaryPairs(catalog, other));
-  const standardRows = rowsFor(official, custom);
-  const customRows = rowsFor(custom, official);
+  const rowsFor = (catalog, other) => skirmishMapRows(kind, catalog, planetaryPairs(catalog, other), battlefront ? settings.battles : undefined);
+  // the space maps the mode can be fought on, or the land maps it is fought over (battlegrounds.js)
+  const roomy = catalog => {
+    if (settings.groundMaps) return { ...catalog, space: settings.groundMaps };
+    return limitsMaps(settings) ? { ...catalog, space: catalog.space.filter(map => mapFits(map, settings)) } : catalog;
+  };
+  let standardRows, customRows;
   const lists = battlefront ? battlefrontLists : [{ id: 'IDC_STAGING_MAP_LIST', variant: 'orbital' }];
   const matches = row => row.file === settings.mapFile && row.spaceMap === settings.spaceMap;
   const choose = row => {
@@ -279,12 +270,22 @@ export function planetaryMapPicker(dialog, settings, official, custom, changed) 
     });
     if (!initial && different) changed();
   };
-  dialog.enable('IDC_SELECT_OFFICIAL_MAPS', !!standardRows.length);
-  dialog.enable('IDC_SELECT_CUSTOM_MAPS', !!customRows.length);
   dialog.on('IDC_SELECT_OFFICIAL_MAPS', () => fill(standardRows));
   dialog.on('IDC_SELECT_CUSTOM_MAPS', () => fill(customRows));
-  const refresh = () => fill(!standardRows.length || customRows.some(matches) ? customRows : standardRows, true);
+  const refresh = () => {
+    standardRows = rowsFor(roomy(official), custom);
+    customRows = rowsFor(roomy(custom), official);
+    dialog.enable('IDC_SELECT_OFFICIAL_MAPS', !!standardRows.length);
+    dialog.enable('IDC_SELECT_CUSTOM_MAPS', !!customRows.length);
+    fill(!standardRows.length || customRows.some(matches) ? customRows : standardRows, true);
+  };
   refresh();
+  refresh.rows = () => [...new Set([...standardRows, ...customRows])];
+  refresh.choose = row => {
+    choose(row);
+    refresh();
+    changed();
+  };
   return refresh;
 }
 
@@ -297,10 +298,10 @@ const UNSUPPORTED = /not\s+supported|unsupported/i;
 export const gameTypeName = g =>
   T(g.text, g.fallback)
     .replace(/\s*[([][^)\]]*(?:not\s+supported|unsupported)[^)\]]*[)\]]/gi, '')
-    .trim() || g.fallback;
+    .trim() || ownText(g.fallback);
 export const gameTypeAbout = g => {
   const text = T(g.desc, g.about || '');
-  return UNSUPPORTED.test(text) ? g.about || '' : text;
+  return UNSUPPORTED.test(text) ? ownText(g.about || '') : text;
 };
 const typeLabel = mode => gameTypeName(gameType(mode === 'galactic' ? 'campaign' : mode));
 const TYPE_KEY = 'swr.mptype';
@@ -397,23 +398,25 @@ export async function multiplayerCampaigns() {
   return official ? [...mp, ...rows] : rows;
 }
 
-export function campaignVariant(entry, faction) {
-  const key = String(faction || '').toUpperCase();
-  return entry.variants?.find(v => String(v.str('Starting_Active_Player')).toUpperCase() === key) || entry.campaign;
-}
-
 // (the Starfighter modes are hosted from Starfighter Command: sfhostgame.js)
-async function hostOptions({ name, campaigns, maps, landMaps, customMaps }) {
+// `menu`: the button of the main menu whose modes alone are offered.
+async function hostOptions({ name, campaigns, maps, landMaps, customMaps, menu = '' }) {
   const official = { space: maps, land: landMaps };
   const hasPairs = planetaryPairs(official, customMaps).size || planetaryPairs(customMaps, official).size;
-  const types = GAME_TYPES.filter(
+  const paired = hasPairs && !menu ? await frontModes().catch(() => []) : [];
+  const offered = GAME_TYPES.filter(
     g =>
       !isSfMode(g.type) &&
-      (g.type !== 'planetaryRTS' || hasPairs) &&
+      (!menu || g.type === 'planetary') &&
       (g.type !== 'campaign' || campaigns.length) &&
       (g.type === 'campaign' || g.type === 'space' || g.type === 'instant' || g.type === 'planetary' || landMaps.length || customMaps.land.length)
   );
-  let type = (() => {
+  // every mode on two fronts and every mode fought as one of the units has a row of its own
+  const ruled = { planetaryRTS: paired, planetary: await controlModes(menu).catch(() => []) };
+  if (ruled.planetary.some(limitsMaps)) await loadMapSizes([...maps, ...customMaps.space]);
+  const types = offered.flatMap(g => !ruled[g.type] ? { ...g, key: g.type } :
+    ruled[g.type].map(mode => ({ ...g, key: g.type + ':' + mode.id, rules: mode.id, battles: mode.battles, smallestMap: mode.smallestMap, largestMap: mode.largestMap, fallback: mode.name, about: mode.description || g.about })));
+  let chosen = (() => {
     try {
       const saved = localStorage.getItem(TYPE_KEY);
       return sfModeKey(saved) || saved;
@@ -421,9 +424,9 @@ async function hostOptions({ name, campaigns, maps, landMaps, customMaps }) {
       return null;
     }
   })();
-  if (!types.some(g => g.type === type)) type = types[0].type;
+  chosen = types.find(g => g.key === chosen) || types[0];
   const dlg = await openDialog('IDD_INTERNET_HOST_OPTIONS_DIALOG', lobbyScreen);
-  if (!dlg) return { name: `${name}'s game`, password: '', type };
+  if (!dlg) return { name: `${name}'s game`, password: '', type: chosen.type, rules: chosen.rules, rulesName: chosen.rules && chosen.fallback, battles: chosen.battles, smallestMap: chosen.smallestMap, largestMap: chosen.largestMap };
   for (const id of ['IDC_INTERNET_HOST_CLAN_COMBO', 'IDC_TEXT_HOST_CLAN']) dlg.show(id, false);
   const nameBox = dlg.edit('IDC_INTERNET_GAME_NAME_EDIT'),
     passBox = dlg.edit('IDC_INTERNET_GAME_PASSWORD_EDIT');
@@ -441,26 +444,25 @@ async function hostOptions({ name, campaigns, maps, landMaps, customMaps }) {
     box.type = 'checkbox';
     box.checked = listLocalPref();
     box.onchange = () => setListLocalPref(box.checked);
-    label.append(box, ' Show my local mod names on the game list');
+    label.append(box, ownText(' Show my local mod names on the game list'));
     label.style.cssText = `position:absolute;left:${passBox.style.left || passBox.offsetLeft + 'px'};top:calc(${passBox.style.top || passBox.offsetTop + 'px'} + ${passBox.offsetHeight + 8}px);font-size:12px;color:inherit;white-space:nowrap`;
     passBox.parentElement?.appendChild(label);
   }
   const describe = () => {
-    const g = gameType(type);
-    dlg.setText('IDC_GAME_TYPE_DESCRIPTION_TEXT', gameTypeAbout(g));
+    dlg.setText('IDC_GAME_TYPE_DESCRIPTION_TEXT', gameTypeAbout(chosen));
     const d = dlg.ctl('IDC_GAME_TYPE_DESCRIPTION_TEXT');
     if (d) d.style.whiteSpace = 'normal';
   };
   dlg
     .list(
       'IDC_GAME_TYPE_LIST',
-      types.map(g => ({ key: g.type, label: gameTypeName(g) })),
+      types.map(g => ({ key: g.key, label: gameTypeName(g) })),
       row => {
-        type = row.key;
+        chosen = types.find(g => g.key === row.key);
         describe();
       }
     )
-    ?.select(type);
+    ?.select(chosen.key);
   describe();
   return new Promise(done => {
     const finish = v => {
@@ -469,9 +471,9 @@ async function hostOptions({ name, campaigns, maps, landMaps, customMaps }) {
     };
     dlg.on('IDC_INTERNET_CREATE_GAME_BUTTON', () => {
       try {
-        localStorage.setItem(TYPE_KEY, type);
+        localStorage.setItem(TYPE_KEY, chosen.key);
       } catch {}
-      finish({ name: (nameBox?.value.trim() || `${name}'s game`).slice(0, 48), password: passBox?.value || '', type });
+      finish({ name: (nameBox?.value.trim() || `${name}'s game`).slice(0, 48), password: passBox?.value || '', type: chosen.type, rules: chosen.rules, rulesName: chosen.rules && chosen.fallback, battles: chosen.battles, smallestMap: chosen.smallestMap, largestMap: chosen.largestMap });
     });
     dlg.on('IDC_CANCEL_BUTTON', () => finish(null));
     dlg.on('IDC_DIALOG_CLOSE_BUTTON', () => finish(null));
@@ -483,15 +485,15 @@ function configurePassword(field) {
   field.type = 'password';
   field.maxLength = 24;
   field.autocomplete = 'new-password';
-  field.placeholder = 'Game only. Never reuse.';
-  field.title = PASSWORD_WARNING;
-  field.setAttribute('aria-description', PASSWORD_WARNING);
+  field.placeholder = ownText('Game only. Never reuse.');
+  field.title = ownText(PASSWORD_WARNING);
+  field.setAttribute('aria-description', ownText(PASSWORD_WARNING));
 }
 
 async function askPassword() {
   const dlg = await openDialog('IDD_ENTER_GAME_PASSWORD_DIALOG', lobbyScreen);
   if (!dlg) {
-    return prompt(PASSWORD_WARNING + '\n' + T('TEXT_ENTER_GAME_PASSWORD', 'Enter the password for this game:'));
+    return prompt(ownText(PASSWORD_WARNING) + '\n' + T('TEXT_ENTER_GAME_PASSWORD', 'Enter the password for this game:'));
   }
   const box = dlg.edit('IDC_INTERNET_GAME_PASSWORD_EDIT');
   if (box) {
@@ -572,6 +574,7 @@ export async function openMultiplayer({
   version,
   join: invited = null,
   kind = 'internet',
+  menu = '',
   sf = false,
   hostSf = null // (cancel, kind) => Starfighter Command's own set-up for a host, in place of the game's
 }) {
@@ -712,7 +715,8 @@ export async function openMultiplayer({
     shown = '';
   const priv = kind === 'lan';
   const mapName = mapTitle;
-  const campaigns = await multiplayerCampaigns();
+  const campaigns = await multiplayerCampaigns(),
+    controlled = await controlModes(null).catch(() => []);
   const campaignName = n => {
     const c = campaigns.find(x => x.name.toUpperCase() === String(n).toUpperCase());
     return c ? c.label : String(n).replace(/_/g, ' ');
@@ -720,9 +724,9 @@ export async function openMultiplayer({
   const refresh = async () => {
     if (priv) {
       dlg.list('IDC_GAME_LIST', [
-        { key: 'a', label: 'Games hosted here are private: they are not listed anywhere.' },
-        { key: 'b', label: "Host Game, then send the join code from the game's chat to your friends." },
-        { key: 'c', label: "To join a friend's game, enter their join code at Join by Code." }
+        { key: 'a', label: ownText('Games hosted here are private: they are not listed anywhere.') },
+        { key: 'b', label: ownText("Host Game, then send the join code from the game's chat to your friends.") },
+        { key: 'c', label: ownText("To join a friend's game, enter their join code at Join by Code.") }
       ]);
       return;
     }
@@ -731,7 +735,7 @@ export async function openMultiplayer({
       // a starfighter battle takes pilots while it is being fought (sfnet.js), and only then: there is no room to wait
       // in before it
       // (Starfighter Command lists only Starfighter battles, the game's own Multiplayer only the rest)
-      games = (await listGames()).filter(g => isSfMode(g.mode) === sf && (isSfMode(g.mode) ? g.started : !g.started || g.hotjoin));
+      games = (await listGames()).filter(g => isSfMode(g.mode) === sf && (sf ? g.started : (!g.started || g.hotjoin) && listedBehind(g, menu, controlled)));
     } catch (e) {
       failed = e;
       games = [];
@@ -743,8 +747,8 @@ export async function openMultiplayer({
       label: g.name,
       parts: [
         // (what a starfighter battle runs is told when it is picked or pointed at: its name leaves no room for it here)
-        (g.locked ? '* ' : '') + g.name + (g.started && !isSfMode(g.mode) ? ' (in battle)' : '') + (ours(g) ? '' : ' (other version)') + (isSfMode(g.mode) ? '' : `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`),
-        typeLabel(g.mode),
+        (g.locked ? '* ' : '') + g.name + (g.dedicated ? ownText(' (dedicated)') : '') + (g.started && !isSfMode(g.mode) ? ownText(' (in battle)') : '') + (ours(g) ? '' : ownText(' (other version)')) + (isSfMode(g.mode) ? '' : `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`),
+        ownText(controlled.find(mode => mode.id === g.rules)?.name || '') || typeLabel(g.mode),
         `${g.players}/${g.slots}`,
         g.mode === 'galactic' ? campaignName(g.map) : isSfMode(g.mode) ? sfMapName(g.map) : mapName(g.map),
         isSfMode(g.mode) ? aiName(g.ai) : ''
@@ -772,7 +776,7 @@ export async function openMultiplayer({
     games.forEach((g, i) => els[i] && (els[i].title = detailLines(g, { version, data }).join('\n')));
     if (picked && games.some(g => g.id === picked.id)) list?.select(picked.id);
     else picked = null;
-    if (failed) say(sf ? 'The game list could not be reached. Check your connection, then press Refresh.' : 'The game list could not be reached: ' + failed.message);
+    if (failed) say(sf ? 'The game list could not be reached. Check your connection, then press Refresh.' : ownText('The game list could not be reached: ') + failed.message);
     else if (!games.length) say(T('TEXT_LAN_NO_GAMES', 'No games are open. Host one, or wait for one to appear.'));
   };
   // each list fetch is a paid lobby-service request: skip it while the page is hidden and catch up when it's shown
@@ -810,11 +814,12 @@ export async function openMultiplayer({
         await registration;
       }
       await net.connect(gameId, { host, name: myName(), gated: true });
+      if (!host) openServerConsole(net);
     } catch (e) {
       busy = false;
       // (a Starfighter player is told what to do, not the browser's words for it)
       const why = sf && /^could not connect|failed to fetch|networkerror/i.test(e.message) ? 'the lobby could not be reached. Check your connection, then try again.' : e.message;
-      say((host ? 'Could not open the game: ' : 'Could not join: ') + why);
+      say((host ? ownText('Could not open the game: ') : ownText('Could not join: ')) + why);
       return;
     }
     stop();
@@ -839,7 +844,7 @@ export async function openMultiplayer({
       options,
       sfJoin: !host && (sf || isSfMode(mode)),
       back: () => {
-        openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, sf, hostSf });
+        openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, menu, sf, hostSf });
       }
     });
     if (!ok) {
@@ -853,10 +858,10 @@ export async function openMultiplayer({
     if (text === null || !text.trim()) return;
     const id = parseJoinCode(text);
     if (!id) {
-      say('That is not a join code.');
+      say(ownText('That is not a join code.'));
       return;
     }
-    say('Joining game ' + id + '…');
+    say(ownText('Joining game ') + id + '…');
     enter(id, false);
   };
   const join = () => {
@@ -866,11 +871,11 @@ export async function openMultiplayer({
       return;
     }
     if (picked.version !== version || picked.mod !== data) {
-      say('That game runs a different version of the game or its data.');
+      say(ownText('That game runs a different version of the game or its data.'));
       return;
     }
     if (picked.players >= picked.slots) {
-      say('That game is full.');
+      say(ownText('That game is full.'));
       return;
     }
     enter(picked.id, false, null, picked.locked);
@@ -881,9 +886,9 @@ export async function openMultiplayer({
       storeName(myName());
       stop();
       dlg.close();
-      return hostSf(() => openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, sf, hostSf }), kind);
+      return hostSf(() => openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, menu, sf, hostSf }), kind);
     }
-    const o = await hostOptions({ name: myName(), campaigns, maps, landMaps, customMaps });
+    const o = await hostOptions({ name: myName(), campaigns, maps, landMaps, customMaps, menu });
     if (o) enter(newGameId(), true, o);
   };
   dlg.on(K.host, hostGame);
@@ -902,9 +907,9 @@ export async function openMultiplayer({
     (async () => {
       const listed = await listGames().catch(() => []);
       const g = Array.isArray(listed) ? listed.find(x => x && x.id === invited) : null;
-      const what = g ? `Join "${String(g.name).slice(0, 48)}", hosted by ${String(g.host).slice(0, 32)}?` : 'Join the game you were invited to?';
+      const what = g ? ownText('Join "{name}", hosted by {host}?', { name: String(g.name).slice(0, 48), host: String(g.host).slice(0, 32) }) : ownText('Join the game you were invited to?');
       if (!(await confirmBox(what))) return;
-      say('Joining the game you were invited to…');
+      say(ownText('Joining the game you were invited to…'));
       enter(invited, false, null, '', g?.mode);
     })();
   }
@@ -944,7 +949,7 @@ export async function openMultiplayer({
       const gap = Number.isFinite(prev) ? left - prev : 10 * dlg.kx,
         want = Math.max(...row.map(e => px(e, 'width')));
       if (Number.isFinite(next) && Number.isFinite(want)) b.style.width = Math.max(px(b, 'width'), Math.min(want, next - gap - left)) + 'px';
-      dlg.setText('IDC_SWR_JOIN_BY_CODE', 'Join by Code');
+      dlg.setText('IDC_SWR_JOIN_BY_CODE', () => ownText('Join by Code'));
       dlg.on('IDC_SWR_JOIN_BY_CODE', byCode);
     }
   }
@@ -952,7 +957,18 @@ export async function openMultiplayer({
     stop();
     back();
   });
+  offerServerGuide(dlg);
   return true;
+}
+
+// The original's Community button has no use here: it leads to the guide for hosting a dedicated server.
+async function offerServerGuide(dlg) {
+  const button = 'IDC_INTERNET_COMMUNITY_BUTTON',
+    guide = dlg.ctl(button) && (await serverGuide());
+  if (!guide || !dlg.ctl(button)) return;
+  dlg.setText(button, () => ownText('Dedicated Server'));
+  dlg.enable(button, true);
+  dlg.on(button, () => window.open(guide, '_blank', 'noopener'));
 }
 
 const CHEATS_BOX_OFFSET = 240;
@@ -967,7 +983,7 @@ function hotJoinBox(dlg, st) {
       rows = dlg.ctl('IDC_SWR_GROUND_AUTORESOLVE') ? 2 : 1;
     dlg.clone('IDC_ALLOW_RANDOM_EVENTS', 'IDC_SWR_HOT_JOIN', null, top + (box.parentNode?._top || 0) + step * rows);
   }
-  dlg.setText('IDC_SWR_HOT_JOIN', 'Hot join');
+  dlg.setText('IDC_SWR_HOT_JOIN', () => ownText('Hot join'));
   dlg.check('IDC_SWR_HOT_JOIN', !!st.hotjoin, on => {
     st.hotjoin = on;
   });
@@ -985,7 +1001,7 @@ function cheatsBox(dlg, st) {
       (parseFloat(hot.style.left) || 0) + CHEATS_BOX_OFFSET * dlg.kx,
       (parseFloat(hot.style.top) || 0) + (hot.parentNode?._top || 0)
     );
-  dlg.setText('IDC_SWR_CHEATS', 'Cheats');
+  dlg.setText('IDC_SWR_CHEATS', () => ownText('Cheats'));
   dlg.check('IDC_SWR_CHEATS', !!st.cheats, on => {
     st.cheats = on;
   });
@@ -1002,9 +1018,9 @@ function everyFactionBox(dlg, st) {
       null,
       (parseFloat(hot.style.top) || 0) + (hot.parentNode?._top || 0) + Math.max(20, (parseFloat(hot.style.height) || 0) * 1.8)
     );
-  dlg.setText('IDC_SWR_EVERY_FACTION', EVERY_FACTION);
+  dlg.setText('IDC_SWR_EVERY_FACTION', () => ownText(EVERY_FACTION));
   const box = dlg.ctl('IDC_SWR_EVERY_FACTION');
-  if (box) box.title = 'Factions nobody picked stay in as computer players instead of leaving the galaxy. Bigger, slower games.';
+  if (box) box.title = ownText('Factions nobody picked stay in as computer players instead of leaving the galaxy. Bigger, slower games.');
   dlg.check('IDC_SWR_EVERY_FACTION', !!st.everyFaction, on => {
     st.everyFaction = on;
   });
@@ -1202,7 +1218,7 @@ async function pickSave(type, tell) {
       try {
         const { id, snap } = await importSaveFile(f);
         if (!snap.multiplayer || snap.multiplayer.type !== type)
-          tell(snap.multiplayer ? 'That save is of another game type.' : 'That save is not of a multiplayer game.');
+          tell(snap.multiplayer ? ownText('That save is of another game type.') : ownText('That save is not of a multiplayer game.'));
         await refresh();
         list?.select(id);
         pick();
@@ -1215,7 +1231,7 @@ async function pickSave(type, tell) {
       b.style.left = c.x + c.w - 150 * dlg.kx + 'px';
       b.style.top = '38px';
       b.style.width = 150 * dlg.kx + 'px';
-      b.firstChild.textContent = 'Import';
+      b.firstChild.textContent = ownText('Import');
       b.classList.remove('off');
       b.onclick = () => file.click();
       dlg.el.appendChild(b);
@@ -1256,6 +1272,8 @@ async function openStaging(args) {
   let kept = null;
   const again = state => {
     if (host) net.broadcast({ k: 'rehost' });
+    // (the battle is left and its connection kept)
+    net.relaunching = true;
     quit();
     openStaging({ ...args, resume: state }).then(ok => {
       if (!ok) {
@@ -1267,7 +1285,11 @@ async function openStaging(args) {
   const netFor = () => {
     const n = { session: net, me: net.id, relaunch };
     if (!quit) return n;
-    if (host) n.rehost = () => again(kept);
+    if (host)
+      n.rehost = () => {
+        n.hot?.manager?.retire();
+        again(kept);
+      };
     else {
       const off = net.on('message', (from, m) => {
         if (m.k === 'rehost' && from === 0) {
@@ -1319,7 +1341,7 @@ async function openStaging(args) {
   const factionsFor = [open[0], open.find(f => f !== open[0]) || open[0]];
   for (let t = 2; t < MAX_TEAMS; t++) factionsFor.push(open[t % open.length]);
 
-  const isLand = m => landMaps.includes(m) || mapHeader(m)?.kind === 1;
+  const isLand = m => !st.groundMaps?.includes(m) && (landMaps.includes(m) || mapHeader(m)?.kind === 1);
   const mapPlayers = { get: m => mapHeader(m)?.players || 0 };
   const loadAllPlayers = Promise.resolve();
   const kindLabel = m => (isLand(m) ? T('TEXT_GAME_TYPE_TEAM_LAND', 'Land') : T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space'));
@@ -1331,6 +1353,7 @@ async function openStaging(args) {
   const type0 = options?.type || 'space';
   let st = {
     type: type0,
+    ...(options?.rules ? { rules: options.rules, rulesName: options.rulesName, battles: options.battles, ...(options.smallestMap ? { smallestMap: options.smallestMap } : {}), ...(options.largestMap ? { largestMap: options.largestMap } : {}) } : {}),
     name: options?.name || `${name}'s game`,
     mapFile:
       type0 === 'campaign'
@@ -1398,7 +1421,7 @@ async function openStaging(args) {
   }
   dlg.el.appendChild(note);
   const addChat = (who, text, link = null) => {
-    chat.push({ key: chat.length, label: who ? `${who}: ${text}` : text, link });
+    chat.push({ key: chat.length, label: who ? `${who}: ${text}` : ownLine(text), link });
     if (chat.length > 200) chat.shift();
     dlg.list(K.stagingChat, chat, row => {
       if (!row.link) return;
@@ -1413,9 +1436,9 @@ async function openStaging(args) {
           ok = document.execCommand('copy');
         } catch {}
         t.remove();
-        addChat('', ok ? 'Copied: ' + row.link : 'Copy it by hand: ' + row.link);
+        addChat('', ok ? ownText('Copied: ') + row.link : ownText('Copy it by hand: ') + row.link);
       };
-      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(row.link).then(() => addChat('', 'Copied: ' + row.link), fallback);
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(row.link).then(() => addChat('', ownText('Copied: ') + row.link), fallback);
       else fallback();
     });
     dlg.ctl(K.stagingChat)?.querySelector('.dlg-row:last-child')?.scrollIntoView({ block: 'nearest' });
@@ -1466,9 +1489,10 @@ async function openStaging(args) {
     if (left) return;
     left = true;
     clearInterval(beat);
+    stopWatching();
     net.close();
     dlg.close();
-    if (why && !starfighter()) alert(why);
+    if (why && !starfighter()) alert(ownLine(why));
     back();
     if (why && starfighter()) tellBox(why);
   };
@@ -1480,6 +1504,7 @@ async function openStaging(args) {
       host: name,
       map: st.mapFile,
       mode: campaign() ? 'galactic' : starfighter() || st.type === 'control' || planetaryType(st.type) ? st.type : isLand(st.mapFile) ? 'land' : 'space',
+      rules: (!starfighter() && st.rules) || '',
       locked: net.locked,
       players: humans().length,
       slots: slots.filter(s => s.kind === 'human' || s.kind === 'open').length,
@@ -1500,11 +1525,19 @@ async function openStaging(args) {
     if (!menuEntry() || st.save) return;
     for (const s of slots) if (s.kind === 'human' && lead()) s.faction = lead();
   };
+  // The scripts of the host's mods run in the game for everyone, so everyone is told which.
+  let modsTold = '';
+  const tellMods = () => {
+    const names = (Array.isArray(st.mods) ? st.mods : []).slice(0, 20).map(mod => cleanName(mod, '')).filter(Boolean).join(', ');
+    if (!names || names === modsTold) return;
+    modsTold = names;
+    addChat('', ownText("Mods with scripts of their own in this game: {names}. They run on the host's computer, for all players.", { names }));
+  };
   const publish = () => {
     if (manyTeams() && !isDynamic(st.mapFile)) {
       st.mapFile = dynamicMaps()[1];
       fillMaps();
-      addChat('', 'Battles with more than two teams are played on a Dynamic Map.');
+      addChat('', ownText('Battles with more than two teams are played on a Dynamic Map.'));
     }
     together();
     for (const s of slots) if (s.team === SPECTATOR_TEAM && (campaign() || s.kind !== 'human')) s.team = 0;
@@ -1565,7 +1598,7 @@ async function openStaging(args) {
         if (single() && lead() && !free.saved) free.faction = lead();
         unready();
         publish();
-        addChat('', `${free.name} joined the game.`);
+        addChat('', ownText('{name} joined the game.', { name: free.name }));
         net.broadcast({ k: 'chat', name: '', text: `${free.name} joined the game.` });
       } else if (i < 0) return;
       else if (m.k === 'take') {
@@ -1582,15 +1615,9 @@ async function openStaging(args) {
           return;
         }
         if (s.saved) return;
-        if (Number.isInteger(m.team) && ((m.team >= 0 && m.team < teamCount()) || (m.team === SPECTATOR_TEAM && !campaign())) && sideOpen(m.team, s))
-          s.team = m.team;
-        if (typeof m.faction === 'string' && campaign() && menuEntry()) {
-        } else if (typeof m.faction === 'string' && campaign() && sidesOf(st.mapFile).includes(m.faction)) s.faction = m.faction;
-        else if (typeof m.faction === 'string' && offered(st.type).includes(m.faction)) st.teamFactions[s.team] = m.faction;
-        if (typeof m.color === 'string' && /^#[0-9a-f]{6}$/i.test(m.color)) {
-          s.color = m.color;
-          s.auto = false;
-        }
+        // (a side of a Starfighter battle takes only so many pilots)
+        const seat = Number.isInteger(m.team) && !sideOpen(m.team, s) ? { ...m, team: undefined } : m;
+        chooseSeat(s, seat, { st, factions: offered(st.type), teams: teamCount(), sides: campaign() ? (menuEntry() ? [] : sidesOf(st.mapFile)) : null });
         unready();
         publish();
       } else if (m.k === 'ready') {
@@ -1608,7 +1635,7 @@ async function openStaging(args) {
     track('leave', peer => {
       const s = slots.find(x => x.kind === 'human' && x.peer === peer);
       if (!s) return;
-      addChat('', `${s.name} left the game.`);
+      addChat('', ownText('{name} left the game.', { name: s.name }));
       net.broadcast({ k: 'chat', name: '', text: `${s.name} left the game.` });
       Object.assign(s, { kind: 'open', peer: null, name: '', ready: false });
       publish();
@@ -1630,7 +1657,7 @@ async function openStaging(args) {
         login = await startRoomLogin(password);
         if (!left) hello({ login: login.login });
       } catch {
-        leave('Could not start the secure password check.');
+        leave(ownText('Could not start the secure password check.'));
       } finally {
         asking = false;
       }
@@ -1666,8 +1693,10 @@ async function openStaging(args) {
           askedSide = true;
           chooseSide();
         }
+        tellMods();
+        showSetupScreen();
       } else if (m.k === 'chat') addChat(cleanName(m.name, ''), m.text);
-      else if (m.k === 'refuse') leave(m.why);
+      else if (m.k === 'refuse') leave(ownLine(m.why));
       else if (m.k === 'password') {
         if (m.wrong) addChat('', T('TEXT_BAD_PASSWORD', 'The password is not right.'));
         if (awaitingPrompt) {
@@ -1678,7 +1707,7 @@ async function openStaging(args) {
         const proof = login.finish(m.response);
         login = null;
         hello({ proof });
-      } else if (m.k === 'kicked') leave('The host removed you from the game.');
+      } else if (m.k === 'kicked') leave(ownLine(net.sentAway));
       else if (m.k === 'sf-sides' && Array.isArray(m.sides)) lateSide(m.sides);
       // a starfighter battle being fought lets a pilot straight in (sfnet.js)
       else if (m.k === 'start' && m.late && m.setup?.starfighterMode) begin(m.setup);
@@ -1690,18 +1719,18 @@ async function openStaging(args) {
         // An instant battle advertises its open seats through the space staging screen.
         const instant = joining && st.type === 'space' && m.setup?.type === 'instant';
         if (needsSave !== (m.save !== undefined) || (!instant && m.setup?.type !== st.type) || !validMatchSetup(m.setup, st.cheats, null, net.id))
-          return leave('The match settings do not agree with the lobby.');
+          return leave(ownText('The match settings do not agree with the lobby.'));
         if (joining && m.epoch !== undefined && (!Number.isSafeInteger(m.epoch) || m.epoch < 0)) return;
         if (m.save === undefined) return begin(m.setup);
         loadingMatch = true;
-        note.textContent = joining ? 'Joining the battle...' : 'Opening the saved game...';
+        note.textContent = joining ? ownText('Joining the battle...') : ownText('Opening the saved game...');
         unpackMatchSave(m.save, m.setup).then(
           snapshot => {
             if (left || started) return;
             const restore = snapshot.mode === 'galactic' ? snapshot.galaxy : snapshot;
             begin({ ...m.setup, restore }, joining ? m.epoch : 0, joining ? m.gen : 0);
           },
-          error => leave('The saved game could not be read: ' + error.message)
+          error => leave(ownText('The saved game could not be read: ') + error.message)
         );
       }
     });
@@ -1712,11 +1741,12 @@ async function openStaging(args) {
     offs.push(() => clearInterval(helloAgain));
   }
   const offClosed = track('closed', why => {
-    if (!started) leave(why === 'host left' ? 'The host closed the game.' : 'The connection to the game was lost (' + why + ').');
+    if (started) return;
+    if (net.sentAway) leave(ownLine(net.sentAway));
+    else leave(why === 'host left' ? ownText('The host closed the game.') : ownText('The connection to the game was lost (') + why + ').');
   });
 
   let loaded = null;
-  const AI_KINDS = ['easy', 'medium', 'hard', 'hardcore'];
   const wasLabel = (s, label) => (s.was && s.was !== s.name ? `${label} (was ${s.was})` : label);
   const take = (from, to) => {
     const a = slots[from],
@@ -1745,17 +1775,17 @@ async function openStaging(args) {
     st.save = null;
     loaded = null;
     freshSlots();
-    addChat('', 'A new game: the saved game is put away.');
+    addChat('', ownText('A new game: the saved game is put away.'));
   };
   const useSave = async id => {
     const snap = await getSave(id);
     const why = !snap
-      ? 'That save could not be read.'
+      ? ownText('That save could not be read.')
       : validate(snap) ||
         (!snap.multiplayer
-          ? 'That save is not of a multiplayer game.'
+          ? ownText('That save is not of a multiplayer game.')
           : snap.multiplayer.type !== st.type
-            ? 'That save is of another game type.'
+            ? ownText('That save is of another game type.')
             : null);
     if (why) {
       addChat('', why);
@@ -1764,13 +1794,13 @@ async function openStaging(args) {
     const base = snap.setup,
       mp = snap.multiplayer;
     if (!matchesSnapshot(snap, { ...base, mode: snap.mode, type: st.type })) {
-      addChat('', 'That multiplayer save has invalid match data.');
+      addChat('', ownText('That multiplayer save has invalid match data.'));
       return;
     }
     if (campaign()) {
       const want = String(base.campaign).toUpperCase();
       if (!(await loadCampaignData()).campaigns.has(want)) {
-        addChat('', 'The campaign of that save is not in this game data.');
+        addChat('', ownText('The campaign of that save is not in this game data.'));
         return;
       }
       st.mapFile =
@@ -1793,7 +1823,7 @@ async function openStaging(args) {
         ? !!parseDynamic(base.mapFile)
         : [maps, landMaps, customMaps.space, customMaps.land].some(list => list.includes(base.mapFile));
       if (!knownMap) {
-        addChat('', 'The map of that save is not in this game data.');
+        addChat('', ownText('The map of that save is not in this game data.'));
         return;
       }
       Object.assign(st, {
@@ -1806,18 +1836,7 @@ async function openStaging(args) {
       });
     }
     const people = humans().sort((a, b) => a.peer - b.peer);
-    slots = mp.slots.map((x, i) => ({
-      kind: x.human ? 'open' : AI_KINDS.includes(x.difficulty) ? x.difficulty : 'medium',
-      peer: null,
-      name: '',
-      team: x.team ?? i % 2,
-      color: String(x.color || PALETTE[i % PALETTE.length]).toLowerCase(),
-      auto: false,
-      ready: false,
-      faction: x.faction,
-      was: x.human ? x.name || `Player ${i + 1}` : '',
-      saved: true
-    }));
+    slots = savedSlots(mp);
     const own = h => slots.some(s => s.was === h.name);
     for (const h of [...people.filter(own), ...people.filter(h => !own(h))]) {
       const t =
@@ -1831,56 +1850,26 @@ async function openStaging(args) {
     loaded = snap;
     st.save = { id, name: snap.name, ...(campaign() ? { sides: savedSides(snap) } : {}) };
     if (campaign()) {
-      addChat('', `Loaded "${snap.name}". Each slot keeps its side unless its player picks another, also one to share in co-op.`);
-      addChat('', 'More slots can be added. A side nobody plays is taken over by the computer. Pick a map to start a new game instead.');
-    } else addChat('', `Loaded "${snap.name}". Each slot keeps its side; whoever takes a slot plays it. Pick a map to start a new game instead.`);
+      addChat('', ownText('Loaded "{name}". Each slot keeps its side unless its player picks another, also one to share in co-op.', { name: snap.name }));
+      addChat('', ownText('More slots can be added. A side nobody plays is taken over by the computer. Pick a map to start a new game instead.'));
+    } else addChat('', ownText('Loaded "{name}". Each slot keeps its side; whoever takes a slot plays it. Pick a map to start a new game instead.', { name: snap.name }));
     unready();
     publish();
     fillMaps();
   };
-  // the playable sides of a saved galaxy, the ones its seats played first
-  const savedSides = snap => {
-    const sides = [...snap.multiplayer.slots, ...(snap.galaxy?.players || [])]
-      .map(p => db.faction(p.faction))
-      .filter(f => f?.bool('Is_Playable') && !f.bool('Is_Neutral'))
-      .map(f => f.name);
-    return [...new Set(sides)];
-  };
-  // A saved slot left open is played by the computer, as a side nobody picks is; open and closed slots added to a
-  // loaded campaign are dropped (they come after the saved ones, so the saved seats keep their places).
-  const savedSeat = s => s.kind !== 'closed' && (s.kind !== 'open' || (campaignSave() && s.saved));
   const startSaved = async () => {
-    const snap = loaded,
-      base = snap.setup;
-    const players = slots.filter(savedSeat).map((s, i) => {
-      const p = { ...(base.players[i] || {}) };
-      for (const k of ['peer', 'peers', 'name', 'left', 'difficulty']) delete p[k];
-      if (campaign()) p.faction = s.faction;
-      if (s.kind === 'human') return { ...p, human: true, peer: s.peer, name: s.name, color: s.color, auto: false };
-      const savedDifficulty = snap.multiplayer.slots[i]?.difficulty,
-        difficulty = AI_KINDS.includes(s.kind) ? s.kind : AI_KINDS.includes(savedDifficulty) ? savedDifficulty : 'medium';
-      return { ...p, human: false, difficulty, color: s.color, auto: false };
-    });
-    const saver = snap.multiplayer.saver;
-    const setup = {
-      ...base,
-      mode: snap.mode,
-      type: st.type,
-      cheats: st.cheats === true,
-      players,
-      seed: crypto.getRandomValues(new Uint32Array(1))[0],
-      // the saver's camera, for whoever plays that seat on the same side
-      restoreSlot: players[saver] && players[saver].faction === base.players[saver]?.faction ? saver : -1,
-      spaceWorker: !new URLSearchParams(location.search).has('nospaceworker')
-    };
-    note.textContent = 'Sending the saved game to the players...';
+    const snap = loaded;
+    const setup = savedMatch({ st, slots, snap, battlefront: hostBattlefront(), spaceWorker: !new URLSearchParams(location.search).has('nospaceworker') });
+    note.textContent = ownText('Sending the saved game to the players...');
     await shareDynamicMap(setup);
     const save = await packSave(snap);
+    await tellPiloting(setup);
     net.setListing(null);
     net.broadcast({ k: 'start', setup, save });
     begin({ ...setup, restore: snap.mode === 'galactic' ? snap.galaxy : snap });
   };
-  let fillMaps = () => {};
+  let fillMaps = () => {},
+    stopWatching = () => {};
 
   const mine = () => slots.findIndex(s => s.kind === 'human' && s.peer === net.id);
   // Joining a starfighter battle: which side to fly for (the host put this pilot on the emptier one). Either button
@@ -1983,7 +1972,7 @@ async function openStaging(args) {
   });
   dockSeedBar(dlg, seeds);
   // Deep Strike's teams are its two roles: the host picks which attacks.
-  const teamLabel = t => (st.type === 'deep_strike' ? (t === (st.dsAttacker === 1 ? 1 : 0) ? 'Attackers' : 'Defenders') : `${T('TEXT_TEAM', 'Team')} ${t + 1}`);
+  const teamLabel = t => (st.type === 'deep_strike' ? (t === (st.dsAttacker === 1 ? 1 : 0) ? 'Attackers' : 'Defenders') : `${T('TEXT_MP_TEAM_NUMBER', 'Team')} ${t + 1}`);
   const starts = startMarks(dlg, teamLabel);
   const preview = async m => {
     seeds.update();
@@ -2007,11 +1996,21 @@ async function openStaging(args) {
   for (const id of ['IDC_GAME_OPTIONS_CLIENT_DISPLAY_LEFT', 'IDC_GAME_OPTIONS_CLIENT_DISPLAY_RIGHT']) dlg.show(id, !host);
   if (!host) dlg.enable('IDC_SELECT_OPTIONS', false);
   if (paired) {
-    fillMaps = planetaryMapPicker(dlg, st, { land: landMaps, space: maps }, customMaps, () => {
+    const told = () => {
       dropSave();
       unready();
       publish();
-    });
+    };
+    delete st.groundMaps;
+    fillMaps = planetaryMapPicker(dlg, st, { land: landMaps, space: maps }, customMaps, told);
+    // a mode that can be fought over land maps shows those while its settings ask for it
+    const mode = st.rules && (await controlModes(null).catch(() => [])).find(({ id }) => id === st.rules);
+    if (mode?.ground)
+      stopWatching = watchGrounds(() => mode, groundMaps => {
+        st.groundMaps = groundMaps || undefined;
+        fillMaps();
+        told();
+      });
   } else if (host) {
     const byName = (a, b) => a.name.localeCompare(b.name);
     const row = m => ({
@@ -2106,8 +2105,8 @@ async function openStaging(args) {
 
   const extraRows = [];
   const kinds = [
-    ['open', T('TEXT_OPEN', 'Open')],
-    ['closed', T('TEXT_CLOSED', 'Closed')],
+    ['open', T('TEXT_OPEN_PLAYER', 'Open')],
+    ['closed', T('TEXT_NO_PLAYER', 'Closed')],
     ['easy', T('TEXT_EASY_AI_PLAYER', 'Easy AI')],
     ['medium', T('TEXT_MEDIUM_AI_PLAYER', 'Medium AI')],
     ['hard', T('TEXT_HARD_AI_PLAYER', 'Hard AI')],
@@ -2146,7 +2145,7 @@ async function openStaging(args) {
           .map(([value, label]) => ({ value, label: wasLabel(s, label) }));
         // a saved game's slot, or an open slot of a running hot-join battle
         const free = s.kind === 'open' && ((!!st.save && me >= 0) || (!host && !!st.hot));
-        if (free) opts.push({ value: 'take', label: 'Take this slot' });
+        if (free) opts.push({ value: 'take', label: ownText('Take this slot') });
         dlg.combo(`IDC_PLAYER_NAME_${r}`, opts, s.kind, v => {
           if (v === 'take') {
             if (host) {
@@ -2245,8 +2244,8 @@ async function openStaging(args) {
             ],
             [T('TEXT_GROUND_AUTORESOLVE', 'Auto-resolve all ground battles'), st.groundAutoResolve === true ? yes : no],
             ...(offersRandomEvents() ? [[T('TEXT_ALLOW_RANDOM_EVENTS', 'Allow random events'), st.randomEvents !== false ? yes : no]] : []),
-            ['Land Pop Cap', popCapText(st.landPopCap)],
-            ['Space Pop Cap', popCapText(st.spacePopCap)]
+            [ownText('Land Pop Cap'), popCapText(st.landPopCap)],
+            [ownText('Space Pop Cap'), popCapText(st.spacePopCap)]
           ]
         : starfighter()
           ? [
@@ -2275,20 +2274,20 @@ async function openStaging(args) {
                 `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
               ],
               [T('TEXT_CREDITS', 'Credits'), st.credits.toLocaleString()],
-              [T('TEXT_POP_CAP', 'Unit Max'), String(st.popCap || 'Default')],
-              ['Fog of War', st.fog ? yes : no]
+              [T('TEXT_POP_CAP', 'Unit Max'), String(st.popCap || ownText('Default'))],
+              [ownText('Fog of War'), st.fog ? yes : no]
             ];
       if (!starfighter()) {
-        if (st.spaceMap) rows[0] = [T('TEXT_MAP', 'Map'), mapName(st.mapFile) + ' (Planetary)'];
+        if (st.spaceMap) rows[0] = [T('TEXT_MAP', 'Map'), mapName(st.mapFile) + ownText(' (Planetary)')];
         if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
-        if (planetaryType(st.type)) rows.push(['Game type', typeLabel(st.type)]);
-        else rows.push(['Battlefront mode', st.shooter ? yes : no]);
-        if (spaceTeams() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
-        rows.push(['Hot join', hotjoinOn() ? yes : no]);
-        rows.push(['Cheats', st.cheats ? yes : no]);
-        if (campaign()) rows.push([EVERY_FACTION, st.everyFaction ? yes : no]);
+        if (planetaryType(st.type)) rows.push([ownText('Game type'), ownText(String(st.rulesName || typeLabel(st.type)).slice(0, 60))]);
+        else rows.push([ownText('Battlefront mode'), st.shooter ? yes : no]);
+        if (spaceTeams() && !st.shooter) rows.push([ownText('Squadron piloting'), st.spaceBattlefront ? yes : no]);
+        rows.push([ownText('Hot join'), hotjoinOn() ? yes : no]);
+        rows.push([ownText('Cheats'), st.cheats ? yes : no]);
+        if (campaign()) rows.push([ownText(EVERY_FACTION), st.everyFaction ? yes : no]);
       }
-      if (st.save) rows.unshift(['Saved game', st.save.name]);
+      if (st.save) rows.unshift([ownText('Saved game'), st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();
       ['IDC_GAME_OPTIONS_CLIENT_DISPLAY_LEFT', 'IDC_GAME_OPTIONS_CLIENT_DISPLAY_RIGHT'].forEach((cid, side) => {
         const base = dlg.ctl(cid);
@@ -2314,9 +2313,9 @@ async function openStaging(args) {
     const hint = !single()
       ? ''
       : menuEntry()
-        ? "Each player may take a side with the menu's faction buttons, else plays with the host. Each side gets the story of its own single-player version of this conquest, where the data has one, and its own run of story scripts written for a single local player."
+        ? ownText("Each player may take a side with the menu's faction buttons, else plays with the host. Each side gets the story of its own single-player version of this conquest, where the data has one, and its own run of story scripts written for a single local player.")
         : slots.some(s => s.kind === 'human' && s.faction !== lead())
-          ? "Each side gets the story of its own single-player version of this conquest, where the data has one, and its own run of story scripts written for a single local player. Players on the host's side play it in co-op."
+          ? ownText("Each side gets the story of its own single-player version of this conquest, where the data has one, and its own run of story scripts written for a single local player. Players on the host's side play it in co-op.")
           : '';
     if (hint && hint !== told) addChat('', hint);
     told = hint;
@@ -2371,12 +2370,13 @@ async function openStaging(args) {
     const id = await pickSave(st.type, text => addChat('', text));
     if (id) useSave(id);
   });
-  dlg.on('IDC_LAN_CANCEL_BUTTON', () => {
+  const goBack = () => {
     net.setListing(null);
     leave(null);
-  });
+  };
+  dlg.on('IDC_LAN_CANCEL_BUTTON', goBack);
   let building = false;
-  dlg.on(K.start, async () => {
+  const press = async () => {
     if (building) return;
     if (!host) {
       const s = slots[mine()];
@@ -2388,174 +2388,87 @@ async function openStaging(args) {
     if (st.save && loaded) {
       const open = !campaign() && slots.find(s => s.kind === 'open');
       if (open) {
-        note.textContent = `${open.was}'s slot needs a player or a computer.`;
+        note.textContent = ownText("{was}'s slot needs a player or a computer.", { was: open.was });
         return;
       }
       if (players.some(s => s.kind === 'human' && s.peer !== 0 && !s.ready)) {
-        note.textContent = 'Waiting for every player to accept.';
+        note.textContent = ownText('Waiting for every player to accept.');
         return;
       }
       note.textContent = '';
       startSaved().catch(e => {
         console.error(e);
-        note.textContent = 'The saved game could not be sent: ' + e.message;
+        note.textContent = ownText('The saved game could not be sent: ') + e.message;
       });
       return;
     }
     if (campaign()) {
       if (players.some(s => s.kind === 'human' && s.peer !== 0 && !s.ready)) {
-        note.textContent = 'Waiting for every player to accept.';
+        note.textContent = ownText('Waiting for every player to accept.');
         return;
       }
       const entry = campaignOf(st.mapFile);
       if (!entry) {
-        note.textContent = 'Pick a campaign.';
+        note.textContent = ownText('Pick a campaign.');
         return;
       }
-      // a computer slot on a side someone else already has would be dropped from the galaxy
-      const sideOf = s => String((s.kind === 'human' && entry.menu) || s.faction).toUpperCase(),
-        held = new Set(players.filter(s => s.kind === 'human').map(sideOf));
-      let clash = null;
-      for (const s of players.filter(s => s.kind !== 'human')) {
-        if (held.has(sideOf(s))) {
-          clash = s;
-          break;
-        }
-        held.add(sideOf(s));
-      }
+      const { setup, seats, clash } = campaignMatch({ st, slots, entry, hotjoin: hotjoinOn(), craftScale: localCraftScale(), battlefront: hostBattlefront() });
       if (clash) {
-        note.textContent = `${fLabel(clash.faction)} already has a player. Give the computer player a side of its own.`;
+        note.textContent = ownText('{faction} already has a player. Give the computer player a side of its own.', { faction: fLabel(clash.faction) });
         return;
       }
-      // hot join: an open slot's faction is played by the computer until someone takes it
-      const openSides = hotjoinOn() ? slots.filter(s => s.kind === 'open' && !held.has(sideOf(s)) && held.add(sideOf(s))) : [];
-      const seated = [...players, ...openSides];
       note.textContent = '';
-      const variant = campaignVariant(entry, players.find(s => s.peer === 0)?.faction || players[0].faction);
-      const humanTypes = entry.variants
-        ? Object.fromEntries(
-            players
-              .filter(s => s.kind === 'human')
-              .map(s => [
-                s.faction.toUpperCase(),
-                (String(campaignVariant(entry, s.faction).str('Starting_Active_Player')).toUpperCase() === s.faction.toUpperCase() &&
-                  campaignVariant(entry, s.faction)
-                    .tuples('AI_Player_Control')
-                    .find(t => String(t[0]).toUpperCase() === s.faction.toUpperCase())?.[1]) ||
-                  'Human'
-              ])
-          )
-        : null;
-      const setup = {
-        mode: 'galactic',
-        type: 'campaign',
-        campaign: variant.name,
-        singlePlayerCampaign: !!entry.variants,
-        humanTypes,
-        ...(st.battleModes?.space || st.battleModes?.orbital ? { craftScale: localCraftScale() } : {}),
-        ...(hotjoinOn() ? { hotjoin: true } : {}),
-        ...(st.cheats ? { cheats: true } : {}),
-        seed: crypto.getRandomValues(new Uint32Array(1))[0],
-        options: {
-          credits: st.credits,
-          tech: st.tech,
-          maxTech: st.maxTech,
-          autoResolve: st.autoResolve,
-          groundAutoResolve: st.groundAutoResolve === true,
-          ...(offersRandomEvents() ? { randomEvents: st.randomEvents !== false } : {}),
-          battleModes: st.battleModes,
-          landPopCap: st.landPopCap || 0,
-          spacePopCap: st.spacePopCap || 0,
-          ...(st.everyFaction ? { everyFaction: true } : {})
-        },
-        players: seated.map(s =>
-          s.kind === 'human'
-            ? { human: true, peer: s.peer, name: s.name, faction: entry.menu || s.faction, color: s.color }
-            : { human: false, faction: s.faction, difficulty: s.kind === 'open' ? 'medium' : s.kind, color: s.color }
-        )
-      };
-      if (setup.hotjoin)
-        hotSeats = seated.flatMap((s, player) =>
-          s.kind === 'human' || s.kind === 'open'
-            ? [{ player, peer: s.kind === 'human' ? s.peer : null, name: s.kind === 'human' ? s.name : '', was: '', team: s.team, color: s.color, faction: s.faction }]
-            : []
-        );
+      if (setup.hotjoin) hotSeats = seats;
       net.setListing(null);
       net.broadcast({ k: 'start', setup });
       begin(setup);
       return;
     }
-    const watchers = players.filter(s => s.kind === 'human' && s.team === SPECTATOR_TEAM);
-    const fighters = players.filter(s => !watchers.includes(s));
+    const { fighters, watchers, used } = battleSides(slots, hotjoinOn());
     // A starfighter battle starts at once, the host alone if need be: pilots join it from the game list while it is
     // fought (sfnet.js), and a side nobody is on yet has an AI commander.
-    if (starfighter()) {
-      for (const t of [0, 1]) if (!fighters.some(s => s.team === t)) fighters.push({ kind: 'medium', team: t });
-    }
-    // hot join: a team the host gave only open slots is played by the computer until players take them
-    else if (hotjoinOn())
-      for (const s of slots)
-        if (s.kind === 'open' && s.team !== SPECTATOR_TEAM && !fighters.some(f => f.team === s.team)) fighters.push(s);
-    const used = [...new Set(fighters.map(p => p.team))].sort((a, b) => a - b);
+    if (starfighter())
+      for (const t of [0, 1])
+        if (!used.includes(t)) {
+          fighters.push({ kind: 'medium', team: t });
+          used.push(t);
+          used.sort();
+        }
     if (used.length < 2 || (!spaceTeams() && used.some(t => t > 1))) {
-      note.textContent = 'At least two teams need a player.';
+      note.textContent = ownText('At least two teams need a player.');
       return;
     }
     if (players.some(s => s.kind === 'human' && s.peer !== 0 && !s.ready)) {
-      note.textContent = 'Waiting for every player to accept.';
+      note.textContent = ownText('Waiting for every player to accept.');
       return;
     }
     note.textContent = '';
     const planetary = st.type === 'planetaryRTS' || (st.type === 'planetary' && !!st.spaceMap);
     const spaceMap = st.spaceMap;
     if (planetary && (!spaceMap || !isLand(st.mapFile))) {
-      note.textContent = 'Planetary needs both a surface and a space map.';
+      note.textContent = ownText('Planetary needs both a surface and a space map.');
       return;
     }
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-    const sfOptions = starfighter() && sfSetupOptions(st, st.type, st.dsAttacker === 1 ? 1 : 0);
-    const setup = {
-      mode: isLand(st.mapFile) ? 'land' : 'space',
-      type: st.type,
-      preBuilt: st.preBuilt !== false,
-      mapFile: st.mapFile,
-      credits: st.credits,
-      popCap: st.popCap,
-      fog: starfighter() ? sfModeFog(st.type) : st.fog,
-      teamFactions: used.map(t => st.teamFactions[t]),
-      seed,
-      spaceWorker: !starfighter() && !new URLSearchParams(location.search).has('nospaceworker'),
-      ...(starfighter()
-        ? { spaceBattlefront: true, starfighterMode: st.type, ...(sfOptions ? { sfOptions } : {}) }
-        : st.type === 'planetaryRTS'
-          ? { orbital: true, orbitalRTS: true, spaceMap, spaceWorker: false }
-          : planetary
-            ? { shooter: true, orbital: true, spaceMap, craftScale: localCraftScale() }
-            : st.shooter
-              ? isLand(st.mapFile)
-                ? { shooter: true }
-                : { spaceShooter: true, craftScale: localCraftScale() }
-              : !isLand(st.mapFile) && st.spaceBattlefront
-                ? { spaceBattlefront: true }
-                : {}),
-      // the host keeps the game open: players take the open seats while the battle runs
-      ...(hotjoinOn() ? { hotjoin: true } : {}),
-      // the host lets every player use the console cheats
-      ...(st.cheats && !starfighter() ? { cheats: true } : {}),
-      players: fighters.map(s =>
-        s.kind === 'human'
-          ? { human: true, peer: s.peer, name: s.name, team: used.indexOf(s.team), color: s.color, auto: false }
-          : { human: false, team: used.indexOf(s.team), difficulty: s.kind === 'open' ? 'medium' : s.kind, color: s.color, auto: false }
-      ),
-      ...(watchers.length ? { spectators: watchers.map(s => s.peer), spectatorNames: watchers.map(s => s.name) } : {})
-    };
+    const setup = battleMatch({
+      st: starfighter() ? { ...st, shooter: false, cheats: false } : st,
+      land: isLand(st.mapFile),
+      sides: { fighters, watchers, used },
+      hotjoin: hotjoinOn(),
+      craftScale: localCraftScale(),
+      battlefront: hostBattlefront(),
+      spaceWorker: !starfighter() && !new URLSearchParams(location.search).has('nospaceworker')
+    });
+    if (starfighter()) {
+      const sfOptions = sfSetupOptions(st, st.type, st.dsAttacker === 1 ? 1 : 0);
+      Object.assign(setup, { fog: sfModeFog(st.type), spaceBattlefront: true, starfighterMode: st.type, ...(sfOptions ? { sfOptions } : {}) });
+    } else if (spaceTeams() && !st.shooter && st.spaceBattlefront) setup.spaceBattlefront = true;
     if (isDynamic(setup.mapFile)) {
       building = true;
-      note.textContent = 'Building the map...';
+      note.textContent = ownText('Building the map...');
       try {
         await shareDynamicMap(setup);
       } catch (e) {
-        note.textContent = 'The map could not be built: ' + e.message;
+        note.textContent = ownText('The map could not be built: ') + e.message;
         return;
       } finally {
         building = false;
@@ -2563,10 +2476,13 @@ async function openStaging(args) {
       note.textContent = '';
     }
     if (setup.hotjoin) hotSeats = seatsFor(slots.map(s => ({ ...s, faction: st.teamFactions[s.team] })), setup.players, used);
+    await tellPiloting(setup);
+    if (setup.spaceShooter) Object.assign(setup, await decideGround(setup));
     net.setListing(null);
     net.broadcast({ k: 'start', setup });
     begin(setup);
-  });
+  };
+  dlg.on(K.start, press);
 
   let started = false,
     hotSeats = null;
@@ -2580,6 +2496,7 @@ async function openStaging(args) {
     const hotJoin = hot ? { hot: { seats: hotSeats, version, data, st: stagingState, meta: kind !== 'lan' ? listingMeta() : null } } : {};
     if (host && !sf && !hot) net.lock(true);
     clearInterval(beat);
+    stopWatching();
     for (const off of offs) off();
     dlg.close();
     audio?.unlock?.();
@@ -2592,8 +2509,9 @@ async function openStaging(args) {
       return;
     }
     if ((setup.shooter && setup.mode === 'land') || (setup.spaceShooter && setup.mode !== 'land' && setup.mode !== 'galactic')) {
-      const player = { role: host ? 'host' : 'client', me: net.id, name, spectator: !!setup.spectators?.includes(net.id) };
-      const shooterNet = { ...player, session: net, ...hotJoin };
+      const { rehost } = netFor(),
+        player = { role: host ? 'host' : 'client', me: net.id, name, spectator: !!setup.spectators?.includes(net.id) };
+      const shooterNet = { ...player, session: net, rehost, ...hotJoin };
       const orbitalNet = setup.orbital ? { ...player, session: channel(net, 'planetary-space') } : undefined;
       launch({ ...setup, shooterNet, orbitalNet });
       return;
@@ -2606,18 +2524,82 @@ async function openStaging(args) {
     launch({ ...setup, net: link });
   };
 
+  // A mode with a setup screen of its own draws it over this one, on the page of everyone in the game.
+  let asked = false;
+  const showSetupScreen = async () => {
+    if (asked || !st.rules || st.save) return;
+    asked = true;
+    const told = () => {
+      unready();
+      publish();
+    };
+    await openSetupScreen(st.rules, {
+      dialog: dlg,
+      isHost: host,
+      isShared: true,
+      invite: host ? inviteLink(net.gameId, kind) : undefined,
+      isReady: () => !!slots[mine()]?.ready,
+      isHotJoin: hotjoinOn,
+      setHotJoin: on => {
+        st.hotjoin = on;
+        told();
+      },
+      problem: () => note.textContent,
+      maps: () => (host ? fillMaps.rows?.() || [] : [{ file: st.mapFile, spaceMap: st.spaceMap }]),
+      map: () => st.mapFile,
+      chooseMap: row => fillMaps.choose?.(row),
+      factions: factions.map(faction => ({ name: faction, label: fLabel(faction) })),
+      seats: () =>
+        slots.map(({ kind: seat, name: who, team, peer, ready }, index) => ({
+          kind: seat,
+          name: who,
+          team,
+          faction: st.teamFactions[team],
+          isYou: index === mine(),
+          isReady: seat === 'human' && (ready || peer === 0),
+          canChange: host || index === mine()
+        })),
+      changeSeat: (index, what, value) => {
+        const seat = slots[index];
+        if (what === 'team' && (value >= teamCount() || (value < 0 && seat.kind !== 'human'))) return;
+        if (!host) return what === 'kind' ? undefined : net.send(0, { k: 'mine', [what]: value });
+        if (what === 'kind') {
+          if (seat.kind === 'human' || !kinds.some(([word]) => word === value)) return;
+          seat.kind = value;
+        } else if (what === 'team') seat.team = value;
+        else if (seat.team >= 0) st.teamFactions[seat.team] = value;
+        told();
+      },
+      values: () => (host ? undefined : st.values),
+      changed: async () => {
+        st.values = await battleValues(st.rules);
+        told();
+      },
+      start: press,
+      leave: goBack
+    });
+  };
+
   if (host) {
     net.lock(false);
+    if (planetaryType(st.type) && st.rules) st.values = await battleValues(st.rules);
     publish();
+    showSetupScreen();
   } else render();
   const beat = host && kind !== 'lan' ? setInterval(listing, 30000) : 0;
   if (host && st.type === 'campaign' && !campaigns.some(c => !c.variants))
     addChat(
       '',
-      'This game data has no multiplayer campaign: its single-player conquests are offered. Players on the host side play in co-op; other sides get the story of their own faction where the conquest has one.'
+      ownText('This game data has no multiplayer campaign: its single-player conquests are offered. Players on the host side play in co-op; other sides get the story of their own faction where the conquest has one.')
     );
   if (host) {
     for (const line of inviteLines(net.gameId, kind)) addChat('', line.text, line.copy);
+    runningMods(campaign()).then(names => {
+      if (left || started) return;
+      st.mods = names;
+      tellMods();
+      if (names.length) publish();
+    });
   }
   return true;
 }

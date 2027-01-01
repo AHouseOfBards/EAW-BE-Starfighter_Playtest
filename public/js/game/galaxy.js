@@ -1,4 +1,5 @@
 import { db, ObjType, loadFileList } from '../gamedata.js';
+import { useMadeTypes } from './madetypes.js';
 import { fetchText } from '../vfs.js';
 import { parseXML } from '../xml.js';
 import { advisorHintFlags } from './advisorhints.js';
@@ -59,6 +60,32 @@ export function loadCampaignData() {
     const [campaigns, routes, lines] = await Promise.all([readNamed(campFiles), readNamed(routeFiles), readNamed(['TradeRouteLines.xml'])]);
     return { campaigns, routes, lines };
   })());
+}
+
+const DEFAULT_CAMPAIGN = 'SANDBOX_EQUAL_FOOTING_EMPIRE';
+
+// The campaign of that name, or null when the game data has none. Without a name it is the one a conquest starts with
+// when nothing was chosen.
+export function findCampaign({ campaigns }, name) {
+  const wanted = String(name || '').trim().toUpperCase();
+  if (wanted) return campaigns.get(wanted) || null;
+  return campaigns.get(DEFAULT_CAMPAIGN) || [...campaigns.values()][0] || null;
+}
+
+// The name of a campaign asked for in the page's address, where a part of the name is enough.
+export function campaignFromAddress({ campaigns }, name) {
+  const wanted = String(name || '').trim().toUpperCase();
+  if (!wanted || campaigns.has(wanted)) return name;
+  return [...campaigns.values()].find(campaign => campaign.name.toUpperCase().includes(wanted))?.name || name;
+}
+
+export const missingCampaignText = name =>
+  `The campaign ${name} cannot be started. The installed game and mod files do not contain it.`;
+
+export class MissingCampaignError extends Error {
+  constructor(name) {
+    super(missingCampaignText(name));
+  }
 }
 
 const same = (a, b) => String(a).trim().toUpperCase() === String(b).trim().toUpperCase();
@@ -392,6 +419,7 @@ export function snapshotGalaxy(g, { projection = false } = {}) {
     ...(g.interfaceViews ? { interfaceViews: structuredClone(g.interfaceViews) } : {}),
     time: g.time || 0,
     ...(g.nextId ? { nextId: g.nextId } : {}),
+    ...(g.madeTypes?.length ? { madeTypes: structuredClone(g.madeTypes) } : {}),
     unitNames: unitNamesState(),
     sabotageOff: !!g.sabotageOff,
     victoryMovies: !!g.victoryMovies,
@@ -535,6 +563,7 @@ export function snapshotGalaxy(g, { projection = false } = {}) {
       ...(f.destinationSlot !== undefined ? { destinationSlot: f.destinationSlot } : {}),
       ...(f.humanOrder ? { humanOrder: true } : {}),
       ...(f.playerOrder ? { playerOrder: true } : {}),
+      ...(f.routed !== undefined ? { routed: f.routed } : {}),
       ...(f.aiStatus !== undefined ? { aiStatus: f.aiStatus } : {}),
       ...(f.raid !== undefined ? { raid: f.raid } : {}),
       ...(f.landOn !== undefined ? { landOn: f.landOn } : {}),
@@ -547,6 +576,7 @@ export function snapshotGalaxy(g, { projection = false } = {}) {
           checkContestedSpace: u.checkContestedSpace,
           ...(u.nid ? { nid: u.nid } : {}),
           ...(u.unitName ? { unitName: u.unitName } : {}),
+          ...(u.kept ? { kept: { ...u.kept, ...(u.kept.points ? { points: u.kept.points.slice() } : {}) } } : {}),
           ...(u.raiding ? { raiding: true } : {}),
           ...(u.owner ? { owner: u.owner } : {}),
           ...(u.pathfinder ? { pathfinder: true } : {}),
@@ -570,6 +600,10 @@ export function snapshotGalaxy(g, { projection = false } = {}) {
 export function applyGalaxy(g, s) {
   const t = name => (name ? db.type(name) || null : null),
     list = l => l.map(([n, owner, markerId = -1, flags = {}]) => ({ type: t(n), owner, markerId, ...flags })).filter(x => x.type);
+  // before anything is looked up by its type
+  useMadeTypes(s.madeTypes);
+  if (s.madeTypes?.length) g.madeTypes = structuredClone(s.madeTypes);
+  else delete g.madeTypes;
   g.time = s.time || 0;
   restoreUnitNames(s.unitNames);
   if (s.nextId) g.nextId = s.nextId;
@@ -719,6 +753,7 @@ export function applyGalaxy(g, s) {
       ...(f.destinationSlot !== undefined ? { destinationSlot: f.destinationSlot } : {}),
       ...(f.humanOrder ? { humanOrder: true } : {}),
       ...(f.playerOrder ? { playerOrder: true } : {}),
+      ...(f.routed !== undefined ? { routed: f.routed } : {}),
       ...(f.aiStatus !== undefined ? { aiStatus: f.aiStatus } : {}),
       ...(f.raid !== undefined ? { raid: f.raid } : {}),
       ...(f.landOn !== undefined ? { landOn: f.landOn } : {}),
