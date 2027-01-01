@@ -27,11 +27,12 @@ const ways = [];
 for (const r of ROUND) for (const p of UP) if (r || p) ways.push({ r, p, h: 0, up: 0, cost: 0 });
 const byCost = (a, b) => a.cost - b.cost || a.r - b.r || a.p - b.p;
 
-// Turns craft u's order `o` for this step where something stands in its way. `way`: it is on a low way.
-export function foresee(B, u, fg, o, T, way = false) {
+// Turns craft u's order `o` for this step where something stands in its way. `way`: it is on a low way; `follows`: on the
+// way another craft flew, which goes on round a bend from the place it steers for: it looks no further than that.
+export function foresee(B, u, fg, o, T, way = false, follows = false) {
   if (B.time >= fg.lookAt || !(fg.lookAt - B.time < 1)) {
-    fg.veers = look(B, u, fg, o, T, way);
-    fg.lookAt = B.time + u.skill.lookEvery * (fg.veers || way ? 1 : CALM);
+    fg.veers = look(B, u, fg, o, T, way || follows, follows);
+    fg.lookAt = B.time + u.skill.lookEvery * (fg.veers || way || follows ? 1 : CALM);
   }
   if (!fg.veers) return;
   const flat = Math.cos(fg.veerUp) * FAR;
@@ -46,12 +47,17 @@ export function foresee(B, u, fg, o, T, way = false) {
 }
 
 // Whether it has to leave the way it wants: then fg.veerTo and veerUp are the heading and climb to take.
-function look(B, u, fg, o, T, way) {
+function look(B, u, fg, o, T, way, follows) {
   const { host } = B,
     { skill } = u,
     // (as far as its craft needs to turn away, and its own foresight on top)
-    secs = way && !(o.gz > u.z + RISES) ? ON_WAY : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
-    room = way ? 0 : skill.lowClear * ROOM,
+    secs = follows
+      ? Math.min(ON_WAY, Math.hypot(o.gx - u.x, o.gy - u.y, o.gz - u.z) / Math.max(60, u.speed || 0))
+      : way && !(o.gz > u.z + RISES)
+        ? ON_WAY
+        : skill.foresight + clamp(1 / (u.yaw * (skill.turnSkill ?? 1) * (fg.turnScale ?? 1)), 0.5, 1.6),
+    // (after another craft only what is solid counts: a tunnel's mouth is tighter than the room it likes)
+    room = follows ? -1 : way ? 0 : skill.lowClear * ROOM,
     at = fg.state === STATE.ATTACK_RUN || fg.state === STATE.DASH ? T.dashTo || T.tgt : null,
     was = fg.veers;
   if (!Number.isFinite(o.gx) || !Number.isFinite(o.gy) || !Number.isFinite(o.gz)) return false;
@@ -85,7 +91,7 @@ function look(B, u, fg, o, T, way) {
   const held = keeps ? Math.hypot(wrapAngle(fg.veerTo - to) * Math.cos(up), fg.veerUp - up) : 0;
   // (where nothing is clear by as much as it likes, by as much as it needs; and in among branches already, whatever way leads
   // out between them: -1)
-  for (const space of room ? [room, 0, -1] : [0, -1]) {
+  for (const space of room > 0 ? [room, 0, -1] : [0, -1]) {
     if (space < 0 && best >= CAUGHT) break;
     for (let i = 0; i < skill.looksAt; i++) {
       const w = ways[i];
